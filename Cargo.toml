@@ -1,0 +1,64 @@
+[package]
+name = "morph"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Divide whole-unit budgets, locate exact addresses, and carry credit between allocations"
+license = "Apache-2.0"
+repository = "https://github.com/infimalabs/morph"
+rust-version = "1.97.1"
+autoexamples = false
+autotests = false
+autobenches = false
+# The package holds the library, its license and every file it reads through include_str!.
+include = [
+    "/src/**",
+    "/LICENSE",
+    "/README.md",
+    "/docs/atlas/README.md",
+    "/docs/atlas/core.md",
+    "/docs/atlas/dial.md",
+    "/docs/atlas/frame.md",
+    "/docs/atlas/harm.md",
+    "/docs/atlas/host.md",
+    "/docs/atlas/local.md",
+    "/docs/atlas/sense.md",
+    "/docs/proofs/bridge.md",
+    "/docs/proofs/dial.md",
+    "/docs/proofs/frame/README.md",
+    "/docs/proofs/frame/histories.md",
+    "/docs/proofs/frame/intervals.md",
+    "/docs/proofs/frame/laws.md",
+    "/docs/proofs/frame/patterns.md",
+    "/docs/proofs/frame/scales.md",
+    "/docs/proofs/frame/waveform.md",
+    "/docs/proofs/frame/withdrawal.md",
+    "/docs/proofs/harmonics.md",
+    "/docs/proofs/acquisition.md",
+    "/docs/proofs/pump/degree.md",
+    "/docs/proofs/pump/entry.md",
+    "/docs/proofs/pump/pi.md",
+    "/docs/proofs/pump/swap.md",
+    "/docs/proofs/advisory.md",
+]
+
+[features]
+default = ["std"]
+std = []
+experimental = ["std", "experimental-grants"]
+experimental-grants = []
+
+[workspace]
+members = ["checkout", "viz"]
+default-members = [".", "checkout"]
+
+# Light optimization speeds up workspace tests. Keep debug assertions and
+# overflow checks, but omit debug information to reduce build time and size.
+[profile.dev]
+opt-level = 1
+debug = 0
+
+# Leave dependencies unoptimized. The same profile works in the standalone
+# crate, where the viewer is not a workspace member.
+[profile.dev.package."*"]
+opt-level = 0

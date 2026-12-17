@@ -1,0 +1,24 @@
+[policy]
+test_engines = ["cargo-workspace"]
+
+[policy.repo_truth]
+docs = ["AGENTS.md", "README.md", "viz/README.md"]
+
+[policy.file_shape]
+source_suffixes = [
+    ".cpp",
+    ".csv",
+    ".hpp",
+    ".html",
+    ".js",
+    ".lean",
+    ".md",
+    ".rs",
+    ".sh",
+    ".toml",
+    ".txt",
+]
+
+[policy.languages]
+complexity = [".js", ".rs"]
+magic = [".cpp", ".hpp", ".rs"]

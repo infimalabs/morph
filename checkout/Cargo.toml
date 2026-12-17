@@ -1,0 +1,807 @@
+[package]
+name = "morph-checkout"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "Apache-2.0"
+rust-version = "1.97.1"
+
+[features]
+default = ["std"]
+std = ["morph/std"]
+experimental = ["std", "experimental-grants", "morph/experimental"]
+experimental-grants = ["morph/experimental-grants"]
+
+[dependencies]
+morph = { path = "..", default-features = false }
+
+[dev-dependencies]
+ttf-parser = { version = "0.25.1", default-features = false, features = ["std"] }
+
+# Source stays in the checkout; only the library package is archived.
+[[example]]
+name = "aligned_splits"
+path = "../examples/aligned_splits.rs"
+required-features = ["std"]
+
+[[example]]
+name = "anchored_zoom"
+path = "../examples/anchored_zoom.rs"
+required-features = ["std"]
+
+[[example]]
+name = "atlas"
+path = "../examples/atlas/main.rs"
+required-features = ["experimental"]
+test = true
+
+[[example]]
+name = "band"
+path = "../examples/band.rs"
+required-features = ["std"]
+test = true
+
+[[example]]
+name = "blind"
+path = "../examples/blind.rs"
+
+[[example]]
+name = "branch_capacity"
+path = "../examples/branch_capacity.rs"
+
+[[example]]
+name = "budget"
+test = true
+path = "../examples/budget.rs"
+
+[[example]]
+name = "budgeted_view"
+path = "../examples/budgeted_view.rs"
+test = true
+
+[[example]]
+name = "cell_work"
+path = "../examples/cell_work.rs"
+required-features = ["experimental"]
+
+[[example]]
+name = "check_catalog"
+path = "../examples/check_catalog/main.rs"
+test = true
+
+[[example]]
+name = "classes"
+path = "../examples/classes.rs"
+test = true
+
+[[example]]
+name = "clock_packet"
+path = "../examples/clock_packet.rs"
+
+[[example]]
+name = "coder"
+path = "../examples/coder.rs"
+
+[[example]]
+name = "common_dial"
+path = "../examples/common_dial.rs"
+required-features = ["std"]
+
+[[example]]
+name = "conceal"
+path = "../examples/conceal/main.rs"
+required-features = ["std"]
+
+[[example]]
+name = "control_cases"
+path = "../examples/control_cases.rs"
+required-features = ["experimental"]
+
+[[example]]
+name = "corpus"
+path = "../examples/corpus/main.rs"
+required-features = ["std"]
+test = true
+
+[[example]]
+name = "cost_cut"
+path = "../examples/cost_cut.rs"
+required-features = ["std"]
+
+[[example]]
+name = "coupled_turns"
+path = "../examples/coupled_turns.rs"
+required-features = ["experimental"]
+
+[[example]]
+name = "curved_ball"
+path = "../examples/curved_ball.rs"
+
+[[example]]
+name = "day_ahead"
+path = "../examples/day_ahead.rs"
+required-features = ["std"]
+test = true
+
+[[example]]
+name = "deal_work"
+path = "../examples/deal_work.rs"
+required-features = ["std"]
+test = true
+
+[[example]]
+name = "demand_split"
+path = "../examples/demand_split.rs"
+required-features = ["experimental"]
+test = true
+
+[[example]]
+name = "dial_chart"
+path = "../examples/dial_chart.rs"
+required-features = ["experimental"]
+test = true
+
+[[example]]
+name = "dimension_dial"
+path = "../examples/dimension_dial.rs"
+required-features = ["std"]
+test = true
+
+[[example]]
+name = "drift"
+path = "../examples/drift.rs"
+required-features = ["std"]
+
+[[example]]
+name = "eisenstein_rays"
+path = "../examples/eisenstein_rays.rs"
+
+[[example]]
+name = "ends"
+path = "../examples/ends.rs"
+
+[[example]]
+name = "entitlement_resume"
+path = "../examples/entitlement_resume.rs"
+
+[[example]]
+name = "evidence"
+path = "../examples/evidence.rs"
+required-features = ["std"]
+
+[[example]]
+name = "extensible_sensor"
+path = "../examples/extensible_sensor.rs"
+required-features = ["std"]
+
+[[example]]
+name = "faults"
+path = "../examples/faults/main.rs"
+required-features = ["std"]
+test = true
+
+[[example]]
+name = "feedback_population"
+path = "../examples/feedback_population.rs"
+test = true
+
+[[example]]
+name = "file_headroom"
+path = "../examples/file_headroom.rs"
+
+[[example]]
+name = "flow"
+path = "../examples/flow.rs"
+
+[[example]]
+name = "flux"
+path = "../examples/flux.rs"
+required-features = ["std"]
+test = true
+
+[[example]]
+name = "follow"
+test = true
+path = "../examples/follow.rs"
+
+[[example]]
+name = "font_offsets"
+path = "../examples/font_offsets.rs"
+
+[[example]]
+name = "forget"
+path = "../examples/forget.rs"
+
+[[example]]
+name = "fork_views"
+path = "../examples/fork_views.rs"
+
+[[example]]
+name = "four_way"
+path = "../examples/four_way.rs"
+required-features = ["std"]
+
+[[example]]
+name = "frame_rulers"
+path = "../examples/frame_rulers.rs"
+required-features = ["experimental"]
+test = true
+
+[[example]]
+name = "governor"
+path = "../examples/governor.rs"
+required-features = ["std"]
+
+[[example]]
+name = "grant_hedge"
+path = "../examples/grant_hedge.rs"
+required-features = ["experimental-grants"]
+
+[[example]]
+name = "grant_ticks"
+path = "../examples/grant_ticks.rs"
+
+[[example]]
+name = "grant_words"
+path = "../examples/grant_words.rs"
+required-features = ["std"]
+
+[[example]]
+name = "harmonic_read"
+path = "../examples/harmonic_read.rs"
+required-features = ["experimental"]
+
+[[example]]
+name = "hunt"
+path = "../examples/hunt.rs"
+
+[[example]]
+name = "identities"
+path = "../examples/identities.rs"
+required-features = ["std"]
+
+[[example]]
+name = "idle"
+path = "../examples/idle.rs"
+
+[[example]]
+name = "intersect_views"
+path = "../examples/intersect_views.rs"
+
+[[example]]
+name = "inverse_pair_turns"
+path = "../examples/inverse_pair_turns.rs"
+
+[[example]]
+name = "joining_return"
+path = "../examples/joining_return.rs"
+required-features = ["experimental"]
+test = true
+
+[[example]]
+name = "joint_alert"
+path = "../examples/joint_alert.rs"
+test = true
+
+[[example]]
+name = "kernel_table"
+path = "../examples/kernel_table.rs"
+required-features = ["std"]
+
+[[example]]
+name = "ladder_ranges"
+path = "../examples/ladder_ranges.rs"
+
+[[example]]
+name = "learned_router"
+path = "../examples/learned_router.rs"
+
+[[example]]
+name = "local_probe"
+path = "../examples/local_probe.rs"
+
+[[example]]
+name = "matched"
+path = "../examples/matched.rs"
+test = true
+
+[[example]]
+name = "mixed_moment"
+path = "../examples/mixed_moment.rs"
+
+[[example]]
+name = "mode_envelope"
+path = "../examples/mode_envelope.rs"
+required-features = ["experimental"]
+
+[[example]]
+name = "moving_reader"
+path = "../examples/moving_reader.rs"
+required-features = ["experimental"]
+
+[[example]]
+name = "nested_slots"
+path = "../examples/nested_slots.rs"
+
+[[example]]
+name = "night"
+path = "../examples/night.rs"
+required-features = ["std"]
+
+[[example]]
+name = "notice"
+path = "../examples/notice.rs"
+test = true
+
+[[example]]
+name = "occupancy"
+path = "../examples/occupancy.rs"
+
+[[example]]
+name = "ordered_lookup"
+path = "../examples/ordered_lookup.rs"
+required-features = ["std"]
+
+[[example]]
+name = "ordered_readers"
+path = "../examples/ordered_readers.rs"
+required-features = ["std"]
+
+[[example]]
+name = "oriented_shells"
+path = "../examples/oriented_shells.rs"
+required-features = ["std"]
+
+[[example]]
+name = "pace"
+path = "../examples/pace.rs"
+required-features = ["std"]
+
+[[example]]
+name = "packed_rank_sqlite"
+path = "../examples/packed_rank_sqlite.rs"
+
+[[example]]
+name = "paid_read"
+path = "../examples/paid_read.rs"
+required-features = ["experimental"]
+
+[[example]]
+name = "phase_leftovers"
+path = "../examples/phase_leftovers.rs"
+
+[[example]]
+name = "phase_read"
+path = "../examples/phase_read.rs"
+test = true
+
+[[example]]
+name = "pisot_neighbors"
+path = "../examples/pisot_neighbors.rs"
+required-features = ["std"]
+
+[[example]]
+name = "plastic_coils"
+path = "../examples/plastic_coils.rs"
+
+[[example]]
+name = "plastic_flow"
+path = "../examples/plastic_flow.rs"
+required-features = ["std"]
+
+[[example]]
+name = "plastic_selector"
+path = "../examples/plastic_selector.rs"
+
+[[example]]
+name = "pool"
+path = "../examples/pool.rs"
+required-features = ["std"]
+
+[[example]]
+name = "port_meter"
+path = "../examples/port_meter.rs"
+
+[[example]]
+name = "progressive_palette"
+path = "../examples/progressive_palette.rs"
+required-features = ["std"]
+
+[[example]]
+name = "pump_degree"
+path = "../examples/pump_degree.rs"
+required-features = ["experimental"]
+test = true
+
+[[example]]
+name = "pump_entry"
+path = "../examples/pump_entry.rs"
+required-features = ["experimental"]
+test = true
+
+[[example]]
+name = "pump_pi"
+path = "../examples/pump_pi.rs"
+required-features = ["experimental"]
+test = true
+
+[[example]]
+name = "pump_swap"
+path = "../examples/pump_swap.rs"
+required-features = ["experimental"]
+test = true
+
+[[example]]
+name = "quantity_return"
+path = "../examples/quantity_return.rs"
+required-features = ["std"]
+
+[[example]]
+name = "question_character"
+path = "../examples/question_character.rs"
+required-features = ["experimental"]
+
+[[example]]
+name = "rates"
+path = "../examples/rates.rs"
+required-features = ["std"]
+
+[[example]]
+name = "rauzy_tiles"
+path = "../examples/rauzy_tiles.rs"
+
+[[example]]
+name = "reader_reserve"
+path = "../examples/reader_reserve.rs"
+required-features = ["std"]
+
+[[example]]
+name = "readiness"
+path = "../examples/readiness.rs"
+required-features = ["experimental"]
+test = true
+
+[[example]]
+name = "readiness_advisory"
+path = "../examples/readiness_advisory.rs"
+required-features = ["experimental"]
+test = true
+
+[[example]]
+name = "realign"
+path = "../examples/realign.rs"
+required-features = ["experimental"]
+
+[[example]]
+name = "recouple"
+path = "../examples/recouple.rs"
+required-features = ["std"]
+
+[[example]]
+name = "redivide"
+path = "../examples/redivide.rs"
+
+[[example]]
+name = "refine"
+path = "../examples/refine.rs"
+
+[[example]]
+name = "relay"
+path = "../examples/relay.rs"
+
+[[example]]
+name = "replay"
+path = "../examples/replay.rs"
+
+[[example]]
+name = "response"
+path = "../examples/response.rs"
+
+[[example]]
+name = "restraint"
+path = "../examples/restraint.rs"
+required-features = ["std"]
+
+[[example]]
+name = "retry_slots"
+path = "../examples/retry_slots.rs"
+
+[[example]]
+name = "rim_return"
+path = "../examples/rim_return.rs"
+required-features = ["experimental"]
+
+[[example]]
+name = "roster_cut"
+path = "../examples/roster_cut.rs"
+
+[[example]]
+name = "round_trip"
+path = "../examples/round_trip.rs"
+required-features = ["std"]
+
+[[example]]
+name = "salem_exchange"
+path = "../examples/salem_exchange.rs"
+
+[[example]]
+name = "sample"
+path = "../examples/sample.rs"
+
+[[example]]
+name = "scale_cards"
+path = "../examples/scale_cards.rs"
+required-features = ["std"]
+
+[[example]]
+name = "scratch_layout"
+path = "../examples/scratch_layout.rs"
+
+[[example]]
+name = "session"
+path = "../examples/session.rs"
+required-features = ["experimental"]
+
+[[example]]
+name = "shell_growth"
+path = "../examples/shell_growth.rs"
+required-features = ["std"]
+
+[[example]]
+name = "six_parts"
+path = "../examples/six_parts.rs"
+test = true
+
+[[example]]
+name = "spawn"
+path = "../examples/spawn.rs"
+
+[[example]]
+name = "split_identity"
+path = "../examples/split_identity.rs"
+
+[[example]]
+name = "stake"
+path = "../examples/stake.rs"
+required-features = ["std"]
+
+[[example]]
+name = "stateless"
+path = "../examples/stateless.rs"
+
+[[example]]
+name = "station_primes"
+path = "../examples/station_primes.rs"
+
+[[example]]
+name = "stream_closure"
+path = "../examples/stream_closure.rs"
+
+[[example]]
+name = "summary_basis"
+path = "../examples/summary_basis.rs"
+
+[[example]]
+name = "three_answers"
+path = "../examples/three_answers.rs"
+required-features = ["std"]
+
+[[example]]
+name = "throttle"
+path = "../examples/throttle.rs"
+test = true
+
+[[example]]
+name = "ticket"
+path = "../examples/ticket.rs"
+
+[[example]]
+name = "together"
+path = "../examples/together.rs"
+test = true
+
+[[example]]
+name = "topic_slices"
+path = "../examples/topic_slices.rs"
+
+[[example]]
+name = "tour"
+path = "../examples/tour.rs"
+test = true
+
+[[example]]
+name = "towers"
+path = "../examples/towers.rs"
+required-features = ["std"]
+test = true
+
+[[example]]
+name = "tree_learn"
+path = "../examples/tree_learn.rs"
+
+[[example]]
+name = "turn_gaps"
+path = "../examples/turn_gaps.rs"
+
+[[example]]
+name = "turn_reach"
+path = "../examples/turn_reach.rs"
+
+[[example]]
+name = "turn_sheet"
+path = "../examples/turn_sheet.rs"
+
+[[example]]
+name = "turned_grids"
+path = "../examples/turned_grids.rs"
+
+[[example]]
+name = "turns"
+path = "../examples/turns.rs"
+required-features = ["std"]
+
+[[example]]
+name = "two_and_three"
+path = "../examples/two_and_three.rs"
+
+[[example]]
+name = "two_limits"
+path = "../examples/two_limits.rs"
+
+[[example]]
+name = "two_splits"
+path = "../examples/two_splits.rs"
+
+[[example]]
+name = "unity_clock"
+path = "../examples/unity_clock.rs"
+required-features = ["experimental"]
+
+[[example]]
+name = "which_mean"
+path = "../examples/which_mean.rs"
+required-features = ["std"]
+
+[[test]]
+name = "bend_motions"
+path = "../tests/bend_motions.rs"
+required-features = ["experimental"]
+
+[[test]]
+name = "bend_travel"
+path = "../tests/bend_travel.rs"
+required-features = ["experimental"]
+
+[[test]]
+name = "charged_tours"
+path = "../tests/charged_tours.rs"
+
+[[test]]
+name = "class_lift"
+path = "../tests/class_lift.rs"
+
+[[test]]
+name = "credit_handbook"
+path = "../tests/credit_handbook.rs"
+
+[[test]]
+name = "cubic_stretches"
+path = "../tests/cubic_stretches.rs"
+required-features = ["experimental"]
+
+[[test]]
+name = "flat_neighbours"
+path = "../tests/flat_neighbours.rs"
+
+[[test]]
+name = "fold_label"
+path = "../tests/fold_label.rs"
+required-features = ["experimental"]
+
+[[test]]
+name = "gate_rows"
+path = "../tests/gate_rows.rs"
+
+[[test]]
+name = "golden_budget"
+path = "../tests/golden_budget.rs"
+
+[[test]]
+name = "golden_fill"
+path = "../tests/golden_fill.rs"
+
+[[test]]
+name = "golden_neighbours"
+path = "../tests/golden_neighbours.rs"
+
+[[test]]
+name = "label_geometry"
+path = "../tests/label_geometry.rs"
+
+[[test]]
+name = "lorentzian_weyl"
+path = "../tests/lorentzian_weyl.rs"
+required-features = ["experimental"]
+
+[[test]]
+name = "ordered_lookup_scale"
+path = "../tests/ordered_lookup_scale.rs"
+required-features = ["std"]
+
+[[test]]
+name = "own_clock"
+path = "../tests/own_clock.rs"
+required-features = ["experimental"]
+
+[[test]]
+name = "picture"
+path = "../tests/picture.rs"
+required-features = ["experimental"]
+
+[[test]]
+name = "point_ladder"
+path = "../tests/point_ladder.rs"
+required-features = ["experimental"]
+
+[[test]]
+name = "rank_48_72_80"
+path = "../tests/rank_48_72_80.rs"
+
+[[test]]
+name = "rank_minus_one"
+path = "../tests/rank_minus_one.rs"
+required-features = ["experimental"]
+
+[[test]]
+name = "ratio_record"
+path = "../tests/ratio_record.rs"
+
+[[test]]
+name = "references"
+path = "../tests/references.rs"
+
+[[test]]
+name = "research_witnesses"
+path = "../tests/research_witnesses.rs"
+
+[[test]]
+name = "sheet_interpolation"
+path = "../tests/sheet_interpolation.rs"
+
+[[test]]
+name = "sheet_reading"
+path = "../tests/sheet_reading.rs"
+
+[[test]]
+name = "split_priority"
+path = "../tests/split_priority.rs"
+
+[[test]]
+name = "surprises"
+path = "../tests/surprises.rs"
+required-features = ["experimental"]
+
+[[test]]
+name = "turn_comb"
+path = "../tests/turn_comb.rs"
+required-features = ["experimental"]
+
+[[test]]
+name = "two_shears"
+path = "../tests/two_shears.rs"
+required-features = ["experimental"]
+
+[[test]]
+name = "unimodular_rungs"
+path = "../tests/unimodular_rungs.rs"
+required-features = ["experimental"]
+
+[[test]]
+name = "unit_actions"
+path = "../tests/unit_actions.rs"
+
+[[bench]]
+name = "kernel"
+path = "../benches/kernel.rs"
+required-features = ["std"]
+harness = false

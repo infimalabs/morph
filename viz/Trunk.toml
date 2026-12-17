@@ -1,0 +1,4 @@
+[build]
+# The module script already imports the bindings and fetches the Wasm.
+# WebKit fetches the Wasm twice with Trunk's default preload links.
+pattern_preload = ""

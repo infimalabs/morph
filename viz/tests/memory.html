@@ -1,0 +1,110 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Reading memory</title>
+<button id="start" hidden>Start memory reading</button>
+<pre id="result">Building the scene…</pre>
+<div id="viewer"></div>
+<script type="module">
+// One picture in a fresh viewer by default. Repeat picture=chart,
+// picture=chart:dots or picture=chart:dots:source to show several in that
+// one viewer, each asked for at its address as the Lab's own controls
+// follow it; a fresh viewer then reads the last picture again.
+const result = document.querySelector('#result');
+const viewer = document.querySelector('#viewer');
+const startButton = document.querySelector('#start');
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+function check(condition, reason) {
+  if (!condition) throw new Error(reason);
+}
+
+const asked = new URLSearchParams(location.search);
+const hullLimit = 1572864;
+// The most dots whose spacing each chart reads. The ball has no limit.
+const most = {ball: Infinity, disk: hullLimit, sphere: hullLimit, square: 2097152, cylinder: 1572864};
+const hole = /closest pair\s+[\d.]+ · largest hole\s+[\d.]+ spacings/;
+const mib = bytes => (bytes / 2 ** 20).toFixed(1);
+
+function parse(picture) {
+  const [chart, count, source] = picture.split(':');
+  const dots = Number(count || (asked.get('dots') ?? hullLimit));
+  check(Number.isInteger(dots) && dots >= 16 && dots <= 4194304, `Invalid dot count: ${dots}`);
+  return {chart, dots, source: source || (chart === 'ball' ? 'plastic' : 'golden')};
+}
+
+// Show a picture in the viewer of `shown`, the reading before it, or in a
+// fresh viewer, and read it once it has settled.
+async function read({chart, dots, source}, shown) {
+  const address = `source=${source}&chart=${chart}&to=none&pose=top&dots=${dots}`;
+  const start = performance.now();
+  let win = shown?.win;
+  if (win) {
+    const followed = new Promise(resolve => win.addEventListener('hashchange', resolve, {once: true}));
+    const before = win.location.hash;
+    win.location.hash = address;
+    check(win.location.hash !== before, `Already showing ${chart}: nothing changes`);
+    await followed;
+  } else {
+    const frame = document.createElement('iframe');
+    frame.title = 'Viewer under test';
+    frame.width = 1100;
+    frame.height = 760;
+    const loaded = new Promise(resolve => frame.addEventListener('load', resolve, {once: true}));
+    frame.src = `../#${address}`;
+    viewer.replaceChildren(frame);
+    await loaded;
+    win = frame.contentWindow;
+  }
+  const holed = dots <= (most[chart] ?? 0);
+  let state;
+  do {
+    // Asking for state walks all the dots. Poll once a second, not every frame.
+    await wait(1000);
+    state = win.morph?.state?.();
+    check(performance.now() - start < 600_000,
+      `Not read. Serve this page with trunk serve --release. ${state?.summary ?? ''}`);
+  } while (!(state?.points === dots && !state.stale && !state.queued &&
+    (!holed || hole.test(state.summary))));
+  check(!shown || win.morph === shown.morph, 'The viewer was replaced');
+  const value = id => win.document.querySelector(id).value;
+  check(value('#source') === source && value('#chart') === chart,
+    `Asked for ${source} on ${chart}; the viewer shows ${value('#source')} on ${value('#chart')}`);
+  check(holed || !state.summary.includes('closest pair'), 'A largest hole was read');
+  const pair = state.summary.split('\n').filter(line => /^closest/.test(line)).join('\n  ');
+  return {
+    win,
+    morph: win.morph,
+    pair,
+    row: `${chart}, ${dots} ${source} dots: ${mib(state.memory)} MiB page Wasm, ` +
+      `${mib(state.live)} MiB of it live${pair && '\n  '}${pair}`,
+  };
+}
+
+try {
+  const pictures = asked.getAll('picture');
+  if (!pictures.length) pictures.push(asked.get('chart') ?? 'disk');
+  if (asked.has('manual')) {
+    result.textContent = "Ready. List the browser's processes, then start.";
+    startButton.hidden = false;
+    await new Promise(resolve => startButton.addEventListener('click', resolve, {once: true}));
+    startButton.hidden = true;
+  }
+  const rows = [];
+  let shown;
+  for (const picture of pictures.map(parse)) {
+    result.textContent = `Reading ${picture.chart}…\n${rows.join('\n')}`;
+    shown = await read(picture, shown);
+    rows.push(shown.row);
+  }
+  if (pictures.length > 1) {
+    result.textContent = `Reading the last picture in a fresh viewer…\n${rows.join('\n')}`;
+    const fresh = await read(parse(pictures.at(-1)));
+    check(fresh.pair === shown.pair,
+      `The last picture read\n  ${shown.pair}\nand in a fresh viewer\n  ${fresh.pair}`);
+    rows.push(`fresh viewer: ${fresh.row}`);
+  }
+  result.textContent = `PASS: ${rows.join('\n')}`;
+} catch (error) {
+  result.textContent = `FAIL: ${error.message}`;
+  throw error;
+}
+</script>

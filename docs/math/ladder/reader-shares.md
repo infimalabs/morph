@@ -1,0 +1,264 @@
+# Three readers: share the bits or duplicate the record?
+
+These are choices for storing a known record, not another measurement of the [rank-twelve relay](lattice.md#a-relay-using-the-shared-four-coordinates).
+
+## How many bits let any two readers recover a point number?
+
+**Six bits for 16 choices, eight for 17.** Here the sender already knows the local point number. Three identified readers each store a fixed number of bits. One reader can go missing, and the other two must recover the number without side information.
+
+For $M\ge1$ choices put $k=\lceil\log_2 M\rceil$. Each pair of widths must sum to at least $k$: otherwise two numbers give that pair the same record. Adding the three bounds counts each bit twice. The total must therefore be at least $\lceil3k/2\rceil$ bits.
+
+Write the index from $0$ through $M-1$ in $k$ bits. Split it into a high part $a$ of width $\lfloor k/2\rfloor$ and a low part $b$ of width $\lceil k/2\rceil$. Store $a$, $b$ and $a\oplus b$, padding $a$ on the left with zeros only for XOR. The first two parts concatenate directly. With either one missing, XOR the other with the third and discard any padding. These widths attain the bound, even for the single choice that needs no bits.
+
+[Rabin’s information dispersal](https://doi.org/10.1145/62044.62050) stores $n$ pieces of length $L/m$ for a file of length $L$ recoverable from any $m$. The factor $3/2$ fits a four-bit index exactly: widths $(2,2,2)$. For 17 choices a five-bit index needs $(2,3,3)$, a factor of $8/5$ rather than $3/2$. Only 17 of the 32 bit patterns are inputs. Two full copies and an empty third reader would cost ten bits.
+
+**Can two labels wait for each other?** Two separate 17-way records cost 16 bits. Joining two five-bit indices before splitting costs 15. Instead rank the pair as $17i+j$: the 289 choices fit in nine bits, so widths $(4,5,5)$ cost **14** and no less will do. Divide by 17 for $i$ and take the remainder for $j$. Use this when both labels are ready together. If the first must survive a loss before the second arrives, it still needs eight bits on its own.
+
+Knowing **which** reader is missing matters. With 17 choices, a report of $(0,0,1)$ leaves three possible indices if one share is wrong: **8** if the first is wrong, **1** if the second is wrong, **0** if the third is wrong. The scheme offers neither secrecy nor correction of an unidentified error.
+
+Replay every index and missing reader: `cargo test --locked --offline --test research_witnesses any_two_readers`.
+
+[The Lean proof](../../../proofs/lean/TwoOfThree.lean) derives the pair capacities
+from the decoders, then checks the lower bound and all three tagged erasure inverses
+for any number of valid labels, including odd widths. It does not certify the Rust
+implementation. From the checkout root:
+
+```sh
+(cd proofs/lean && lean -DwarningAsError=true TwoOfThree.lean)
+```
+
+### Does recovering from lost shares also keep a secret?
+
+**Not for the point number above.** Any two shares recover its two
+pieces, and either of the first two shares already reveals its piece.
+[Shamir’s threshold scheme, §2](https://doi.org/10.1145/359168.359176)
+asks a different question. Over a prime field with more elements than
+readers, use distinct nonzero evaluation points and a polynomial of
+degree at most $k-1$. Its constant term is the secret; the other $k-1$
+coefficients are independent uniform draws. Any $k$ genuine indexed
+values interpolate the polynomial. For $k-1$ observed values and
+each candidate secret, adding the value at zero gives exactly one
+interpolant. Hence the observations have the same likelihood for each
+secret: they do not change its prior probabilities.
+
+For a three-out-of-three bit, draw two independent fair bits $a,b$
+and store $(a,b,a\oplus b\oplus s)$. Each pair sees all four values
+once under either secret; the XOR of all three recovers $s$. Fix $a$
+instead and readers of the last two shares can learn $s$ from their
+pair. The deterministic point code uses the even-parity triples
+with $(a,b)$ as data, not as random masks; a pair recovers that data,
+exactly what the privacy comparison must forbid.
+
+Keep the point encoding for known erasures. Use a different contract
+if smaller groups must learn nothing. Neither comparison corrects a
+wrong share, grants authority to combine shares or prices delivery.
+The [finite replay](../../../tests/research_witnesses.rs) also checks
+degree-two sharing modulo five: all 25 pair values occur once for
+each secret and the three values recover the constant term.
+
+## When do two full copies cost less than three shares?
+
+**If the shortest side is less than a quarter of the perimeter, duplicate at its two ends.** This is a distance-weighted rank price, not storage size or measured network cost. The host knows a positive even number $2k$ of input bits, uses binary linear shares, permits an empty third share, and must recover from any two. For triangle perimeter $P$ and opposite sides $s_i$, charge $w_i=P/2-s_i$ per independent bit at site $i$. These nonnegative prices solve $w_i+w_j=d_{ij}$. Charge actual writes, delivery and delay separately.
+
+If each share rank is at least $k$, the bill is at least $kP/2$, attained by two halves and their XOR. Otherwise take the smallest rank $m<k$ at site $i$. Recovery forces each other rank to be at least $2k-m$, since any two ranks must sum to at least $2k$. The bill is at least $m w_i+(2k-m)s_i$, linear between the costs at $m=0$ and $m=k$. Both extremes are realizable: the first makes two full copies, the second uses XOR. The minimum is $\min(kP/2,2k\min_i s_i)$.
+
+For 16 labels on unit sides, six bits cost **3** and two copies cost **4**. On sides $1,2,2$, the same six bits cost **5**; eight bits duplicated at the closest pair cost **4**. At $\min_i s_i=P/4$ the costs tie. A host paying only for storage should not switch.
+
+### Does the replay pay for distance?
+
+**No.** The [Rust replay](../../../tests/research_witnesses.rs) runs in
+one process. Its three sites are labelled slots, not machines. The writer
+knows the four-bit index and can split, XOR or copy it locally. The decoder
+gets only the two surviving slots and their identities. It may not read
+the writer’s index again. The storage test charges one per logical bit,
+not per byte allocated. No message crosses a network, and the test
+neither measures delay nor supplies a distance tariff.
+
+Keep XOR for that test: write six bits and read four, with one decoding
+XOR if a half is missing. Two copies at the closest pair write eight bits
+and leave the third slot empty. Every surviving pair contains a full
+copy, so read four bits without XOR. The sides $1,2,2$ reverse the
+choice under the example rank prices, not on this host. If each reader
+already knows the index, neither scheme needs to send it. Otherwise a
+deployment needs separate charges for writes and actual deliveries, and
+a deadline or price for delay. The replay cannot choose that placement.
+
+Nor is the storage test a wire lower bound. To use
+[*Arithmetic tensor geometry*, §1, Corollary 1.2](https://raw.githubusercontent.com/openai/math/0a7d702ba75db81ba09de7600adeefcd637588c1/preprints/Arithmetic-tensor-geometry-December-11-2026/paper.pdf),
+first exhibit a fixed product $Y$ of shared indices and $n$ independent
+copies. Write $Y^{\otimes n}=Z_n+G_n+L_n$, where $Z_n$ sums $2^{o(n)}$
+wire products after site-local linear maps. Require entries of $Z_n$ in
+$2^{-b_n}\mathbb Z$, entries of $G_n$ in $2^{q_n}\mathbb Z$ with
+integers $q_n\ge1$, $b_n\ge0$, $b_n=o(q_n)$, and
+$\|L_n\|_F/\|Y\|_F^n\to0$. The largest weighted wire length among
+summands is then at least $n\,w(Y)-o(n)$ for shared-index price $w(Y)$.
+Recovering one label from any pair does not by itself specify such a
+target or justify either error allowance.
+
+### What does the cut rank see?
+
+[*Arithmetic tensor geometry*, Appendix A, Theorem A.1](https://raw.githubusercontent.com/openai/math/0a7d702ba75db81ba09de7600adeefcd637588c1/preprints/Arithmetic-tensor-geometry-December-11-2026/paper.pdf) gives the flattening rank of the indicator of a finite abelian subgroup $C$, or a translate, as $|\pi_S C||\pi_{S^c}C|/|C|$. At a cut, rows and columns separate into matching coset classes; each nonzero block is all ones, and different blocks have disjoint supports. For a singleton share the pair opposite determines the input, so the cut rank is $2^{r_i}$ for single-site bit rank $r_i$. For two-bit halves the ranks are **4, 4, 4**. In the paper's three-point cut integral every separating interval isolates one site. The integrated weights for isolates of $i$ and $j$ sum to $d_{ij}$, so the price above is the corresponding spectral value for these linear shares, not a tariff inferred from running the relay.
+
+At the middle gap of the [modulo-three return tape](lattice.md#a-relay-using-the-shared-four-coordinates), both sides have $3^6$ distinct projections and $3^{11}$ legal tapes; the cut rank is **3**, unchanged if the required residue moves from zero to one. Remove just the zero tape instead: the projections stay the same, but the rank becomes **4**. The subgroup formula no longer applies. With the promised linear constraint the same three prefix residues suffice to check membership; neither the rank nor the residue reconstructs the discarded prefix. The cut model alone does not justify changing the record format or estimating delivery cost.
+
+Replay the tariff bounds and indicator-matrix ranks independently:
+`cargo test --locked --offline --test research_witnesses reader_placement_minimizes_weighted_pair_capacity`
+and `cargo test --locked --offline --test research_witnesses relay_cut_rank_matches_subgroup_projections`.
+
+### What must survive between two undos?
+
+**Keep one running sum modulo three, not eleven copies of it.** Take
+one right-and-middle edit at turnaround, arbitrary initial registers and
+the matched differences of $L_7-L_0$ at undos 1 through 12. For
+[unbounded edits observed modulo $m$](lattice.md#a-relay-using-the-shared-four-coordinates),
+if $3\nmid m$ every tape lifts. One state suffices and every cut has
+rank one. Otherwise start at zero and add $h_i y_i$ modulo three, with
+$h=(1,-1,-1,1,0,-1,0,-1,-1,0,0,1)$. Accept exactly zero at the end.
+
+At **every** internal gap, the first entry alone can set the prefix
+sum to any $r$. A suffix zero except for $-r\bmod 3$ in the last
+position accepts that class and rejects both others. Equal sums allow
+exactly the same suffixes. Thus the membership matrix consists of three
+disjoint all-ones blocks pairing opposite sums, of total rank three.
+Even the shortest prefix with two active entries loses information:
+`00` and `11` have the same sum.
+
+This is the [Forney–Trott minimal state](https://doi.org/10.1109/18.259635).
+In their [one-sided quotient (§V.A, Theorems 5.1–5.2)](https://arxiv.org/abs/cs/0408038),
+take the subgroup of legal tapes. Divide its prefix projection by
+prefixes extendible by zeros. Here the projection is full and that
+subgroup is the kernel of the prefix sum; all projections are finite
+and closed. The quotient counts states **at a known gap**, not a cursor,
+the outward references or a reconstruction buffer.
+
+At unit spacing the sum of log ranks is $11\log_2 3$ bit-length units.
+One reader needs only two fixed bits of working state for the sum;
+separate fixed-width handoffs would send 22 bits. If measurements can
+be rearranged before placement, group the eight nonzero weights together.
+Only seven gaps then separate active sites, the minimum span of eight
+distinct unit slots. This does not shorten the recorded undo sequence.
+After the last active site a zero-sum test still has to report its
+verdict: a rank-one cut can include entirely forbidden rows.
+
+In the plane a line cut has rank three exactly when it splits the
+active sites. For each unit normal the offsets doing so span the
+projected width of their hull. Integrate that width over half a turn
+and divide by two: the result is half the perimeter, since twice
+the width is the sum of absolute edge projections and each integrates
+to twice its edge length. Multiply by $\log_2 3$ for the cut price.
+For the eight boundary lattice points of a $2\times2$ square this is
+$4\log_2 3$, even if an inactive site is arbitrarily far away.
+Neither this price nor a count of states fixes a network protocol.
+
+## Does adding a reader on the line increase the price?
+
+**Not for the same label inside the existing span.** The price in [*Euclidean geometry in the asymptotic spectrum of tensors*, Theorem 1.1, Figure 1 and §1.1](https://raw.githubusercontent.com/openai/math/92b516ef8e2abf66c3db7aa31438d3010bc7956f/preprints/Euclidean-geometry-in-the-asymptotic-spectrum-of-tensors-November-24-2026/paper.pdf)
+is the span times $\log_2 q$ for a $q$-valued label on a line. For readers at
+0, 1 and 3, the cuts in gaps of length 1 and 2 each have rank 4 for one
+common four-valued label. Three independent four-valued labels, one per pair,
+have rank 16 at each cut: two independent labels cross it. Rows and columns
+with the same crossing tuple form one all-ones block; distinct tuples have
+disjoint row and column sets. The length-weighted log ranks are **6 and 12**.
+
+Forwarding attains both prices under the same line rules: start each label
+at its leftmost reader, with no copies elsewhere or outside channel. Send
+the common two bits once across each gap; for the pair labels, forward two
+bits along each of the spans of lengths 1, 2 and 3. With the labels on the
+right held fixed, the right side must distinguish every crossing tuple,
+so a fixed-length message across each gap needs two bits or four, respectively.
+
+Removing the reader at 1 leaves the common label's span and price unchanged.
+Moving it to 4 instead raises the price to 8, although the two nonempty cuts
+still have rank 4. The geometry prices a requested placement, not permission
+to drop a reader or replace three independent labels with one. These are
+different requests, not a compression ratio or a measured delivery cost.
+
+## Does copying a bit cost the same as computing parity?
+
+**No, and the two prices answer different questions.** Put readers at
+$0,1$ with a common bit $s$ and separate private bits $a,b$. Add a reader
+at $z=1/2+ih$. Keep all old records in every one of the eight assignments.
+[*Simultaneous adelic comparison*, p. 4, “The cost of a record”](https://raw.githubusercontent.com/openai/math/b114a055eff859a44125453ac48797b1e16702db/preprints/Simultaneous-adelic-comparison-and-arithmetic-tensor-geometry-December-14-2026/paper.pdf)
+prices the new tensor minus the old, not transmission of a message.
+Divide that difference by $\log 2$ here.
+
+Initially the shared binary diagonal has value $1$, and summing the
+independent private factors gives a product of value zero. Recording
+$s$ at $z$ enlarges that diagonal to the triangle, leaving the product
+unchanged. The flat diagonal law gives value
+$C=\tfrac12+\sqrt{\tfrac14+h^2}$ (half the perimeter, or the span when
+flat). The increment $C-1$ is an equality for these particular
+diagonals; [*Arithmetic tensor geometry*, Corollary 4.1](https://raw.githubusercontent.com/openai/math/0a7d702ba75db81ba09de7600adeefcd637588c1/preprints/Arithmetic-tensor-geometry-December-11-2026/paper.pdf)
+only bounds a general readable label's copying increment from above.
+
+Recording $a\oplus b$ leaves the original shared diagonal in place.
+With $u=e_0+e_1$ and $v=e_0-e_1$, the extra factor is
+$$\sum_{a,b}e_a\otimes e_b\otimes e_{a\oplus b}=(u^{\otimes3}+v^{\otimes3})/2.$$
+Each even entry gets $(1+1)/2=1$ and each odd entry gets $(1-1)/2=0$.
+Over $\mathbb C$ the basis changes and nonzero scale are invertible,
+so the factor is equivalent to a binary diagonal. Theorem 4.2 gives
+value $C$ for it; additivity of the log value under tensor product
+gives $1+C$ for the whole record. The two **increments** are $0,1$
+at the midpoint and $1/2,3/2$ at the equilateral corner.
+
+For exact simultaneous deterministic messages of fixed lengths, with
+no other links, a reader who lacks $s$ needs one transmitted bit to
+copy it. If it already caches $s$, none is needed. Parity needs two
+bits in either case: fix $s$ and one private bit, and vary the other.
+If its sender cannot distinguish the two cases in its message, the
+receiver cannot either. Sending the two private bits attains the bound.
+Thus even a zero geometric increment need not be a free host update.
+
+### Where does the sum-and-difference conversion fail?
+
+The matrix with columns $u,v$ squares to $2I$, so it is invertible
+over $\mathbb F_3$ and over the $2$-adic field $\mathbb Q_2$. Its
+inverse divides by two and does not act on all of $\mathbb Z_2^2$;
+modulo two both columns are $(1,1)^\mathsf T$. Parity itself survives.
+Fixing the last bit gives slices $I$ and $S=\left(\begin{smallmatrix}0&1\\1&0\end{smallmatrix}\right)$.
+Over $\mathbb F_2$ the only nonzero combinations are $I,S,I+S$, of
+ranks $2,2,1$, so two independent rank-one matrices cannot span them.
+Over $\mathbb F_3$, $I+S$ and $I-S$ are both rank one and span the
+slices. This obstruction is to a change of representation in the
+specified ring or field, not an adelic price or a communication tariff.
+
+## Can a shared price detect a reflection or authorize a joint operation?
+
+**Neither.** For sites $0,1,1/2+ih$, one common binary label has price
+$C=1/2+\sqrt{1/4+h^2}$ by [*Arithmetic tensor geometry*, §1.1 and Theorem 4.2](https://raw.githubusercontent.com/openai/math/0a7d702ba75db81ba09de7600adeefcd637588c1/preprints/Arithmetic-tensor-geometry-December-11-2026/paper.pdf).
+This is 1 at the flat midpoint and $3/2$ at the unit equilateral corner.
+For smooth $h(t)$ the reflected path $-h(t)$ has the same $C(t)$ and
+$C'(t)=hh'/\sqrt{1/4+h^2}$, but the signed area is $h/2$ and reverses.
+At $h=0$ even the areas tie; on the promised pair $h(t)=\pm t$, one bit
+naming the departure suffices if the reader cannot take another sample.
+Like the equal dot product in the [transported-reader test](../recurrences/steps.md#did-the-reader-take-the-same-step),
+the price alone misses a disagreement. If each site already knows the
+branch $s$, the separate maps $e_s\mapsto e_s\otimes e_s$ write the
+local tag without another wire; this does not provide $s$ to a site
+that lacks it.
+
+For a target that really requires one common bit at all three sites,
+join the moving site to each endpoint with a binary wire. At the
+moving site apply $e_i\otimes e_j\mapsto [i=j]e_i$; elsewhere use
+identity maps. This produces $\sum_{s=0}^1 e_s^{\otimes3}$ exactly for
+wire price $2\sqrt{1/4+h^2}$. The spectral value $C$ is a lower bound
+on any such exact wire-product construction by restriction monotonicity
+(§3.1), not a proof that this construction is cheapest or that a host
+must send $C$ bits.
+
+**Separate sites cannot make a shared bit from a product input.**
+At one site the joint linear map $1\mapsto e_0\otimes e_0+e_1\otimes e_1$
+is allowed. At distinct sites, two separate maps on a product give
+one outer product, of rank at most one, whereas the target matrix is
+the rank-two identity. A binary wire supplies that identity at price
+$d$, the exact distance (§3.2). The price tends to zero, but the rank
+obstruction persists for every $d>0$; at contact the model permits
+grouping because the sites are now one point.
+
+The [four-round walk](../../research/phase/README.md#what-survives-a-contact)
+puts vertices 7 and 9 at exactly $1/2+3i/4$ when $h=1/2$. When $h=1/4$
+they are $(113+84i)/256$ and $(143+84i)/256$, so the wire costs $15/128$.
+Both lie in the pixel $[3/8,5/8)\times[1/8,3/8)$, but the separate maps
+still cannot make the identity. Group only when the operation really
+shares a site; a display tie is not permission, and even physical
+contact does not supply a joint operation outside this model.

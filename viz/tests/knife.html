@@ -1,0 +1,61 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Cylinder cuts</title>
+<pre id="result">Drawing the disk…</pre>
+<iframe title="Viewer under test" width="1100" height="760"></iframe>
+<script type="module">
+const result = document.querySelector('#result');
+const frame = document.querySelector('iframe');
+const nextFrame = win => new Promise(resolve => win.requestAnimationFrame(resolve));
+function check(condition, reason) {
+  if (!condition) throw new Error(reason);
+}
+try {
+  const loaded = new Promise(resolve => frame.addEventListener('load', resolve, {once: true}));
+  frame.src = '../#source=golden&chart=disk&to=none&pose=top&stack=0&dots=256&bore-axis=up&knife-size=0.35';
+  await loaded;
+  const win = frame.contentWindow;
+  const until = performance.now() + 30000;
+  for (;;) {
+    const state = win.morph?.state?.();
+    if (state?.points === 256 && !state.queued) break;
+    check(performance.now() < until, 'Disk did not settle');
+    await nextFrame(win);
+  }
+  // Save the two centred anchors before either label is hidden. The first
+  // golden site lies near the origin, the last at the rim. Read WebGL in
+  // the very frame that draws the dots, without the overlaid HTML text.
+  const doc = win.document;
+  const gl = doc.querySelector('canvas').getContext('webgl2');
+  const pixel = (x, y) => {
+    const rgba = new win.Uint8Array(4);
+    gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
+    return rgba.join(',');
+  };
+  const sites = ['turn 0', 'turn 255'].map(name => {
+    const label = [...doc.querySelectorAll('#labels span')].find(el => el.textContent === name);
+    const rect = label.getBoundingClientRect();
+    const x = (rect.x + rect.width / 2) * gl.drawingBufferWidth / win.innerWidth;
+    const y = (1 - (rect.y + rect.height / 2) / win.innerHeight) * gl.drawingBufferHeight;
+    return {label, x, y};
+  });
+  for (const mode of ['none', 'core', 'hollow']) {
+    const knife = doc.querySelector('#knife');
+    knife.value = mode;
+    knife.dispatchEvent(new win.Event('input'));
+    await nextFrame(win);
+    const clear = pixel(0, 0);
+    for (const [i, {label, x, y}] of sites.entries()) {
+      const expected = mode === 'none' || (mode === 'core') === (i === 0);
+      const visible = label.getBoundingClientRect().right > 0;
+      check(visible === expected, `${mode}: ${label.textContent} visibility ${visible}`);
+      check((pixel(x, y) !== clear) === visible, `${mode}: pixel disagrees with ${label.textContent}`);
+    }
+    check(!gl.isContextLost() && gl.getError() === gl.NO_ERROR, 'Framebuffer read failed');
+  }
+  result.textContent = 'PASS: both labels and both pixels agree without a cut, keeping and removing the core';
+} catch (error) {
+  result.textContent = `FAIL: ${error.message}`;
+  throw error;
+}
+</script>

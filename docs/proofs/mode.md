@@ -1,0 +1,33 @@
+# HOST.MODE — one fixed advisory shape
+
+## Protocol fixed before scoring
+
+One model window covers two child streams (IDs 0 and 1). Each fresh receipt names its window, child, and a signed vote in common **budget-pressure points**: −1 suggests reviewing scope, +1 suggests optional exploration, 0 is neutral. The coarse charge is their sum `q` (−2…2). Missing, wrong-window or wrong-child input gives no advice and resets the controller to neutral; silence is not a zero vote. There is one proposal per modeled window. Votes, permission to inspect it, and its later outcome are separate fields.
+
+* **No change:** use the existing proposal path; issue no envelope.
+* **Ordinary hysteresis:** start in reflect. At ±2 switch to expand/compress, at zero return to reflect, at ±1 retain the previous mode.
+* **Pump:** start at `x=1`; take one experimental cubic Newton tick per aligned window. At `x≥1.35` expand, at `0<x≤0.8` compress, otherwise reflect (including a negative landing). Refused arithmetic resets to neutral and issues no advice. The cubic rule is fixed algebra; thresholds, tick cadence, price and semantics are policy assumptions, not consequences of golden or plastic.
+
+Compress nominates **one child proposal** for simplification review, never deletion. Expand offers one optional exploration slot. Reflect holds the proposal for one discriminating test. Each goes to the minimum-vote, maximum-vote, or largest-absolute-vote child respectively, ties by ID. The child checks its receipt identity, window and permission again; a refusal delivers no envelope. Every new window expires the old envelope. Protection here means permission *to request*, not evidence that an outcome will be good.
+
+All policies pay one unit for each of two attempted reads. Charge one for each switch between consecutive requested modes (including no-advice; start with none), one per accepted nomination or test, two per accepted expansion. In each child window the synthetic outcome separately labels unsafe change, expiring exploration opportunity, or warranted simplification review. An unsafe change without that child's test costs eight and counts as harm; an expiring opportunity without its expansion costs five and counts as a missed deadline; a warranted review without its nomination costs three. These are additive accounting units, not observed dollars. Untargeted siblings still count. A test does not itself remove code or issue a live hold. The fixture models a perfectly discriminating test; it does not estimate real test efficacy.
+
+**Adoption rule:** no more harms or missed deadlines than no-change in *every* regime, and total bill within 10% of the cheapest of the three causal policies in at least four of five regimes. At zero best bill only zero passes. Report maximum absolute excess cost separately. The regimes are quiet, burst, reversal, conflicting/noisy votes, and missing/stale receipts; start neutral in each and carry state within it. No fitted parameters or per-regime knobs. Historical releases without joined warrants, child votes and intervention outcomes are unknown, not training examples or successes. A model pass alone cannot authorize deployment.
+
+## HOST.MODE.M / HOST.MODE.G — what passes up, what must pass back down
+
+The two named child votes form an integer vector `(a,b)`. The collector reads `q=a+b`; all admissible pairs with the same sum form one fiber. In the real Euclidean algebra `Cl(2,0)` with unit orthogonal vectors `e₀,e₁`, encode `X=a e₀+b e₁` after calibrating both axes to pressure points. Multiplying by `e₀+e₁` gives scalar `a+b` and bivector `(a−b)e₀e₁`. Reading only the scalar erases the contrast. This is ordinary addition in another notation, not a new source of evidence. Keeping both sum and contrast recovers `(a,b)` by half-sum and half-difference on the integer image; neither recovers window identity or permission. A geometric mean would be undefined for some signed votes and would not implement this additive measurement.
+
+For example, `(-1,+1)` and `(+1,-1)` both reach the parent as zero, but an expansion slot belongs to child 1 in the first case and child 0 in the second. Keep the two tagged fine receipts or acquire fresh ones; don't direct the slot from `q` alone. A proposal in window `w` may affect at most one of the child items `(w,0)` and `(w,1)`. Only a matching current receipt and permission can accept its one-unit envelope; nobody falls back to a different child on refusal.
+
+The pump updates `x′=(2x³+1)/(3x²−q)` then decodes a mode. Starting at one, a zero charge followed by zero leaves `x=1`: reflect, ask child 0 for a test. A charge of two followed by the **same** zero gives `x=3`, then `55/27`: expand, offer child 0 an exploration slot. No golden or plastic attractor was assumed or fitted. The action differs because the parent retained history. A slot after the child's version changes and a test when the child lacks permission are both refused. A retained prior mode explains history dependence; it is not evidence that the requested action is warranted. `cargo run --locked --offline --features experimental --example mode_envelope` reads one aligned charge per line (`?` for an unusable receipt, `reset` for a new tape) and prints the no-change, ordinary and pump modes.
+
+## Model result: no-go
+
+These five designed tapes do not justify using the pump as a general controller. Its thresholds, tick cadence and prices are inputs, and each verdict under the adoption rule rests on a single tape. Compare a rule with **no memory** (act on each window's charge alone) and a **two-in-a-row latch** (change mode only after two readings agree). Keep the result to bounded advice.
+
+**Why the pump can lose a reversal.** A positive state is thrown below zero when the charge exceeds three times its square. From unity, charges `−2,−1,−2` reach `x≈0.483`; charge `+2` then lands on `x≈−0.942` ([DIAL.ENTRY.M](pump/entry.md#dialentrym), checked by `cargo test --locked --offline --features experimental --example pump_entry reversal_prefix`). While the state is negative the decoder above selects **reflect** (test), not expand, so an exploration opportunity is missed. Charge 2 lies above the fold `3/∛4 ≈ 1.88988`, where a negative resting value first exists; a pump driven by the vote mean (at most 1 in magnitude) never crosses it.
+
+The replay checks the prefix state, margin and landing against six-decimal references to absolute error below $5\times10^{-7}$; the decoder needs the landing's sign, not those decimal digits.
+
+**The sum hides disagreement.** A window whose two children vote +1 and −1 has the same charge as one where both abstain (HOST.MODE.M). A rule that should test on child conflict needs the contrast, not `q`.

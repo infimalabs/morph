@@ -1,0 +1,219 @@
+# Scale and its limits
+
+[Mathematical handbook](../../morph.md)
+
+<a id="kernel"></a>
+## The smallest useful calculus
+
+### Select a scale
+
+`CubicStep` selects the positive factor $r$ at charge $q\in[-2,2]$ and returns $r$ or $1/r$ according to orientation. [Proof and finite-precision boundary](../../proofs/cubic.md#proof)
+
+| $q$ | Forward factor | Reciprocal factor | Forward name |
+| ---: | ---: | ---: | --- |
+| −2 | 0.453397652 | 2.205569430 | Inverse supersilver |
+| −1 | 0.682327804 | 1.465571232 | Inverse supergolden |
+| 0 | 1 | 1 | Unity |
+| +1 | 1.324717957 | 0.754877666 | Plastic |
+| +2 | 1.618033989 | 0.618033989 | Golden |
+
+Ten labels give nine scalar actions; only unity coincides. A forward-only inverse needs $q'=-q/r$, which can be out of range. Flipping orientation keeps the charge. The contractions at $q=-1,-2$ give $1=r+r^3$ and $1=2r+r^3$ respectively; the latter counts two copies of $r$.
+
+### Beyond cubic stations: a chart, not another scalar action
+
+For $r^p=1+qr$ with fixed real order $p>1$, the inverse charge $Q_p(r)=r^{p-1}-1/r$ increases from $-\infty$ to $+\infty$ on $r>0$, since $Q_p'(r)=(p-1)r^{p-2}+r^{-2}>0$. Sender and receiver must agree on $p$.
+
+| Order $p$ | Log movement at fixed $q=1$ | Charge for $r=5/4$ | Charge for $r=4/5$ |
+| ---: | ---: | ---: | ---: |
+| 2 | 0.481212 | 0.45 | −0.45 |
+| 3 | 0.281200 | 0.7625 | −0.61 |
+| 4 | 0.199461 | 1.153125 | −0.738 |
+
+At **fixed charge**, order changes movement; at unity $d\log r/dq=1/p$. At **fixed factor**, the three charges for $r=5/4$ give the same scalar action, not the same calibration or inverse charge $Q_p(1/r)=-Q_p(r)/r^{p-2}$. With known $q$ and $r\ne1$, recover $p=\log(1+qr)/\log r$; at unity every order gives zero charge.
+
+At $p=1$ the range ends at 1, excluded. At $p=1/2$, $q=2/9$ gives two factors, $9/4$ and $9$, so the selector would need a branch policy. Near unity evaluate with `expm1((p-1)*x) - expm1(-x)` for $x=\log r$: at $p=3,q=10^{-20}$ the log is nonzero although the binary64 factor is one.
+
+Keep `LogScale` for the action and $p,q$ for its calibration. The extended chart neither lifts the public cubic bound nor establishes [integer-power closure](../phase/morphic-numbers.md).
+
+#### Integer ladders: when do exact splits buy legal blocks?
+
+For binary, Fibonacci and Padovan start with one, two or three ones and use $L_n=L_{n-i}+L_{n-j}$ for $(i,j)=(1,1),(1,2),(2,3)$. Splitting the first child gives three integer blocks of sizes $L_{n-2i},L_{n-i-j},L_{n-j}$. Rejoining needs their actual boundaries, not just equal capacity.
+
+`cargo run --locked --offline --example ladder_ranges` replays the shapes from [Linux `rust/kernel/gpu/buddy.rs`](https://github.com/torvalds/linux/blob/b6a9fa34ce4187cb69d3c588a4bbffc31ce5db8f/rust/kernel/gpu/buddy.rs#L11-L215), not kernel execution. The top of a 1-GiB arena admits an aligned 16-MiB block. In a separate 16-MiB range with $[0,4)$ and $[8,12)$ occupied, two 4-MiB blocks fit but a contiguous 8-MiB block does not. Page size is 4 KiB.
+
+| Result on the same requested shapes | Binary | Fibonacci | Padovan | Root `Weights::ends` |
+| --- | ---: | ---: | ---: | ---: |
+| 16 MiB at top (4,096 pages) | 1 block | refuse (+85 pages proposed) | refuse (+314) | 1 block |
+| 8 MiB scattered (2,048 pages) | 2 blocks | refuse (+1,146) | refuse (+114) | 2 blocks |
+| 8 MiB contiguous in the same holes | refuse | refuse | refuse | refuse |
+
+A success commits exactly the request; a refusal commits zero. All arms get the same intervals, block minimum and highest-end hint. The root cut supplies a partition, not a hole search. Smaller rungs cannot rescue the rejects because each required extent is already the minimum block.
+
+Without placement constraints, rounding requests of 1–4,096 pages up to a size class costs 2,794,155 excess pages for binary, 2,057,664 for Fibonacci and 1,306,919 for Padovan. Finer spacing saves waste on that workload, but a 1,081-page proposal cannot fit a 1,024-page hole. No allocator timing or general placement advantage follows.
+
+#### Which intervals can you recover after an unknown stop?
+
+Give each schedule six live counters: widths `1,2,4,8,16,32`, `1,2,3,5,8,13` and `1,2,3,4,5,7`. Width $w$ starts at multiples of $w$ and seals only on completion. At stop $H>0$ this costs $6H$ updates and $\sum_w\lceil H/w\rceil$ starts, including the initial six. A retrospective query needs access to sealed blocks; storage and retrieval are unpriced.
+
+For $[a,b)$ set $d(a)=0$; $d(t)$ is the minimum of $1+d(t-w)$ over available $w\mid t$ with $t-w\ge a$. This enumerates all legal last pieces. For length $n$ and largest width $W$, the count lies between $\lceil n/W\rceil$ and $\min(n,\lfloor n/W\rfloor+2(W-1))$, using complete $W$-blocks and unit ends.
+
+| Aligned schedule | Most pieces at stops 31 / 64 / 129 | Starts including retargets |
+| --- | ---: | ---: |
+| Dyadic | 8 / 10 / 12 | 62 / 126 / 258 |
+| Fibonacci | 9 / 13 / 18 | 72 / 144 / 290 |
+| Padovan | 9 / 13 / 22 | 78 / 157 / 315 |
+
+Dyadic wins the tested worst cases, but $[0,3)$ needs 2 / 1 / 1 pieces. The [independent interior-cut enumeration](../../../examples/atlas/interval_cover.rs) checks the optimum at stops 7, 11 and 13. Run `cargo test --locked --offline --features experimental --example atlas aligned_interval_covers_at_unknown_stop -- --nocapture`.
+
+### Move, divide, or observe
+
+A factor $m$ can move a quantity, $x\mapsto mx$, or specify odds for dividing a fixed budget. With odds 2:1, twelve hours split into eight and four; doubling both amounts preserves odds but doubles the budget. [Scale and undo](../../proofs/ratio.md) compose moves in log coordinates; [split](../../proofs/split.md#proof) normalizes positive odds. Demand, grant and actual spend remain different inputs.
+
+Quartering the charge label, using the quarter charge in the cubic, taking $m^{1/4}$, and reading a centered share are four different operations. Only $m^{1/4}$ preserves the four-step endpoint of the original factor.
+
+#### Where did the two halves come from?
+
+The [two-power identities](arithmetic.md#how-many-ways-can-two-powers-make-one) write the larger and smaller shares as $(\phi^{-1},\phi^{-2})$ or $(\rho^{-2},\rho^{-3})$. For general positive odds the centered share is half the [signed margin](../../proofs/split.md#proof). In split-complex coordinates with $j^2=1$, $x+jy$ has components $x+y,x-y$ in the idempotents $(1\pm j)/2$. For $x>|y|$, normalizing gives centered share $y/(2x)$; conjugation swaps the components and multiplying multiplies their odds. Normalization loses scale. At $x=0$ the sum vanishes; at $|x|=|y|$ a component is zero, so the positive finite-odds inverse does not apply.
+
+#### Reading and composing a centered split
+
+`cargo run --locked --offline --release --example quantity_return -- --centered` compares [the same legal endpoints](../../../examples/quantity_return/centered.rs) in left-anchored, half-centered and full-centered charts. Centered charts pick the nearer center on a tie, then the left site; doubling both distances never changes the result. The kernel rounds the **represented** cut to even on a tie.
+
+The [ordered golden and plastic triples](../recursive/oriented-shells.md#keep-the-labels-fixed) share a $2^{20}$ weight grid across arms; the first two weights are rounded and the last is the remainder. Over $N=0,\ldots,4096$ those triples and thirds have no interior ties at nonzero budgets, and all three conventions commute with reversal. The difference of two endpoint errors can exceed half a slot even though each cut is nearest.
+
+At $N=2$ and weights $(1,2,1)$, even ties return $(0,2,0)$ and centered ties $(1,0,1)$: both are symmetric. Equal halves at odd $N$ cannot be symmetric under any deterministic placement of the odd slot. Away from the center, nearer-center ties commute with reversal; parity can flip under reversal at odd $N$.
+
+Actual charge $q=1/2$ returns 3,515 of the counts 1–4,096 after nearest-even forward and reciprocal legs; relabeling $q=2$ as $1/2$ leaves its 2,531 returns unchanged. The command checks both legs against the cubic at half-integer boundaries. The other real roots change at $4q^3=27$; the positive branch stays simple.
+
+**Compose the split itself.** Write $u=(a-b)/2=(m-1)/(2(m+1))$. Reciprocation swaps $a$ and $b$, giving exactly $-u$. For two positive factors, multiplying their odds gives
+
+$$u\star v=\frac{u+v}{1+4uv}.$$
+
+For $|u|,|v|<1/2$, $1\pm2(u\star v)=(1\pm2u)(1\pm2v)/(1+4uv)>0$. So finite positive odds compose inside the interval. A binary64 endpoint may already be saturated: retain log odds if undo matters.
+
+The centered replay exposes two different losses: at display spacing $1/16$, both orientations at charges $-1/4,0,+1/4$ show zero; at two slots the largest indistinguishable group among 153 splits is 35 under even ties and 45 under centered ties. The display reads a setting, not the grant or its [next-request service bill](#does-a-centered-tie-buy-anything-on-the-next-request).
+
+#### Does a centered tie buy anything on the next request?
+
+`cargo run --locked --offline --release --example quantity_return -- --future` starts empty, hires two middle workers and serves two jobs. Then keep the even cut, move to the centered cut, or release. Only a worker in the requested lane can serve; jobs expire that tick, transfer is instant, and all arms finish empty. Charge 1 per worker-tick, start, move or stop, and 4 per miss. Each cut evaluates two endpoints once. These are prices, not measured time or energy.
+
+| Next requests on the 1:2:1 split | End-even: served / bill | Center: served / bill | Release: served / bill |
+|---|---:|---:|---:|
+| Two outside | 2 / 16 | 4 / 10 | 2 / 14 |
+| Two middle | 4 / 8 | 2 / 18 | 2 / 14 |
+| Outside then middle | 4 / 18 | 4 / 20 | 2 / 22 |
+| Two quiet ticks | 2 / 10 | 2 / 12 | 2 / 6 |
+
+Totals include the two common jobs. At one busy future tick, center minus even costs $10-16p$ for outside probability $p$; center wins only for $p>5/8$ (or $(10+h)/16$ with extra cost $h$). Golden and plastic controls give both rules $(1,1,0)$, four jobs and bill 19. No forecast or transfer delay was measured.
+
+Swapping the two busy ticks leaves the bill and final state but changes when service occurs. For 153 three-lane weights summing to 16, capacity zero merges every request; capacity two gives six outputs under either rule but 2,078 versus 2,460 colliding pairs. All 153 requests are distinct at capacity 16. Identification counts alone do not rank service bills.
+
+### Track a conserved quantity through a tree
+
+Multiply shares along an address; sum over its descendants to recover its mass. Regrouping changes local decisions: with equal forks, A gets $1/2$ in `A|(B,C)` and $1/4$ in `(A,B)|C`. Dependency edges, address order and budget ownership are not interchangeable. In a multi-parent graph, summing work items over paths can count one item twice; the host must name the conserved object.
+
+#### Regroup a frozen integer budget without moving its leaves
+
+One pixel, three ordered widths in the ratio **2:1:2**. Round in the root frame: cumulative target boundaries $2/5$ and $3/5$ become 0 and 1. **B gets the pixel.** Instead round separately at each fork: `(A,B),C` gives the pixel to the pair and then to A; `A,(B,C)` gives it to the pair and then to C. No half ties, changed weights or floating-point error. Three leaves and one unit suffice; two ordered leaves have no alternative binary grouping.
+
+Store root endpoints $e_i=\operatorname{roundEven}(Bs_i)$ from the ordered cumulative shares. Splitting $[e_i,e_j)$ at $e_k$ telescopes, so regrouping contiguous leaves keeps both capacity and addresses. Endpoint errors give a one-unit interval error bound relative to the **supplied** cuts. Reuse [`Weights::ends`](../../../src/split.rs) with [`Partition`](../../../src/partition.rs); a noncontiguous group needs a union of ranges.
+
+This is not an online grant: increasing the pixel budget above from one to two takes the middle leaf from one to zero. To count binary groupings that agree, recurse over the first split with the locally rounded child budgets, multiply the compatible child counts and sum; at a leaf require the root-frame allocation. At budget 17, weights $(2,1,2,4,1,4,2,1)$ give all $C_7=429$ groupings, not a workload frequency.
+
+#### Can a live word carry its own address?
+
+**One extra bit can serve the whole collection.** Keep ordered ends and each mark's leaf ID. All marks follow the same binary grouping of at least two leaves, with nonempty children and an actual grant using the [relative cut](checkpoints.md#can-this-checkpoint-outlast-its-promise) at each fork. With $D=2^{64}$, a mark originally at $s+x$ in a leaf of width $w$ finishes at $x$ or $D-w+x$: each fork translates its children to opposite word ends, canceling earlier origins. If $w\le D/2$ the high bit gives the end. Subtract its origin and [rank the offset](../../proofs/partition.md#address-bijection-locate-rank) at the original leaf. `CreditRange::rebase` translates between equal widths; it cannot recover payment history.
+
+Only one leaf can be wider than half. Its end is known if it is outer; otherwise both ends are possible exactly when all its live words lie in $[D-w,w)$. Group earlier and later leaves as L and R: `L|(M,R)` and `(L,M)|R` change only M's end. With widths $1,D/2+1,1$, live marks $D/2-1,D/2$ tie even if both outer marks are known. A cut after M's first word distinguishes their different opening offsets; one bit naming M's end resolves both. Moving the lower mark down one word rules out the top.
+
+If the writer still knows the ends, plain offsets suffice to retain opening ranks alone. Preserving both live words and opening offsets for $m$ labeled marks in an interior leaf gives $2w^m$ possibilities with repeats; one wide mark needs more than a word. Pair it with a mark in any second leaf of width $v\le w$, $v+w\le D$. Encode offsets $x,y$ and the two end bits in binary order as
+
+$$ (x,y),\quad (w+y,x),\quad (v+x,w+y),\quad (y,v+x). $$
+
+The four rectangles tile the square of side $w+v$ except $[v,w)^2$. Locate the rectangle, subtract its origin and undo the swap. The decoded wide end serves every other mark in that leaf. This packs a message, not a ledger update.
+
+[Replay](../../../tests/credit/exchange.rs) with
+`cargo test --locked --offline --no-default-features --features experimental-grants --test credit_handbook exchange::`.
+The nested case starts with $37^{12}$ positions and regroups a
+$16:12:9$ row at each level, checking rank and the next payment at each join.
+
+#### Who can own this unit if the weights are uncertain?
+
+One pixel with independent weights in $[1,2],[0,0],[1,2]$ can go to either outer cell, never the middle. Two separate bounds on the middle endpoints would invent a pixel between two copies of the **same** moving edge.
+
+For total $N>0$, rank $0\le r<N$, and before/at/after weights $A,B,C$, compare both real boundaries to $r+1/2$ under nearest-even rounding. Exclude all-zero weights. With $t=2r+1$, $s=2N-t$ and $D=sA-tC$, the cell owns $r$ precisely when
+
+| Parity of $r$ | Admissible $D$ |
+| --- | --- |
+| Even | $-sB < D \le tB$ |
+| Odd | $-sB \le D < tB$ |
+
+Use the upper endpoint of $B$: it widens the band, and a zero upper endpoint precludes ownership. For independently variable continuous weights the attainable $D$ fill $[sA_{\min}-tC_{\max},sA_{\max}-tC_{\min}]$. Intersect this interval with the band; the owning cell is definite only if it is the sole possibility. Coupling the outer weights in the example instead forces ownership by the last cell. This is exact normalization, not interval arithmetic for binary64 `Weights::ends`; the latter rounds the represented boundary.
+
+#### Index the *possible* owners, not a nominal partition
+
+For repeated queries with unchanged bounds, put $b=B_{\max}>0$ and let $R$ round to nearest, ties to even. Store the smallest start and largest exclusive end:
+
+$$L_i=R\!\left(N\frac{A_{\min}}{A_{\min}+b+C_{\max}}\right),\qquad
+U_i=R\!\left(N\frac{A_{\max}+b}{A_{\max}+b+C_{\min}}\right).$$
+
+Cell $i$ is possible iff $L_i\le r<U_i$. The two extrema need not occur together: fixing $B=b$, the inequalities say exactly that the closed attainable interval of $D$ reaches both sides of the parity-dependent band. Continuity gives a feasible realization. Drop zero weights and empty intervals first.
+
+The surviving starts and stops are each nondecreasing, so two upper bounds give `ids[upper_bound(stops,r) : upper_bound(starts,r)]`, where `upper_bound` finds the first entry greater than $r$. This costs $O(n)$ setup and up to three integers per cell; report $k$ owners in $O(\log n+k)$. A one-off query can scan; changing budget, bounds or order invalidates the index.
+
+For one pixel and $A\in[1,4], B=1/10,C=2$, both boundaries lie below $1/2$ at $A=1$ and above it at $A=4$. At $A=2$ they are $20/41$ and $21/41$: corner enumeration misses the middle owner. See [probability boxes](https://arxiv.org/abs/0808.2747) and [interval stabbing](https://courses.csail.mit.edu/6.851/spring10/scribe/lec04b.pdf); the result here is feasibility, not probability.
+
+<a id="maps"></a>
+## Which extension earns its place?
+
+Match the operation to what must survive. Log movement needs a positive factor; allocation also needs a budget and order; neither supplies labels, a shape or a sensor. A [tree count](arithmetic.md#what-the-two-measurements-remember) can retain depth and forget order. A [camera](cameras.md#camera-model) adds a physical projection and readout; algebraic invertibility alone does not survive finite resolution. A [worker decision](hosts.md) further needs outcomes, calibrated costs and authority. Those extra inputs are not consequences of the split.
+
+<a id="pisot"></a>
+## Genuine boundaries for golden and plastic
+
+A Pisot number is a real algebraic integer greater than one whose other conjugates lie strictly inside the unit disk. The least is plastic ([Siegel, 1944](https://doi.org/10.1215/S0012-7094-44-01152-X)); the least limit of **distinct** Pisot numbers is golden ([Dufresnoy and Pisot, 1953, pp. 107, 117–133](https://www.numdam.org/articles/10.24033/asens.1008/)). The [plastic star ladder](../../math/ladder/star.md#balance-the-dual-pair-rotation-unity-salem) approaches plastic from below with Salem rungs, which have conjugates *on* the circle. This is not Pisot accumulation. Among [real quadratic units](../recursive/six/parts.md) the minimum above one is instead golden.
+
+### What actually repeats below golden?
+
+Let $P'$ denote the limits of sequences of **distinct** members of $P$, and $S$ the Salem set. [Salem (1944)](https://doi.org/10.1215/S0012-7094-44-01111-7) proved $P$ is closed; his [1945 construction, §6](https://doi.org/10.1215/S0012-7094-45-01213-0) gives $P\subseteq S'$, not the reverse inclusion. [Dufresnoy and Pisot (1955), pp. 70 and 91–92](https://www.numdam.org/item/ASENS_1955_3_72_1_69_0/) classify all the Pisot numbers below golden and identify golden as isolated in $P'$. [Grandet-Hugot (1965)](https://www.numdam.org/item/ASENS_1965_3_82_1_1_0/) gives $\min P''=2$; [Amara (1966), p. 230](https://www.numdam.org/item/ASENS_1966_3_83_3_215_0/) recovers that minimum by describing the first-derived set below 2. Plastic is an isolated Pisot number but a Salem limit; golden is the first Pisot limit but not a limit of Pisot limits.
+
+Put $Q=x^2-x-1$. Siegel's lower ladders are $A_n=x^nQ+(x^2-1)$ and $B_n=x^nQ+1$; reverse just the sign of the tail for the corresponding upper ladders. Indices start at $n=1$. The lower $B_1=(x-1)^2(x+1)$ has no growing root; $A_1$ and the noncyclotomic part of $B_2$ both give plastic. $B_3=(x^2-1)(x^3-x^2-1)$ gives supergolden, which is also the [limit of the one-arm star $T_{2,4,k}$](../phase/salem/ladders.md#which-law-does-a-marked-end-repeat).
+
+**Root certificate.** On the unit circle $|Q(e^{it})|^2=1+4\sin^2t$, so each tail $H\in\{x^2-1,1\}$ satisfies $|H|\le |Q|$. Apply Rouché to $x^nQ\pm uH$ for $0\le u<1$ and take $u\uparrow1$: at most one root lies strictly outside the disk. Equality on the circle is possible only at $\pm1$ for the constant tail; discard these factors exactly. A sign change above 1 then gives the unique exterior root $r_n$, except for lower $B_1$. The remaining polynomial is a monic integer unit with one exterior root and all others strictly inside. It is irreducible: any other monic factor would have a nonzero integer constant with modulus below 1.
+
+At $r_n$, the next raw polynomial evaluates to $\pm(1-r_n)H(r_n)$. Thus the lower rungs increase and the upper rungs decrease, and none equals $\phi$. Writing $Q=(x-\phi)(x+\phi-1)$ gives the same limit from either side:
+$$r_n-\phi=\frac{\mp H(r_n)}{r_n^n(r_n+\phi-1)}.$$
+The gap tends to zero exponentially; in particular $\phi^n(r_n-\phi)\to\mp H(\phi)/\sqrt5$. This is convergence of one rate, not convergence of the full state or law.
+
+| Rank in $P$ | Rate (rounded) | Lower golden ladder membership |
+| ---: | ---: | --- |
+| 1 | 1.324718 | $A_1$, $B_2$ (plastic) |
+| 2 | 1.380278 | $A_2$ |
+| 3 | 1.443269 | $A_3$ |
+| 4 | 1.465571 | $B_3$ (supergolden) |
+| 5 | 1.501595 | $A_4$ |
+| 6 | 1.534158 | $B_4$ |
+| 7 | 1.545216 | $A_5$ |
+| 8 | 1.561752 | Neither: $x^3(x^3-2x^2+x-1)+(x-1)(x^2+1)$ |
+| 9 | 1.570147 | $B_5$ |
+| 10 | 1.573679 | $A_6$ |
+
+The [Rust certificate](../../../examples/pump_entry/pisot_ladders.rs) checks the root-count and order conditions through $n=40$, and uses exact polynomial division for membership. Both lower eighth rungs exceed $8/5$, which is above all ten listed numbers and excludes later matches. Supersilver is on neither golden ladder: it exceeds 2, and both upper ladders are below 2 from $n=2$ on; neither first rung is supersilver. It instead has [its own Salem ladder](../phase/salem/ladders.md#which-ladder-can-reach-supersilver). Silver $1+\sqrt2$ exceeds $9/4$, above all four golden ladders as defined here. Run `cargo test --locked --offline --features experimental --example pump_entry golden_pisot_ladders`.
+
+**For a mixed-rank beam:** use these ladders as a bounded generator of candidate laws, indexed by degree and exact coefficients, not a rule that snaps to the closest growth rate. Near an accumulation point a noisy or short record can admit several distinct laws. Require a recurrence residual and an independent held-out prediction; report ambiguity or no match when the data warrant it. A star, a Pisot recurrence and an observed beam can share a growth rate without sharing an operator. Golden is the first accumulation point in one particular set, not a universal generator.
+
+These are number-theoretic minima, not [typical frequencies or decision cutoffs](arithmetic.md#the-maxima-and-the-boundary-in-the-path-counts).
+
+### How many times can a Pisot limit be a limit?
+
+Golden is the first limit of Pisot numbers; $2$ is the first limit of those limits. The process continues through **every finite level**. [Boyd and Mauldin, *The order type of the set of Pisot numbers* (1996)](https://doi.org/10.1016/0166-8641(95)00029-1) give the real-line order of $P$ as the ordered sum $\sum_{n=0}^{\infty} a_n$, where
+$$a_0=1,\qquad a_{n+1}=a_n\cdot\omega+1+(a_n\cdot\omega)^*.$$
+Here $a_n\cdot\omega$ means consecutive copies of the previous block, indexed by the nonnegative integers. They approach a single center from below; the star reverses that whole order on the upper side. The upper golden ladder already gives a strictly decreasing sequence, impossible in an ordinal. So the order type is **not** $\omega^\omega$. Its Cantor–Bendixson **rank** is $\omega$: taking limits of distinct points leaves $P^{(n)}$ nonempty for every finite $n$, but $P^{(\omega)}=\bigcap_n P^{(n)}$ is empty. This differs from [tree stretches](../../math/ladder/trees.md#above-golden-every-number-is-a-limit), which retain a whole interval after two steps.
+
+**Approach 2 from above with limits, not just numbers.** From below, the [multinacci ceilings](../../math/ladder/star.md#the-law) increase to $2$. From above, let $P_m=x^m(x-2)-1$, $m\ge2$. Its exterior root $c_m$ satisfies $c_m-2=c_m^{-m}<2^{-m}$; increasing $m$ strictly decreases $c_m$, since $x^m(x-2)$ increases with both $x>2$ and $m$. The first three centers are supersilver, $2.10692\ldots$ and $2.05597\ldots$. The [forked-spine trees](../../math/ladder/trees.md#which-tree-reaches-every-reading-at-charge-minus-two) approach these same values by Salem rungs. To show that each is in $P'$, the rungs must instead be **Pisot**.
+
+Choose $H_m=x^{m-1}+1$. The identity that makes both sides work is
+$$|P_m(z)|^2-|H_m(z)|^2=|(z-1)(z^m+1)|^2,\qquad |z|=1.$$
+First, $z^m(z-2)-t$ has one exterior root for $0\le t<1$ by Rouché, since $|z-2|\ge1$. At $t=1$ equality is possible only at $z=1$, which is not a root. Now use $x^nP_m\pm tH_m$: for $t<1$ it too has one exterior root. Passing to $t=1$ cannot create another strictly exterior root by continuity. Any unit-circle roots at equality have $z=1$ or $z^m=-1$; these are roots of unity, not conjugates of an exterior root. For $n\ge m$ each monic rung is negative at $2$ and positive at $3$. Its one exterior root is therefore real and Pisot.
+
+At that root $r$, $P_m(r)=\mp H_m(r)/r^n$, so the plus rung lies below $c_m$ and the minus rung above it. The next rung evaluates there to $\pm(1-r)H_m(r)$: the lower roots rise strictly and the upper roots fall strictly. Both converge to $c_m$, since $2<r<3$ bounds $H_m(r)$ for fixed $m$ while $r^n$ grows. This proves the two-sided approach for all $m\ge2$, not just three plotted centers. Replay the coefficient identity and sign certificates for $2\le m\le8$, $m\le n\le40$ with `cargo test --locked --offline --features experimental --example pump_entry pisot_limits_above_two`.

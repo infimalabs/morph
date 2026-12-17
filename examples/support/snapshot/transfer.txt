@@ -1,0 +1,17 @@
+Tray A: pack.
+Tray B: route to bay 7.
+Tray C: split modules into two cartons; move the lighter carton on the upper rail.
+Tray D: stop.
+Tray E: inspect the stop and release the latch.
+Tray F: carry three spacers to the lower shelf; return the empty carrier.
+Tray G: ready.
+Tray H: clear.
+Tray I: reserve a cart for the straight rail and share the lift across both routes.
+Tray J: seat the clips.
+Tray K: wait and inspect.
+Tray L: route to bay 4.
+Tray M: load three cartons and send the empty tray back to staging.
+Tray N: stop.
+Tray O: ready.
+Tray P: route to bay 2.
+Tray Q: return the empty carrier to staging.

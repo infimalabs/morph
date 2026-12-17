@@ -1,0 +1,34 @@
+# Detection in noise and changes in gain
+
+[Sensing](../sensing.md) · [Math index](../README.md) · [Tags G, U, M, I](../sensing.md#which-advantage-comes-from-where)
+
+Detecting a known shape in recorded noise and measuring how a response changes when you drive an input are different experiments. The first needs a noise model; the second needs a synchronized input and a known switch time.
+
+## Matched read and the cost of noise
+
+**G.** For a known nonzero shape $s$ added to centered noise of positive-definite covariance $C$, the normalized read $T=s^\top C^{-1}y/\sqrt{s^\top C^{-1}s}$ has variance 1 **under that covariance**, and mean shift $d=\sqrt{s^\top C^{-1}s}$. White noise of standard deviation $\sigma$ gives $d=\|s\|/\sigma$. Imposing exact rejection is a different problem: on five words the row $(1,0,-1,-1,1)$ returns the oldest golden value for *all* golden seeds while cancelling *all* plastic seeds. It has squared norm 4 and response 1 on $(1,1,2,3,5)$, itself of squared norm 40. At equal gain on the unit-energy shape its white-noise variance is $4\cdot40=160$ times the matched read's: variance, not amplitude, and not a universal noise floor.
+**Check (em electrode motion, 16 words).** Covariance and thresholds were estimated on the first minute. The best shape from each law gains 33–36 dB over the white model; alternating signs gain 35.5 and a constant loses 11.8. On the next minute, the frozen plastic detector fires on 14 of 1,350 disjoint unmodified blocks, versus 1,342 for an aligned digital injection of 3 counts RMS. At the same full-template amplitude, reversing the shape gives 9 triggers, delaying one tick gives 2; mismatch does not mean zero triggers. The alternating control goes from 16 unmodified to 1,343 aligned. Naming instead of detecting the best shape costs a modeled 2.1 dB for unity, 3.2 for plastic and 15.9 for the golden cubic against its nearest rival. [Detection and negative controls](../../proofs/frame/waveform.md#does-the-sixth-tick-prediction-hold-on-a-measured-waveform) · [replay](../../../examples/frame_rulers/interval/whiten.rs).
+**Limit.** The depth comes from the noise spectrum, not the law. This is a digital replay under a fitted model, not a physical detection.
+
+At half that amplitude, 1.5 counts RMS, the alternating and plastic detectors, each against its own injected shape, trigger on 1,061 and 738 of 1,350 blocks; the uninjected controls are the 16 and 14 above. This compares two signals under one calibration rule, not two detectors finding the same signal.
+
+## Inject a background to read a change
+
+Suppose the instrument measures $y_t=B_t+\beta p_t+\mathbf1_{t\ge11}(a+g p_t)$ at ticks 0–12. The nuisance $B$ is an unknown [quartet history](../recurrences/separation.md#separate-four-added-histories); the input $p$ is chosen and synchronized. At the **known** boundary, $a$ is an additive step and $g$ a change in coupling to the input. Eleven is the number of initial counts, not eleven sinusoidal tones. This models instantaneous coupling, not an unknown plant with memory.
+
+Apply the quartet check to the two overlapping windows, obtaining $r_0,r_1$. Define $U(y)=r_0,\ V(y)=r_1+5r_0$. These are just the two observed counts minus the forecasts from the first eleven: the last two check weights are $-5,1$. They cancel $B$ without learning its sources. Their difference is
+
+$$V(y)-U(y)=\beta[V(p)-U(p)]+g(p_{12}-p_{11}).$$
+
+Two drive choices at peak one, both ending in $(-1,+1)$, illustrate the cost of the question. Unlisted ticks have zero drive.
+
+| Quantity wanted | Negative pulses | Positive pulse | What the read gives |
+|---|---|---|---|
+| Gain change only | 3, 11 | 12 | $U(p)=V(p)=-2$. Differencing cancels the unknown steady gain $\beta$: $g=(V-U)/2$. Offset remains confounded with $\beta$. |
+| Gain change **and** offset step | 1, 5, 6, 11 | 12 | $U(p)=V(p)=0$: the drive itself is a quartet history on this segment. The same difference gives $g$; the half-sum gives $a$. |
+
+These conditions are necessary for unrestricted gains: the first eleven samples fit an arbitrary quartet background, so all remaining information is the pair $(U,V)$. An unknown offset moves it along $(1,1)$; the unknown steady gain moves it along $(U(p),V(p))$. To recover $g$ the latter must be parallel to the former or zero; to recover both $g$ and $a$ it must be zero. In experimental-design terms these are two measurements left after removing eleven nuisance coordinates, not an extra sensor channel.
+
+At full two-count swing the costs (three and five nonzero ticks) are minimal over ternary drives on this **finite** frame: fix the final pair by sign and check all $3^{11}$ prefixes. A constant drive confounds offset with gain. A disturbance that changes *in proportion to the pilot* is indistinguishable from coupling on one exposure. Reversing the pilot on a repeat can reject a repeatable additive disturbance; it costs a second synchronized trial with the same background.
+
+**Precision costs.** The checks share eleven samples. Expanding $V-U$ on the thirteen raw counts gives absolute weight sum 116 and squared weight sum 1788. At swing two the sharp peak error on $g$ is $58e$ for sample errors bounded by $e$; its variance is $447\sigma^2$ for independent errors of variance $\sigma^2$. If the two baseline predictions are independently known without error, direct subtraction and the same half-difference cost only $e$. With a continued lawful pilot and a permanent step the check returns to zero once its window is wholly past the change: it reports the transition, not the new steady level. [Signed replay, pulse search and ambiguity control](../../../examples/frame_rulers/coupling.rs).

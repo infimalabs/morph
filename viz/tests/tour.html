@@ -1,0 +1,175 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Tour replay</title>
+<pre id="result">Building the first scene…</pre>
+<iframe title="Tour under test" width="800" height="480"></iframe>
+<script type="module">
+// Follow the shipped links. A second settings decoder here would not test
+// the defaults, URL restoration, or scene summaries that visitors see.
+const result = document.querySelector('#result');
+const frame = document.querySelector('iframe');
+const nextFrame = win => new Promise(resolve => win.requestAnimationFrame(resolve));
+const paths = text => text.match(/\b\w+(?:::\w+)+\b/g) ?? [];
+function check(condition, reason) {
+  if (!condition) throw new Error(reason);
+}
+
+try {
+  const loaded = new Promise(resolve => frame.addEventListener('load', resolve, {once: true}));
+  frame.src = '../';
+  await loaded;
+  const win = frame.contentWindow;
+  const until = performance.now() + 30_000;
+  while (!win.morph?.state) {
+    check(performance.now() < until, 'Viewer did not start. Serve this page with trunk serve --release.');
+    await nextFrame(win);
+  }
+  const tour = win.document.querySelector('#tour');
+  const stops = [...tour.querySelectorAll('ol li a')];
+  check(stops.length && tour.querySelector('.note').textContent.trim().startsWith(`${stops.length} pictures `), 'Tour count disagrees with its list');
+  for (const [index, stop] of stops.entries()) {
+    const name = stop.textContent;
+    result.textContent = `${index + 1}/${stops.length}: ${name}`;
+    if (win.location.hash !== stop.hash) {
+      const followed = new Promise(resolve => win.addEventListener('hashchange', resolve, {once: true}));
+      stop.click();
+      await followed;
+    }
+    await nextFrame(win); // The page queued its rebuild in the hashchange handler.
+    const state = win.morph.state();
+    check(stop.getAttribute('aria-current') === 'step' && !state.stale, `Not restored: ${stop.hash}`);
+    check(state.points + state.lines > 0, `Empty scene for ${name}: ${state.summary}`);
+    const shown = new Set(paths(state.summary));
+    for (const call of paths(name)) {
+      check(shown.has(call), `${stop.hash} names ${call}, but the scene says:\n${state.summary}`);
+    }
+  }
+  // Return through the address bar, not through a second settings decoder.
+  // Golden and the plastic clock are still turns, not the fixed disk.
+  const disk = async source => {
+    const followed = new Promise(resolve => win.addEventListener('hashchange', resolve, {once: true}));
+    win.location.hash = `source=${source}&chart=disk&to=none&dots=4096&pose=top`;
+    await followed;
+    await nextFrame(win);
+    const state = win.morph.state();
+    check(!state.stale && state.points === 4096 && state.pose === 'top', `Not restored: ${source}`);
+    check(win.document.querySelector('#source').value === source, `Wrong source: ${source}`);
+    return Array.from(state.sample).join(',');
+  };
+  const fixed = await disk('plastic-disk');
+  check(win.morph.state().summary.includes('quasicrystal::plastic_disk(n)'), 'Missing fixed disk');
+  const golden = await disk('golden');
+  const clock = await disk('plastic');
+  check(new Set([fixed, golden, clock]).size === 3, 'Distinct disk addresses drew the same sample');
+  check(await disk('plastic-disk') === fixed, 'Fixed disk sample changed after a round trip');
+  // A broken link must not start an animation in another view, or leak
+  // its settings when the visitor chooses Lab.
+  const navigate = async hash => {
+    const changed = new Promise(resolve => win.addEventListener('hashchange', resolve, {once: true}));
+    win.location.hash = hash;
+    await changed;
+    await nextFrame(win);
+    return win.morph.state();
+  };
+  // Discarding an unavailable turn must not discard the path it selected.
+  const path = () => win.document.getElementById('compose').value;
+  const half = 'chart=disk&to=torus&bend=0.5&dots=128';
+  const shape = await navigate(`${half}&steady=0`);
+  const cleaned = win.location.hash;
+  check(path() === '1' && !cleaned.includes('steady='), 'Rejected turn lost One sweep');
+  await navigate('chart=circle&to=disk&steady=low&dots=128');
+  check(path() === '1' && win.document.getElementById('steady').value === 'low', 'Lost legacy turn');
+  const replay = await navigate(cleaned);
+  check(path() === '1' && String(replay.sample) === String(shape.sample), 'Cleaned link changed the sweep');
+  for (const choice of ['straight', '0']) {
+    await navigate(`${half}&compose=${choice}&steady=0`);
+    check(path() === choice && !win.location.hash.includes('steady='), 'Turn overrode explicit path');
+  }
+  // A tilt-only edit leaves the disk picture and its cost unchanged.
+  // Its announcement and the next trip to the ball must still change.
+  const edit = async (id, value) => {
+    const field = win.document.getElementById(id);
+    field.value = value;
+    for (const kind of ['input', 'change']) field.dispatchEvent(new win.Event(kind, {bubbles: true}));
+    await nextFrame(win);
+    return String(win.morph.state().camera);
+  };
+  const comparisons = stops.filter(stop => stop.hash.includes('neighbors='));
+  check(comparisons.length === 1, 'Expected one Radius test');
+  const [radius] = comparisons;
+  await navigate(radius.hash);
+  const pin = () => win.document.getElementById('retained').textContent;
+  check(pin().startsWith('Arrival 0 ') && pin().includes('outsider tied'), 'Expected the shared disk centre');
+  await edit('bend', '0.99');
+  check(pin().includes('8/8 still nearest') && pin().includes('Radius fits'), 'One sweep lost the gap');
+  await edit('compose', '0');
+  check(pin().includes('8/8 still nearest') && pin().includes('No radius'), 'In stages lost the tie');
+  await edit('bend', '1');
+  win.document.getElementById('next-dot').click();
+  await nextFrame(win);
+  const shared = win.location.hash;
+  check(pin().startsWith('Arrival 8 ') && shared !== radius.hash, 'Next point here did not save arrival 8');
+  await navigate(radius.hash);
+  await navigate(shared);
+  check(pin().startsWith('Arrival 8 '), 'Shared address restored the position but lost the arrival');
+  const tilt = () => win.document.getElementById('turn-note').textContent;
+  const diskAuto = await navigate('chart=circle&to=disk&bend=0.5&compose=1&dots=128&pose=front');
+  check(/Auto.*Low energy/.test(tilt()), 'Auto did not name the disk tilt');
+  check(await edit('steady', 'low') === String(diskAuto.camera), 'Locking Low energy moved the disk');
+  check(!tilt().includes('Auto') && tilt().includes('Low energy'), 'Still announcing Auto after locking the tilt');
+  const ballLow = await edit('to', 'ball');
+  check(tilt().includes('numerical'), 'Lost the explicit ball tilt');
+  check(await edit('steady', 'auto') !== ballLow, 'Auto kept the numerical ball tilt');
+  check(/Auto.*Constant angular speed/.test(tilt()), 'Auto did not follow the ball');
+  await edit('to', 'disk');
+  check(/Auto.*Low energy/.test(tilt()), 'Auto did not follow the disk back');
+  const coordinates = ({sample}) => String(sample.filter((_, i) => i % 6 < 3));
+  const colors = ({sample}) => String(sample.filter((_, i) => i % 6 >= 3));
+  const pairChoice = win.document.querySelector('#paint option[value=pair]');
+  for (const chart of ['disk', 'ball']) {
+    const address = `source=golden&chart=${chart}&to=none&dots=128`;
+    const owner = await navigate(`${address}&paint=owner`);
+    const pair = await navigate(`${address}&paint=pair`);
+    check(pairChoice.hidden && String(pair.sample) === String(owner.sample),
+      `Golden ${chart} offered a redundant paint or drew different dots`);
+    check(win.document.querySelector('#paint').value === 'pair' && win.location.hash.includes('paint=pair'),
+      `Opening Golden ${chart} lost the saved paint`);
+  }
+  await edit('source', 'seven');
+  check(win.document.querySelector('#source').value === 'seven' &&
+    !pairChoice.hidden && win.morph.state().summary.includes('color pair') && win.location.hash.includes('paint=pair'),
+    'Leaving Golden lost the saved paint or kept hiding it');
+  const plasticPair = await navigate('source=plastic&chart=ball&to=none&dots=128&paint=pair');
+  check(win.document.querySelector('#source').value === 'plastic', 'Plastic link opened a different layout');
+  check(!pairChoice.hidden && plasticPair.summary.includes('color pair') && win.location.hash.includes('paint=pair'),
+    'Opening Plastic lost the saved paint or kept hiding it');
+  await edit('paint', 'owner');
+  const plasticOwner = win.morph.state();
+  check(coordinates(plasticPair) === coordinates(plasticOwner) && colors(plasticPair) !== colors(plasticOwner),
+    'Plastic Pair did not change only the colors');
+  await edit('depth', '1');
+  await edit('paint', 'nested');
+  check(String(win.morph.state().sample) === String(plasticOwner.sample), 'Depth 1 differs from Owner');
+  await edit('depth', '2');
+  const nested = win.morph.state();
+  check(coordinates(nested) === coordinates(plasticOwner) && colors(nested) !== colors(plasticOwner),
+    'Depth 2 did not change only the colors');
+  await edit('paint', 'pair');
+  const savedPair = win.location.hash;
+  await navigate('source=golden&chart=ball&to=none&dots=128&paint=pair');
+  const reopenedPair = await navigate(savedPair.slice(1));
+  check(String(reopenedPair.sample) === String(plasticPair.sample), 'Following saved Pair changed the dots');
+  for (const view of ['missing', '%ff', '']) {
+    const state = await navigate(`view=${view}&pace=6&dots=256&view=lab`);
+    check(!state.view && state.points + state.lines === 0, 'Unavailable view drew a picture');
+    check(win.document.querySelector('#notice').textContent.includes('unavailable'), 'Missing notice');
+    check(win.document.querySelector('#pace').value === '0', 'Unexpected playback');
+  }
+  const line = await navigate('chart=line&to=none&dots=32');
+  check(line.view === 'lab' && line.points === 32, 'Could not return to Lab');
+  result.textContent = `PASS: ${stops.length} Tour stops`;
+} catch (error) {
+  result.textContent = `FAIL: ${error.message}`;
+  throw error;
+}
+</script>

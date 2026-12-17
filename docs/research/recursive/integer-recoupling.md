@@ -1,0 +1,259 @@
+# Change the tree without reopening the sensors
+
+Can a receiver switch from `((A B) C)` to `(A (B C))` after the three sensor blocks have gone offline? Yes, given the two integer details, the masses and the parent’s rounding phase. Without that phase, identical details can require different answers. Unlike the [real weighted Haar basis](../handbook/transport.md#a-reversible-exchange-of-neighboring-values), the integer predictor rounds at each split. The rotation is reversible, not orthogonal.
+
+## Ask another question of the same ball
+
+Suppose a spherical tank holds material at constant heat capacity per
+volume. Read the mean temperature rise of each shell, centre out. Use
+$u=(r/R)^3$ so that widths count volume, not radius. Split each interval
+into $A,B,C$ with fractions $t^3,t^4,t^5$ where $t=1/\rho$. Repeat
+inside each child. The following filters ask for the heat in the inner
+two regions, the middle region alone, then just the fourth shell:
+
+```sh
+cargo run --locked --offline --example recouple -- --plastic \
+  2,3,4,5,6,7,8,9,10 1,1,1,1,1,1,0,0,0 0,0,0,1,1,1,0,0,0 0,0,0,1,0,0,0,0,0
+```
+
+Multiply each `score` by total heat capacity. The first list is the
+signal; each later list gives one signed weight per shell. Use a power
+of three entries, all signed 16-bit integers. Each score is the sum of
+volume fraction × signal × weight. The triple in $(1,\rho,\rho^2)$ is
+exact; `approx` can lose digits to cancellation.
+
+Start with the whole mean. The first request reads just the difference
+of means `AB|C`. The next reads `A|B`. **The fourth shell now costs no
+new reading**, even though neither filter singled it out. The two
+differences and the whole mean determine the means of A, B and C. Inside
+B the three integer readings $x,y,z$ are already in its exact mean:
+
+$$M=t^3x+t^4y+t^5z \quad\Longrightarrow\quad \rho^5M=z+y\rho+x\rho^2.$$
+
+Read the last coefficient for the innermost shell of B. This uses three
+integer coordinates, not one rounded temperature. It cannot decode nine
+shells from the whole mean: a unit pulse in AB (second shell) or BA
+(fourth) contributes the same $t^7$ to the whole, but only BA heats B.
+
+The [reader](../../../examples/recouple/plastic.rs) uses packets of the
+form $\rho^5M$. A filter on the last three cells weights each
+coefficient separately by its filter value and absolute volume fraction.
+Pass these integer-linear maps up the tree. If $U$ is a parent packet,
+$D$ the left packet minus the right and $p$ the left fraction, the child
+maps $L,R$ contribute
+
+$$L(U+(1-p)D)+R(U-pD)=(L+R)(U)+L(D)-(L+R)(pD).$$
+
+Pass up $L+R$ and request the gap only if its map is nonzero on some
+basis vector. The order matters: selecting one coefficient after scaling
+by $p$ need not give $p$ times the selected coefficient.
+
+At each remaining triple, let $D,d$ be the packet gaps `A|BC`, `B|C`. The alternative
+gaps `A|B`, `AB|C` are $e=D-t^3d$ and $E=d+t^2e$. These two subtractions
+and additions implement the [weighted Haar turn](../handbook/transport.md#a-reversible-exchange-of-neighboring-values)
+without square roots. In unit-length coordinates the squared rotation
+entries are themselves the plastic split $t,t^5$. The reader chooses
+the grouping that needs fewer gap replies at first use, then sticks to
+it locally and reuses each reply for this frozen signal.
+
+This counts requested packets, not work or bytes. For $N\ge3$ the producer
+scans all shells once and stores $N/3$ triples: the root and $N/3-1$
+differences. That is still $N$ integer coordinates, potentially wider
+than the input. The reader scans each filter; dense filters can request
+every difference. For one known filter, sum the products directly. Unlike
+the rounded predictor below, the shells here have ideal plastic masses.
+
+## A rounded prediction with an exact inverse
+
+A frozen block has positive integer mass $w$ (sample count) and signed integer moment $S$ (sum of readings). For a left child of mass $a$ and sum $X$, store
+
+$$P(S,a,w)=\left\lfloor Sa/w\right\rfloor,\qquad e=X-P(S,a,w).$$
+
+The parent stores its **sum**, not a mean rounded to the sample type. Recover the left sum as $P+e$ and the right as $S-P-e$. Given masses and shape, the root sum and one detail per split are in bijection with all leaf sums. This is an integer prediction/residual construction; [integer lifting transforms precede it](https://www.sciencedirect.com/science/article/pii/S1063520397902384). Here the question is which state must travel through a **change of tree**, not who invented reversible prediction.
+
+For masses $a,b,c$ and $W=a+b+c$, write $S=kW+r$, $0\le r<W$. Adding a common integer level $k$ to each sample translates every block moment by its mass times $k$. Its predicted left sum translates by exactly $ka$, so **each detail is invariant under this translation**. To rotate `((A B) C)` to `(A (B C))`, take the old details $e_{AB|C},e_{A|B}$ and work entirely at phase $r$:
+
+$$u=P(r,a+b,W)+e_{AB|C},\quad x=P(u,a,a+b)+e_{A|B},$$
+$$e_{A|BC}=x-P(r,a,W),\qquad e_{B|C}=u-x-P(r-x,b,b+c).$$
+
+Here $u,x$ are the translated sums of $AB,A$. All other details, including descendants of $A,B,C$, stay untouched. The reverse recovers $x$ from the new root detail and $u-x$ from its right child. Each step is a bijection on the same labeled sums. Consequently **any two sequences of rotations that end in the same tree give identical registers**. Computing the local sum for a deep rotation costs a path from the nearest cached ancestor; the rotation itself has constant cost. Replacing the root residue by zero everywhere is not valid.
+
+For example, `(((AB)C)D)` reaches `(A(B(CD)))` in two rotations through `((AB)(CD))` or in three through `((A(BC))D)` and `(A((BC)D))`.
+
+## How much of the total must travel?
+
+For three or more leaves with **unrestricted integer sums**, keep $S\bmod (W/g)$, where $W$ is the total mass and $g$ the gcd of the leaf masses $w_i$. These $W/g$ labels are necessary and sufficient to recover the details in every ordered regrouping. The label depends only on the total; the receiver knows the masses, starting tree and exact details. This is not a bound on codes chosen *after* inspecting the details. One or two leaves admit no rotation, so need no label. Recovering absolute sums still requires the full total.
+
+**Sufficiency.** Adding $w_i/g$ to each leaf sum raises the total by $W/g$. At every split the left sum and its prediction rise by the same integer. Use any representative of the residue to rotate.
+
+**Necessity.** Suppose two totals share a label. Decode the same starting details at both totals. Every regrouping must give equal details. Put each proper prefix to the left of the root in turn: its sum shifts by the difference of two root predictions, independent of the starting details. Subtract consecutive prefix shifts to get fixed leaf shifts.
+
+Make adjacent leaves of masses $a,b$ siblings. Write $u,v$ for their shifts and $m=a+b$. Their combined sum $t$ can be any integer because a third leaf can absorb the balance. Equality of their detail gives
+
+$$P(t+u+v,a,m)-P(t,a,m)=u.$$
+
+Iterate $m$ times: $m u=P(t+m(u+v),a,m)-P(t,a,m)=a(u+v)$, so $u/a=v/b$. The shift vector is integral and proportional to the masses, hence an integer multiple of the primitive vector $(w_i/g)_i$. The totals must agree modulo $W/g$.
+
+**One more rotation costs one bit.** With masses $(28,20,10,6)$ the move `((AB)(CD))` → `(A(B(CD)))` treats $CD$ as one block. The three masses $(28,20,16)$ give $64/4=16$ labels: these are the only two three-block shapes, and the internal detail of $CD$ can be held fixed at any block sum.
+
+Continue to `(A((BC)D))`. For every integer $S$, the leaf sums $(S,0,0,0)$ and $(S+7,5,2,2)$ agree in detail through the first move: the three blocks shift by $(7,5,4)$ and the $CD$ prediction rises by $\lfloor 4\cdot10/16\rfloor=2$. But the new $B|C$ detail is zero versus $5-\lfloor 7\cdot20/30\rfloor=1$. This separates the two residues modulo 32 inside **each** class modulo 16. Since $64/2=32$ labels suffice for every tree, five bits are exact for this path.
+
+### What if only the new root matters?
+
+At masses $(1,2,2)$ the sender can label the total with **two bits
+instead of three**. Group the residues modulo five as $\{0,1\}$,
+$\{2,3\}$ and $\{4\}$, using Euclidean residues even for negative
+totals. This buys the new root detail, not the child. The sender knows
+the masses but not the old details; the receiver knows both.
+
+Write $u=e_{AB|C}$ and $v=e_{A|B}$ for the old details, $m=a+b$,
+$W=m+c$ and $r=S\bmod W$. Substitute the reconstructed $AB$ sum
+$u+\lfloor mr/W\rfloor$ into the prediction for $A$, then subtract
+the new root prediction. The answer is
+$$
+v+\left\lfloor\frac{au+h}{m}\right\rfloor,\qquad
+h=a\lfloor mr/W\rfloor-m\lfloor ar/W\rfloor.
+$$
+Each distinct $h$ needs its own label. Given $h<h'$, choose
+$au\equiv-h'\pmod m$, possible since $d=\gcd(a,m)$ divides $h'$.
+The larger offset lands on a multiple of $m$ and the smaller falls
+strictly below it. Unrestricted leaf sums admit this same $u,v$ at
+either total.
+
+**Count without scanning the totals.** Put $A=a/d$, $M=m/d$ and
+$N=W/\gcd(W,d)$, the number of labels for both details. The fractional
+part $x$ of $dr/W$ runs through the grid $i/N$, $0\le i<N$. Then
+$h/d=A\lfloor Mx\rfloor-M\lfloor Ax\rfloor$. This names the floor
+pair uniquely: reduce modulo $M$ to recover the first floor since
+$A,M$ are coprime, then solve for the second. Both floors increase
+by at most one per step since $N>M>A$. Start with $M$ labels. For
+each $1\le j<A$, set $i=\lceil jN/A\rceil$ and add one exactly when
+$\lfloor M(i-1)/N\rfloor=\lfloor Mi/N\rfloor$: the second floor
+changed alone. This takes $A-1$ comparisons and constant space.
+
+**Price the label.** A dense index needs an agreed ordering. One
+option is to merge the two lists of jumps once, storing each run start
+and its offset. The sender finds the predecessor of $(dS\bmod W)/\gcd(W,d)$
+by binary search; the receiver looks up the offset and takes one floor.
+Without a table, send $h/d$ shifted by $A-1$. It lies in $[0,M+A-2]$
+because $h/d=M\{Ax\}-A\{Mx\}$ (braces denote fractional parts).
+That costs at most one bit over the minimum since at least $M$ labels
+are needed. The sender takes two floors, directly on $S$ since whole
+periods cancel. Sending $S\bmod N$ instead takes one remainder and
+leaves three floors for the root or four for both details. Keep that
+residue if the child may be requested; even for the root, saving
+labels need not save a whole bit or a machine word.
+
+At $(1,1,5)$, testing both outputs on $-1\le u\le1$, $-1\le v\le2$
+sees only six classes. Extending $v$ through four reveals all seven.
+One disagreement rules out a merge; a short search cannot certify it.
+Replay the signed leaf comparisons and jump count with
+`cargo test --locked --offline --example recouple one_split`.
+
+### Which second question breaks every root tie?
+
+Return to `((AB)(CD))` with masses $(28,20,10,6)$. Write the starting
+details as $u$ at the root, $v$ at $A|B$ and $w$ at $C|D$. For total
+$S$ put
+$$
+p=\lfloor3S/4\rfloor,\qquad q=\lfloor7S/16\rfloor,\qquad j=7p-12q.
+$$
+**For just the root of `(A(B(CD)))`, 13 labels suffice.** The answer
+is $v+\lfloor(7u+j)/12\rfloor$. Different offsets separate by the
+threshold argument above. Modulo 16, $j$ runs through every integer
+from $-3$ to $9$, repeating only at $(0,1),(8,9),(12,13)$. These are
+all the merges, with the same classes repeated 16 higher. A sufficient
+modulus must itself be a period, so its gcd with 16 is a period too.
+No proper divisor has room for 13 classes.
+
+**Add only the $B|C$ detail in `(A((BC)D))` and all 32 labels are
+necessary.** Take two distinct representatives in $0,\ldots,31$ in
+increasing order with the same $j$. Then $(\Delta p,\Delta q)=(12k,7k)$
+for $k=0$ or $1$. The sum of $AB$ is $p+u$ and the sum of $A$ shifts by
+$\Delta q$, so $B$ shifts by $5k$. The requested detail is
+$\lceil(B-2C)/3\rceil$, writing letters for sums.
+
+- For $k=1$ the numerator changes by an odd integer, whatever $C$ does.
+- For $k=0$ the totals are consecutive. Pick $u$ to make the first
+  $CD$ sum one. The second is two, so $C=\lfloor5(CD)/8\rfloor+w$
+  increases by one while $B$ stays fixed.
+
+In either case varying $v$ subtracts the same integer from both
+numerators. Set the smaller to zero to separate the ceilings. A shift
+of 32 preserves every detail by the primitive translation above.
+
+**Keep the residue.** For the root, $j+3$ takes four bits just like
+$S\bmod16$. It moves two floors to the sender, leaving one at the
+receiver; the residue costs a remainder and three receiver floors.
+If the second question may follow, send $S\bmod32$ at once. Five
+receiver floors give $p,q,A,C$ and the final contrast; no intermediate
+tree is needed. Replay all residue pairs with
+`cargo test --locked --offline --example recouple requesting_the_inner`.
+
+## Run the comparison
+
+```sh
+cargo run --offline --release --example recouple -- 2 -1 3 5
+```
+
+The [Rust example](../../../examples/recouple.rs) uses the plastic area triple $(t^3,t^4,t^5)$, $t=1/\rho$, and splits the last block by the golden share. `Weights::ends` and `Partition::range` freeze the four ranges. The command supplies one integer level per block, so each sum is a multiple of its mass.
+
+```text run=1 from="ends="
+ends=[28, 48, 58, 64] levels=[2, -1, 3, 5] total=96 left=[35, -18, -21] right=[14, -42, -7]
+```
+
+**These levels need no phase to regroup the details.** Compare two inputs with the same left details. Each leaf shifts by an integer number of levels. If two children of masses $a,b$ shift uniformly by different integers, their unrounded contrast $(bX-aY)/(a+b)$ changes by at least $ab/(a+b)\ge1$ since both masses are at least two. Its ceiling, the stored detail, must change. Thus the shifts agree up the tree. A common shift preserves every detail but hides the absolute sums.
+
+Raise just one sample in $D$: the sums $(56,-20,30,30)$ become $(56,-20,30,31)$. The left details stay the same, but after rotation the $C|D$ detail changes from $-7$ to $-8$.
+
+**Which record should cross the gap?** Require every detail at each
+stop on both paths above, in both directions, after the sensors close.
+With unrestricted sums these paths visit all five ordered trees.
+The total-only label therefore needs exactly **five bits**: save
+$S\bmod32$, not the six bits of $S\bmod64$. The two totals here are
+96 and 97. Clearing the label always gives $-7$, wrong for 97.
+Adding $(14,10,5,3)$ changes the total by 32 without changing the
+label or any detail. Keep the full total for absolute sums.
+
+For a fixed-width comparison where all values fit signed 64-bit slots,
+three details plus the label take 197 bits instead of 256 for the leaf
+sums. Packed as one byte-aligned record that is 25 versus
+32 bytes, excluding common masses and route. This saves no bytes if
+the label still occupies a full slot. It also costs more arithmetic:
+each turn uses four floor predictions, plus one to locate the child for
+a nested turn. That is eight on the short path and fourteen on the long
+one, each way. From leaf sums alone, computing all three details afresh
+at each destination costs six and nine predictions respectively. If
+the next stop allows only three predictions and no cached intermediate
+values, keep the sums. These counts do not measure transfer time or latency.
+
+**Even the sign matters.** With unit masses, $(1,-1,0)$ and $(1,-1,1)$
+give the same root and inner details $(0,1)$ in `((A B) C)`. In
+`(A (B C))` the new `B|C` detail is $-1-\lfloor(-1+S_C)/2\rfloor$,
+respectively 0 and $-1$. Truncating toward zero loses the first answer;
+using phase zero for both loses the second.
+
+The [direct control](../../../examples/recouple/check.rs) checks both paths against the ceiling formula for the four-block pair and for masses 1–3 with signed moments −2 through 2. It also checks the extra bit at $S=-1$. Use floor, not truncation toward zero, for negative predictions. With unit masses, `(0,0,2)` and `(0,1,2)` already collide before rotation:
+
+```text run=1 from="50625 signed"
+50625 signed four-cell cases: both paths, reverse, and all direct shapes agree
+same input details [0,-1]; at phases 2 and 0 the outputs are [0,-1] and [-1,0]
+```
+
+On complete 64-byte frames of the [generated field records](../../../examples/support/snapshot/field-records.txt), the example compares exact sums with rounding after each merge. With the same left-comb shape, root and mass metadata it measures three signed ZigZag/LEB128 details against three unsigned LEB128 left sums.
+
+This encodes the four block sums losslessly, not the original readings inside them. Other positive masses work. Remove an empty cell from the rotation and retain its identity separately if needed. The proof is over mathematical integers; the bounded example’s products fit `i64`.
+
+**Decision:** keep the local transform as an executable component for changing groupings of persistent measurements. If a consumer only needs totals and already keeps leaf prefix sums, use subtraction on those sums instead. If it discards the details, no rotation recovers them. Neither the arithmetic nor this one fixture warrants a generic tree type in Morph.
+
+[Send the chosen tree to another process](summary-basis.md): an exact eight-cell packet, including the price of telling the receiver the grouping.
+
+## Choosing a predictor at each layer
+
+**What a layer knows.** A parent knows its total $S$ and reads its left child $L$; the right is $S-L$. Predict $L$ by $P_w(S)=\lfloor wS\rfloor$ and store the signed detail $d=L-P_w(S)$. Unity here means equal weights ($w=1/2$), not a left share of one. The other first-child shares are $1/\phi$, $\rho^{-2}$ or $\rho^{-1}$. Both ends use the same integers rounded in units of $1/65536$; the recovery is exact for those integers, not a claim of exact floating-point powers. In real coordinates before rounding, $(L,R)\mapsto(S,L-wS)$ preserves area magnitude and reverses orientation. Projecting to $S$ alone loses the contrast. On integers, changing just the predictor replaces $d$ by $d+P_{\rm old}(S)-P_{\rm new}(S)$. That is why descendants can keep their coordinates when a parent changes: their input **sums** have not changed.
+
+To choose between a fixed predictor and local modes, encode the same sums with each. Charge the signed residuals **and** the mode or rational-parameter tags the decoder needs. A smaller residual does not guarantee a smaller decodable packet.
+
+## What if a detail packet gets to split itself?
+
+At each split a child predictor needs its parent sum, the same rounding rule and the selected mode. Recurse on a detail only if its code plus split and mode tags costs less than the flat code. Exact reconstruction does not pay for the tags.

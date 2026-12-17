@@ -1,0 +1,222 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Lab spacing during a change of picture</title>
+<pre id="result">Starting the viewer…</pre>
+<iframe title="Lab under test" width="1200" height="850"></iframe>
+<script type="module">
+const result = document.querySelector('#result');
+const frame = document.querySelector('iframe');
+const query = new URLSearchParams(location.search);
+const picture = (chart, dots, source = 'plastic', to = 'none') =>
+  `source=${source}&chart=${chart}&to=${to}&dots=${dots}&paint=arrival&pose=top`;
+// The torus has no spacing reading: the picture to start from and return to.
+const unread = picture('torus', 16);
+const loaded = new Promise(resolve => frame.onload = resolve);
+frame.src = `../#${unread}`;
+await loaded;
+const win = frame.contentWindow;
+const next = () => new Promise(resolve => win.requestAnimationFrame(resolve));
+const summary = () => win.document.querySelector('#summary').textContent;
+const line = () => summary().split('\n').find(s => s.startsWith('closest pair'));
+const now = () => performance.now();
+const check = (ok, why) => { if (!ok) throw new Error(why); };
+let error;
+win.addEventListener('error', event => { error = event.message; });
+async function until(ready) {
+  const limit = now() + 120000;
+  while (!ready()) {
+    check(!error && now() < limit, error || `No result: ${summary()}`);
+    await next();
+  }
+}
+async function change(address) {
+  const changed = new Promise(resolve => win.addEventListener('hashchange', () => resolve(now()), {once: true}));
+  win.location.hash = address;
+  return changed;
+}
+
+// A fresh tab runs one timing. Do not call morph.state() between frames:
+// it scans every vertex. Observe the real transport, without delaying it.
+async function measure(chart, dots) {
+  const memory = (await win.wasmBindings.default()).memory;
+  let heap = 0, transfer = 0, ended = false;
+  win.Worker = class extends win.Worker {
+    postMessage(data, buffers) {
+      transfer = data.xyz.byteLength;
+      this.addEventListener('message', ({data}) => { if (data.heap) heap = data.heap; });
+      super.postMessage(data, buffers);
+    }
+    terminate() { ended = true; super.terminate(); }
+  };
+  const interrupt = query.has('interrupt');
+  let pair, answer;
+  const observer = new MutationObserver(() => {
+    const text = line();
+    if (text && /closest pair\s+[\d.]+/.test(text)) pair ??= now();
+    if (text && /largest hole\s+[\d.]+/.test(text)) answer ??= now();
+  });
+  observer.observe(win.document.querySelector('#summary'), {childList: true});
+  const crowded = query.has('crowded');
+  const address = picture(chart, dots);
+  const start = await change(crowded ? address.replace('arrival', 'crowded') : address);
+  await next();
+  const built = now();
+  let last = built, gap = 0;
+  const paint = crowded && summary().split('\n').find(s => s.startsWith('color crowded'));
+  if (crowded) check(paint && paint.includes('dots have another'), 'Missing crowd count');
+  if (query.has('above')) {
+    check(!line() && !transfer && win.morph.state().points === dots, 'Unexpected picture above the limit');
+  } else if (chart !== 'torus') {
+    do {
+      await next();
+      const time = now();
+      gap = Math.max(gap, time - last);
+      last = time;
+      check(!error && !/failed|refused/.test(summary()) && time - start < 120000, error || summary());
+    } while (!(interrupt ? pair : answer));
+    check(transfer === dots * 12 && (interrupt ? !ended : ended && heap), 'Wrong worker lifetime or transfer');
+  }
+  observer.disconnect();
+  const elapsed = t => t ? Math.round(t - built) : '—';
+  const row = `${chart} ${dots} build ${Math.round(built-start)} gap ${Math.round(gap)} pair ${elapsed(pair)} both ${elapsed(answer)} ms\n` +
+    `page ${memory.buffer.byteLength} worker ${heap || '—'} transfer ${transfer} bytes\n${line() ?? ''}` +
+    (crowded ? `\n${paint}\n${win.document.querySelector('#timing').textContent}` : '');
+  result.textContent = `Settled: ${row}`;
+  if (query.has('switch') || interrupt) {
+    await change(unread);
+    await next();
+    check(!line() && ended && win.morph.state().points === 16, 'Not back on the torus');
+    return `${row}\ntorus page ${memory.buffer.byteLength} live ${win.morph.state().live} bytes`;
+  }
+  return row;
+}
+
+async function replacements() {
+  // Queue actual replies at the page boundary. Deliver them to the original
+  // handler even after terminate(), as if already in the page's event queue.
+  const jobs = [];
+  let fail;
+  win.Worker = class extends win.Worker {
+    constructor(...args) {
+      if (fail === 'start') throw new Error('Worker unavailable');
+      super(...args);
+      jobs.push(this);
+      this.replies = [];
+    }
+    set onmessage(receive) {
+      super.onmessage = event => {
+        if (event.data.failed && !fail) error = event.data.reason;
+        this.replies.push(() => {
+          if (!fail) {
+            check(event.data.pair === this.pair, 'Worker changed the closest pair');
+            if (event.data.heap) check(event.data.hole === this.hole, 'Worker changed the largest hole');
+          }
+          receive(event);
+        });
+      };
+    }
+    postMessage(data, buffers) {
+      const {chart, aligned, xyz} = data;
+      this.hole = win.wasmBindings.read_spacing(chart, aligned, xyz, pair => this.pair = pair);
+      if (fail === 'read') data.chart = -1;
+      super.postMessage(data, buffers);
+    }
+    terminate() { this.ended = true; super.terminate(); }
+  };
+  async function begin(address) {
+    const before = jobs.length;
+    await change(address);
+    await until(() => jobs.length > before);
+    const job = jobs.at(-1);
+    await until(() => job.replies.length === 2);
+    check(!job.ended && /closest pair\s+—/.test(line()), 'Missing unread line');
+    return job;
+  }
+  function partial(job) {
+    job.replies[0]();
+    check(/largest hole\s+—/.test(line()) && line().includes(job.pair.toFixed(3)), 'Pair not published first');
+  }
+  function finish(job) {
+    partial(job);
+    job.replies[1]();
+    check(job.ended && line().includes(job.hole.toFixed(3)), 'Wrong hole or live worker');
+    return line();
+  }
+  const first = picture('sphere', 4096);
+  const fresh = await begin(first);
+  const reference = finish(fresh);
+  for (const dest of [picture('disk', 4096), picture('sphere', 5000), picture('sphere', 4096, 'seven'), picture('ball', 4096),
+                      picture('square', 4096), picture('cylinder', 4096)]) {
+    const control = finish(await begin(dest));
+    for (const afterPair of [false, true]) {
+      const old = await begin(first);
+      if (afterPair) partial(old);
+      const current = await begin(dest);
+      check(old.ended, 'Old worker not terminated');
+      const unread = line();
+      for (const reply of old.replies.slice(+afterPair)) {
+        reply();
+        check(line() === unread && !current.ended, 'Replaced answer published');
+      }
+      check(finish(current) === control, 'Replacement differs from fresh reading');
+    }
+  }
+  const old = await begin(first);
+  partial(old);
+  await change(picture('sphere', 4096, 'plastic', 'cantor'));
+  await next();
+  old.replies[1]();
+  check(!line() && old.ended && summary().includes('Cantor shells'), 'Spacing on shells');
+  const back = await begin(first);
+  old.replies[1]();
+  check(/closest pair\s+—/.test(line()), 'Old result on return');
+  const count = jobs.length;
+  await change(first.replace('arrival', 'owner').replace('top', 'front'));
+  await next();
+  await next();
+  check(jobs.length === count && !back.ended, 'Repaint or camera restarted the worker');
+  finish(back);
+  for (fail of ['start', 'read']) {
+    await change(picture('ball', fail === 'start' ? 1000 : 1001));
+    if (fail === 'read') {
+      await until(() => jobs.length > count && jobs.at(-1).replies.length);
+      jobs.at(-1).replies[0]();
+    }
+    await until(() => line()?.includes('worker failed'));
+    check(!error && jobs.at(-1).ended, 'Worker failure escaped');
+  }
+  fail = undefined;
+  for (const [chart, most] of [['disk', 1572864], ['sphere', 1572864], ['square', 2097152], ['cylinder', 1572864]]) {
+    await change(picture(chart, most + 1));
+    await next();
+    check(!line() && win.morph.state().points === most + 1, `${chart} cutoff`);
+  }
+  for (const afterPair of [false, true]) {
+    await change(unread);
+    await next();
+    const old = await begin(first);
+    if (afterPair) partial(old);
+    const disk = await begin(picture('disk', 4096));
+    check(old.ended, 'First sphere still running');
+    finish(disk);
+    // The layout now matches the retired job. Only the job identity differs.
+    const back = await begin(first);
+    const pending = line();
+    for (const reply of old.replies.slice(+afterPair)) {
+      reply();
+      check(line() === pending && !back.ended, 'Old result on return');
+    }
+    check(finish(back) === reference && back.pair === fresh.pair && back.hole === fresh.hole,
+          'Returned sphere differs from fresh reading');
+  }
+  return 'Changed chart, count and source before and after the pair; refused old sphere replies after returning from disk; matched fresh distances; shells, repaint, failures and each cutoff';
+}
+try {
+  await until(() => win.morph && summary().includes('torus inputs'));
+  await next();
+  const report = query.has('chart') ? await measure(query.get('chart'), Number(query.get('dots') ?? 100000)) : await replacements();
+  result.textContent = `PASS: ${report}`;
+} catch (err) {
+  result.textContent = `FAIL: ${err.message}`;
+}
+</script>

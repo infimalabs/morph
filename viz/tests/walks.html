@@ -1,0 +1,201 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Rate walks on Cantor shells</title>
+<pre id="result">Drawing the shells…</pre>
+<iframe title="Lab under test" width="1100" height="760"></iframe>
+<script type="module">
+const result = document.querySelector('#result');
+const frame = document.querySelector('iframe');
+function check(condition, reason) {
+  if (!condition) throw new Error(reason);
+}
+try {
+  const loaded = new Promise(resolve => frame.addEventListener('load', resolve, {once: true}));
+  frame.src = '../#source=crystal&chart=ball&to=cantor&bend=0.25&pace=5&paint=crowded&dots=100000';
+  await loaded;
+  const win = frame.contentWindow;
+  const next = () => new Promise(resolve => win.requestAnimationFrame(resolve));
+  const field = id => win.document.getElementById(id);
+  const set = (id, value) => {
+    field(id).value = value;
+    for (const kind of ['input', 'change']) field(id).dispatchEvent(new win.Event(kind, {bubbles: true}));
+  };
+  const until = performance.now() + 30000;
+  while (!win.morph?.state) {
+    check(performance.now() < until, 'Viewer did not start');
+    await next();
+  }
+  const shown = () => field('walk-bend').parentElement.getClientRects().length > 0;
+  const bend = field('bend');
+  const shells = async amount => {
+    await next();
+    await next();
+    const state = win.morph.state();
+    check(state.points === 100000 && state.summary.includes('Cantor shells'), 'Missing shell picture');
+    check(field('paint').value === 'crowded' && !state.summary.includes('dots have another'), 'Shell crowd count');
+    check(!shown() && bend.value === amount, 'Bend visible or moving on shells');
+    check(!state.stale && !state.queued, 'Still rebuilding shells for Bend');
+  };
+  await shells('0.25');
+  set('to', 'sphere');
+  await next();
+  check(shown() && field('walk-bend').checked && bend.value === '0.25', 'Lost Bend on return');
+  await next();
+  const amount = bend.value;
+  check(amount !== '0.25', 'Bend did not resume');
+  set('to', 'cantor');
+  await shells(amount);
+
+  set('steps', '2');
+  set('transport', '0.25');
+  field('walk-warp').click();
+  field('walk-transport').click();
+  await next();
+  await next();
+  check(field('warp').value !== '0.5' && field('transport').value !== '0.25', 'Warp or Transport stopped');
+  check(bend.value === amount, 'Other walks moved Bend');
+  set('pace', '0');
+  await next();
+  const saved = win.location.hash;
+  set('to', 'sphere');
+  await next();
+  check(shown() && bend.value === amount, 'Other walks lost Bend');
+  field('walk-bend').click();
+  set('bend', '0');
+  await next();
+  check(win.morph.state().summary.includes('dots have another'), 'No crowd count back on the ball');
+  const followed = new Promise(resolve => win.addEventListener('hashchange', resolve, {once: true}));
+  win.location.hash = saved;
+  await followed;
+  await shells(amount);
+  check(['bend', 'warp', 'transport'].every(id => field(`walk-${id}`).checked), 'Link lost walk choices');
+  set('chart', 'torus');
+  set('to', 'none');
+  set('steps', '0');
+  set('pace', '5');
+  field('walk-warp').click();
+  const idle = async why => {
+    await next();
+    await next();
+    const {queued, stale} = win.morph.state();
+    check(!queued && !stale, why);
+  };
+  await idle('Hidden Bend or identity Transport kept walking');
+  set('to', 'torus');
+  await idle('An empty route kept walking');
+  set('view', 'stream');
+  set('stop', '8');
+  await idle('Stream ignored its stop');
+  set('stop', '');
+  await next();
+  check(win.morph.state().queued, 'Stream did not resume');
+  field('run').click();
+  await idle('Paused Stream still drawing');
+  field('run').click();
+  await next();
+  set('view', 'credit');
+  await idle('Inactive Stream or Lab still drawing');
+  // The browser authors the address from controls, keeping the start
+  // separate from the sampled still and the lens separate from the model.
+  const open = async hash => {
+    const changed = new Promise(resolve => win.addEventListener('hashchange', resolve, {once: true}));
+    win.location.hash = hash;
+    await changed;
+    await next();
+    await next();
+    return win.morph.state();
+  };
+  const path = 'chart=ball&to=disk&dots=128&compose=0';
+  await open(`${path}&bend=0.25&ortho=0`);
+  set('direction', '1');
+  set('elapsed_ms', '1000');
+  set('pace', '6');
+  await next();
+  await next();
+  const sample = win.morph.state();
+  const timed = win.location.hash;
+  const settings = new URLSearchParams(timed.slice(1));
+  check(settings.get('direction') === '1' && settings.get('elapsed_ms') === '1000'
+     && settings.get('bend') === '0.25' && settings.get('pace') === '6'
+     && settings.get('ortho') === '0', 'Did not share the model inputs and lens');
+  check(bend.value === '0.25' && sample.bend === '→ 0.75', 'Moved the start instead of sampling');
+  const manual = await open(`${path}&bend=0.75`);
+  check(sample.points === 128 && String(sample.sample) === String(manual.sample), 'Changed stage');
+  const bad = await open(`${path}&pace=6&elapsed_ms=1000`);
+  check(bad.points === 0 && bad.summary.includes('direction'), 'Guessed a direction');
+  const replay = await open(timed);
+  check(String(replay.sample) === String(sample.sample) && field('lens').textContent === 'Persp',
+    'Changed the sample or lens after following the saved address');
+  set('elapsed_ms', '4294967296');
+  await next();
+  check(win.morph.state().points === 0 && win.morph.state().summary.includes('elapsed_ms'),
+    'Out-of-range model time drew a picture');
+  set('elapsed_ms', '0');
+  set('pace', '0');
+  await next();
+  check(win.morph.state().bend === '→ 0.25'
+    && new URLSearchParams(win.location.hash.slice(1)).get('pace') === '0', 'Lost an explicit still rate');
+  set('direction', '');
+  await next();
+  check(win.morph.state().bend === '0.25' && !win.location.hash.includes('elapsed_ms'),
+    'Returning to manual Progress kept sample state');
+  await open('chart=cube&to=ball&compose=1&dots=128&pace=6&direction=1&elapsed_ms=250');
+  set('hold', 'width');
+  await next();
+  const shell = win.location.hash;
+  check(shell.includes('hold=width'), 'Lost the active width constraint');
+  set('chart', 'circle');
+  await next();
+  const circle = win.location.hash;
+  const edited = win.morph.state();
+  check(!circle.includes('hold=') && edited.bend === '→ 0.25', 'Kept a shell constraint on a circle');
+  await open(shell);
+  const reopened = await open(circle);
+  check(reopened.points === 128 && reopened.bend === edited.bend
+    && String(reopened.sample) === String(edited.sample), 'Shared a different timed route');
+  for (const [to, name] of [['disk', 'Low energy'], ['ball', 'Constant angular speed']]) {
+    await open(`chart=circle&to=${to}&compose=1&dots=128&pace=6&direction=-1&elapsed_ms=500`);
+    check(field('steady').value === 'auto' && field('turn-note').textContent.includes(`Auto uses ${name}`), 'Wrong Auto turn');
+  }
+  const pin = '8.0.1.2.3.4.5.6.7';
+  const route = `chart=ball&to=cube&dots=64&neighbors=${pin}`;
+  const sphere = await open('chart=sphere&to=cube&dots=64');
+  await open(route);
+  field('add-stop').click();
+  for (const progress of ['0.25', '0.5', '0.75']) {
+    set('bend', progress);
+    await next();
+    const state = win.morph.state();
+    check(field('neighbors').value.startsWith('8.'), 'Lost arrival 8 across sphere');
+    if (progress === '0.5') check(String(state.sample) === String(sphere.sample), 'Missed sphere');
+  }
+  const stops = field('stops');
+  field('waypoints').querySelector('select').value = 'line';
+  field('add-stop').click();
+  stops.querySelector('[data-action=down]').click();
+  check(field('via').value === 'line sphere', 'Lost stop order');
+  stops.querySelector('li:last-child [data-action=up]').click();
+  set('bend', '1');
+  set('direction', '-1');
+  set('elapsed_ms', '1000');
+  set('pace', '6');
+  await next();
+  const chained = win.location.hash;
+  const line = await open('chart=line&to=cube&dots=64');
+  const reverse = await open(chained);
+  check(String(reverse.sample) === String(line.sample) && field('neighbors').value.startsWith('8.')
+    && field('pace-out').textContent === '-1 leg/s', 'Reverse replay lost the line, pin or rate');
+  stops.querySelector('[data-action=remove]').click();
+  stops.querySelector('[data-action=remove]').click();
+  await next();
+  check(!win.location.hash.includes('via='), 'Removing every stop kept a chain');
+  for (const bad of ['via=', 'via=cantor', 'via=sphere&compose=0', 'via=cube&source=plastic-disk']) {
+    const refused = await open(`${route}&${bad}`);
+    check(!refused.points && refused.summary, `Substituted a route for ${bad}`);
+  }
+  result.textContent = 'PASS: Rate walks only moving routes; stopped, paused and inactive feeds rest';
+} catch (error) {
+  result.textContent = `FAIL: ${error.message}`;
+  throw error;
+}
+</script>

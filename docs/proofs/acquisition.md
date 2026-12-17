@@ -1,0 +1,525 @@
+## Should an age-sensitive review buy one more reading?
+
+First ask whether the host permits the read and the action is still
+open. Then ask two different questions: can a reply
+[settle the action](#sensefiberm), and will buying it reduce expected
+loss? Neither answer implies the other.
+
+[`morph::paid_read::price_read`](../../src/paid_read.rs) needs no feature. It quotes a read from joint losses **before** acquisition; it neither grants permission nor establishes which replies are possible. The [queue replay](https://github.com/infimalabs/morph/blob/HEAD/examples/paid_read.rs) also uses the experimental support-set reader: run `cargo run --locked --offline --features experimental --example paid_read`. It checks 240 outcomes against all eight reply-to-action maps.
+
+Suppose an occupied queue is equally likely to be young or old. Review
+only the old queue. A wrong decision costs eight, so stopping costs
+four on average.
+
+- A truthful age band always settles the decision. Decline at a fee
+  of five, or even four (a tie).
+- At **one per attempt**, a truthful band arriving independently only
+  one time in eight costs $1+4(7/8)=4.5$ on average. Decline. A late
+  band counts as missing for this decision.
+- At the **same fee**, an on-time band wrong one time in four in
+  each state never settles the decision. Following it costs
+  $1+8/4=3$. Buy if permitted and mistakes are allowed. A host that
+  requires certainty cannot use that rule.
+
+At one timely reply in four the truthful reader breaks even **if
+delivery is independent**. If instead all timely replies come from
+young queues, choose old on timeout. Only a quarter of all cases are
+then mistakes, and buying costs three. The [delivery table](#is-a-separating-read-still-worth-buying-if-it-can-arrive-late)
+below gives the general test.
+
+### What would you pay to know the next recipient?
+
+In the [restart example](../../README.md#who-gets-the-next-unit-after-a-restart), the two histories show the same balance and the same pair totals, but one pays A next and the other B. Give the histories equal weight for this comparison. Naming the wrong recipient costs four; a prediction costs one per attempt and does not authorize a payment.
+
+Use joint loss rows in [`price_read`](../../src/paid_read.rs). The first two columns name A and B. Stopping picks one column for every row; buying lets the caller pick the cheapest action for each reply. Divide both losses by the same total mass, then add the fee only to the cost of buying.
+
+| Available replies and actions | Joint loss rows | Mass | Stop | Buy, including fee |
+|---|---|---:|---:|---:|
+| Truthful and timely | `[0,4]`, `[4,0]` | 2 | 2 | 1 |
+| May also abstain at cost one | `[0,4,1]`, `[4,0,1]` | 2 | 1 | 1 |
+| Half time out independently | `[0,4]`, `[4,0]`, `[4,4]` | 4 | 2 | 2 |
+
+Buy only in the first case, if permitted. Declining to name either improves the decision without a reply; a timeout makes the paid reply less useful. Neither tie justifies the fee. Reading the pair total again gives the same reply in both histories, so it saves nothing.
+
+### Why can the saving never be negative before fees?
+
+In each row the least loss is at most the loss of any fixed action. Sum that inequality over **any prefix** of replies. Since every row offers the same nonempty set of actions, the sum of row minima (`informed`) is at most **every** column total, including the smallest (`stop`). With `[[1,3],[2,4]]` the first action wins both rows: `stop = informed = 3`.
+
+This also explains the [integer arithmetic](../../src/paid_read.rs). Before adding each row minimum, `price_read` checks the new column totals. Since the entries are nonnegative, `informed += best` fits in `u64` and `stop - informed` cannot underflow. For positive mass, buying costs less exactly when `stop - informed > fee * mass`. A tie declines; overflow of a column or the fee product returns `None`, not a decline.
+
+`cargo test --locked --offline --lib paid_read::tests` compares all nine reply rules on each of $3^6=729$ two-reply, three-action tables with entries from $\{0,5,10\}$. The constant rules supply the stopping comparison. The tests check overflow separately. The caller still has to model which replies arrive by the deadline.
+
+### Does the better reading always save more?
+
+**A perfect bit can simulate a noisy bit, not the reverse.** Compare
+finite experiments before charging for them. By [Blackwell’s comparison](https://doi.org/10.1214/aoms/1177729032),
+one reader has no higher minimum expected loss for every prior and
+loss table exactly when its replies can simulate the other’s by the
+same random rule in every state. Any decision after that simulation is available to the
+original reader.
+
+Put true bits in rows and reported bits in columns. The perfect reader
+has matrix $I$. Flipping its reply independently with probability ¼ gives
+
+$$I K=K,\qquad K=\tfrac14\begin{pmatrix}3&1\\1&3\end{pmatrix}.$$
+
+Each row of $K$ is a probability distribution. With fair odds and unit
+mistake cost, the four rules for the noisy bit (copy, invert, always 0,
+always 1) cost ¼, ¾, ½, ½. No random mixture reaches the perfect bit’s
+zero loss, so no reverse simulation exists.
+
+**One tie can hide a difference.** Suppose a truthful bit arrives on
+time independently half the time. Replacing each timeout with a fair
+coin gives exactly $K$. At fair odds both readers have minimum error
+probability ¼. But if bit 1 occurs with probability ⅛, even a noisy 1
+favours state 0 (joint masses $7/32$ versus $3/32$). The best rule
+for the noisy bit always guesses 0 and costs ⅛. The timely labels
+still settle half the cases, so guessing 0 only on timeout costs 1/16.
+That difference is lost if the host discards the timeout flag.
+
+### When does a second noisy reply repay its fee?
+
+Suppose two readers each report a hidden bit correctly with probability
+$3/4$ in **each** state. Take the probability $p$ of state 1 to be anywhere
+in $[3/8,1/2]$. A wrong guess costs eight and each attempt costs $1/2$.
+Both readers are allowed and the action is still open. Either single
+reader cuts the mistake probability from $p$ to $1/4$: copying the reply
+is optimal throughout this prior range, and neither reply identifies
+the state. One read therefore pays for itself even at the lowest prior.
+
+The two marginals do not price the pair. In state $s$, let $x_s$ be the
+chance both reads are wrong. Each $x_s$ can range from 0 to $1/4$.
+The chances of both right and of either particular disagreement are
+$1/2+x_s$ and $1/4-x_s$. With the table known, copy unanimous replies
+and take the cheaper action on disagreement. The resulting mistake
+probability is
+$$
+E=(1-p)x_0+p x_1+2\min\{(1-p)(1/4-x_0),p(1/4-x_1)\}.
+$$
+It lies between $p/4$ and $1/4$. The minimum is at a corner because
+$E$ is concave; evaluating the four corners gives $p/4$ at
+$x_0=0,\ x_1=1/4$. Copying the first reply bounds the loss above, with
+equality for duplicated replies. Thus the sharp gross saving versus
+no read is $8(p-1/4)$ to $6p$. Against the best single read it is **zero
+to $2(1-p)$**; subtract another $1/2$ for the second attempt. Without the
+joint table, stopping after one read guarantees the better bill against
+duplication. This compares two fixed purchases, not a policy that can buy
+the second reply conditionally on the first.
+
+Even two replies need not settle the state. At $p=1/2$ take
+$(x_0,x_1)=(1/32,7/32)$: all reply pairs remain possible in both states,
+yet the extra gross saving is $3/4$. If the second reader is timely
+independently with probability $s$, fall back to the first reply when
+late. The saving is $3s/4$: at $s=2/3$ decline on the fee tie. If the
+action is already committed, no reply lowers its current loss.
+
+Replay the map enumeration and deadline controls with
+`cargo test --locked --offline --features experimental --example paid_read second_noisy_reply`.
+
+### Is a separating read still worth buying if it can arrive late?
+
+Two routes require opposite actions, with known probabilities $p$ and $1-p$. A wrong route costs $C>0$; the better fixed action costs $Cu$ on average, where $u=\min(p,1-p)$. An authorized probe costs $f$ on **every attempt**. It names the right route if it arrives by the deadline (probability $s$); otherwise the host sees a timeout and must act. A timeout after an attempt is a possible reply, not an observation available before buying.
+
+If delivery is independent of the route, a timeout leaves the prior unchanged. The read saves $Csu$ before its fee. For a four-unit mistake, even odds and a one-unit fee, **buy only when more than half the replies arrive on time**. At exactly half, stop on the tie. Even a perfectly punctual probe only breaks even when the rarer route has probability $1/4$.
+
+**Which routes time out?** Knowing the average delivery rate does not establish independence. Write $t=1-s$ and call the less likely route rare (choose either on a tie). If $x$ is the probability of a rare route **and** a timeout, every possible joint table has this form:
+
+| True route | Truthful reply in time | Timeout |
+|---|---:|---:|
+| Rare | $u-x$ | $x$ |
+| Common | $1-u-t+x$ | $t-x$ |
+
+All cells are nonnegative exactly when $\max(0,u-s)\le x\le\min(u,t)$. Knowing the table, follow each timely label and choose the more likely route on timeout. The remaining mistake probability is $\min(x,t-x)$. The sharp range of savings before fees is
+
+$$C\max(0,u-(1-s)/2)\quad\text{to}\quad C\min(u,s).$$
+
+For the **least saving**, take $x=\min(u,t/2)$. This makes the smaller timeout cell as large as possible: it cannot exceed either the rare route’s probability or half the missing mass. For the **greatest saving**, take $x=\max(0,u-s)$. Neither timeout cell can be smaller since each route has mass at least $u$ and at most $s$ arrives on time.
+
+Both choices are feasible and at most $t/2$. Mix the two tables in any proportion. The margins stay fixed and the error stays equal to $x$, so the saving varies linearly between the endpoints. This works even at the boundaries: a certain route or no timely replies give zero saving; certain delivery gives $Cu$.
+
+Buy only when the saving exceeds the fee. Below the lower endpoint every calibrated caller buys; at or above the upper endpoint every caller stops. In between, the margins alone cannot decide.
+
+For even odds, half on time, a four-unit mistake and a one-unit fee: independent delivery ties stopping at two. If only L delivers, timeout identifies R and buying costs one with that fallback or three if the policy guesses L. No single fallback beats stopping in both laws.
+
+**What can you guarantee without the table?** For a fixed timeout choice, the worst case puts as many misses as possible on the opposite route. If its probability is $v$, that costs $C\min(v,t)$ in mistakes: fill that timeout cell first. Choosing the prior majority therefore guarantees $C[u-\min(u,t)]$ in savings, best among deterministic fallbacks.
+
+If a private coin is allowed, guess fairly on timeout when $t/2<u$ and choose the prior majority otherwise. The coin costs $Ct/2$ in mistakes for every table. This fixed rule guarantees the calibrated lower endpoint, and the least-saving table proves no rule can guarantee more.
+
+Replay both decisions and the sharp endpoints with `cargo test --locked --offline --features experimental --example paid_read delivery`.
+
+#### Can nearby test histories hide a missed deadline?
+
+Take all eight three-bit prefixes, written with position-specific
+letters `(a/A, b/B, c/C)`. Append `T` for a timely reply to each;
+also admit one late reply, `abcL`. The fixed deadline and reply value
+are the same in every case. At the deadline, follow `T` and use the
+fallback on `L`. A rule that always uses the eventual reply agrees on
+all eight timely histories and fails on the late one if the reply
+and fallback prescribe different actions.
+
+Use ordinary edit distance, with insertion, deletion and substitution
+each costing one. This is a metric by reversing and concatenating edit
+scripts. On these nine words, it counts unequal positions: substitutions
+attain that count, and an unequal original symbol cannot survive unedited
+at any other position. Compare suites of two actual histories using the
+sum of distances from all nine histories to their nearest retained one.
+
+* `abcT` and `ABCT` cost **7**: the seven omitted histories each cost one,
+  so no pair costs less. Neither representative tests the fallback.
+* Keep `abcL` and choose the other representative to minimize cost.
+  A timely representative whose prefix differs from `abc` in 0, 1, 2
+  or 3 places gives total cost 12, 12, 10 or 10, respectively. For a
+  timely prefix $x$ and representative prefix $y$ the contribution is
+  $\min(d(x,y),1+d(x,abc))$. The best pair covering both actions costs **10**.
+
+[Metric k-median, Theorem 1.1](https://raw.githubusercontent.com/openai/math/d8a83e95f2784780115951f4e26343f0de305676/preprints/The-Approximation-Threshold-for-Metric-k-Median-September-24-2026/main.pdf)
+approximates total nearest-facility distance on finite rational metrics
+with specified facilities and a fixed facility budget. It does not
+preserve every action, even when the distance optimum is found exactly.
+[Edit Distance in ℓ₁, Theorem 1.1](https://raw.githubusercontent.com/openai/math/d8a83e95f2784780115951f4e26343f0de305676/preprints/Edit-Distance-in-l1-Matching-Bounds-up-to-Constants-in-the-Exponent-September-27-2026/paper.pdf)
+bounds the best geometric distortion for length-capped unit-cost edit
+distance, not the error of a deadline decision. Here the distances are
+already exact. Keep the late history explicitly, and use all nine as
+the reference; do not use a distance-only suite to check the deadline.
+
+### If today's prediction is sealed, why pay to look?
+
+**One future use says stop. Two say buy.** Each tick offers one slot:
+read a fresh fair bit (the cue), inspect whether to copy or invert it
+(the sign), or skip. No free labels or scores. Yesterday's sign is known.
+Today's prediction is already committed without using the slot.
+An inspection costs 3; a mistake costs 64. Commit to using one chosen
+sign with the next $n$ cues, paying the same cue fees either way.
+
+Suppose the sign flips independently each tick with probability $1/32$.
+Only a flip today changes the chosen sign. Each subsequent step multiplies
+the difference between even and odd flip probabilities by $1-2/32=15/16$.
+So the gross saving is $2\sum_{j=1}^n(15/16)^j$: **0, 1.875, 3.6328125**
+for zero, one and two uses. The [replay](https://github.com/infimalabs/morph/blob/HEAD/examples/paid_read.rs)
+checks this against `price_read` by enumerating flip histories. This prices
+one opportunity, not a schedule.
+
+**A deadline asks a different question.** Drop the rate assumption.
+The sign begins known and may reverse once, before a tick's reading,
+and stay reversed. A deadline of $d>0$ means detection by tick $s+d-1$
+for a reversal at tick $s$. Only a sign inspection reports the sign,
+and it does so in time to declare the reversal on that tick.
+
+Fix any cue tape and any private coins of a policy on an unchanged
+run. If a full window $[s,s+d-1]$ contains no inspection, replay with
+only the sign reversed from tick $s$. Inductively the policy sees
+the same receipts and makes the same choices through the deadline.
+An alarm then would also sound on the unchanged run. Across the
+unchecked reversed ticks, the two runs' mistake counts sum to the
+number of ticks: they issue the same predictions against opposite
+correct bits. More cues cannot certify that nothing changed.
+
+Conversely, an inspection in every full window detects a permanent
+reversal by its deadline. On $N$ unchanged ticks the disjoint windows
+$[1,d],[d+1,2d],\ldots$ force at least $\lfloor N/d\rfloor$ checks;
+inspection at $d,2d,\ldots$ hits the sliding windows as well. If $N<d$
+there is no deadline due yet, not a guarantee that the sign stayed
+unchanged. Continue the schedule beyond $N$ if the service continues.
+Each inspection replaces a one-unit cue and forces a guess on a fair
+bit: **$3-1+64/2=34$ extra units in expectation** against always
+buying cues and using the known sign on an unchanged run.
+
+Replay both tests: `cargo test --locked --offline --features experimental --example paid_read inspection`.
+
+### How many arcs locate one misplaced unit?
+
+**On 128 ranks: 192 fixed, 26 with one pause, 11 fully adaptive.** One stationary mark,
+known cyclic order. Pay one per yes/no membership test of a contiguous
+arc, repetitions allowed. Any one reply can be false, even the last.
+These are minimum worst-case bills. A pause lets the host see all
+first replies before committing to the entire second list.
+The [clock fit](https://github.com/infimalabs/morph/blob/HEAD/docs/math/plastic/counters.md#reading-gain-and-lag-on-a-wrapping-clock)
+needs 255 fixed or 12 fully adaptive. Its low-bit prefixes can pick
+alternating ranks but cannot slide a half-window one rank at a time.
+
+**The last fixed list.** Keep the live ranks (at most one mismatch)
+and mark the clean ones (none). Stop on one survivor. Otherwise,
+with $c$ clean and $d$ once wrong, pay exactly
+$$\left\lceil(3c+d)/2\right\rceil.$$
+Write $e_i=1$ for clean and zero otherwise. Two ranks need Hamming
+distance at least $1+e_i+e_j$ on this list, exactly the condition that
+their possible replies cannot meet. Sum over consecutive live pairs,
+including both gaps for two survivors. Each arc changes answer at most
+twice, so at least $3c+d$ arc ends are needed.
+
+Put that many ends in the gaps, $1+e_i+e_j$ just before the next live
+rank of each pair. If odd, add one more end anywhere in the last gap.
+Pair opposite ends in cyclic order and ask the arc between each pair.
+For any two ranks, the shorter route in **number of ends** meets
+distinct pairs, so its length is their Hamming distance. Either route
+has at least one gap and counts both endpoint flags, as required.
+With no first list this gives $\lceil3n/2\rceil$ for $n\ge2$.
+
+**One pause.** Ask $k$ arcs, then at most $b$. For $k,b\ge2$,
+$$5n\le4kb\le(k+b)^2.$$
+Split the ring into $s$ maximal runs of equal first replies, lengths
+$a_i$. On receiving run $i$'s truthful word we have at least $a_i$
+clean ranks. Thus $3a_i\le2b$ even if that branch is a singleton.
+For $s\le2$ this already gives the bound.
+
+Otherwise each neighboring run across a **single** flip also counts,
+once wrong. Sum these lower bounds on ends over the $s$ replies
+(count repeated words per run). With only single flips the sum is
+$5n$: each rank counts three at home and one on each side. Each
+multi-flip boundary omits at most $a_i+a_{i+1}\le4b/3$. But each also
+spends at least one extra first end, so there are at most $2k-s$.
+Hence $5n\le2bs+(2k-s)4b/3\le4kb$. No equal lengths or distinct cuts
+were assumed.
+
+For $n\ge2$ an empty batch leaves the fixed problem. If $b=1$, all
+first words need distance at least two: equal words leave two clean
+ranks; one difference leaves a clean and a spent rank on an honest
+reply. Thus $k\ge n$ by counting ends. If $k=1$, the two replies
+exchange clean and spent sets; adding their costs gives $b\ge n$.
+At two ranks both splits work: ask the same singleton three times.
+
+**Construction.** Take $2k$ consecutive nonempty runs of at most $a$
+ranks each, $k\ge2$. Ask the $k$ arcs from run $i$ up to but excluding
+run $i+k$, $0\le i<k$. Run words differ in exactly their shorter cyclic
+distance: the ends flip in order twice. A clean word leaves its run
+and the two neighbors, costing at most $\lceil5a/2\rceil$. A word
+with no clean match leaves only spent ranks. Their distinct runs must
+be pairwise distance two, hence at most three (fix one and look two
+steps either way). The same budget works; the two masks suffice to
+restart.
+
+For $n=20h^2$ take $k=b=5h$, $a=2h$, attaining the bound. At 128,
+$25^2<640$ rules out 25; 32 runs of four cost **16 then 10**.
+Even 26 runs of four or five work for **13 then 13**.
+
+**Adaptive, $n=2^k$.** Buy the least $t$ with $n(t+1)\le2^t$.
+Each rank needs distinct transcripts for truth and each lie position:
+the first differing answer separates two such runs even with feedback.
+Pad early stops. To attain the bound, keep only the live ranks and
+those still clean (no mismatch). For the side $S$ matching a reply,
+update simultaneously:
+
+$$L'=(L\cap S)\cup C,\qquad C'=C\cap S.$$
+
+For the first $k$ calls, bisect both the clean and once-wrong ranks.
+Slide a window containing half the live ranks until it reaches its
+complement. Its clean count changes by at most one per live rank
+exchanged, so somewhere it hits half. Include any intervening dead
+ranks. This works because after $i$ calls the two counts are
+$2^{k-i}$ and $i\,2^{k-i}$ by the update, both even before each cut.
+
+Now one clean rank and $d=k$ others remain. With $r=t-k$ calls left
+we have $r+1+d\le2^r$. Start just after the clean rank and take the
+first $\min(d,2^{r-1}-1)$ others. A yes retains those ranks **plus
+the clean rank** (a false yes). All have spent the lie, so ordinary
+halving finishes. A no leaves the clean rank and at most
+$\max(0,d+1-2^{r-1})$ others, preserving the inequality with one fewer
+call. At 16 ranks the last three calls start with one clean and four
+others: asking for all four would leave five after yes and only four
+transcripts. Stop on a singleton. The two masks, ring size
+and remaining budget suffice to restart; the counts alone do not
+locate the next cut.
+
+Replay [actual arcs, including every possible false answer](https://github.com/infimalabs/morph/blob/HEAD/examples/paid_read.rs):
+`cargo test --locked --offline --features experimental --example paid_read ring_inspections`.
+
+### What if the arc can slide only one rank per tick?
+
+**One false reply costs just three extra ticks with feedback.** On
+$2m$ ranks, $m\ge2$, ask about $[g,g+m)$ modulo $2m$. Start at gap
+zero; every next tick move one gap either way or hold, and read.
+The exact worst cases are **$m$ honest, $m+3$ with one lie, $3m$
+with one lie and a fixed route**. At $m=1$ use one honest read or
+three for majority.
+
+Gaps $g$ and $g+m$ give complementary bits. Only this separator
+distinguishes ranks $g-1,g$. A fixed route must visit every separator
+three times to keep one-lie words apart; repeat each stop of the
+honest sweep $0,\ldots,m-1$ three times. That sweep works because
+across $0,\ldots,m$ the true bit changes exactly once, and its direction
+and location name the mark. Supply the bit at $m$ by inverting bit zero.
+
+**Verify only the apparent change.** Sweep until the first change,
+using that virtual final bit if necessary. Check both ends of this
+one-step change a second time, first holding at the current gap,
+then moving to the other end. For a virtual change hold at $m-1$,
+then move to $m$. Two agreements certify the mark.
+
+At a disagreement, hold once more for majority. The lie is spent.
+If it was on the repeat, the change stands. At the virtual end all
+separators are now known, even if the first reply lied. Otherwise:
+
+- If the new bit lied, the two holds corrected it. Finish the honest
+  sweep forward.
+- If the preceding bit lied, correcting it locates the change one
+  step earlier, **unless that bit was at zero**. Then we read
+  $0,1,1,0,0$; sweep backwards from zero over the $m-2$ missing
+  separators.
+
+This costs at most $m+3$. To restart, keep the two masks **and the
+physical gap**. Sweep forward while several ranks are clean. With one
+clean rank, use its boundary that splits the live ranks, preferring
+a hold. With none, hold if that splits them, else step to the neighboring
+split. On six ranks, yes at gaps $0,0,1,1$ or $0,1,1,0$ leaves just
+1 and 2, both clean. With three ticks left the next gap must be 2 or
+5 respectively. The [replay](https://github.com/infimalabs/morph/blob/HEAD/examples/paid_read.rs) checks every
+lie and rank through 128 ranks and searches shorter routes through 14:
+`cargo test --locked --offline --features experimental --example paid_read ring_inspections`.
+
+**Why not $m+2$?** Answer yes for $m-1$ ticks. The head has covered
+a contiguous span of at most $m-1$ gaps, so at least two ranks remain
+clean. This also proves the honest bound. A repeated gap leaves at
+least three clean. Otherwise each immediate neighbor outside the
+intersection missed just one reply. Three more ticks would need at
+least $2(3+1)+2=10$ transcripts, but supply eight. Even with free
+jumps four ranks need five ticks since $4(4+1)>2^4$.
+
+**Free jumps, same width.** At 128 ranks the optimum is 11 or 12,
+against 67 sliding. The transcript bound gives
+11. For an upper bound take $q$ with $2m(q+1)\le2^{q-1}$. With $r$
+calls left give the state weight $(r+1)c+d$. The two child weights sum
+to this; the yes child weighs $c$ plus $r-1$ per clean and one per spent
+rank inside. Slide the semicircle to its complement **before** asking.
+Each exchange changes this weight by at most $\max(r-1,1)$, so take
+the nearer side of the halfway crossing. The final weight is below two:
+
+$$\frac{2m(q+1)}{2^q}+\sum_{r=1}^q\frac{\max(r-1,1)}{2^r}
+<\tfrac12+\tfrac32.$$
+
+Thus a single rank remains. This argument buys no free motion on
+the sliding instrument.
+
+### Does a wider window help with two marks?
+
+**Not if the head must slide.** Put two distinct stationary marks on
+$n=2m\ge4$ ranks. Fix width $w$ for the whole run. The honest bit at
+gap $g$ says whether **either** mark lies in $[g,g+w)$ modulo $n$.
+Start at zero. Moving at most one gap per tick, even with full feedback,
+the exact worst-case bills are the same as for a fixed route:
+
+| Width | Ticks to name the unordered pair |
+|---|---:|
+| $1$ | $n-1$ |
+| $2\le w<m$ | $n$ |
+| $m\le w\le n$ | impossible |
+
+At half a turn or wider every antipodal pair gives only yes. Below
+half, each mark ends a run of $w$ positive gaps before taking the union.
+If two runs remain, read their last gaps. If they touch or overlap,
+read the last gap of the merged run and the $w$th gap from its start.
+There is always a negative gap to orient the run. For points, infer the
+last unasked bit from the known count. Answering yes once and then no
+on fresh ranks leaves two choices for the second mark after $n-2$ reads.
+
+**Why must a wider working window finish the lap?** Answer a constant
+bit until the head has visited $k$ distinct gaps. They are consecutive
+and the head is at one end. Number them $0,\ldots,k-1$ towards that
+end. Choose the longer of these two prefixes:
+
+- $k=n-w-2$ answers **no**: the positive run can start at $k$ and
+  have length $w+1$ or $w+2$ (marks one or two apart).
+- $k=2w-1$ answers **yes**: the positive run can end at $k-1$ and
+  have length $2w-1$ or $2w$ (marks $w-1$ or $w$ apart).
+
+Both alternatives in the chosen row are real, in either orientation,
+and differ **only at gap $n-1$**. Since $k\ge m$ (use the first row
+through $w=m-2$, the second at $m-1$), even the shorter route there
+takes $n-k$ more ticks. Reversals or holds cannot save a tick.
+
+**Let the same window jump.** At $n=2^b\ge16$, width $w=n/4$ now
+costs exactly **$2b$ adaptive reads**. Inspect the four quarters.
+Cut the ring at an empty quarter. Find the first mark in the first
+positive quarter and the last in the last positive quarter, possibly
+the same quarter. Bisect each in $b-2$ reads: extend a prefix backwards
+or a suffix forwards into its empty neighbor to keep width $w$.
+A first no leaves $\binom{3w}{2}>4w^2=2^{2b-2}$ pairs, ruling out
+$2b-1$ reads. A fixed list still needs every gap: rotate the first
+row's two runs to make any omitted gap the only difference.
+
+Replay [both instruments](https://github.com/infimalabs/morph/blob/HEAD/examples/paid_read.rs) with
+`cargo test --locked --offline --features experimental --example paid_read pooled_marks`.
+
+## SENSE.FIBER.M
+
+**An attainable reading fixes a unique answer exactly when every admissible world with that reading agrees.** Equal readings must receive the same answer; if all compatible worlds agree, use their common answer. An unattainable reading has no compatible world, so it supplies neither a negative nor a default answer.
+
+Here the admissible worlds are `S={empty, young-A, young-B, old-A, old-B}`; A/B are distinct owners. Review iff an eligible item is aged two or more fixture ticks. Each opportunity holds zero or one eligible item, and the fixture supplies its age band, not its exact age. The reading need only determine whether to review, not the hidden owner. At a partial record with feasible set `F`, return the common answer on a nonempty unanimous set; refuse an empty set as inconsistent or a mixed set as unresolved. A changed epoch invalidates the intersection, even if it left one apparently certain action.
+
+For a binary acquisition with mask `A`, the two potential next sets are `F∩A` and `F\A`. Recommend a purchase on a mixed `F` only if at least one nonempty child resolves the action and the caller grants the opportunity. That is a possibility certificate, not expected utility. A negative age receipt is an observation; a missing age receipt is **not** a negative. `{young-A,old-A}` sharing the same nonempty reading proves a refusal when no further informative read is available. An age receipt leaves a unique action even though it generally leaves two possible owners.
+
+The caller treats `Contradiction` as a reason to investigate the readings or model. `Insufficient` means possible worlds still disagree and no available reply settles the action. Neither licenses acting or buying. `Stale` takes precedence: reacquire a current record before interpreting its feasible set.
+
+**Combine reports only within one version.** Intersect the masks of received outcomes (yes: $A$; no: $S\setminus A$). Absence contributes $S$ unless the protocol assigns timeout its own mask. Repetition and order do not change the result. Missing age after occupancy leaves the action unresolved; “not old” resolves it. Opposite labels on the same version contradict; across versions, reject stale first. The caller checks each receipt: [`evidence::decide`](../../src/experimental/evidence.rs) checks only the assembled set's epoch. The [Atlas replay](https://github.com/infimalabs/morph/blob/HEAD/examples/atlas/sense.rs) checks commuting, idempotent masks; the `decide` doctest covers empty support and stale precedence.
+
+**A decision label is not necessarily a state.** Fix a domain of starts
+that contains every successor of a legal command. For each command, ask
+every start with the same label whether it permits that command. If all
+permit it, compare the labels of their successors. A label can stand
+in for the state exactly when both answers are constant on each fiber,
+for every command. Necessity follows by asking the label machine that
+one command. For sufficiency, define its command result to be the common
+refusal or successor label; induction then gives the same legality and
+labels at every step as the original. Include any other required output
+in the same comparison. A refusal that changes state needs a successor
+label as well as the refusal tag.
+
+Parity on $\{0,1,2,3\}$ answers “odd?” and can be updated after rotation
+modulo four. For saturating decrement, 0 and 2 both read even but go to
+0 and 1. If decrement at 0 instead refuses, the same two starts disagree
+even on whether it is allowed. A finite check must cover the closed
+domain; dropping start 2 from the tested rows does not repair the rule.
+In [`witnessed_decoder`](../../src/experimental/evidence.rs), an observed
+`None` answer makes an entry. A missing key means no witness. Replay both
+failed commands and the rotating control with
+`cargo test --locked --offline --features experimental --example round_trip witnessed_decoder_predicts_parity_only_for_the_closed_command`.
+
+**The cheapest key depends on the deadline.** On the same saturation
+machine, ask only for parity after a caller-chosen word of rotations and
+decrements; an empty word asks now. Ignore the machine's separate
+zero-before-step output. Exhaust lengths zero through two:
+
+| Commands still allowed | Starts sharing a key | Fixed-width bits |
+|---|---|---:|
+| 0 | `{0,2}`, `{1,3}` | 1 |
+| At most 1 | `{0}`, `{2}`, `{1,3}` | 2 |
+| At most 2 | `{0}`, `{1}`, `{2}`, `{3}` | 2 |
+
+One decrement splits 0 from 2; two decrements split 1 from 3.
+Each pair of distinct classes has a separating word, and each merged
+pair agrees on every permitted word, so no smaller key can answer all
+of them. At depth one, three labels suffice even though a fixed-width
+binary record costs as many bits as the original state. At depth two,
+keeping the state itself suffices for any longer deadline. If only
+rotation is allowed, parity suffices at every depth.
+
+In the separate partial decision table, key 0 records abstention, key 1
+records `false`, and key 3 has no entry. The absence supplies no
+decision. Run
+`cargo test --locked --offline --features experimental --example round_trip parity_decision_needs_a_finer_key_at_each_of_two_deadlines`.
+
+## SENSE.FIBER.G
+
+In `Cl(5,0;ℝ)`, each world is an orthonormal basis vector. Support is a set, not a probability. The grade-one projection `P_A(v)=Σ_{s∈A}(v·e_s)e_s` keeps coordinates in `A`; it is not multiplication by a multivector. Thus `P_A P_B=P_(A∩B)` and `P_A²=P_A`: reprocessing a receipt cannot split its fiber. The Rust caller checks all 1,024 feasible-set/available-port pairs against ordinary enumeration. Its mask width is not a physical dimension.
+
+The following are the policy-specific instances of both cards. Every row uses the same prior, Boolean target, epoch check and rights; no basis change generates a receipt.
+
+| Instance | Ordinary map / corresponding GA action on existing support | Loss or refusal |
+|---|---|---|
+| No buy (`SENSE.FIBER.BASE`) | Condition once on empty/nonempty / project to that subset. | Nonempty alone aliases young and old. |
+| Recompute (`.COPY`) | Apply the old mask twice / idempotence. | Another computation, zero additional reads; cannot split the fiber. |
+| Repeat live (`.REPEAT`) | Pay for occupancy again / compose the two *received* projectors. | Same-time unchanged occupancy gives the same answer; different epochs forbid intersection. |
+| Fixed age (`.FIXED`) | Always purchase age / intersect with its received label. | Unnecessary on empty; missing receipt applies the identity. |
+| Directed (`.BUY`) | Examine possible child fibers before deciding whether to buy / test supports of the two prospective projections, apply only the one actually received. | Neither hypothetical result is evidence. Known staleness refuses even after purchase. |
+| Ordinary tree (`.TREE`) | If empty, no review; if nonempty and age observed, use that band; otherwise refuse. | Same cells and decisions as `.BUY` here. A silent shared calibration error fools both. |
+
+## SENSE.ALIGN.M and SENSE.ALIGN.G
+
+For synchronized signed sample pairs `(xᵢ,yᵢ)`, the Gram `G=Σ [xᵢ,yᵢ]ᵀ[xᵢ,yᵢ]` retains the energy of every later linear projection: `uᵀGu`. On an orthonormal time basis, the scalar part of `XY` is `Σxᵢyᵢ`; `scalar((X+Y)²)` is the same answer for `u=(1,1)`. Marginal energies omit the cross term: `x=y=(1,−1)` gives 8; pairing the samples in opposite order gives 0. Mismatched timestamps must be refused: no projection repairs a missing common clock.
+
+## Selection boundary
+
+A silent reversal of age labels fools both the directed read and the ordinary tree. If the label is late, use the timeout only with a delivery model: `[0,1]` young/old means review, `[1,1]` declines, and `[0,0]` is `EmptySupport`. Absence from a sample does not rule out a reply. Price the attainable replies and timeout against the ordinary reader before buying.
+
+## Preview two possible answers: fork the belief, not the instrument
+
+To choose which single port to buy, a caller can score each candidate by the error mass it would leave. For a port with possible replies 0 and 1, that mass is the sum, over replies, of the smaller old/young mass consistent with the reply. A direct tree adds the four joint masses. A fork zeros the inconsistent weights, evaluates the child, then restores the four original weights before the next branch. Both compute the same sum from the same prior, so they agree on every purchase, final action and bill; previews cost **zero external reads**. Only the winning real port may update the final belief, and predicting the hidden draw from a hypothetical branch would be leakage. A [forecast under known future commands](https://github.com/infimalabs/morph/blob/HEAD/docs/research/phase/pump/clearing.md) needs no real read. Rewinding an evaluator is one correct implementation, not an information advantage over the direct calculation.

@@ -1,0 +1,28 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Ball reader work comparison</title>
+<!-- Build and serve: viz/docs/lab.md#do-native-and-wasm-classify-the-same-ball-cells -->
+<pre id="result">Reading the same ball as the native replay…</pre>
+<script type="module">
+const result = document.querySelector('#result');
+try {
+  const response = await fetch('sites.bin');
+  if (!response.ok) throw new Error(`Sites: ${response.status}`);
+  const input = new DataView(await response.arrayBuffer());
+  if (!input.byteLength || input.byteLength % 24) throw new Error('Incomplete site data');
+  const {instance} = await WebAssembly.instantiateStreaming(fetch('reach.wasm'), {
+    env: {
+      millis: () => performance.now(),
+      site_count: () => input.byteLength / 24,
+      coordinate: i => input.getFloat64(i * 8, true),
+      report: (ptr, len) => {
+        result.textContent = 'Wasm profile (compare with native): ' + new TextDecoder().decode(new Uint8Array(instance.exports.memory.buffer, ptr, len));
+      },
+    },
+  });
+  instance.exports.main(0, 0);
+} catch (error) {
+  result.textContent = `FAIL: ${error.message}`;
+  throw error;
+}
+</script>

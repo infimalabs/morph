@@ -1,0 +1,195 @@
+# Read a sample session
+
+Run from the [checkout root](../../README.md#full-source-checkout) with Rust and Cargo’s locked dependencies already cached. Each file contains one integer count per fixed interval: `?` is missing and `0` is measured. The example does not fetch readings.
+
+## Read a stream
+
+Generate 96 minute counts: alternating zero and five, a steady middle,
+then a return to alternation interrupted by one missing slot. Keep zeros
+and the missing mark in their original positions. The example tests a
+fixed set of candidate recurrences; it does not fit new coefficients.
+
+Both exercises print the numbered inputs, a trace and the scores. The
+`target/` paths inside each private directory keep the original source
+labels and their bit charges; neither exercise writes to checkout files.
+
+```sh
+(
+  checkout=$PWD
+  dir=$(mktemp -d) || exit
+  trap 'rm -rf -- "$dir"' EXIT
+  session() { cargo run --quiet --locked --offline --release --features experimental --manifest-path "$checkout/Cargo.toml" --example session -- "$@"; }
+  cd "$dir" &&
+    ln -s "$checkout/rust-toolchain.toml" . &&
+    mkdir target &&
+    awk 'BEGIN { for (i=0; i<96; i++) print (i==72 ? "?" : (i>=32 && i<64 ? 2 : 5*(i%2))) }' > target/arrivals.txt &&
+    nl -ba target/arrivals.txt &&
+    session jobs minute target/arrivals.txt &&
+    session --score jobs minute target/arrivals.txt
+)
+```
+
+- Pick a measured interval after the first 16 slots. Add its `residual=Some(r)` to the reconstruction base for the **same interval**: use `value` for `Forecast` or `StepDown`, and zero if there is no point forecast. `StepUp { at_least: ... }` gives a lower bound on state dimension under the [certificate's assumptions](../../src/experimental/rank/certificate.rs), not a predicted count. Check the sum against input line `tick + 1` (interval numbers start at zero). A measured zero has a numeric residual; a missing count has `residual=None`. The missing interval still advances time and clears the example's recurrence window. At end of file the outstanding forecast has no residual line.
+- Report one observation the run supports and one it does not. `compared` counts the historical targets behind the ranking. The example scores the forecast issued **before** it adds the target to the recurrence window. `M`, `persist` and `adapt` mean the model bank, last count, and agreement-of-last-two-increments trend (otherwise last count). Lower loss is better. After the first 16 slots, a point forecast costs its absolute error capped at 16, no point forecast costs 8 on a measured count, and a missing count is not scored. A miss alone does not identify a change in recurrence coefficients or tell it apart from a one-time input.
+- Compare `M/raw/delta` bits: model residuals, fixed-width counts and signed deltas. Each payload round-trips the same measurements and gaps. Each total also charges the same header for the stream metadata; the example does not export that header. Which forecast and which encoding would you keep for **this** tape? They need not be the same choice.
+- `withhold` is the bill for declining every scored target, 8 each. `coverage` counts the model's point forecasts over scored targets. A model loss equal to `withhold` can also come from point errors averaging 8; only `coverage=0/…` shows that no forecast was issued. `dual_win` asks for both verdicts: forecast skill, a model loss strictly below `persist`, `adapt` and `withhold`; and coding, model bits strictly below `raw` and `delta`. Either can hold without the other.
+
+### Can later counts change an issued forecast?
+
+No. Replay one 32-tick prefix with five supplied endings: steady demand,
+drift, reversal through zero, an outage, and an outage followed by return.
+The issued forecasts agree through the first branch tick, before its
+count arrives. At return the bank has no point forecast until it receives
+fresh counts. Zero is input, not an identity change. A different meter
+source is refused by the old session; start a fresh one for it.
+
+On the six drift ticks, holding the last reading costs 6 at one tick per
+sample; floor means of two and four samples cost 11 and 16. They keep 16
+and 32 bytes of count words, respectively, without charging metadata.
+Freezing the last prefix count for the entire branch costs 21 and
+abstaining costs 48. At two ticks per sample those bills are 11, 16, 23,
+21 and 24, with the word budgets unchanged. These are separate
+within-cadence comparisons: a two-tick error prices a total, and there
+are half as many opportunities to be wrong. A missing primitive count
+makes its entire aggregate missing; an all-outage branch has no bill
+because it has no scored targets, not because any forecast was right.
+
+Replay `cargo test --locked --offline --features experimental --example session branched_session_forecasts_before_each_receipt`.
+
+### What does a gap reset?
+
+In this fixed model bank, sessions with the same meter and next tick just
+after a missing count issue the same forecasts and abstentions on every
+common continuation. The gap clears the learner's window, pending forecast
+and residual failures. The active history becomes empty and the verdict
+becomes `TooFew`; old words beyond the active length are never read.
+
+The learner's internal observation counters can still differ. Each new
+failure is stamped at the current counter and tested only by its age
+(wrapping subtraction), so shifting all the stamps and the counter by
+the same amount cannot change expiration. Fitting scratch is cleared
+before it is used. Starting from the two empty histories, a shared count
+therefore produces the same active history, failure ages and next verdict;
+a shared gap restores the empty state. The meter and next tick agree at
+each step, so a mismatched input or the session limit is refused at the
+same step too.
+
+A measured zero appends a count instead. Two histories ending in
+`20,10` and `9,10` give adaptive predictions −10 and 0 after the same zero.
+The gap advances the meter and does not clear the cumulative bill:
+past loss can differ even after future predictions start to agree.
+Replay the meter, warm-up and bill with
+`cargo test --locked --offline --features experimental --example session a_gap_restarts_forecasts`.
+
+To compare models on measured crossings, prepare the four [Seattle bridge windows](seattle.md)
+and pass the paths explicitly:
+
+```sh
+seattle=$(cargo run --locked --offline --example corpus -- sync "$PWD/target/replay" seattle) &&
+cargo run --quiet --locked --offline --features experimental --example session -- --seattle \
+  "$seattle/2024-01.txt" "$seattle/2024-04.txt" "$seattle/2024-07.txt" "$seattle/2024-10.txt"
+```
+
+The first receipt scores measured hours after the 16-slot warm-up. Its bits pay for each entire, separately labelled window. The second compares forecasts on fewer hours: the target and its 1-, 24- and 168-hour lags must all be measured. `points` counts issued forecasts on that common denominator; `loss` charges the same capped error or abstention price to every arm. The daily and weekly lags are fixed baselines.
+
+`nested` asks whether a caller needs to pick a single lookback. Start with the last hour (`one`); at lags 2, 4, …, 128 compare the lagged count with the forecast selected by the finer levels. Take the coarser forecast only if it beat the finer rule on their **previous** jointly measured comparisons; otherwise keep the finer forecast. Each level learns on the completed hour, including during warm-up, never before predicting it. This removes a manual choice *among these lags*, not the host's choice of hourly counts, powers of two, maximum history or loss. Beyond the last-hour fallback it needs up to 128 hours of history and seven running loss differences; `updates` counts their paired updates. `changed` counts different forecasts, not wins: compare the two losses on the same targets, including ties and regressions. These already inspected windows select no default forecast or codec.
+
+## Can the better forecast take more bits?
+
+Yes. Generate two tapes without recordings. Run from the checkout root:
+
+```sh
+(
+  set -e
+  d=$(mktemp -d)
+  trap 'rm -rf -- "$d"' 0
+  awk 'BEGIN { for(i=0;i<192;i++) print (i==176 ? "?" : (i<160 ? 0 : 3*(i%2))) }' > "$d/loss"
+  awk 'BEGIN { for(i=0;i<64;i++) print (i==48 ? "?" : (i%5 ? 0 : 1024)) }' > "$d/bits"
+  cargo run --quiet --locked --offline --features experimental --example session -- --score count slot "$d/loss" "$d/bits"
+  cargo run --quiet --locked --offline --features experimental --example session -- count slot "$d/loss" "$d/bits"
+)
+```
+
+| Tape | Forecast loss: bank / last count | Bank coverage | Bits: bank / raw / delta |
+|---|---:|---:|---:|
+| `loss`: quiet, then alternating | 75 / 95 | 166/175 | 816 / 12616 / 704 |
+| `bits`: sparse spikes | 384 / 312 | 1/47 | 704 / 4296 / 904 |
+
+The table charges a 25-byte envelope with the four-byte labels `loss` and
+`bits`. The command uses temporary paths as labels, so subtract eight bits
+per label byte beyond four from each printed total to compare with the table.
+The totals also include all 16 warm-up slots, model change flags and IDs,
+and byte padding. Every measured value has a literal or
+residual; every slot has a presence bit. The scorer decodes all three
+payloads from an empty history and checks every count and gap. In
+particular the gap resets the predictor, not the slot counter. The
+run charges the envelope but does not export a standalone file format.
+
+On `loss`, the bank misses the first changed count at slot 161 and
+first predicts the new pattern at slot 168, seven slots after the
+change. It resumes point forecasts at slot 180 after the gap at 176.
+These are next-slot forecasts, not advance warnings of a regime change.
+No arm issues a probability, so calibration is not measured.
+
+For a separate decision bill, warn only on a positive point forecast;
+on measured slots after warm-up charge three for a missed positive
+count and one for a warning on zero. Abstention gives no warning. On
+`loss` the bank costs 18 vs 62 for last count; on `bits` it costs 28
+vs 37 even though its forecast loss is worse. This is a chosen warning
+price, not a queue result. Choose the forecast and the encoding
+separately; a missing sample is never evidence for a zero count.
+
+## Decide whether to ask for a finer reading
+
+### When does one more count settle the next tick?
+
+Take the declared period `0,0,1,1` with unknown phase. Predict
+tick $t+1$ before reading it. With only the count at $t$, both next
+counts are possible for either observed value. The four consecutive
+pairs `10`, `00`, `01`, `11` predict `0`, `1`, `1`, `0` respectively.
+Two counts are the shortest sufficient suffix at stride one.
+
+At a single decision, budget two acquisitions and two stored count
+words on each arm. Keeping $t-2$ as well as $t$ spends the same
+budget as acquiring $t-1$ and $t$, but the stride-two history
+alternates between the observed bit and its complement. It never
+separates the two phases with the same most recent bit. At stride
+four the sampled history is constant: repeating it cannot predict
+the next **fine** count. Predicting the next stride-four reading
+instead is trivial, but changes the target. For a family of
+constant series with unknown level, one count already suffices.
+
+If the newer acquisition is unavailable, keep both compatible
+answers. This budget is for one appointment; sampling continuously
+at the shorter cadence would require more acquisitions.
+Replay all phases and score only after choosing a forecast:
+`cargo test --locked --offline --features experimental --example session periodic_suffixes`.
+
+### What if the readings are totals?
+
+These two files describe the *same* 128 minutes at different scales. The first two-minute total covers minutes `[0,2)` and the first four-minute total covers `[0,4)`; subsequent intervals are aligned and adjacent. Neither file contains per-minute counts. Do not concatenate the files or count the second view as independent evidence.
+
+```sh
+(
+  checkout=$PWD
+  dir=$(mktemp -d) || exit
+  trap 'rm -rf -- "$dir"' EXIT
+  session() { cargo run --quiet --locked --offline --release --features experimental --manifest-path "$checkout/Cargo.toml" --example session -- "$@"; }
+  cd "$dir" &&
+    ln -s "$checkout/rust-toolchain.toml" . &&
+    mkdir target &&
+    awk 'BEGIN { for (i=0; i<64; i++) print 8 }' > target/two.txt &&
+    awk 'BEGIN { for (i=0; i<32; i++) print 16 }' > target/four.txt &&
+    printf '%s\n' 'Two-minute totals:' &&
+    nl -ba target/two.txt &&
+    printf '%s\n' 'Four-minute totals:' &&
+    nl -ba target/four.txt &&
+    session jobs two-minutes target/two.txt &&
+    session --score jobs two-minutes target/two.txt &&
+    session --score jobs four-minutes target/four.txt
+)
+```
+
+- In the two-minute trace, repeat the reconstruction on a tick with a nonzero point forecast. Check it against the corresponding two-minute total, not a single minute.
+- Give two different nonnegative integer minute histories that would produce **both** files. What is known at the coarse scale? What remains unknown at the minute scale, even if a coarse forecast wins?
+- Name one measurement, at a specific interval and scale, that separates your two histories. Compare it with repeating a total already supplied. Say what remains unresolved if the new reading is unavailable, or if two explanations predict the same new reading. Propose the reading; do not obtain it or rewrite any previous forecast.

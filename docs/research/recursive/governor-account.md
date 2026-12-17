@@ -1,0 +1,91 @@
+# What the governor trials found
+
+**The governor chooses a reserve, not a clock or a price.** It ranks five bands of pool sizes on past bills. The [surge replay](../../examples/thread-pool.md#follow-a-surge-and-recovery) shows when measuring arrivals helped; [long jobs](#how-close-it-comes) show when sizing the pool once worked better.
+
+## The job
+
+Each tick the governor requests a worker count before it knows future demand. That request is not a receipt. To audit a bill, keep timestamps, prices, requests and actual outcomes.
+
+In the [reserve comparisons](menu.md#what-was-run), jobs take one tick. Each tick costs one unit per worker held, ready or starting, plus one per job left waiting. The [long-session trial](live.md#when-a-session-keeps-its-worker) instead charged for every unfinished job, including one already occupying a worker. Adding another worker cannot finish that job sooner.
+
+A run’s *gap* is its excess bill relative to the cheapest comparison. A host can use any fixed setting from the start; it cannot know from past readings alone which will win.
+
+## The governor
+
+It offers five *bands*. A band is a range of pool sizes that keeps some number of workers spare beyond the backlog.
+
+For each band it runs a *shadow pool*: an imagined pool fed the same arrivals as the real one and billed the same way. It follows the band whose shadow pool has paid least over a lookback.
+
+It does not know how far to look back either. So it keeps one more shadow pool for each of six lookbacks, from one tick to one day, and at each day's end follows the lookback whose shadow pool has paid least.
+
+That is one idea used twice: try every choice in imagination, and follow the one that has paid least. [The rule on a recorded week](unattended.md) and [the rule on real threads](live.md) introduce it.
+
+The host defines tick duration (1,440 ticks at 2.5 ms span 3.6 seconds), arrivals and backlog. Report **held**, not just ready workers: otherwise a pending start can look like an external resize to the reset rule. With measurement enabled, [`choose`](../../../examples/flux/live_rule.rs) rounds the mean completed start delay to ticks, halves up; before any completion or without measurement it uses the host estimate. `Prices::EVEN` charges one per worker held and job waiting per tick, no extra start fee. A [fixed tariff](live/prices.md) can price starts, not stops.
+
+## What held
+
+- **Real threads, two clocks.** On the work clock the bill matched the thread-free replay exactly, 0.17% above the best fixed band. On the wall clock, machine load could reverse the ranking. [What ended a tick](live.md#the-clock-is-an-input)
+- **Measured starts and aged shadows survived the week.** The [carried and emptied trials](live/kept.md#carry-the-pool-or-empty-it-daily) separate those gains from what the reset costs.
+- **Reserve size does not transfer unchanged.** [Measured arrivals](menu.md#bills-by-stream) replace the fitted counts, but the span that [helps after a change](menu.md#bills-when-the-stream-changes) does not always help a [steady stream](menu.md#do-hour-scale-spans-transfer-to-steady-streams) or the [worst generated run](menu.md#what-carried-over).
+- **A real pool grows and shrinks with it.** Through a day of four times the usual arrivals, real worker threads held 85.4 workers on average, and 26.3 the day after. Both pools in the demo finished all 216,211 jobs. The measured rule paid 346,639 and the built-in rule 391,435, against 335,771 for the cheapest comparison known afterwards. [The surge and recovery demo](../../examples/thread-pool.md#follow-a-surge-and-recovery)
+
+## What was tried and dropped
+
+- **Rank whole governors.** It adds shadow work and fails to beat a single span on its worst stream. [Second-level comparison](live/kept.md#should-one-governor-rank-whole-governors)
+- **Forget old bills.** Ranking lookbacks on recent bills does less than sizing reserves from recent arrivals. [Two uses of history](live/kept.md#shorten-arrival-memory-not-the-bill-record)
+- **Fit a pool and hold it.** Three past-only fits lose overall even though a steady pool can win in hindsight. [Holding comparison](live/kept.md#when-does-holding-still-pay)
+- **Ask shadows for a new size rather than copying state.** The two tie on the cold starts; the order reverses across repeated openings. [Reset comparison](live/kept.md#ask-for-a-size-or-copy-a-state)
+- **Widen the sizing menu.** This helps where starts are instant and does harm where starts queue and readings are old. [Kept changes together](live/kept.md)
+
+## Which governor to use
+
+**For the even-price trials, use the rule with the three changes and the root mean square of arrivals over the last 240 ticks.** The [surge and recovery demo](../../examples/thread-pool.md#follow-a-surge-and-recovery) runs it. When waiting is expensive, [what the bands count can matter more than their ranking](live/prices.md#what-the-five-bands-could-not-reach). When jobs keep their worker for several ticks, [a pool sized once beat it](#how-close-it-comes).
+
+The rule chooses a band and a lookback. It does not choose the menu or the measurement span:
+
+- **Five proportions.** Multiply the measured arrival rate by each of 7, 10, 15, 20 and 24 divided by 15. [Round each product once](menu.md#what-a-measured-menu-is), halves up.
+- **One span: the last 240 ticks.** It sets spare counts. The experimenters [selected it afterwards](menu.md#bills-when-the-stream-changes); the governor does not learn it.
+- **Six lookbacks: 1440, 240, 60, 15, 5 and 1 delivered ticks.** Each ranks bands on a different length of history. The daily election prices that choice on [bills, not arrival size](live/kept.md#shorten-arrival-memory-not-the-bill-record).
+- **A 2-tick clearing target.** The floor tries to clear the observed backlog in two ticks, not meet a job deadline. Tying it to reading age plus startup [raised the bill on all three sets](live/kept.md#a-stable-scalar-loop-can-cost-a-pool-more).
+- **The middle band through day one.** The starting choice is a band; its spare count [already changes with the measured load](menu.md#what-a-measured-menu-is).
+
+### Where the five proportions come from
+
+They are the five stations of the kernel's cubic family. At integer charges `q` from −2 to 2, [`cubic`](../../../src/cubic.rs) takes the positive root of `r³ = 1 + q r`: about 0.453, 0.682, 1, 1.325 and 1.618. [The five stations as a dial](forecast.md#the-five-stations-as-a-dial-with-known-ends)
+
+Times fifteen and rounded, those factors are the built-in counts 7, 10, 15, 20 and 24. [The throttle's stations](unattended.md#what-runs) A test in [`examples/flux/tests.rs`](../../../examples/flux/tests.rs) derives the five counts from the kernel, so the two cannot drift apart unnoticed.
+
+Fifteen is the chosen middle count, close to the recorded stream's 14.91 jobs per tick; it is not a prediction of the cubic. The fixed counts and the ratios made from them need not solve the cubic at decision time. Using the [direct factors](live/kept.md#do-the-cubic-factors-cost-less) met the trial's equivalence tolerance on the three sets; it raised every total bill.
+
+The lookbacks, the span and the clearing target do not come from the family. They are lengths of time set by hand.
+
+A host that cares more about its worst steady stream than its total can use more history. No ladder won on every stream, and the 240-tick span that ranked best on [generated total cost](menu.md#what-carried-over) did not protect the worst single run.
+
+The recommended governor is not the library's default; each trial replays the rule it ran, so its figures reproduce.
+
+## How close it comes
+
+Compare policies within one [set and score](menu.md#what-was-run): a lower combined bill does not bound the worst stream, and a low stream gap does not bound the worst single run. The benchmarks include choices unavailable before the arrivals.
+
+**On long or mixed-length jobs a pool sized once beats it.** When a job keeps its worker for four ticks on average, the recommended governor paid 10.75% more than a pool sized once for day one's busiest hour, using the host's declared mean length. On a mix of one- and 25-tick jobs with the same mean it paid 10.45% more. On both it left far more jobs queued. It paid only slightly less than the rule as first landed, and its reset never changed a request. Its shadows bill an occupied job as if one more worker could finish it on the next tick. [When a session keeps its worker](live.md#does-the-recommended-governor-change-the-ranking)
+
+## What changed on a live pool?
+
+A host can measure completed jobs per busy worker-second, while a count of live workers alone does not reveal throughput. Neither reading reveals the next arrival. To compare policies, measure reserved worker-seconds and waiting job-seconds separately before assigning prices.
+
+## What is still untested
+
+- **Transfer of the measured bands.** The changing and steady streams reuse [one recorded week](replay.md#the-data). Generated streams are not another recording. The [Google and Helios comparison](reserves.md) tests fixed reserve menus, not the 240-tick sizing rule.
+- **An agent system's own arrivals.** That is the use this was built for, and no trial ran on one.
+- **Production timing.** [Sampled executor times](../../examples/thread-pool.md#follow-a-surge-and-recovery) are not a latency bound.
+- **Stop fees or changing prices.** The [price trial](live/prices.md) holds the tariff fixed throughout a run. Stating it changes the ranking, not the bands. [Three ways of scaling the bands](live/prices.md#should-the-prices-change-the-reserve-itself) failed their test. An [earlier rule](unattended.md#what-if-a-host-fact-is-wrong) also tested the cost of misstating prices and timing.
+- **A rule that learns its own span.** Choosing among whole governors failed its test. Other ways of learning the span were not tried.
+- **Governing something other than one pool.** The intended use is to set how fast a whole system grows or contracts. Every trial here sized one pool of workers.
+
+## Run it
+
+```sh
+cargo run --locked --release --example flux -- --grow-shrink
+```
+
+It draws a week of real worker threads through a surge and back, hour by hour, and prints both bills. The [examples menu](../../examples/README.md) lists the command for every trial named above.

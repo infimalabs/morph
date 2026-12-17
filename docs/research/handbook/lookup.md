@@ -1,0 +1,44 @@
+# Does tuning the cut make ordered lookup faster?
+
+The [replay](../../../examples/ordered_lookup.rs) checks every answer against `slice::partition_point`: return the number of keys strictly less than the query, including misses. Run `cargo run --locked --offline --release --example ordered_lookup`.
+
+Keys are eight-byte big-endian windows sampled from [synthetic field records](../../../examples/support/snapshot/field-records.txt), not captured reports. The 846 equipment reports mix repeated fields with distinct tags, variable lengths, blank lines and a final line without a newline. A planted calibration checkpoint gives the priced search a known answer; a separate manual-review marker tests whether a time-based sampler retains a rare event.
+
+Train on the first 16 KiB; serve either its first 8 KiB or the 8 KiB after training. The replay checks for matching 80-byte passages. The absent-key control samples successors not in the dictionary. The named splits use 15 fences and 17 offsets (256 bytes); the trained split halves query mass instead of key count. The first-byte index uses 257 offsets (2,056 bytes). These costs exclude shared keys.
+
+The command times seven warm batches per method and reports build cost and measured payback separately. The batch ranges are not confidence intervals; setup excludes shared input preparation; a warm median does not measure tail latency or a rebuild under updates.
+
+## How many fences earn their reads?
+
+Run `cargo run --locked --offline --release --example ordered_lookup -- --adaptive-fences`. After each 256-query block, use its served ranks to choose whether to keep the fences, drop one or add one beside a rank quartile, including the extremes. Start empty; keep at most 15 fences, fetch one new key per review, and favor fewer fences on ties. Score the next block without seeing it first.
+
+A fence ending at $e$ is below the query exactly when $e\le\operatorname{lower\_bound}(q)$, even with duplicate keys. This lets the review price historical comparisons from the saved ranks without rebuilding each candidate. Lookup still compares keys; named roots choose fixed splits, not adaptive fences. Bill fence and lookup comparisons, build reads, and review work separately; peak storage includes both fence arrays during rebuild and the retained ranks.
+
+On the generated 4,096-key edge switch the adaptive arm saves 80,823 comparisons net of two build reads, but does 328,594 analysis operations. Break-even requires less than 0.246 lookup-comparison equivalents per analysis operation. These are operation counts, not timings.
+
+## Do the third charges buy a better lookup?
+
+**Keep the shipped range.** Run `cargo run --locked --offline --release --example ordered_lookup -- --endpoints`. With 256 training queries, choose the cheapest directory and break ties in favor of the earlier action (unity first, old actions before new). Bill each candidate for all 15 loaded fences and its calibration comparisons; bill only the installed cut on future queries. Compare old, add −3, add +3, and add both, at the same four sizes. In addition to the text and missing-key streams, train and serve low, train and serve high, or train low then serve high. These edge streams cycle over an end 1/64 of the keys. The best cut in hindsight is a reference, not a chooser. Do not infer elapsed time from reads.
+
+Five integer charges in two orientations give nine named actions after merging unity. Adding either endpoint gives eleven; adding both gives thirteen. They are menu counts, not the full range of real actions. On $r>0$, $Q(r)=r^2-1/r$ increases strictly onto the reals and $Q(1/r)=-Q(r)/r$. At +3, $r=2\cos(\pi/9)$, so $1/r$ has the already-supported charge $-3/r$. Opposite orientation at that charge reproduced both +3 directories at all four sizes; it need not give identical binary64 logs. At −3 the factors are about 0.322185 and 3.103803, outside the old range $[0.453398\ldots,2.205569\ldots]$. Only −3 adds a real action. See [other meanings of three](../cameras/algebra-atlas.md#what-could-the-missing-3-and-3-mean).
+
+
+On 4,096 keys trained and served low, the negative endpoint saves 14,603 future reads for 6,830 extra setup reads. With the same training and a switch to high keys it adds 24,453 total reads. These edge controls are grounds for a specialist with persistent edge traffic, not a general extension of the menu.
+
+### Why eight outer-wing steps suffice in real arithmetic
+
+The [example projection](../../../examples/ordered_lookup/extended.rs) tries finite charges in $[-3,3]$. It delegates $[-2,2]$ bit for bit to the [library constructor](../../../src/cubic.rs), which accepts only that interval. The [library bound](../../proofs/cubic.md) uses the seed $1+q/3$, zero at −3, and does not extend to the wings.
+
+Substituting in $Q$ gives $1/4<R<1/2$ on $[-3,-2)$, and $8/5<R<2$ on $(2,3]$. Start at the right endpoint $x_0$ of each bracket. For $f(x)=x^3-qx-1$ and $R\le x\le x_0$,
+
+$$N(x)-R=(x-R)^2\frac{2x+R}{3x^2-q}.$$
+
+The denominator is at least 2 on the negative wing and greater than 5 on the positive wing: at the root it is $2R^2+1/R$ and it increases to the right. The positive error multiplier is at most $3/4$ and $6/5$, respectively. Since $f(x)\ge0$, Newton steps stay above $R$ and do not increase $x$. With $e_0<2/5$, $e_8\le(5/6)(12/25)^{256}<2^{-256}$ in **exact arithmetic**, not a binary64 error bound.
+
+### What was checked after rounding?
+
+The reference was computed independently of Morph. For each nonzero binary64 charge $q$, bisect $r^3-qr-1$ with exact dyadic arithmetic on $[1/4,2]$ until the bracket is at most $\min(1,|q|)\,2^{-128}$ wide. Evaluate $\ln r$ at both endpoints in 420-digit decimal arithmetic. Round each endpoint's log, factor and reciprocal to binary64 and keep the row only if they agree. For either signed zero charge, use the same signed zero for the log and one for both factors.
+
+Run `cargo test --locked --offline --test ordered_lookup_scale -- --nocapture`. The 30 [independent reference rows](../../../examples/ordered_lookup/scale_reference.txt) cover both orientations, endpoint neighbors on both sides of the old limits, the new ends and their inward neighbors, fractional wings, signed zeros and tiny normal and subnormal charges. The worst observed difference is one binary64 step each for log and factor, on both the shipped range and the wings (test allowance: eight steps). The test also checks the old log bits across 4,097 grid points and rejects the first values outside ±3, infinities and NaN. This is not an all-input rounding or monotonicity guarantee.
+
+On the old interval the solver takes `ln_1p` of the displacement: at $10^{-300}$ the log survives though the factor rounds to one, while at the smallest nonzero binary64 charge even the log vanishes. On the wings the computed root is far enough from one to take its log directly. Reciprocation negates that same log exactly; two independently rounded factors need not multiply to one.

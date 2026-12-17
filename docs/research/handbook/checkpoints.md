@@ -1,0 +1,735 @@
+# What can a grant checkpoint recover?
+
+The [exact credit](../../proofs/credit/grant.md#proof) resumes **any** offer, not the request index or [delivery status](grants.md#did-b-get-paid). Fix the recipient order A, B, unit and epoch. On grid $D=2^{64}$ unless stated otherwise, an offer of $n$ units at represented share $P/D$ adds $nP$ to the unsigned word. From opening $b$, after any prefix with sum $S=\sum nP$:
+
+$$b+S=DA+b',\qquad 0\le b'<D.$$
+
+Here $A$ counts units paid to A; B gets the rest. `EVEN` starts at $D/2$ (half ties to A). A single unit pays A iff $b\ge D-P$. **Prefix cuts** at $-S\bmod D$, including zero, partition openings into half-open intervals of identical payments: each prefix total jumps only at its cut, and differences give the individual grants.
+
+Count fixed-width bits, excluding shared menus, tables and policy. Distinguish a [restricted payment promise](#when-does-a-smaller-checkpoint-suffice) from [early reads of a lossless archive](#how-little-of-an-exact-record-can-i-fetch), [exit labels](#which-feedback-paths-can-run-in-any-order) from [travel times](#what-does-a-travel-deadline-add), and [merged totals](#can-disconnected-writers-recover-the-next-split) from [individual receipts](#would-withdrawing-an-earlier-offer-change-my-receipt).
+
+## Where did the requests stop?
+
+**A closing word identifies a group of positions, not a position.** From `EVEN`, unit shares $1/4,3/4,3/4$ give the opening word again after two requests. The next winner is B at the start, A after two.
+
+Group positions $0,\ldots,L$ on a known tape by $S\bmod D$. Let $q$ count groups and $m$ be the largest size.
+
+- Known opening and closing: save the position's rank in its group. Exactly $\lceil\log_2 m\rceil$ extra bits: no members differ on the word. Unknown opening: every position fits by subtraction. If replay from a known opening is cheap, save just the $\lceil\log_2(L+1)\rceil$-bit position instead of any word.
+- Vary the opening: exactly $q$ payment sequences by the prefix cuts. Thus $qm\ge L+1$, equality only for equal sizes. Above $q=3,m=2$.
+
+At fixed unit numerator $P$ the period is $M=D/\gcd(D,P)$ since $D\mid jP$ iff $M\mid j$. Count completed periods: $m=1+\lfloor L/M\rfloor$. For $L=D-1$, $q=M,m=D/M$: the two **separate** prices sum to 64 bits. Halves cost one for payments, 63 extra for position. At `Share::of(1, 2)` they cost 64 and zero: $3P=D-1$ gives [position](../../../tests/credit/checkpoint.rs) $3(b_0-b')\bmod D$ from opening $b_0$.
+
+## Predicting payments from partial information
+
+### Can two auditors decide from one bit each?
+
+Split a two-bit opening between two auditors. The high bit decides
+a half, but a quarter pays A only on `11`. The high bit merges `10`
+and `11`, the low `01` and `11`. The high-bit auditor needs one more
+bit in the worst case; a third reader needs both independent messages.
+A verdict is not a checkpoint: `10` and `11` both pay A at half but
+leave `00` and `01`, so three quarters next pays B and A respectively.
+
+**Same opening or successive payments?** Let $D=2^w$, $0\le h,k<D$.
+The shares $(D-h)/D,(D-k)/D$ both pay A from the same opening iff
+$b\ge\max(h,k)$. In succession they need $b\ge h+k$ since the first
+win leaves $b-h$. Already $b=h=k=1$ separates these tests.
+
+For $H(b,h)=[b\ge h]$, difference $H(b,h)H(b,k)$ along each threshold
+axis (subtract the next column, zero at $D$). This isolates $[b=h=k]$:
+one shared index. Independent suffix sums at the two auditors invert it.
+
+Under [OpenAI’s planar tensor model, §1.1](https://raw.githubusercontent.com/openai/math/0a7d702ba75db81ba09de7600adeefcd637588c1/preprints/Arithmetic-tensor-geometry-December-11-2026/paper.pdf),
+each shared bit costs half the perimeter of its sites’ convex hull.
+On a unit equilateral triangle, sharing both bits among the issuer and
+both auditors costs $2(3/2)=3$. Sharing one different bit with each
+auditor costs $1+1=2$ but loses independent access to the quarter answer.
+Move one auditor between the other two sites a unit apart: sharing both
+bits now costs $2(1)=2$. This prices the tensor, not network traffic.
+[Replay the grants and both table conversions](../../../tests/credit/checkpoint.rs)
+with `cargo test --locked --offline --test credit_handbook two_auditors`.
+
+### Can equal ranks replace a shared index?
+
+**No for $d\ge3$, even before pricing.** On the unit triangle compare
+$Y=\sum_{j=1}^d e_j^{\otimes 3}$ with $U$, the sum of the three placements
+of $e_1$ among two copies of $e_j$ for each $2\le j\le d$. Every site against the
+other two has rank $d$: the rows have disjoint nonempty supports
+($(j,j)$ in row 1 of $U$, $(1,j),(j,1)$ in row $j>1$).
+
+Converting either way therefore needs invertible local maps, preserving
+the possible ranks after contracting one site. $Y$ admits rank one.
+For $U$ the functional $(a,v)$ gives
+$\left[\begin{smallmatrix}0&v^\mathsf T\\v&aI_{d-1}\end{smallmatrix}\right]$.
+A nonzero $v_j$ gives minor $-v_j^2$; otherwise every nonzero slice has
+rank $d-1$. This excludes rank one for $d\ge3$, not for $d=2$.
+
+The [spectral price, §1.2, p. 3](https://raw.githubusercontent.com/openai/math/0a7d702ba75db81ba09de7600adeefcd637588c1/preprints/Arithmetic-tensor-geometry-December-11-2026/paper.pdf)
+cannot increase under separate complex linear maps at the sites. Each
+placement in $U$ shares a $(d-1)$-valued index along one edge. Taking
+their direct sum and adding locally gives
+
+$$P(U)\le\log_2(d-1)+\tfrac32\log_2 3,\qquad P(Y)=\tfrac32\log_2 d.$$
+
+Doubling and exponentiating puts the bound strictly below $P(Y)$ when
+$27(d-1)^2<d^3$. The first integer is **25**: at 24 the bound fails
+($14283>13824$), at 25 it succeeds ($15552<15625$). The ratio
+$d^3/(d-1)^2$ increases for $d>3$ and fails the test at 2 and 3.
+At 64 the shared index costs 9. Even processing many independent copies
+together cannot convert $U$ into the same number of copies of $Y$:
+each spectral functional adds over copies. Keep the joint table, not
+just its three ranks, to check a proposed replacement. This argument
+does not price a protocol that sends messages between sites.
+
+### Can a sum of local maps recover the shared index?
+
+**22 summands for 64 labels.** Number from zero: $U$ contains the
+permutations of $(0,j,j)$ for $1\le j\le63$. Each placement of zero
+is one slice (a function of one index times a function of the others).
+Separate real linear maps preserve this form. By [Tao’s diagonal lemma](https://terrytao.wordpress.com/2016/05/18/a-symmetric-formulation-of-the-croot-lev-pach-ellenberg-gijswijt-capset-bound/),
+the shared diagonal needs 64 slices; $21\cdot3$ falls short.
+
+For each triple of output labels (or remainder) assign each a different
+site and distinct $j>0$. Map $e_0$ at its site and $e_j$ at both others
+to that label, killing all unspecified vectors. Only the intended
+placement survives, giving three labels per full summand.
+
+**Slice counts need not multiply.** Restrict two copies to $(0,i,i)$
+and $(j,0,j)$. The first two sites retain $j,i$ respectively; the third
+keeps just equal pairs and outputs their common index. The resulting
+diagonal needs 63 slices, not $3^2$.
+
+For $n$ independent openings, group the $n$ inputs at each site.
+Each supported triple of words has exactly $n$ zeroes. Assign it to
+the first site with at least $n/3$ zeroes. For that site and word
+use one slice: the word indicator times the table of assigned pairs.
+There are at most $2^n$ choices of zero positions and at most
+$63^{2n/3}$ fillings. Thus $m$ mapped powers give at most
+$r=3m\,2^n63^{2n/3}$ slices. For $m=2^{o(n)}$ this falls short of
+$N=64^n$ eventually, since $8\cdot63^2<64^3$.
+
+**Approximation cannot rescue subexponential sums.** At each site project
+orthogonally off the span of its single-index factors, killing every slice.
+The target loses squared norm at most $r$: its rows at each cut are
+orthonormal, so each projection alone loses the discarded dimension,
+and the projections commute.
+Squared error is at least $N-r$. For one opening use $r=3m$: keeping
+63 labels with 21 summands attains relative error $1/8$; **less** needs
+22. For many openings $r/N\to0$, so even zero is asymptotically optimal.
+
+**A large divisible correction changes the test.** On the same unit
+triangle write $Y^{\otimes n}=Z+G+E$, where $Z$ sums the $m$ mapped
+powers, $2^b Z$ and $2^{-q}G$ are integral entrywise, $b\ge0,q\ge1$
+are integers, $b/q\to0$ and $\|E\|_F/8^n\to0$. The projection need
+not kill $G$. Instead [Corollary 1.2, first assertion](https://raw.githubusercontent.com/openai/math/0a7d702ba75db81ba09de7600adeefcd637588c1/preprints/Arithmetic-tensor-geometry-December-11-2026/paper.pdf)
+requires $\liminf P(Z)/n\ge9$. For each functional, take the product
+before applying the maps, then add the $m$ blocks locally as above.
+Uniformly, even after taking the supremum,
+
+$$P(Z)\le n(\log_2 63+\tfrac32\log_2 3)+\tfrac32\log_2 m.$$
+
+This is strictly short per copy for subexponential $m$.
+Expanding each power into $3^n$ wire products would **not** qualify
+for the corollary’s second assertion. Neither test applies to repeated
+reads of one opening or to arbitrary messages between auditors.
+
+### Can a small error hide a lost answer?
+
+**Yes.** In one auditor’s equality table $I_r$, losing one match costs
+only $1/\sqrt r$ relative Frobenius error. The missing unit is not even.
+
+- **Ordinary error.** The [Eckart–Young minimum, pp. 214–216](https://doi.org/10.1007/BF02288367)
+  squared error for real rank $k$ is $r-k$: $I_r-Z$ acts as identity on
+  $\ker Z$, and every orthogonal rank-$k$ projection attains the bound.
+  In two dimensions projecting onto $(1,0)$ or $(1,1)$ costs one
+  but preserves different answers.
+- **Congruence.** Integral $Z\equiv I_r\bmod 2$ has odd determinant.
+  Neither projection qualifies (odd loss or fractional entries).
+  Conversely $3I_r$ passes despite squared error $4r$ but fails modulo four.
+
+Allow both errors: $I_r=Z+G+E$ with $2^bZ,2^{-q}G$ integral,
+$b\ge0,q\ge1$ integers and $\|E\|_F\le\epsilon\sqrt r$, $0\le\epsilon<1$.
+For integral $Z$, each nonzero error row costs at least one squared.
+Delete these rows and corresponding columns: the remaining minor is
+identity modulo two. Rank is at least $r-\lfloor\epsilon^2r\rfloor$;
+erasing $\lfloor\epsilon^2r\rfloor$ diagonal ones attains it.
+
+**With fractional bits**, use [OpenAI, Theorem 2.1, p. 6](https://raw.githubusercontent.com/openai/math/0a7d702ba75db81ba09de7600adeefcd637588c1/preprints/Arithmetic-tensor-geometry-December-11-2026/paper.pdf).
+Put $s=\operatorname{rank}(I_r-E)$ and $R=\operatorname{rank} Z$.
+On the kernel of $I_r-E$, $E$ acts as the identity, so
+$s\ge(1-\epsilon^2)r$. If $R\le s$, any nonzero order-$s$ minor $M$
+of $Z+G$ satisfies
+
+$$2^{q(s-R)-bR}\le |M|\le (1+\epsilon\sqrt{r/s})^s.$$
+
+In the row expansion at most $R$ rows can come from $Z$ in a nonzero
+term. That gives the power of two on the left. On the right, the product
+of the singular values is at most their root mean square raised to $s$;
+the submatrix has Frobenius norm at most $\sqrt s+\epsilon\sqrt r$.
+
+**Clear denominators before taking residues.** Let $A$ be square,
+integral except in at most $s$ rows with denominators dividing a positive
+integer $d$. Multiply those rows by $d$, padding the determinant scale
+to $d^s$. Do the same to $A+MB$ for integral $B$ and integer $M>1$.
+Both scaled determinants are integers congruent modulo $M$. Don't
+cancel factors shared with $M$. If $0<|d^s\det A|<M$, the other
+determinant survives; equality fails for $d=1,A=[M],B=[-1]$.
+
+[ScaledMinor.lean](../../../proofs/lean/ScaledMinor.lean) checks this
+row expansion, strict test and endpoint on rationals. `Clears` permits
+repeated row marks within budget. Not checked: machine arithmetic,
+error budget or the norm estimate below. From the checkout root, run
+`(cd proofs/lean && lean -DwarningAsError=true ScaledMinor.lean)`.
+
+**Sixteen words, $b=1,q=8$: rank can first drop at error one.**
+For $\|E\|_F\le1$ the general bound gives at least 13 after rounding.
+The kernel argument gives a nonzero minor of $I_{16}-E$ of order 15
+(16 for error strictly below one). At most four entries of $E$ are
+nonzero since each half-integer error costs at least $1/4$ squared.
+Scale the minor by $2^4$ as above. For the affected row errors of
+norms $e_i$ padded to four, $\sum e_i^2\le1$ gives $\sum e_i\le2$.
+Hadamard and arithmetic–geometric mean bound the magnitude by
+$16\prod_i(1+e_i)\le16(1+2/4)^4=81<256$.
+Thus the corresponding minor of $Z$ survives. Erasing one diagonal
+one attains rank 15 at error one; the identity attains 16 below it.
+Even full rank can change a match: halve the first diagonal entry.
+
+**One bit changes which ranks are possible.** For $I_4$, modulus 256
+and relative error below $1/255$, rank one needs **exactly 24 fractional
+bits**. Indeed $s=4$. With $R=1$ and $b\le23$, the determinant would
+have magnitude at least $2^{24-b}\ge2$ but less than $(256/255)^4<2$.
+
+To attain the bound, take $Z_{ij}=2^{qi}2^{-qj}$ for $0\le i,j<r$.
+Cancel its strict lower triangle with $G$ and its strict upper triangle
+with $E$. The top right entry needs $b=q(r-1)$ bits. The matrix $Z+G$
+is triangular with determinant one, and
+
+$$\frac{\|E\|_F^2}{r}=\sum_{k=1}^{r-1}(1-k/r)4^{-qk}<\frac1{4^q-1}.$$
+
+At $r=4,q=8$ this is less than $1/255^2$. But the first row of
+$Z+G$ gives $1/256$ instead of zero at the second column. Even testing
+for a nonzero entry would report a false match. Use the [exact grant
+differences](../../../tests/credit/checkpoint.rs) for payments.
+
+At $r=2^n,q=n\ge1$ the same rank-one product imitates an $n$-bit wire
+but violates $b/q\to0$ in the many-copy bound (Theorem 1.1, Corollary 1.2).
+The bound on the costliest wire product also requires $2^{o(n)}$
+summands. Even an exact identity is a sum of $2^n$ rank-one diagonal terms.
+
+### When does a smaller checkpoint suffice?
+
+**After the last report, one bit buys halves forever. Before it,
+[even the next half can need 64](#what-if-a-writer-has-not-reported-yet).**
+Here the reader sees each offer and must reproduce payments, not debt.
+
+Suppose only binary64 `owed() == 0.25` and two payments to B survive.
+
+Write $b=3D/4+j$. At a quarter the binary64 spacings below and above are $2^{-55}$ and $2^{-54}$, or 512 and 1,024 grid steps. Both halfway cases round to the quarter by ties to even, so $-256\le j\le512$: **769 words**. Every one is possible. From `EVEN` offer A nothing, then $(D/4+j)/D$, one unit each.
+
+- **No bits** for totals over each pair of one-unit offers at a quarter then three quarters. Each gets one and the word returns.
+- **One bit** for every winner on that same tape. The order is `AB` if $j\ge0$, `BA` otherwise.
+- **Ten bits** if you can change the next share after saving. Every adjacent pair has a separating offer by the [weight construction](../../proofs/credit/grant.md#proof). Save $j+256$.
+
+Need the quarter's winner from the first bit of the full record? That bit splits the words 256 to 513. Nine more bits miss by one, so the record needs eleven. Allow **two** bits before paying and ten total suffice: the top two bits of the ten-bit index are `00` exactly for `BA`. If you are saving the display just to restart, keep `bits()` instead.
+
+Start with the two words in [`Credit::owed`](../../../src/credit.rs): $3D/4$ and $3D/4-1$. At a constant numerator $P$ their cumulative grants first differ at the least positive $n$ with $nP\equiv D/4\pmod D$. A quarter separates them immediately. A half never does. For `Share::of(1, 2)`, $3P=D-1$. Multiply by three, invertible modulo $D$, to get $n\equiv D/4$. The first different winner comes **$2^{62}$ payments later**. Batching skips the wait.
+
+**Indefinitely.** Let $S$ be the allowed `Share::numerator()` values, $g=\gcd(D,S)$ and $M=D/g$. Keep the top $\log_2 M$ bits. Write $b=gq+r$, $0\le r<g$. At numerator $gp$ the grant is $\lfloor(q+np)/M\rfloor$ and the next saved value is $(q+np)\bmod M$. The omitted $r$ never changes. If $M>1$, some reduced $p$ is odd, so its multiples visit every residue modulo $M$. Repeating that share can move any two different $q$ values to opposite sides of a grant threshold. Hence no smaller message works. The representation matters: a third via `from_fraction(1.0 / 3.0)` needs 54 bits; integer weights `1:2` need 64.
+
+**Only the next $N$ one-unit offers.** Allow every sequence from $S$. Save the index of the last cut at or below $b$, and restore from the cut itself:
+
+$$C_0=\{0\},\qquad C_{j+1}=C_j\cup\{(c-P)\bmod D:c\in C_j,\ P\in S\}.$$
+
+These are exactly the [prefix cuts](#what-can-a-grant-checkpoint-recover)
+through $N$, by appending one numerator at a time. Every internal cut
+separates adjacent words on some prefix. Save $\lceil\log_2|C_N|\rceil$
+bits. Resaving after $j$ payments buys only the remaining $N-j$.
+
+At shares $1/8,3/8$:
+
+| Promised answer | Interval starts in eighths | Fixed bits |
+|---|---|---:|
+| Next winner | 0, 5, 7 | 2 |
+| Both winners, in order | 0, 2, 4, 5, 6, 7 | 3 |
+| Only the total after exactly two offers | 0, 2, 4, 6 | 2 |
+
+Two offers sum to 2, 4 or 6 eighths, so their totals jump at 6, 4 or 2.
+The shorter prefixes add 5 and 7. Top two bits merge 4 and 5: $(3,1)$
+pays `BA` versus `AB` despite equal totals. Two bits can encode the
+next winner's interval but need not be the two high bits.
+Replay the prefix groups with
+`cargo test --locked --offline --test credit_handbook every_allowed_prefix_matters_not_just_the_last_total`.
+
+For the integer third, $-3P\equiv1$. Group the cuts $-jP$ by $j\bmod3$. For $0\le N<D$ they form three sorted runs with starts $0,P+1,2P+1$ and lengths $\lfloor N/3\rfloor+1,\lfloor(N+1)/3\rfloor,\lfloor(N+2)/3\rfloor$. Skip empty runs. Count their entries through $b$ and subtract one to encode; subtract whole run lengths and add the remaining index to its run start to decode. Use wide counts. A million payments need 20 bits without a million-entry table. The [checkpoint replay](../../../tests/credit/checkpoint.rs) shows failure on payment 1,000,001. The ordinary eight-byte word has no deadline or menu restriction.
+
+### Can this checkpoint outlast its promise?
+
+**Compare the extremes.** For a decoded interval $[l,h]$ (original
+menu and horizon), the first possible disagreement is the first new
+cut in $(l,h]$. Its prefix ends paying B from $l$ and A from $h$.
+Words in one width-$g$ cell never separate; otherwise repeating an
+odd reduced numerator separates them within $M-1$ offers.
+
+**On the actual tape use one grant.** Write $l+nP=qD+u$,
+$0\le u<D$, span $s=h-l<D$. Offsets add at most $s$ to $u$.
+
+| Low remainder test | Possible payment → new inclusive interval |
+|---|---|
+| $u+s<D$ | $q\to[u,u+s]$ |
+| $u+s\ge D$ | $q\to[u,D-1]$ or $q+1\to[0,u+s-D]$ |
+
+This is `next.bits().checked_add(s)` after `low.grant(n, share)`.
+On overflow stop **before** paying. Otherwise advance on commitment.
+Only the batch total is certified. Since $P\le D$, even a carry pays
+at most $n$; for $n<D$ the dividend fits two words.
+
+If the issuer already paid, use [`CreditRange`](../../../src/experimental/grants.rs)
+with inclusive ends: `grant(...).certain()` needs one branch;
+`after(amount)` selects the reported branch or refuses an impossible
+amount. Each surviving remainder identifies one opening given the payment.
+Without a report keep both branches. At $D=8$, half on $[3,5]$ gives
+$0\to\{7\}$ or $1\to\{0,1\}$; taking the hull invents five words.
+
+For the displayed quarter, two halves safely pay `AB`. Only numerators
+$D/4-512\le P<D/4+256$ split the range next. A quarter leaves the top
+256 words after B or bottom 513 after A; three quarters then pays the
+other side. Repeating this pair never narrows either branch.
+Replay `cargo test --locked --offline --test credit_handbook displayed_quarter`
+and `cargo test --locked --offline --features experimental-grants --test credit_handbook credit_range_a_late_receipt`.
+
+**A relative cut forgets the old origin.** For $w$ words starting
+at $l$, `share_for_cut(k)` offers numerator $D-l-k$ for $0<k<w$.
+At offset $x$ the dividend is $D+x-k$, independent of $l$.
+B leaves the first $k$ at the top, A the rest at the bottom, in order.
+After `after(paid)` width and last winner suffice to cut again;
+a singleton can continue but has nothing left to distinguish.
+
+**Read the opening by paying.** From a wholly unknown word, reading
+$j$ leading bits in $j$ unit reports forces halving: each child has
+only $2^{j-1}$ reply strings left. Start at half. At $i=2,\ldots,64$ offer $2^{-i}$
+after B or $1-2^{-i}$ after A (`range.share_for_cut(1_u64 << (64 - i))`).
+The midpoint wraps, so A reads one and B zero, high first; the low
+$64-i$ bits stay fixed. At 64 A leaves zero and B leaves $D-1$.
+That last bit suffices to resume but fits $2^{63}$ openings.
+Without adaptation each prefix adds at most one cut. Reading $j$ bits
+needs $2^j-1$ grants, attained by repeating $2^{-j}$ (seven vs three
+for eighths). These probes change service.
+
+**When does the last winner matter?** Start with the bottom 37
+sixty-fourths and the [plastic cuts](../recursive/two/splits.md#the-question-starting-from-nothing)
+below. Halving need not be optimal with [unequal receipt times](../recursive/cost-cut.md#can-the-price-change-after-every-answer):
+either tree reaches the same middle 12 in four ticks.
+
+| Tree | Middle payments | Live range | Next half | Offer for a $7+5$ cut |
+|---|---|---|---|---|
+| $16+(12+9)$ | `AB` | top 12 | A | $5/64$ |
+| $(16+12)+9$ | `BA` | bottom 12 | B | $57/64$ |
+
+Common offers preserve the word difference modulo $D$. Matching
+**both** next payment and word requires equal dividends, so the host
+must allow the bottom entitlement to exceed the top by $52/64$.
+The last column does this at every offset; the end can then be forgotten.
+Offering $12/64$ at the top and zero at the bottom matches only the words.
+
+To compare the words without paying, use `top.rebase(word, bottom)`.
+It preserves the offset and rejects unequal widths or a word outside
+the source. If the route is gone, [one extra bit can cover a whole
+collection of live words](scales.md#can-a-live-word-carry-its-own-address).
+
+Replay the allocation-free reader:
+`cargo test --locked --offline --no-default-features --features experimental-grants --test credit_handbook credit_range`.
+
+**Which deadline failed?** Let $8\le m\le 2^{62}$ be a power of two.
+In steps of $D/(4m)$ allow $P=m,Q=m+1$. One-payment codes start
+at $0,3m-1,3m$. Restore each left end.
+
+| What must agree with the restoration? | First possible failure | One shortest sequence |
+|---|---:|---|
+| Every code, including the first | 2 | Two $P$ offers split the first code at $2m$ |
+| Every word in the last code | 4 | Three $P$ then one $Q$ split it at $4m-1$ |
+| Just the original $3m+1$ in that code | $m$ | One $P$ then $m-1$ copies of $Q$ |
+| Every word in the middle code | Never on this menu | One grid cell, even when it contains many words |
+
+After $n$ offers including $j$ copies of $Q$, the displacement is $nm+j\bmod 4m$. To split the last code it must lie strictly between zero and $m$. For $n<m$, since $0\le j\le n$, this requires a multiple of four offers and $j>0$. To separate $3m$ from $3m+1$ it must equal $m-1$, first possible at $n=m$. That longer deadline is unsafe once only the code remains.
+
+Four $P$ offers instead return the last code unchanged.
+[Replay](../../../tests/credit/checkpoint.rs): `cargo test --locked --offline --test credit_handbook checkpoint`.
+
+### How little of an exact record can I fetch?
+
+**A million integer thirds: send 20 bits for winners alone, or store
+65 and fetch 21 to retain the opening.** A payment code cannot simply
+be extended. At deadlines two and three, code zero restores zero in
+both two-bit codes. Its interval shrinks from $[0,P+1)$ to $[0,1)$:
+word one qualified but pays `BBA`, not `BBB`.
+
+Give each opening a distinct $W$-bit record. Read from the front with
+shared layout and menu, no other opening information. Save intervening
+displacement separately to resume. A $d$-bit prefix holds **at most**
+$2^{W-d}$ words. For a guaranteed stop at depth $d$, each payment cell
+of size $a_i$ needs its own prefixes. Assign these and number originals
+in their suffixes. Thus the exact test is
+
+$$\sum_i\left\lceil a_i/2^{W-d}\right\rceil\le 2^d.$$
+
+With $W=64$ every prefix fills. Even the first third can need all 64:
+the $P$ openings paying A are odd in number. At a million, only the three
+run ends are nonsingletons. For $W=65$, reading 20 needs 1,524,287
+of 1,048,576 prefixes; 21 needs 2,048,576 of 2,097,152. For any $K$
+cells reading $j+1$, $j=\lceil\log_2 K\rceil$, works: before rounding
+the sum is $2^j$ and rounding adds less than $K$.
+
+**Stop separately per opening, $W=64$.** For uniform words, mean reads
+sum the fractions still undecided at depths $0,1,\ldots$ for bits or
+$0,8,\ldots$ for bytes. A size-$a$ cell holds at most $\lfloor a/B\rfloor$
+whole prefixes at depth $d$, $B=2^{64-d}$. One permutation attains
+every bound at every deadline on a known menu: start from single words,
+pair equal blocks within each cell from finer partitions to coarser,
+leaving the binary expansion of each size. The root is one block.
+Label siblings zero and one; no later join breaks an earlier block.
+This ignores layout construction and lookup cost.
+
+At a million thirds this raises two-bit stops from a quarter to three
+quarters, but lowers mean bytes only from 1.011765 to 1.003922.
+If the host fetches whole records, keep the ordinary word.
+
+For one cut ordinary high bits already attain this bound. Only the block straddling the cut needs another bit. At the integer third the cut is odd: two words need all 64 bits, but the mean is $\sum_{d=0}^{63}2^{-d}=2-2^{-63}$. **If you often start at zero, beware the rearrangement.** A half offer from `EVEN` leaves zero. Its high bit settles the first third. After three thirds the cell sizes are $1,P,P,P$ with $P\equiv1\bmod4$. Every optimal packing at depth 62 leaves just one mixed block of four: zero and one word from each other cell. One pays A first, so zero must read at least 63 bits for that first winner. Pair zero with a B word to attain 63.
+
+**Offers arriving one at a time.** Retain the prefix and common
+displacement; refine until every opening agrees on all winners so far.
+Across the four quarters of openings, two quarter offers give
+`BB BB BA AB`; a quarter then half gives `BB BA BA AB`. Each tape can
+average $3/2$ bits. Their only one-bit stopping halves overlap without
+coinciding, so no permutation attains both.
+
+For **any fixed tape independent of the opening**, ordinary order costs **less than two extra mean bits** against a layout chosen knowing the tape. Each interval of size $a$ loses at most one whole prefix at each $B\le a$: align its left edge, wasting less than $B$. Each loss costs $B$ more openings another bit. Summing powers of two through $a$ gives less than $2a$; sum over cells and divide by $D$.
+
+Nearly two are unavoidable even if the writer knows the length and both shares. Set $L=2^{18}, m=2^{19}, G=D/(mL)$. Offer numerator $G$ for $\delta$ turns, $0\le\delta<L$, then $LG$ to a million turns. In units of $G$, the cuts are zero, $kL-\delta$ for $1\le k<m$, and the final $\delta$ positions. There are at least $m-1$ large steps. At $B=2^jG$, $1\le j\le18$, all middle cells divide exactly. A writer who knows the shift leaves at most the two ends, fraction $1/m$, undecided.
+
+In **any** fixed permutation, the least and greatest words of a prefix span at least $B-1$ steps. Excluding the least and including the greatest gives at least $2^j-1$ consecutive multiples of $G$. Each of the first $2^j-1$ is a cut for a different shift modulo $L$, splitting that prefix. Average over shifts and sum over these depths. No other depth beats the informed writer. Some tape therefore costs at least
+
+$$\sum_{j=1}^{18}\left((2^j-1)/L-1/m\right)=2-20/L-18/m>1.999889$$
+
+extra mean bits. The [replay](../../../tests/credit/archive.rs) checks the pairing on every order of cuts in eighths and the shift argument even for scattered prefix groups.
+
+**Choose the deadline after writing.** One layout per menu suffices with 65 stored and at most **six** extra bits read above each deadline's separate minimum. For level $j$ take the finest cut partition with at most $2^j$ cells. Later deadlines only add cuts, so these partitions nest. Read $\min(W,j+r)$ bits for allowance $r$.
+
+Count required prefixes backwards from level $t=W-r$, where each word needs its own record. In each parent cell pair up the prefixes its children require, rounding an odd count up. This is both necessary and sufficient: a shorter prefix has two extensions and may serve only one parent. Equivalently, place words in order, aligning each new boundary first needed at level $j$ to the next available multiple of $2^{\max(0,t-j)}$. Each parent packs its children left to right with only the final half-slot possibly empty.
+
+Total demand satisfies $T_t=D$, $T_j\le T_{j+1}/2+2^{j-1}$ since each cell costs at most half a slot in rounding. Thus $T_0\le\lfloor D/2^t+t/2\rfloor$. For $W=65,r=6$ that is 61 of 64 available prefixes.
+
+Five cannot work for every menu. With weights `u64::MAX:1`, cuts arrive in order $0,1,2,\ldots$. Set aside word $D-1$. By payment $2^j-1$, another $2^{j-1}$ words have become singletons, for each $j=1,\ldots,64$. Each needs an exclusive prefix by depth $j+5$. Padding shorter records if needed, these disjoint prefixes consume $\sum_{j=1}^{64}2^{j-1}2^{-(j+5)}=1$ of the space. Nothing remains for the last word.
+
+For integer thirds only three cells can still split once all runs appear.
+Counting backwards with five extra bits needs 33 of 32 prefixes at 68
+stored, **32 of 32 at 69**. [Replay both sides of the cuts](../../../tests/credit/archive.rs):
+`cargo test --locked --offline --test credit_handbook archive`.
+
+## Grants that pass through several splitters
+
+### Which feedback paths can run in any order?
+
+**Balance predicts exits. Acyclic last sends certify the visit counts.**
+Fix each splitter's share, credit and two destinations. From finite
+queues on a finite network, take any available unit, `grant(1,…)` and
+deliver once to the selected queue or exit. Units are interchangeable;
+no new arrivals. The host guarantees delivery, not the word.
+
+Every input drains iff every site reaches an exit by positive shares.
+Otherwise a trapped unit cannot leave. In an infinite run a site fires
+infinitely often on every positive edge. Bounded queues propagate this
+to an exit, contradicting finite supply.
+
+For one input check proposed nonnegative visit counts by one
+`grant(count,…)` per site (when representable):
+
+1. Count equals initial supply plus incoming sends.
+2. Draw each used site's last send (A iff the closing word is below
+   $P$, i.e. the addition wrapped). These arrows must be acyclic.
+
+This adapts [Friedrich and Levine's stack argument, §3](https://arxiv.org/html/1006.1003v2#S3)
+to empty queues instead of occupied sites. No legal run can first exceed
+a balanced count: all incoming prefixes are then at most their proposed
+totals, so the queue is empty. Thus balance alone ensures termination
+and any two legal completions bound each other. Last sends in a completion
+point strictly later or out. Conversely subtract the legal counts from
+the proposal. The excess sends balance internally, with none left for
+exits. If any exist, following their last edges stays in the excess and
+finds a cycle. This proves the test and the uniqueness of each exit total.
+It certifies neither payment order nor a labelled unit's path.
+
+**A false lap can survive every exit test.** With unchanged routing,
+append another run to a balanced report. The combined counts balance
+on the combined input; subtracting the common first exits gives the
+same future exits as legal service. Yet on a ring with A exiting,
+B forwarding clockwise and one unit per site at half from `EVEN`:
+
+| Visits per site | Exits per site | Closing word | Next local winner |
+|---|---|---|---|
+| One, legal | 1 | 0 | B |
+| Two, fictitious lap | 1 | `EVEN` | A |
+
+Changing a share can even change exits. On two sites set the first
+share to zero after one global event. Serving it first pays both exits;
+serving it second pays only the other exit.
+
+**Find the batch on a ring.** Cut one link. Guess $x$ returning units,
+pass once around, adding each local supply, and call the final forwarding
+count $F(x)$. One more input adds zero or one forward at each site, so
+$F(x)-x$ drops by zero or one. Bisect for its first nonpositive value:
+that first equality gives the legal counts by the bound above. Overlarge
+local offers stay overlarge at higher guesses. At most 64 trials and a
+final pass suffice for `u64` counts; refuse if no representable solution.
+For a short queue just fire it. For a self-loop exiting at share $1/2^{64}$
+from word one, a single unit takes `u64::MAX` firings; word zero needs
+one more.
+
+**If only exit labels matter, how many states remain?** On a ring of
+at least two sites let the reduced exit shares be $p_i/d_i$ strictly
+between zero and one, $q_i=d_i-p_i$. Keep the high $\log_2 d_i$ bits
+$r_i$ of each word: the low bits never change or affect a send.
+Whenever all $r_i\ge p_i$, subtract $p_i$ everywhere. This undoes one
+unfunded forwarding lap, preserving all future exits by the same balance
+argument. Repeat until some $r_i<p_i$. Exactly
+
+$$M=\prod_i d_i-\prod_i q_i$$
+
+states remain. **Repeated offers at site zero alone distinguish them all.**
+Every payment leaves its exit site below threshold. In a return after
+$t>0$ payments, each site has made a multiple of $d_i$ visits. So exactly
+$q_i/d_i$ of its visits forwarded. Site zero's count is therefore
+$t\prod_i d_i/M$, forcing odd $M$ to divide $t$. The orbit must visit
+all $M$ states before repeating.
+
+Even watching **any one exit** (paid or not) suffices by the score
+test below. Score that exit one and the rest zero. Every site's score lies strictly
+between zero and one, so forwarding and exiting have different scores.
+Site zero alone reaches every phase by the orbit calculation. With
+just one exit even its label is constant.
+
+### Which credits survive a branch?
+
+**Two exits can require every acyclic state, even when their fractional
+totals agree.** Let a hub send A left and B right at half. Each arm
+exits on A at the same reduced share $p/d$ strictly between zero and one,
+and returns B to the hub. Offer one unit at any named site, drain, and
+report only which arm paid. This needs exactly **$2pd$ checkpoints**.
+Merge the exit labels and one suffices.
+
+Write the reduced words as $(b,l,r)$, hub first. Its last arm is left
+for $b=0$, right for $b=1$. If that arm's word is at least $p$, undo
+the two last sends: subtract $p$ there and flip $b$. Repeat. Store the
+bit, the last arm's word below $p$ and the other word below $d$. This
+is an exit checkpoint, not a receipt: $(0,p,0)$ reduces to $(1,0,0)$,
+reversing the hub's next local grant.
+
+**Why every remaining state matters.** On any finite draining network
+as above with strictly interior shares, score the exit labels by numbers.
+Assign each site the weighted mean $h_i$ of its destinations' scores
+using its represented share. If the two destination scores differ at
+**every** site, then all acyclic reduced states are distinguishable
+when the host can offer at every site (or any set acting transitively).
+
+* Undoing any cycle of last sends preserves future exits by balance:
+  replaying it is a balanced report for zero input. Undoing cycles
+  terminates. Otherwise some site backs through its whole period
+  infinitely often, propagating to an exit, which cannot be on a cycle.
+  A legal payment preserves acyclicity: used arrows lead later or out,
+  unused ones cannot form a new cycle.
+* Any acyclic target is reachable. Choose visit counts giving its words
+  modulo each $d_i$ (each $p_i$ is odd). To make the required supplies
+  nonnegative, send one **fractional** unit from every site, splitting
+  by the shares on every pass. The total visits are rational: for internal
+  routing matrix $P$ they are $\mathbf1^T(I-P)^{-1}$, since some fixed
+  number of passes loses a positive fraction from every starting site.
+  This convergence also gives the unique scores above. Scale these visits
+  to whole multiples of the local periods. Adding this vector leaves
+  words fixed and increases every required supply by the same positive
+  integer. The last-send test now certifies the target. Offers commute
+  on states by balance and uniqueness, so each acts by a permutation:
+  its nonempty image is closed under every offer and hence is the whole set.
+* Put $V=\sum_i (r_i/d_i)(h_{A_i}-h_{B_i})$. A local grant increases
+  $V$ by the site's score minus the chosen destination's. Thus a payment
+  adds the starting score minus the exit score. Two states paying alike
+  under every common continuation keep a constant difference in $V$.
+  Either can be driven to the maximum, so this difference is zero.
+  The unique maximizing corner is acyclic: each last arrow points to
+  the lower score, strictly downhill. Driving one there therefore brings
+  both there, and permutations cannot merge distinct starts.
+
+Score left one and right zero. The hub and arms have scores
+$1/2,(d+p)/(2d),(d-p)/(2d)$, so $2dV=pb+l-r$. Modulo one, $V$ just
+adds the offered score; the arm scores generate all $2d$ residues
+since $d+p$ is odd. Even the **unrounded** $V$ can tie. At $p/d=3/4$,
+$(0,0,1)$ and $(0,1,2)$ both give $-1/8$. Offer left: the first
+returns through the hub and pays right, the second pays left immediately.
+
+### What does a travel deadline add?
+
+**On a line, exits need $n+1$ states. Adding travel time needs $2^n$
+for arbitrary starts, $n+1$ for acyclic starts.** Put a half-share `Credit` at each
+site $1,\ldots,n$. A sends one step right, B one step left. These
+[alternating routers](https://arxiv.org/abs/0801.3306) use just the high
+bit: write `R` or `L` for the **next** send. Each request starts one unit
+at a chosen site $i$ and drains to $0$ or $n+1$ before the next request.
+Charge one tick per send. A deadline asks whether the unit arrives by
+that tick, not whether to interrupt it.
+
+Let $x$ be the travelling position and $r$ the number of `R`s. Each
+step flips one arrow, so
+
+* $x+r$ stays fixed. Starting with $r$ rights, exit left iff $i+r\le n$.
+  Subtract the exit position from $i+r$ to get the new count. Distinct
+  counts put the exit threshold at distinct sites or boundaries.
+* $x^2+2\sum_{j:\mathrm R}j$ increases by exactly one. On a left exit
+  every visited site last sent left (otherwise it was visited again).
+  Thus a prefix now points right and the rest is untouched. Exactly $i$
+  left arrows changed, and the farthest visited site initially pointed
+  left or the walk would have gone farther.
+
+So for initial left positions $p_1<\cdots<p_{n-r}$, set the first $p_i$
+arrows to `R` and charge
+
+$$T(i)=2\sum_{j=1}^i p_j-i^2.$$
+
+Reflect sites and directions for a right exit. Conversely the exit menu
+gives $r$, and successive differences of $T(i)+i^2$ starting at zero give
+every $2p_i$. Thus any two distinct words differ on **one** possible
+request, even if the host asks only for the exit and a deadline comparison:
+put the deadline one tick before the later arrival.
+
+**Undoing cycles gives a sharp upper bound, not a clock.** A cycle of
+last sends is exactly an adjacent `LR`. Undo it to `RL`. Sorting leaves
+the unique acyclic word with that count, all rights first. It stays
+sorted under the prefix or suffix update, so the count now suffices even
+for timing. It maximizes each left time at $i(2r+1)$, and likewise by
+reflection on the right. More precisely, let $I$ count all pairs with
+an `L` before an `R`. Sorting decreases the position sum of rights by
+$I$. By the tick identity, on any common request tape the sorted start
+charges exactly $2(I_{\rm start}-I_{\rm end})$ extra ticks. Each update
+only removes such pairs. If $n-r>0$, injecting at $i=n-r$ removes them all.
+
+`LRR` and `RLR` both exit right in one tick from 3. From 1, `LRL`
+and `RLL` exit left in one and three ticks: only `RLL` misses tick two.
+
+Replay [literal queues, false laps and exit codes](../../../tests/credit/reports.rs)
+with `cargo test --locked --offline --test credit_handbook feedback`.
+
+## Concurrent requests and withdrawals
+
+### Can each writer know its split in one turn?
+
+**Yes, for separately funded offers.** Keep one `AtomicU64`.
+`Credit::from_bits(0).grant(n, share).1.bits()` gives displacement
+$d=nP\bmod D$. `phase.fetch_add(d, Relaxed)` returns this writer's
+opening $b$; use `Credit::from_bits(b).grant(n, share)` even if another
+writer has since moved on. Keep the offer: `ALL` and `NOTHING` both
+have zero displacement.
+
+To withdraw once at the original inputs, `phase.fetch_sub(d, Relaxed)`
+returns the current word $b$. Debit the grant $a$ from predecessor
+$u=(b-d)\bmod D$ and its complement $n-a$. Then $b-nP=u-Da$;
+telescoping gives the net split, word and next grant for omission with
+other inputs fixed in modification order.
+
+From `EVEN` two unit halves pay `AB`. Reversing the first now debits B,
+not A as immediate reversal would. Subtracting its receipt leaves B paid;
+restoring its opening pays A next instead of B.
+
+Relaxed orders arithmetic, not payload publication, funding, duplicate
+prevention, crash recovery or delivery. On targets with 64-bit atomics
+[delay one receipt and check all prefixes](../../../src/credit/atomic_tests.rs):
+`cargo test --locked --offline --lib credit::atomic_tests`.
+No timing or wait-freedom guarantee.
+
+### Can the forward grant also compute the debit?
+
+**Reflect the carry bits, not the weights.** For the word `b` returned by `fetch_sub`, call `let (debit, r) = Credit::from_bits(!b).grant(n, share);`. The new word is `!r.bits()`. This uses the original share and needs no second read. Write $R(b)=D-1-b$. If $u$ is the predecessor and $a$ the debit, then
+
+$$u+nP=Da+b \quad\Longleftrightarrow\quad R(b)+nP=Da+R(u).$$
+
+The debit forces the reflection. One unit at `Share::of(1, u64::MAX)` advances one bit. Any relabelling that runs this step backwards must satisfy $R(b-1)=R(b)+1$ modulo $D$, hence $R(b)=R(0)-b$. Only $b=0$ borrows, so the reflected step must cross there: $R(0)=D-1$. Ordinary modular negation restores the same predecessor but debits at 1 instead of 0.
+
+Plot word $b$ at $x_b=(b+\alpha)/D$, $0\le\alpha<1$. The same division gives $x_u+nP/D=a+x_b$: every offset preserves the motion and the number of crossings. But $x_b+x_{R(b)}=(D-1+2\alpha)/D$ is an integer only at **cell centers**, $\alpha=1/2$. Only there does circle inversion $x\mapsto -x$ give the right debit. No center lands on an edge. Every word is still reachable by one-bit steps, and `Credit::EVEN` still means zero debt.
+
+Alternatively, advancing at the exact complement $D-P$ gives $n-a$ crossings and word $u$. Swapping weights need not produce that complement: after one unit at `1:2` from word zero, `2:1` ends at $D-1$ instead of zero. The next one-bit offer pays the wrong side in the [replay](../../../src/credit/atomic_tests.rs).
+
+### Can disconnected writers recover the next split?
+
+**Merge entitlements, not grants.** Two independent halves from `EVEN`
+both pay A, but together split one each. Each writer keeps separate
+issued and withdrawn totals of $(n,nP)$ using `Share::numerator()`.
+Only the issuer may withdraw a live offer, once at its original inputs.
+
+Take fieldwise maxima per writer. Complete nonforking reports form a
+chain in all four fields; duplicates and reordering cannot matter.
+Torn reports, forks or slot reuse break this. A strictly increasing
+revision selecting the latest net pair also works; maximizing net fields
+alone resurrects cancellations.
+
+Subtract per writer before summing: gross sums may overflow. Apply
+the opening division once to net units and entitlement. This gives
+totals and next credit for every order of fixed surviving offers,
+not the receipts. [Replay](../../../tests/credit/reports.rs) with
+`cargo test --locked --offline --test credit_handbook reports`.
+Running and net unit totals must fit `u64`; entitlement plus opening
+then fits `u128`, tight for maximum units of `ALL` at maximum word.
+Refuse a wider view, keeping reports for a possible withdrawal.
+
+**Locked survivors need [actual counts](../../../tests/credit/withdrawal.rs).**
+From `EVEN`, four halves pay `ABAB`. Withdraw two by label. Every
+row reports $(4,2D)$ issued and $(2,D)$ withdrawn and replays as `AB`.
+With survivors locked but new units freely assignable, how can the
+host reach the totals for continued half offers?
+
+| Survivors | One new half: target (2,1) | Two: target (2,2) |
+|---|---|---|
+| `AA` | B | both B |
+| `BB` | impossible: even A leaves (1,2) | both A |
+| middle `BA` | A | one each |
+
+The middle case already matches totals although both receipts differ.
+
+### What if a writer has not reported yet?
+
+Suppose the reader will learn a shift $r$ exactly, but the sender must encode $b$ **before** knowing it. With no second message, the next half asks whether $(b+r)\bmod D\ge H$, where $H=D/2$. For any $x<y$, choose the same pending one-unit offer in both histories:
+
+* If $y-x\le H$, set $r=(H-y)\bmod D$. The closing words are $H-(y-x)$ and $H$.
+* Otherwise take $r=-x\bmod D$. They close at $0$ and $y-x$.
+
+Use `NOTHING` for zero or weights $r:(D-r)$ otherwise. Both additions wrap or neither does. Even the merged grants agree, yet the next half pays different recipients. Thus all 64 bits are necessary. After the merge only the high bit matters for continued halves.
+
+For a restricted set of possible shifts, count distinct **rows of answers**, not intervals. Let $L$ give the [settled interval index](#when-does-a-smaller-checkpoint-suffice). Save the row of $L((b+r)\bmod D)$ over allowed $r$ by its index among distinct rows. Equal rows suffice; unequal rows supply a separating report and prefix. This prices only payments **after** the merge with no other information about $b$.
+
+For example, allow shifts by any number of quarters and pay at $1/16$. Only starting sixteenths 3, 7, 11 and 15 can pay A next, each for a different shift. All twelve others share one answer. That's five states across eight intervals. [Replay both cases](../../../tests/credit/reports.rs) with `cargo test --locked --offline --test credit_handbook`.
+
+### Would withdrawing an earlier offer change my receipt?
+
+Keep your opening and closing words $b,b'$. Hold surviving offers and
+order fixed. For withdrawn offers **before yours** sum $d=\sum n_iP_i\bmod D$.
+Replacing each boundary $x$ by $x-d+D[x<d]$ in the grant identity gives
+A's change $[b<d]-[b'<d]$ and B's opposite. Thus a receipt changes iff
+
+$$\min(b,b') < d \le \max(b,b').$$
+
+Over each contiguous surviving run the marks telescope: at most one
+unit changes sides in total. Keep zero fixed: rotating $D/4,D/2$ by
+$-D/4$ without moving the mark loses the crossing at $d=D/2$.
+
+**Harmless alone, not together.** From `EVEN`, unit eighths `1,1,3,5`
+and `1,1,5,3` both pay `BBAB`. Removing either first offer alone leaves
+all survivors unchanged. Removing both gives `BA` vs `AB`, same totals,
+`EVEN` and A next at half. Each final pair turns once, hiding one order
+bit per pair. Replay cannot undo delivery.
+
+### Can I know before everyone reports?
+
+**Yes, if two reported boundaries in one contiguous run of survivors straddle its $d$.** Somewhere between them a consecutive pair must cross it, even if neither reporter's own grant changes. This proves a conflict, not whose. For nonzero $d$, seeing only one side is not in general an all-clear.
+
+From even credit, omit the first of three one-unit half offers. The two survivors' first-side grants change from `0,1` to `1,0`. Insert a zero-share offer just before each survivor. Neither inserted grant changes, but they report carry words $0$ and $D/2$. Those two reports suffice. With only the first report and the final word (also zero), replacing the survivors by `ALL, NOTHING` looks identical, yet no grant changes.
+
+Start each run with `(0, 0)` and merge `(!minimum, maximum)` by taking the larger value in each coordinate (`!` flips all bits). Reports can arrive late, twice or out of order. A witnessed crossing persists as either coordinate grows. With every boundary covered the test is exact: a changed receipt itself supplies both sides.
+
+**Split at withdrawals.** From even credit, `NOTHING, half, NOTHING` on single units puts the two idle reports at $D/2$ and $0$. Joining across the omitted half would signal a conflict at $D/2$, yet both grants stay zero. The host supplies run membership and completeness; the two extrema do not establish an epoch, snapshot or order.
+
+[Replay the labelled orders](../../../tests/credit/withdrawal.rs) with `cargo test --locked --offline --test credit_handbook withdrawal`.

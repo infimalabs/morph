@@ -1,0 +1,575 @@
+# Grants under changing shares
+
+[Host contracts](hosts.md#hosts) · [Mathematical handbook](../../morph.md)
+
+Change shares on **uncommitted units only**. After an interruption,
+[settle the pending grant](#did-b-get-paid) before splitting again.
+For [many recipients](#many-recipients-the-limit-and-the-rule-that-meets-it)
+check [the grid](#which-grids-never-refuse) before the first grant.
+[Moving reservations](#can-moving-only-the-queued-grants-meet-a-target)
+requires permission, not just a better split.
+
+### Fair grants when priorities change midstream
+
+**Twelve worker-minutes.** At odds 1:3, spend four (A gets one) and
+irrevocably reserve two (A gets another, half a unit ahead). Now switch
+to 3:1. A gets $6(3/4)-1/2=4$ of the free six. Final commitments: 6:6.
+Even giving A all six cannot make that 9:3.
+
+For two persistent recipients start [`Credit::grant`](../../proofs/credit/grant.md)
+even. Carry entitlement minus grants: A gets the running sum of each
+batch size times its represented share, rounded halves up. Error stays
+within half a unit even for adaptive shares. Ties to even fail: targets
+½ and 1½ would pay two from one new unit. Count equal-cost commitments,
+not starts or completions; meter variable costs. [Occupancy](capacity.md)
+is a separate limit.
+
+Maximum absolute prefix error in 256 unit grants
+(`cargo test --locked --offline --test credit_handbook interrupted_and_moving_cuts -- --nocapture`):
+
+| Target A share | Round each grant afresh | Carry credit | Golden rotation, no credit |
+| --- | ---: | ---: | ---: |
+| Constant ¼ | 64 | ½ | 1½ |
+| ¼ then ¾ after turn 128 | 32 | ½ | 1½ |
+| ¼ if rotation phase is below ½, otherwise ½ | 32¼ | ½ | 31¾ |
+
+The rotation pays A when $u_t=\{t/\varphi\}<p_t$. In the last row this
+means $u_t<1/4$: grants approach ¼ per turn, entitlement ⅜. Coverage
+of fixed intervals cannot guarantee fairness under moving cuts. A lottery
+at fixed ¼ gives no grant in eight independent draws with probability
+$(3/4)^8$; credit gives exactly two. See [fixed rhythms](../recursive/grant-words.md).
+
+**Nested failure.** Give a parent the odd turns. Its child asks for
+100% only on even turns. In eight turns the child gets zero, not the
+two predicted by multiplying shares. Each fork accounts only for what
+arrives. Charge at the root for a root guarantee. Compare [conditioning](../recursive/conditioning.md)
+and [time shares](../recursive/renewal.md#why-the-morph-split-gives-the-fastest-source-in-this-channel).
+
+#### What do I need to restart?
+
+Keep the unit, ordered identities, exact credit, request position and
+pending decision. A departed recipient's credit is not the replacement's.
+
+- At half shares one bit predicts the winner but leaves [63 bits of position](checkpoints.md#where-did-the-requests-stop) among $2^{64}$ requests.
+- [Restrict future offers](checkpoints.md#when-does-a-smaller-checkpoint-suffice) to shrink a checkpoint or [narrow uncertain credit](checkpoints.md#can-this-checkpoint-outlast-its-promise) with receipts. [Each probe costs a grant](../recursive/cost-cut.md#can-the-price-change-after-every-answer).
+- With [multiple splitters](checkpoints.md#which-feedback-paths-can-run-in-any-order) or [disconnected writers](checkpoints.md#can-disconnected-writers-recover-the-next-split), check which reports determine the next grant.
+
+**Three recipients.** In the [kernel example](../../../src/credit.rs)
+balances `[0,3,−3]` in sevenths and ends `[2,2,7]` pick B despite zero
+width. Exclude sleeping B and A wins a tie with C. After reserving for B,
+confirmed zero cost restores the balances: the same offer picks B again.
+If B used the unit it picks C. Three `i64`s (24 bytes) plus the denominator
+avoid recomputing balances, not checking delivery. Net savings unmeasured.
+
+#### Did B get paid?
+
+Start even, offer one unit at `Share::of(1, 2)` and save the proposed
+word. Stop either side of B's commitment, before the reply. Same word,
+same request position. Skipping risks zero payments; retrying under a
+fresh name risks two.
+
+In the [local replay](../../../tests/credit/checkpoint.rs) the recipient's
+ledger entry **is** delivery. Stage a file, attempt an atomic no-overwrite
+hard link keyed by run and original offer number, then compare with the
+stored entry. Delivery and cancellation race; first wins. Retry under
+that key; a different recipient conflicts.
+
+| Entry after reopening | Resume with | Next offer at the same third |
+|---|---|---|
+| B paid | Pending word | A |
+| Cancelled | Opening word | B |
+
+Use a new key for the next offer even when cancellation repeats the
+arithmetic position. Keep cancellations: deleting `B-` lets a delayed
+`B+` pay after rollback. Timeout settles nothing.
+
+[Lee et al., §§3–4.1](https://web.stanford.edu/~ouster/cgi-bin/papers/rifl.pdf)
+commit effect and result durably together in RIFL, move the record with
+the object and reject stale retries even after collection. The replay
+does none of that for external effects: a separate receipt leaves a gap
+on either side of payment. It tests neither power loss nor failover.
+Run `cargo test --locked --offline --test credit_handbook a_missing_reply`.
+
+#### Which grids never refuse?
+
+Check **before subtracting** the winning unit. Start $n\ge1$ identities
+at zero. Each turn divide $T\ge1$ integer ticks. Add each width to its
+owner's balance to get a score. Subtract $T$ from a highest eligible
+score and carry balances by identity. Every valid sequence fits `i64`
+exactly when
+
+$$T+B\le M=2^{63}-1,$$
+
+where $B$ is the largest attainable balance in ticks. Compute in wider integers.
+
+**All compete, even at zero width.** Start $S_n=0$. For $j=n,\ldots,2$
+set $x=S_j+T$, $S_{j-1}=x-\lceil x/j\rceil$. Take $B=S_1$.
+Any $j-1$ balances sum to at most $S_{j-1}$ by induction: a set containing
+the winner cannot gain. Otherwise include the winner. Of their combined
+score $y\le x$, at most $y-\lceil y/j\rceil$ remains, nondecreasing in $y$.
+
+Attain equality by giving each tick to a lowest-scoring unserved owner.
+Their scores stay within one. A winner at $q$ falls to $q-T\le q-1$,
+no higher than any survivor. Earlier winners get zero width; adding
+the next $T$ ticks puts the maximum strictly above them. Each pick thus
+removes exactly the ceiling of the mean, leaving the last owner $S_1$.
+
+**Any nonempty set competes.** Divide all ticks among ready owners and
+freeze sleepers. Then $B=\lceil(T-1)(n-1)/2\rceil$.
+The [Freeze proof](../recursive/idle.md#guarantees-and-their-limits)
+bounds both signs and drives every sorted gap to at least $T-1$:
+repairing a smaller gap increases the bounded integer sum of squares.
+The maximum exceeds or equals the zero mean plus the average of
+$0,T-1,\ldots,(n-1)(T-1)$. Round up.
+
+Both give zero for one owner or one tick. Adding a width cannot underflow.
+After debit the winner stays above $-T$ with all competing (scores sum
+to $T$), or at least $-B$ with sleep. Conversely, once at $B$, give
+that owner all $T$ ticks. Even though payment restores the ledger, the
+addition must fit. An earlier refusal already disproves universal safety.
+Changing the grid, opening balances or debt ownership needs a new check.
+
+- **Two owners.** Split as evenly as possible, extra tick to A. Give B
+  everything next: its score is $T+\lfloor T/2\rfloor$. The last safe
+  $T$ is $\lfloor(2M+1)/3\rfloor=6\,148\,914\,691\,236\,517\,205$.
+  One more tick changes `Some(1)` to `None`; neither changes the balances.
+- **Eight always ready.** At $T=\lceil2^{63}\cdot280/761\rceil$ the
+  exact peak is $M$, but $\lfloor T H_8\rfloor=M+1$. The harmonic
+  shortcut is sufficient, not necessary.
+- **All ready.** Group denominators in $[2^j,2^{j+1})$; each group
+  adds at most one to $H_n=\sum_{j=1}^n1/j$. Thus $T(1+\lfloor\log_2 n\rfloor)\le M$
+  suffices. On up to 64-bit `usize`, $H_n\le1+64\ln2<46$, so $2^{57}$
+  ticks fit. With sleep that grid is safe only through **127** identities.
+
+```sh
+cargo test --locked --offline --lib two_recipients_are_refused_only_above_the_safe_total
+cargo test --locked --offline --test credit_handbook -- reachable eight_recipients_fit
+cargo test --locked --offline --example idle -- frozen_subsets ready_pairs
+```
+
+#### Can moving only the queued grants meet a target?
+
+Keep earned entitlements $E_i$, assignments $a_i$ and locked counts
+$s_i\le a_i$ (spent or promised). Unlocked units may move anywhere or
+retire. The host fixes final supply $N$.
+
+Split one unit among ABCD, one among BCD, one among CD, each equally. Pay A, B, C.
+Now $E=(3,7,13,13)/12$. At tolerance ¾, A and B can have zero or one,
+C and D need one each. Keep supply at three.
+
+| Which old grants are locked? | Can the host meet the same target? |
+|---|---|
+| None | Yes. Largest remainders gives $(0,1,1,1)$: move A's unit to D. |
+| A and C | Yes. Keep A's unit and move B's to D instead, giving $(1,0,1,1)$. |
+| A and B | No. Keeping both and granting one each to C and D would require four units. |
+
+Same number unlocked, different answer. For tolerance $e\ge0$ set
+$L_i=\max(s_i,\lceil E_i-e\rceil)$, $U_i=\lfloor E_i+e\rfloor$.
+Feasibility is exactly $L_i\le U_i$ and $\sum L_i\le N\le\sum U_i$:
+fill from the floors to capacity.
+
+**Fewest transfers.** Write $A=\sum a_i$, $k=(N-A)_+$ new,
+$r=(A-N)_+$ retired. Clamping $a_i$ into $[L_i,U_i]$ forces
+$X=\sum(a_i-U_i)_+$ departures and $D=\sum(L_i-a_i)_+$ arrivals.
+At least **$\max(0,X-r,D-k)$** old units must change owner.
+If the clamped sum $A-X+D$ is low, add within bounds: clipped donors
+are full, so departures stay $X$. If high, remove: clipped recipients
+are at their floors, so arrivals stay $D$. Keep each owner's overlap
+including locks. Departures minus retirements equal arrivals minus
+issues, attaining the bound.
+
+[`repair`](../../../src/experimental/grants.rs) takes integer bounds
+before locks and a transfer budget. It returns the exact minimum even
+if over budget; optional `u64` counts change only on success. Bad locks,
+infeasibility and old supply above `u64::MAX` fail; a larger sum of
+ceilings alone does not. No allocation. Revalidate before committing:
+input order breaks ties, not host priorities. [`settle`](../../proofs/credit/settle.md)
+reprices work without moving it.
+
+**Which reservation should move?** Keep four units in their original slots,
+with owners `AABC`, and demand final counts `(1,1,2)` at the same deadline.
+Initially no unit is locked and every destination is eligible. Price movement
+by the difference in **owner** indices `A=0, B=1, C=2`, not slot indices.
+
+| Final owners | Units changing owner | Total index distance | Sum of squared jumps |
+|---|---:|---:|---:|
+| `ABCC` (contiguous, in owner order) | 2 | 2 | 2 |
+| `ACBC` (one owner change) | 1 | 2 | 4 |
+
+One unit must cross each of the two owner boundaries toward C. Counting
+those crossings gives a distance lower bound of two, attained in both
+rows. [Santambrogio, §2.2, Theorem 2.9](https://math.univ-lyon1.fr/~santambrogio/OTAM-cvgmt.pdf#page=81)
+gives the ordered coupling of two line distributions for a finite
+transport problem with convex cost $h(y-x)$; strict convexity makes the
+coupling unique, not the assignment of labels at repeated coordinates.
+For squared jumps, uncrossing $x<x'$ sent to $y>y'$ saves
+$2(x'-x)(y-y')$. At slots 2 and 3 it saves two, but changes two owners
+instead of one. If slot 3 is locked to B, or neither A unit is eligible
+for B, that swap is illegal and the best squared cost rises to four.
+With unrestricted moves, a fee per changed owner plus a fee per squared
+jump favors two changes only when the former fee is less than twice
+the latter. Name the host's permission and price before choosing;
+`repair` cannot choose between placements with identical counts.
+
+**Can a group forget its members?** For a price, yes. Keep one grant
+between A and B. If A has it and may keep it, the price is zero. Require
+B to have it instead and the price is one. Both groups start and end
+with one. Even adding the two separate prices fails: retiring A's grant
+and issuing B's each cost zero when priced alone.
+
+[`Group::of`](../../../src/experimental/grants.rs) keeps five counts:
+old total $A$, feasible interval $[L,U]$, $K=A-X$ and $D$. At total
+$N$ the most units that can stay with their owners is
+$\min(K,N-D)$ by the clamping argument above. Subtract that from
+$\min(A,N)$ to get `minimum(N)`.
+
+- `join` disjoint groups by adding the five counts. Each child keeps one
+  more unit per extra slot up to $K+D$, then none extra. Fill those
+  first slots in every child before using the rest. This attains the
+  same formula with the sums.
+- `restrict` the combined total by intersecting intervals. The new
+  ceiling $U$ limits $K$ to $U-D$; the new floor $L$ raises $D$ to
+  at least $L-K$. This clips the change of slope to the surviving
+  interval without changing any price there. Now join again.
+
+This works for nested groups with free choice of destination, not
+overlapping quotas. **A new limit on the group can wait. A new limit
+on a member cannot.** Swap A and B before summarizing: all five counts
+stay the same. Now requiring B to have the grant costs zero instead of
+one. Keep the children if their terms can change or you need to pay them.
+
+**How much can I give one team without opening the other?** Keep both
+child summaries. Check the parent's quota and price first. Then
+`left.split(right, N)` returns the two targets. Pass either target down
+the same way. A single joined summary no longer says where to split.
+
+Let $c=K+D$ in each child. Leave the right at $c_r$ if possible: give
+the left $N-c_r$ clipped to its bounds, the right the rest. Reverse the
+order for the opposite choice. **Every split between these two is
+optimal, and only those.** Below $c_l+c_r$ neither child should exceed
+its $c$: shifting a slot from above one threshold to below the other
+lets one more unit keep its owner. Above the sum neither child should
+fall short, by the same exchange. At equality
+both counts are forced. The two orders spend the whole adjustment on
+one child until it hits a bound, giving exactly the two extremes.
+
+Without extra group limits, $c$ is the sum of the clamped owner counts.
+Adjusting the left first at every fork therefore reproduces `repair`
+on contiguous slices, ties included. Change the order and the price
+survives but the plan need not. Give three new units to empty A, B, C
+with room for two each: A and B get them all in order. Visit A and C
+as a team first and the third goes to C instead.
+
+**Which grant changes if I find one more unit?** Freeze the snapshot
+and tie order. Even with nested quotas, raising the total by one raises
+exactly one leaf by one. And one leaf can see the whole range of root
+supplies in at most **two runs**, however deep the tree.
+
+Start at `root.path()` and call `path.split(left, right)` down the
+branch of interest. On the resulting `SupplyPath`, `target(N)` gives
+the leaf count. `rank(x)` gives the unique root total *before* the
+leaf goes from $x$ to $x+1$, or `None` if no such step survives.
+These are alternative plans, not a sequence of payments. Applying a
+plan changes the opening counts.
+
+To see the two runs, start at the floor. Up to $c$ each extra slot
+restores a unit to its owner. This undoes removals, so the right
+child goes first. Above $c$ each slot adds a new assignment, left
+first. A quota trims the ends of this list without shuffling it.
+Each child thus inherits a consecutive part of each run. Repeat.
+Within a surviving run, `rank` changes coordinates by translation:
+neighboring local steps are still one root step apart. The distance
+can grow only across the gap between runs.
+
+With two owners holding one each and room for two each, the steps
+from zero go B, A, A, B. B needs both runs. Changing the order
+changes the addresses, but regrouping adjacent leaves without
+changing any quota does not.
+
+Double that pair up to $2^{63}$ owners. The next-to-last owner's
+steps are at totals $1$ and $2^{64}-2$. The last owner's first step
+is at zero. Its second would require a supply of $2^{64}$, so `rank(1)`
+returns `None` on the `u64` grid. The replay descends 63 forks without
+building the tree.
+
+**What if the quota moves instead?** Raise a single floor or ceiling
+by one. At a fixed supply feasible both ways, either nothing moves or
+one unit enters that subtree from outside. Follow the edited branch
+up: its floor, ceiling and $c$ each rise by zero or one. Each is a sum
+of child values clipped by the node's own bounds. If one rises, the
+plan at that particular value adds one unit inside the edited subtree:
+at the edit this is the supply step above; higher up the unchanged
+sibling stays at its corresponding value.
+
+Now descend from the fixed root total. While the two targets agree,
+keep going. At the first fork where they differ, the edited side can
+only have risen by one: on the left its floor or ceiling moved in the
+clipping rule, on the right its $c$ moved. So it is precisely at one
+of the rising values just considered. The sibling loses one unit by
+the ordinary supply rule. A larger change need not be so cheap.
+Start empty in order D, A, B, C with room for two each, four units
+and a floor of two on A+B+C. With no other quota D and A get two
+each. Raising the floor on A+B from two to three sends one of D's
+units to B. Jump straight from two to four and both move.
+
+Run `cargo test --locked --offline --no-default-features --features experimental-grants --test credit_handbook queued::` for the independent enumeration of legal per-unit transfers, the shrink control and the refusal edges.
+
+**What can I lock before the next deadline?** From `(1,1)` check
+every declared target, maximizing locks (A first on ties). Allow one
+transfer. Stable demand permits both locks. For `(1,2)` or `(0,1)`
+only B is safe: issue or retire one, no transfer. For `(2,0)` or `(0,2)`
+neither is safe: either lock blocks the opposite target. Even unlocked,
+a cap of zero fails.
+
+The [two-cutoff replay](../../../examples/grant_hedge.rs) charges one
+per movable unit, two per transfer, eight per unmet unit on refusal
+(larger of deficit and excess). Keeping both movable costs four on
+the last pair. Knowing the target before locking costs three: free only
+the donor. That information is unavailable. Undeclared targets, stale
+snapshots, conflicting locks and insufficient budgets are refused.
+Run `cargo run --locked --offline --no-default-features --features experimental-grants --example grant_hedge`.
+
+**Counts don't certify packing.** Two slots each hold five. First-fit
+on known jobs `2,2,3,3` leaves spaces one and two before the last three.
+Of 16 assignments four fit (pair a two and three in each). Shrink
+either slot to four: total capacity nine cannot meet ten.
+
+#### How many reservations must stay movable?
+
+**Largest remainders:** spend the floors of cumulative entitlement;
+nonnegative shares never lower them. Keep only the bonuses movable,
+at most $n-1$ for $n$ owners since their count is the sum of the fractions.
+
+**One new unit moves at most $\lfloor(n-1)/2\rfloor$ old ones.**
+Fix tie order. A loser drops one bonus without crossing a floor, so
+its remainder cannot fall. Gaining two requires crossing a floor and
+winning a new bonus, so that remainder cannot rise. The two cannot
+coexist: a former winner would have to fall behind a former nonwinner.
+Thus $m>0$ losers require $m+1$ other winners.
+
+**Sharp.** After $m=\lfloor(n-1)/2\rfloor$ equal splits, the first $m$
+win. For $m>0$ split the next unit among $m+1$ others. Their remainders
+$m/n+1/(m+1)<1$ displace every old winner. Use a grid admitting both
+splits. One or two owners need no moves.
+
+**No time limit.** Split one unit equally among ABC. A wins. Give B
+all new shares arbitrarily long, then split equally between B and C: A loses
+the bonus. [Small-grid checks](../../../tests/credit/queued.rs).
+
+#### When can I promise a particular grant?
+
+**Keep 62 grants movable even if you never move more than seven at once.** Take 64 owners, one issue per turn, arbitrary real shares and an error limit of 63 ticks in either direction, with 64 ticks to a grant. Use the [capped rule below](#can-seven-transfers-do-the-work-of-23). A promise makes a grant permanent at its current owner.
+
+Split 62 issues equally. Each holder leads by two ticks. Promise even one of those grants and split the next issue equally among the other 63 owners. Each will have earned $62+64/63>63$ ticks. They all need a grant, and only 62 are free. In **whole** ticks instead, give one of those 63 owners who holds nothing two ticks and the remaining 62 one apiece. Demand repair leaves the second empty owner unpaid at exactly 63. Without the promise the capped rule still makes a transfer: the spread is 65.
+
+For $n\ge2$ the same attack after $n-2$ issues gives the lower bound at error $1-1/n$. To see why that many movable grants suffice, [promise through](../../proofs/credit/serve.md#which-grants-can-i-make-permanent) $\lfloor E_i+1/n\rfloor$ wherever held. At most one grant per owner remains exposed, exactly when the lead exceeds $1/n$. If $r$ owners have such leads, $r/n<(n-r)(1-1/n)$ for $r>0$ by conservation, so $r\le n-2$.
+
+These promises survive transfers from the furthest ahead to the most owed at spread greater than one grant. The donor leads by **more** than $1/n$: either the largest debt exceeds $1-1/n$ and conservation forces it, or the spread does. Its last grant is therefore above the promise line, which never falls. This covers both demand repair and the seven-transfer rule.
+
+**Now give every grant an issue date that moves with it.** At turn $t>62$, settle the oldest of the last 63 grants after matching the capped totals. At least $t-62$ positions are safe, only $t-63$ already promised. If the due grant isn't safe where it sits, swap it into a free safe position. This costs at most **nine** old IDs changing owners: seven plus two. The 62 further issues are necessary in the worst case by the equal split. No elapsed time suffices: pause there without issuing.
+
+[Waiting can cost all nine.](../../../tests/credit/dated.rs) Number owners from zero. Split 31 issues equally except for moving one tick from 31 to 0 on the last. Give owner 63 the next 31 whole issues. At turn 63 split equally among 31 through 62. The capped rule takes one grant each from 1 through 7. The oldest, still at 0, must go to 63, the only owner with safe positions. Its count stays unchanged, so another old ID must leave 63. Moving the oldest there at turn 32 and issuing to 0 instead costs one then and only seven now. This doesn't prove nine necessary for every policy.
+
+**Even a steady share can cost moves.** Return to 62 equal splits. Give one empty owner the next $M\ge62$ issues' entire share. Counts alone need no transfers. Neither do IDs if that destination is guaranteed forever. But preserve the right to change again and the fewest old IDs moved, summed over turns, is
+
+$$M-\left\lceil\frac{M-62}{62}\right\rceil.$$
+
+After $s$ further issues all $s$ due IDs must be at the destination: nobody else can safely promise even one. It can hold at most $s+1$. All 62 originals must move. A later issue $j$ that stays there unmoved until due occupies the one spare place on $[j,j+62)$. Those intervals must be disjoint, giving the subtraction above among the $M-62$ later IDs already due.
+
+Move the first due ID there and issue the new one there too. Then replace each due ID with the new one at its current owner, sending the due one to the destination. Issues 1, 63, 125, … stay there. Balances are always the original $-2$ and $62$ ticks in some order, so the capped rule can resume by relabelling. The first 62, 63 and 64 issues cost **62, 62 and 63** moves. The rate tends to $61/62$.
+
+#### Find the input tick of a past grant
+
+Issue one unit per tick to two fixed owners. For each constant-share
+epoch the [example](../../../examples/grant_ticks.rs) keeps exclusive
+ends for ticks and A's grants, starting credit bits $a$ and represented
+share $P/Q$ ($Q=2^{64}$). One batch call per epoch builds both
+`Partition`s in linear time and space in epoch count.
+
+Locate a tick boundary, add preceding grants to the local count
+$F(n)=\lfloor(a+nP)/Q\rfloor$ (at the terminal boundary return the
+total). Conversely locate a grant by its **zero-based** rank. Its local
+rank $0\le j<F(d)$ in an epoch of duration $d$ forces $P>0$. Since
+increments are zero or one, $F(t)=j$, $F(t+1)=j+1$ uniquely at
+
+$$t=\left\lfloor\frac{(j+1)Q-1-a}{P}\right\rfloor,\qquad 0\le t<d.$$
+
+Add the epoch's starting tick. Subtracting one assigns an exact crossing
+to the issuing tick. Both directions fit `u128`: $a<Q$, $j+1\le d<Q$,
+$(Q-1)Q+(Q-1)=Q^2-1$. One logarithmic lookup and one division suffice.
+
+**B uses the same inverse.** Its cumulative ends are the tick ends minus A's ends, so search their difference without storing another index. Use starting bits $Q-1-a$ and numerator $Q-P$:
+
+$$\left\lfloor\frac{Q-1-a+n(Q-P)}Q\right\rfloor=n-F(n).$$
+
+Each tick belongs to exactly one owner. Starting both at half would award the first half-share tie twice. Rounding the swapped weights separately can instead lose a grid unit: the two rounded thirds for weights $1:2$ and $2:1$ sum to $Q-1$ in numerator units.
+
+Run `cargo run --offline --example grant_ticks -- 0,1,2,3,4 8@1:3 4@0:1 2@1:0`. A receives grants at ticks **1, 5, 12, 13**. Grant 4 does not exist. The four zero-share ticks occupy input ranks but no output ranks for A. `cargo test --offline --example grant_ticks` compares both owners and publication decisions against a labelled timeline for all $9^3$ small rate triples and checks the final grants of a `u64::MAX`-tick epoch without expanding it.
+
+This recovers issue order, not completion times or unrecorded intra-batch decisions.
+
+#### Can I publish my next grant?
+
+**One peer count decides.** Freeze the schedule and give each owner one writer. Each writer publishes a grow-only count of its consecutive grants, starting at zero for this run. If mine is $j$, select my next grant. Its global tick $t$ has exactly $j$ of my grants before it, so it needs **$t-j$ from my peer**. I can prepare or undo private work independently. I can publish in order exactly when the peer count reaches that threshold. A single linearizable read decides at that instant; a yes stays yes. A no does not predict when the peer will progress.
+
+At equal shares the first three ticks are A, B, A. B knows its first tick is 1 but cannot distinguish A's prefixes 0 and 1 locally. One completion at tick 2 with a hole at 0, one from a previous run, or a completion retracted after B's read would all falsely authorize B. Neither count may skip, reset or recede while a reader relies on it.
+
+A stored label per tick answers ownership in constant time but needs space proportional to duration and a scan or another index to find a local grant. The epoch lookup trades that space for the search and division above. The decision needs no mutex, shared ticket dispenser or retry loop. It supplies neither payload visibility nor a scheduling or hardware progress guarantee.
+
+### Many recipients: the limit, and the rule that meets it
+
+For irrevocable units use [`serve`](../../proofs/credit/serve.md):
+start at zero, add the shares, pay the most owed. With $N$ always
+competing, the sharp maximum debt is $H_N-1$ and lead $1-1/N$
+on grids admitting every equal split. From four owners even a full
+unit of debt can be exceeded ($13/12$).
+
+**Why no online rule can do better.** Split each unit equally among
+the never-served. The last waits through at least one turn at each
+size $N,\ldots,2$, or waits forever. Serving outsiders only adds debt.
+The [integer recurrence](#which-grids-never-refuse) without ceilings
+gives $S_j/j=T(H_N-H_j)$, the matching upper bound. The winning
+score is at least the mean $T/N$, giving the lead bound (tight on
+turn one). See [Coppersmith et al.](https://dl.acm.org/doi/10.1145/1978782.1978792)
+on online optimality; [Tijdeman's smaller discrepancy](https://www.irif.fr/~steiner/tijdeman.pdf)
+assumes fixed shares.
+
+`cargo test --locked --offline --test credit_handbook -- reachable adaptive_shrinking fixed_shares redrawn --nocapture`
+enumerates reachable balances up to relabelling on small grids and
+prints these worst debts / leads and takebacks. Redraws use seed $N$
+and exact common denominator $\operatorname{lcm}(1,\ldots,7N+1)$,
+a test oracle, not a supported grid.
+
+| Input | Owed most | Chain of two-way credits | Round running leading-group boundaries | Repair only outside the band | Largest remainder |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Shrinking support, 64 recipients, each rule drawing its own tape | 3.744 (the limit) / 0.984 | 3.744 / 0.984 | 0.414 / 0.984, 75 back | 0.968 / 0.984, 23 back | 0.243 / 0.984, 53 back |
+| The owed-most tape of the row above, 63 turns, replayed into every rule | 3.744 / 0.984 | 1.053 / 0.984 | 0.968 / 0.984, 297 back | 0.968 / 0.984, 33 back | 0.685 / 0.984, 49 back |
+| Fixed shares 5:3:1, 900 turns | 0.667 / 0.556 | 0.556 / 0.667 | 0.667 / 0.667, 100 back | 0.667 / 0.556, 0 back | 0.556 / 0.556, 100 back |
+| Random weights redrawn every turn, 4 recipients, 20,000 turns | 0.992 / 0.733 | 33.514 / 28.235 | 0.994 / 0.996, 2,660 back | 0.750 / 0.733, 176 back | 0.732 / 0.733, 1,411 back |
+| Same, 64 recipients | 0.675 / 0.911 | 14.048 / 26.666 | 0.999 / 0.999, 197,301 back | 0.675 / 0.911, 0 back | 0.672 / 0.911, 4,438 back |
+| Shares in step with the chain, 3 recipients, 1,000 turns | 0.500 / 0.500 | 250.000 / 250.000 | 0.500 / 0.500, 250 back | 0.500 / 0.500, 0 back | 0.500 / 0.500, 250 back |
+
+Only row one changes the input with the rule. In row two every rule
+sees the same shrinking set. The chain balances each fork but loses
+¼ per turn at a leaf on the last input. Rounding each leading group's
+entitlement and differencing neighbours keeps error within one, but
+can move far more units than largest remainders.
+
+**Repair only on demand.** Pay the most owed. While any debt exceeds
+$1-1/N$, transfer a movable unit from furthest ahead to most owed,
+breaking ties by index. The initial winner cannot lead too far by
+the mean bound. After payment debts sum to zero, so a violation forces
+a donor ahead by more than $1/N$. It stays inside the band after
+donating; so does the recipient, whose debt grew by at most one this
+turn. Each transfer removes a violation. The shared shrinking input
+costs 33 transfers, [23 on one turn](#can-seven-transfers-do-the-work-of-23).
+
+Largest remainders minimize both worst debt and worst lead at each
+prefix, **not** transfers. At 5:3:1 one takeback every nine turns is
+forced for that optimum. On 64-owner redraws, 4,438 takebacks buy
+only .003 less peak debt than irrevocable service at displayed precision.
+The peak burst was four against the [possible 31](#how-many-reservations-must-stay-movable);
+leading groups moved up to 19.
+
+### Can seven transfers do the work of 23?
+
+**Yes, if the host can act before a violation.** Start empty with 64 persistent owners, one new grant each turn and arbitrary nonnegative shares summing to one. Keep [bonuses above earned floors](#how-many-reservations-must-stay-movable) movable. Measure entitlement minus holdings in ticks of 1/64 grant, allowing fractional ticks. Keep every balance in $[-63,63]$ after every turn. The first equal split forces 63. These are experiments on interchangeable reservations, not changes to `serve`.
+
+* **Seven are necessary.** After 56 equal splits nobody can hold two. Split the next grant equally among the eight empty owners. Each has now earned exactly one. One gets the new grant; seven must get old ones.
+* **Seven suffice.** Add the shares, pay a maximum and subtract 64 there. While the spread exceeds 64, transfer one grant from a minimum to a maximum, adding 64 at the donor and subtracting 64 at the recipient. Stop after seven transfers **even if the spread still exceeds 64**. Optionally stop earlier whenever the guard below passes.
+
+| Rule (first owner wins ties) | Shared shrinking, transfers / peak | Shared redraws, transfers / peak |
+|---|---:|---:|
+| Repair on demand | 33 / 23 | 0 / 0 |
+| Largest remainder | 49 / 4 | 4,438 / 4 |
+| Stop at seven or spread ≤ 64 | 49 / 4 | 4,438 / 4 |
+| Also stop on the guard | 33 / 7 | 0 / 0 |
+
+Stop the shrinking tape after **40** turns: the guard has spent 22 transfers, demand **zero**. Giving all future shares and issues to one owner can freeze those balances. A smaller worst burst need not save work. The guard also sorts up to seven times a turn and checks prefix sums. The [exact replay](../../../tests/credit/burst.rs) prints comparisons between owners separately from transfers, not elapsed time. Run `cargo test --locked --offline --release --features experimental-grants --test credit_handbook -- --nocapture` for both tapes, the certificate and refusal at six.
+
+**The cap can stop mid-repair.** In the [31-transfer example](#how-many-reservations-must-stay-movable), split 31 grants equally among all 64, then one among 32 empty owners. After issuance, 31 balances are at $+33$ and 31 at $-33$. Largest remainder exchanges all 31 pairs. The capped rule exchanges seven and stops at spread 66; the guard stops without exchanging any. Give the empty owner outside the split all new shares for four turns. Each issue exactly cancels that turn's entitlement. The capped rule finishes the same exchanges in bursts of 7, 7, 7 and 3. The guard never needs them.
+
+**Why waiting costs 23.** Divide equally among active owners and remove one after each turn, preferring anyone who gained a unit. After 40 turns each survivor has earned $64\sum_{j=25}^{64}1/j<62$ ticks. If transfers are forbidden whenever issuance alone suffices, every survivor is still empty: each turn could pay an empty active owner. Split equally again and all 24 exceed 63. With only seven transfers at least 16 survivors must already hold grants. This costs at least 16 earlier transfers: with $r$ transfers at most $1+r$ owners gain, and one such active owner leaves if possible.
+
+Conversely, [the harmonic bound](#many-recipients-the-limit-and-the-rule-that-meets-it) survives each demand repair: moving both extremes inward cannot increase any top sum. Before issuance the largest 25 scores therefore average at most $64\sum_{j=25}^{64}1/j$. At most 24 violate; issuing once and repairing at most 23 times suffices.
+
+**Exact worst burst next turn.** Let $S_k$ sum the largest $k$ balances in any legal snapshot. Find the largest $k$ satisfying
+
+* $63k-S_k<64$ for arbitrary shares: close the $k$ smallest gaps to 63, then split the positive slack;
+* $64k-S_k\le64$ if balances and shares are whole ticks: each crossing must reach 64.
+
+No other $k$ owners cost less to push over the limit. One new grant and $k-1$ transfers suffice by demand repair, and all $k$ must be paid in the worst case. For example, let nine owners be owed 56 ticks each and everyone else be ahead. Splitting the next grant equally among the nine forces eight transfers. In whole ticks the worst is seven: eight owners take eight ticks each. Lower one of the nine balances to 55 and even fractional shares cannot push all nine **past** 63.
+
+**One safe turn isn't enough.** So $S_9\le503$ buys one turn with seven transfers. Shrink as above for 37 turns, serving the most owed. Give everyone weight one except the next waiting owner, who gets five and wins. The other 26 waiting balances equal $x=64(\sum_{j=28}^{64}1/j+1/68)$. Now $9x<503$, but $x+128/17>63$. Split each of two turns among the same 17 of them: all need payment, and only 16 payments fit.
+
+### Can I change the grid if I keep every balance?
+
+**At 68 owners, seven transfers suffice on either of two grids. Switching between them can cost eight.** You can announce the switch in advance and carry every balance exactly. What changed is which shares the host can ask for next.
+
+Keep the same rules, now counting 68 ticks to a grant and allowing 67 ticks of error in either direction. On the first grid a tick has 14 equal parts, on the second 16.
+
+1. Split 58 grants equally among all 68 owners. Nobody can hold two. Ten owners are empty, each owed 58 ticks.
+2. Divide grant 59 among those ten: two shares of 96 parts and eight of 95, totaling 952. Even with seven transfers, at least two of them stay empty. At least nine owners are empty in all.
+3. Switch grids. Give those two **36 parts each** and seven other empty owners **145 each**. That costs 1,087 of 1,088 parts. Put the last part anywhere. The two reach at least $58+95/14+36/16=67+1/28$ ticks. The other seven reach at least $58+145/16>67$. All nine need payment, and only one grant is new.
+
+What if we hadn't switched? The plain capped rule leaves two of the 95-part owners empty. Pushing the nine past 67 would cost $2(127-95)+7(127)=953$ parts: **one short instead of one to spare**. The [replay](../../../tests/credit/caps.rs) uses `serve` through grant 59 and asks `repair` for the minimum on grant 60. Both directions use 112 parts per tick on the ledger throughout. The reverse switch costs seven **on this history**.
+
+**Which promise can I make from empty?** With arbitrary shares, seven is sharp for each fixed roster of 53 through 67 owners. At 68 the answer is eight. Restrict all inputs at 68 to a fixed integer $h$ parts per tick and the answer falls to seven for $1\le h\le14$ and $h=16$. At 15 and from 17 up it stays eight. A larger denominator need not admit the old splits: 1,020 divides into ten equal shares, 1,088 doesn't.
+
+**Why fewer fail.** Count the issue among $g$ payments. After $n-(g+2)$ equal turns, divide the next grant equally among the $g+2$ empty owners. Two or more stay empty. Bringing $g+1$ empty owners including those two to the edge costs at most $(g+1)^2-2n/(g+2)$ ticks. If this is below $n$, split the slack among them. So
+
+$$n>\frac{(g+1)^2(g+2)}{g+4}$$
+
+defeats the cap. For $g=7$ that starts at 53, for $g=8$ at 68. On every fixed grid at 68, even eight empty owners after 60 equal turns can each get eight ticks next, forcing seven transfers. To force eight, split grant 59 as evenly as possible among the ten. The nine crossings fit if
+
+$$9(9h+1)-2\lfloor68h/10\rfloor\le68h.$$
+
+This holds at 15, 17 and 18, and from 19 up even losing two parts to the floors. At 16 this attack misses. To rule out *every* attack we need to account for six owners outside the nine.
+
+#### Why the seven-transfer cap holds
+
+The [integer checker](../../../tests/credit/caps.rs) proves the bounds below for the plain rule with $g=8$ payments, or $g=9$ at 68 for unrestricted shares. It also checks the optional early stop at 64. Only that stop needs a table at run time.
+
+Write $S_k$ for the sum of the $k$ largest balances. At each cutoff require a minimum $l\ge1-n$ and $S_k\le B_k$. The checker gives the bounds through rank 36 for the plain rule. Above that use the [harmonic bound](#many-recipients-the-limit-and-the-rule-that-meets-it), rounded outward. For eight payments the plain rule also preserves:
+
+* $S_r\le B_{r-1}+\max(14,n+l)$ for $11\le r\le15$;
+* if $S_{10}>A=10(n-10)$, at least 16 balances reach $S_{10}/10-n$.
+
+The **64-owner guard** uses neither extra condition. Use [its own table](../../../tests/credit/burst.rs) through rank 30, then $B_{64}=0$ and $B_k=\lceil k(B_{k+1}+64)/(k+1)\rceil$ down to rank 31. Permit at most seven balances below $-56$, none if the maximum exceeds 32. All conditions start true. Proving a full capped turn preserves them also allows stopping as soon as they hold.
+
+**Count the crossings first.** Before issuance the scores sum to $n$, so paying a maximum leaves at least $1-n$. Exchanges move both extremes strictly inward, preserving the harmonic induction. A donor is negative and holds a bonus. It becomes positive and cannot receive later: the minimum never falls. A recipient cannot donate later since maxima never rise. It can be paid again.
+
+At most $g$ scores can exceed $n-1$ since $B_{g+1}+n\le(g+1)(n-1)$. Each such score needs only one payment. While any violation remains the minimum is below $-1$ by zero sum, so a transfer is possible. The exception to the sum test is $n=68,g=8$: nine crossings cost at least $9(67h+1)$ parts. We need $hS_9\le535h+8$. The bound $B_9=535.6$ suffices through $h=14$ by integrality. For $h=16$ we maintain $16S_9\le8568$ separately.
+
+**One calculation for the remaining ranks.** Spread at most $n$ gives $S_k\le k(n-k)$ by comparing group means. Otherwise all $g$ payments ran. Let $z$ be the final maximum, $a$ the number of distinct recipients. Each last payment started at least at $z$, each earlier one cost $n$, so
+
+$$1<z\le(B_a+n-(g-a)n)/a.$$
+
+For the guard, if $z\ge8$ no balance remains below $-56$: either spread is at most 64 or seven exchanges lifted any low balances, creating none. If $z<8$, eight below $-56$ contradict zero sum. A previous maximum at most 32 gives $az+64(8-a)\le32a+64$, hence $z\le40$ and $40k$ fits every small rank. Otherwise the previous minimum was at least $-56$.
+
+Take any $k$ owners: $u$ recipients, $v$ donors and $m$ untouched. If $u>v$ their payments cover all new shares, so their sum cannot grow. Let $P$ sum the selected recipients and untouched balances after payment, $Q$ the selected donors. Write $r=a+m$, $H=(a-u)z+(g-a+u)n$. Given upper bound $U$ on the previous $S_r$ and lower bound $L$ on the previous minimum,
+
+$$P\le\min(mz+C_u,(m+u)z,U+n-H),\qquad C_0=0,\quad C_u=B_u+n-un\quad(u>0).$$
+
+The first bound debits each selected recipient once. For the last, restore all selected payments and count the last scores and earlier payments of excluded recipients. The $r$ starting scores totaled at least $P+H$.
+
+Remove these $r$ owners and the $b=g-1-v$ outside donors. Of the remaining $D=n-r-b$ scores, the selected donors were the smallest $v$, since each was a minimum against every untouched owner. Bound their mean by the group mean and restore $n$ per donor:
+
+$$Q\le\min(vz,vn+v(n-P-H-bL)/D).$$
+
+Both bounds on $P+Q$ increase weakly with $P$ since $D\ge v$. Substitution gives six lines in $z$. The checker intersects the intervals where **all six** exceed the target, using integer cross products. With the refinements below, every intersection is empty. This checks whole intervals of real shares, not sample histories.
+
+**Where the extra conditions enter.** If spread is at most $n$, every balance is at most $n+l$. A donor also finishes at most at $n+l$ even with wider spread. Thus if the top $r$ include a donor, bound the rest by $B_{r-1}$. With no donor and wide spread the checker proves $B_{r-1}+14$ directly, including $u>v$. To apply this condition at rank nine, split the previous $n+l$ into intervals $[x,y]$ covering $[1,n]$, each $y\ge14$. Use $L=x-n$ and $U=\min(B_r,B_{r-1}+y)$.
+
+If $S_{10}>A$, spread was wide and $z>n-10$. At least seven distinct owners were paid: for $a\le6$, the table gives $B_a+n\le8n-10a$, too little. At most one recipient is among the top ten: two would sum to at most $B_2-n$, yet even the smallest pair sums to at least $S_{10}-B_8>B_2-n$. The ten are positive since $A>B_9$. Six more recipients therefore finished at least at $z-n\ge S_{10}/10-n$.
+
+**The nine that need the other six.** At $k=9,r=10,v=7$ we have eight recipients and two selected untouched owners. Let their ten starting scores total $s+n$, so $s$ is at most the previous $S_{10}$. The two untouched are the smallest, hence $P\le(s+n)/5$. The remaining scores sum to $-s$.
+
+* For $s\le A$, use $Q\le7n-7s/(n-10)$.
+* For $s>A$, at least six remaining scores reach $s/10-n$ by the previous cutoff and nonnegative shares. Set aside the largest six. Now $Q\le7n+7(-s-6(s/10-n))/(n-16)$.
+
+The bound on $P+Q$ rises to the join and then falls. Its peak $9(n-10)+n/5$ fits $8n-9$ through 67 and equals 535.6 at 68.
+
+**One part at 1,088.** Let $t=16(s-A)$. In parts the two bounds are $8569.6+(1/5-7/58)t$ on the left and $8569.6-t/65$ on the right. Only $-8\le t\le39$ could reach 8,569. At fixed integer total, the sum of the smallest few is largest when entries differ by at most one: moving one part across a gap of two or more never decreases that sum.
+
+Apply this to the smallest two of ten totaling $10368+t$. For $Q$ include the restored grant in each score. At $t\le0$ take the smallest seven of 58 totaling $58\cdot928-t$. At $t>0$ each of the six set aside has at least $928+\lceil t/10\rceil$ restored parts. Take seven of 52 totaling at most $52\cdot928-t-6\lceil t/10\rceil$. On the three ranges $[-8,0],[1,30],[31,39]$ the respective bounds on $(P,Q)$ are $(2072,6496),(2078,6489),(2080,6486)$. None exceeds 8,568 combined. The checker verifies every integer offset and uses 535.5 ticks for the other growing rank-nine cases. That last part is what keeps seven transfers enough.

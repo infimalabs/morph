@@ -1,0 +1,65 @@
+# A browser visualizer that draws Morph's turns, partitions and credit by
+# calling the crate itself. The library does not depend on it; its browser
+# dependencies exist only for wasm32.
+[package]
+name = "morph-viz"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "Apache-2.0"
+rust-version = "1.97.1"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[[example]]
+name = "reach"
+path = "tests/ball/reach.rs"
+test = true
+
+[[example]]
+name = "lab"
+test = true
+
+[dependencies]
+# The stream view reads samples through the experimental rank readers.
+morph = { path = "..", features = ["experimental"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = "0.3.103"
+wasm-bindgen = "0.2.126"
+web-sys = { version = "0.3.103", features = [
+    "Blob",
+    "CssStyleDeclaration",
+    "Document",
+    "DomStringMap",
+    "Element",
+    "EventSource",
+    "EventTarget",
+    "File",
+    "FileList",
+    "FileReader",
+    "History",
+    "HtmlCanvasElement",
+    "HtmlElement",
+    "HtmlInputElement",
+    "HtmlSelectElement",
+    "HtmlTextAreaElement",
+    "KeyboardEvent",
+    "Location",
+    "MessageEvent",
+    "Node",
+    "NodeList",
+    "Performance",
+    "PointerEvent",
+    "WebGl2RenderingContext",
+    "WebGlBuffer",
+    "WebGlFramebuffer",
+    "WebGlProgram",
+    "WebGlShader",
+    "WebGlTexture",
+    "WebGlUniformLocation",
+    "WebGlVertexArrayObject",
+    "WheelEvent",
+    "Window",
+] }

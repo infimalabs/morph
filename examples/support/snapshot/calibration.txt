@@ -1,0 +1,11 @@
+Gauge 01: tare 0.
+Gauge 02: test 8; measured 8; hold.
+Gauge 03: test 13; measured 11; check clamp.
+
+Gauge 04: zero.
+Gauge 05: test 21; measured 20; replace shim and repeat with the cover fitted.
+Gauge 06: ready.
+Gauge 07: test 3; measured 3.
+Gauge 08: signal absent; isolate lead and postpone the loaded check.
+Gauge 09: tare 1; test 5; measured 6.
+Gauge 10: repeat zero.

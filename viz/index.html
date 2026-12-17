@@ -1,0 +1,1087 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Morph visualizer</title>
+<!-- wasm-opt stays off. It writes every function called from one place into its caller, and
+     WebKit leaves a function longer than its limit (JavaScriptCore's maximumOMGCandidateCost)
+     in its first tier: written into such a function, the Lab's cell triangles took several
+     times as long to build. -->
+<link data-trunk rel="rust" href="Cargo.toml" data-wasm-opt="0">
+<!-- The browser checks of README.md are served beside the viewer, so one `trunk serve` runs them. -->
+<link data-trunk rel="copy-file" href="tests/tour.html" data-target-path="tests">
+<link data-trunk rel="copy-file" href="tests/knife.html" data-target-path="tests">
+<link data-trunk rel="copy-file" href="tests/memory.html" data-target-path="tests">
+<link data-trunk rel="copy-file" href="tests/spacing.html" data-target-path="tests">
+<link data-trunk rel="copy-file" href="tests/walks.html" data-target-path="tests">
+<style>
+:root { color-scheme: dark; --backdrop: #0d1117; }
+html, body { margin: 0; height: 100%; background: var(--backdrop); color: #d7dde4; font: 13px/1.45 ui-sans-serif, -apple-system, "Segoe UI", sans-serif; }
+#canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+#canvas:active { cursor: grabbing; }
+aside { position: fixed; top: 12px; left: 12px; width: min(340px, calc(100vw - 24px)); max-height: calc(100dvh - 50px); overflow-y: auto; padding: 12px 14px; background: rgb(13 17 23 / 0.86); border: 1px solid #2a323c; border-radius: 10px; backdrop-filter: blur(6px); }
+aside:has(> details:not([open])) { width: auto; }
+#fold[open] { container-type: inline-size; }
+/* A screen under twice the panel's reach has no half to leave beside it. Upright, the panel lies along the bottom, under the picture; on its side, the panel keeps to under half the width. */
+@media (max-width: 763px) and (orientation: portrait) {
+  aside { top: auto; bottom: 12px; right: 12px; width: auto; box-sizing: border-box; max-height: 45dvh; overscroll-behavior: contain; }
+  aside:has(> details[open]) { height: 45dvh; }
+  aside:has(> details:not([open])) { right: auto; }
+}
+@media (max-width: 763px) and (orientation: landscape) {
+  aside { box-sizing: border-box; width: 45vw; }
+}
+summary { padding: 2px 0; font-size: 15px; font-weight: 600; letter-spacing: 0.02em; cursor: pointer; user-select: none; }
+details[open] > summary { margin-bottom: 8px; }
+label { display: grid; grid-template-columns: 70px minmax(0, 1fr) auto; align-items: center; gap: 8px; margin: 6px 0; }
+label > input[type=range], label > select { min-width: 0; }
+input[type=text], input[type=number], select, textarea { width: 100%; box-sizing: border-box; background: #161b22; color: inherit; border: 1px solid #30363d; border-radius: 6px; padding: 3px 6px; font: inherit; }
+.source-field { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 3px; }
+.source-field label { display: block; margin: 0; }
+#source { grid-column: 1 / -1; font: 11px/1.4 ui-monospace, Menlo, monospace; }
+#notice, #summary, #timing { overflow-wrap: anywhere; }
+#notice:empty, #details:has(#summary:empty) { display: none; }
+/* A rest adds measurements. Don't move the sliders when those arrive. */
+#details .readings { height: min(30dvh, 15em); overflow: auto; }
+#summary { margin-top: 0; }
+#material { height: 2lh; overflow: auto; font-variant-numeric: tabular-nums; font-size: 12px; }
+body[data-paint=spin] #material { height: 4lh; }
+#pace-out, #transport-out { width: 7em; white-space: nowrap; }
+#transport-out { width: 11.25em; }
+@container (width < 320px) {
+  #material { height: 3lh; }
+  body[data-paint=spin] #material { height: 5lh; }
+  #transport-out { grid-column: 1 / -1; width: auto; }
+}
+textarea { height: 3.2em; resize: vertical; font: 12px/1.4 ui-monospace, Menlo, monospace; }
+input[type=file] { width: 100%; font: inherit; }
+output { min-width: 64px; text-align: right; font-variant-numeric: tabular-nums; }
+pre { margin: 10px 0 0; white-space: pre-wrap; font: 12px/1.5 ui-monospace, Menlo, monospace; color: #aeb7c2; }
+small { display: block; margin-top: 8px; color: #6e7781; }
+.about { margin: 0 0 6px; padding: 8px 10px; border-left: 3px solid #58a6ff; border-radius: 0 6px 6px 0; background: rgba(88, 166, 255, 0.08); }
+.lead { margin: 0; color: #c3ccd6; }
+.lead a { color: #58a6ff; text-decoration: none; }
+.note { margin: 0 0 4px; color: #8b949e; }
+.camera { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 8px 0 4px; }
+.camera label { display: flex; margin: 0 0 0 6px; gap: 4px; }
+.camera select { width: auto; }
+.camera select:not(#steady) { max-width: 150px; }
+#energy { column-gap: 9px; }
+#energy a { color: #79b8ff; padding-block: 3px; }
+#energy a:hover, #energy a:focus-visible { text-decoration: underline; }
+body:not([data-paint=spin]) #spin-note,
+body[data-to=cantor]:has(#detector option:checked:not([value=off])) #spin-note { display: none; }
+body:not(:has(#steady:enabled)) #turn-model, #turn-model:has(#turn-cost:empty) { display: none; }
+#turn-model { margin: 6px 0; font-size: 12px; }
+#turn-cost { display: block; color: #79b8ff; text-align: left; font-size: 13px; }
+button { background: #161b22; color: inherit; border: 1px solid #30363d; border-radius: 6px; padding: 2px 7px; font: inherit; cursor: pointer; }
+button:hover { border-color: #58a6ff; }
+.hint { min-width: 26px; min-height: 26px; padding: 1px 6px; border-radius: 50%; color: #9dcfff; }
+.hint:focus-visible, .hint:has(+ :popover-open) { border-color: #9dcfff; }
+#panel [popover] { box-sizing: border-box; width: min(26em, 90vw); max-height: 80dvh; overflow: auto; padding: 12px 14px; border: 1px solid #54687d; border-radius: 8px; background: #161e28; color: #e1e8ef; box-shadow: 0 6px 24px #0009; }
+#panel [popover] p { margin: 0; }
+#panel [popover] p + p { margin-top: 6px; }
+@supports not selector(:popover-open) {
+  .hint { display: none; }
+}
+/* The corner axis gizmo: x red, y green, z blue; hollow ends are negative. Through Persp each end is a cone, through Ortho a box. */
+#gizmo { position: fixed; top: 8px; right: 8px; display: flex; flex-direction: column; align-items: center; user-select: none; }
+#gizmo svg { overflow: visible; }
+#gizmo g { cursor: pointer; }
+#gizmo line { stroke-width: 2.5; }
+#gizmo text { font: 600 10px ui-sans-serif, sans-serif; fill: var(--backdrop); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+#gizmo .x { fill: #e5534b; stroke: #e5534b; }
+#gizmo .y { fill: #57ab5a; stroke: #57ab5a; }
+#gizmo .z { fill: #539bf5; stroke: #539bf5; }
+#gizmo .minus :is(rect, path) { fill: var(--backdrop); stroke-width: 2; }
+#gizmo[data-lens=ortho] path, #gizmo[data-lens=persp] rect { display: none; }
+#pose-iso circle { fill: #8b949e; stroke: #8b949e; }
+#gizmo g:hover :is(circle, rect, path) { stroke: #fff; stroke-width: 2; }
+#lens { border: 0; background: none; padding: 0 4px; color: #9fb0c0; }
+#lens:hover { color: #fff; }
+body[data-pose=front] #pose-front :is(rect, path), body[data-pose=top] #pose-top :is(rect, path), body[data-pose=side] #pose-side :is(rect, path), body[data-pose=back] #pose-back :is(rect, path), body[data-pose=bottom] #pose-bottom :is(rect, path), body[data-pose=left] #pose-left :is(rect, path), body[data-pose=iso] #pose-iso circle { stroke: #fff; stroke-width: 2.5; }
+body:not(:has(#knife :is([value=core], [value=hollow]):checked)) #bore,
+#bore:has(#bore-axis [value=across]:checked) .across,
+#bore:not(:has(#bore-axis [value=across]:checked)) .first-up,
+#bore:not(:has(#bore-axis [value=depth]:checked)) .second-up,
+#bore:has(#bore-axis [value=depth]:checked) .depth-axis,
+body:not(:has(#canvas[data-picking])) #pick-note { display: none; }
+#canvas[data-picking] { cursor: crosshair; }
+body:has(#canvas[data-picking]) #pick-centre { border-color: #58a6ff; color: #58a6ff; }
+body:not([data-to=cantor]) #aperture,
+#aperture:has([value=off]:checked) .read-rim,
+body:has(#notice:not(:empty)) .read-rim,
+body[data-view=lab][data-to=cantor]:has(#detector option:checked:not([value=off]))
+  :is(label:has(#paint, #knife, #knife-size), .camera:has(#stack), #bore, .lab.mix, .lab.depth) { display: none; }
+#aperture .camera { justify-content: space-between; }
+#aperture button { padding: 5px 8px; }
+#aperture .radial { color: #40e0f5; }
+#aperture .projected { color: #ffb029; }
+#aperture .hits { display: flex; gap: 12px; color: #fff; font-variant-numeric: tabular-nums; }
+#rim-ratio { color: #b7c6d6; font-variant-numeric: tabular-nums; }
+#ray-trace { margin: 7px 0; border-block: 1px solid #35404c; padding-bottom: 6px; }
+#ray-trace .hits { justify-content: space-between; gap: 4px; }
+#ray-trace b { display: block; font-size: 14px; }
+#ray-trace .radius { color: #c59fff; }
+#ray-marks { position: fixed; inset: 0; pointer-events: none; fill: none; stroke-width: 2; display: none; }
+body[data-view=lab][data-to=cantor]:has(#detector option:checked:not([value=off])):has(#ray-trace:not([hidden])):has(#notice:empty) #ray-marks { display: block; }
+#ray-marks > path { filter: drop-shadow(0 0 1px #000); }
+#shell-arc { stroke: #40e0f5; stroke-width: 1; fill: #40e0f54d; }
+#ray-radius { stroke: #c59fff; marker-start: url(#ray-centre); marker-end: url(#ray-tip); }
+#ray-shadow { stroke: #ffb029; marker-end: url(#ray-foot); }
+#ray-depth { stroke: #fff; stroke-dasharray: 4 4; }
+#bore input { width: 5em; }
+#elapsed_ms { width: 11ch; }
+#panel:has(#direction option[value=""]:checked) .sample-only,
+#panel:has(#direction option:checked:not([value=""])) .live-only { display: none; }
+#labels { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+#labels span { position: absolute; left: 0; top: 0; font: 11px/1 ui-monospace, Menlo, monospace; color: #9fb0c0; white-space: nowrap; -webkit-text-stroke: 3px var(--backdrop); paint-order: stroke fill; }
+body:not([data-view=lab]) .register,
+body:not([data-to=register]) .register,
+body[data-view=lab][data-to=register] :is(.lab:not(.experiment), .shared, .cells),
+body:not([data-view=lab][data-to=gaps]) :is(#gaps, #gap-posts, #gap-guide),
+body[data-view=lab][data-to=gaps] :is(.lab:not(.experiment), .shared, .cells),
+body:not([data-view=lab][data-to=tree]) .tree,
+body[data-view=lab][data-to=tree] :is(.lab:not(.experiment), .shared, .cells),
+body:not([data-view=lab][data-to=shadows]) :is(#shadows, #shadow-guide, #shadow-marks),
+body[data-view=lab][data-to=shadows] :is(.lab:not(.experiment), .shared, .cells),
+body:not([data-view=lab]) .timing,
+body:not([data-to=timing]) .timing,
+body[data-to=timing] :is(.lab:not(.experiment), .shared, .cells),
+body:not([data-view=lab]) .lab,
+body:not([data-view=credit]) .credit,
+body:not(:has(#source option[value^=cubic]:checked)) :is(label:has(#coefficients), #cubic-source-note),
+body:not(:has(#chart option[value=ball]:checked)) #source-note .on-ball,
+body:not(:has(#chart option[value=sphere]:checked)) #source-note .on-sphere,
+body:not([data-to=fixed-disk]):not(:has(#chart option[value=disk]:checked)) #source-note .on-disk,
+body:is([data-to=mirrors], [data-to=cantor]) #source-note :is(.on-ball, .on-disk, .on-sphere),
+body:not([data-to=route]) #source-note .overlap,
+body:not([data-to=fixed-disk]) .fixed-disk,
+body[data-view=lab][data-to=fixed-disk] :is(.pace, .lab.steps, .lab.to, label:has(#warp, #transport), .lead.lab:not(.fixed-disk), #source-note .clocks),
+body[data-to=mirrors] .lab.chart,
+body:not([data-to=route]) :is(#material, #neighborhood),
+body:not([data-shell=yes]) label:has(#hold),
+body[data-to=mirrors] .camera:has(#compose),
+label:has(#steady:disabled),
+body[data-to=cantor] .lab.chart,
+body:is([data-to=cantor], [data-to=none]) :is(label:has(#walk-bend), .to),
+body:not([data-view=lab]) .pace,
+body[data-view=""] :is(.shared, .cells),
+body:is([data-paint=arrival], [data-paint=crowded], [data-paint=spin]) .mix,
+body[data-view=lab]:is([data-paint=arrival], [data-paint=crowded], [data-paint=spin]) .cells,
+body:not([data-paint=nested]) .depth,
+body:not([data-view=paid]) .paid,
+body[data-view=paid] .cells,
+body:not([data-view=stream]) .stream,
+body[data-feed=text] .stream-stop,
+body[data-feed=url] .stream-stop,
+body:not([data-view=stream]) .stream-text,
+body:not([data-view=stream]) .stream-url,
+body[data-view=stream]:not([data-feed=text]) .stream-text,
+body[data-view=stream]:not([data-feed=url]) .stream-url,
+body:not([data-view=stream]) .stream-rows,
+body[data-view=stream]:not([data-feed=text]):not([data-feed=url]) .stream-rows { display: none; }
+.stream.camera label { margin-left: 0; }
+#stream-steps { display: flex; gap: 6px; align-items: center; }
+#stream-steps a { color: #79b8ff; padding: 3px; }
+#stream-steps button { min-width: 38px; font-variant-numeric: tabular-nums; }
+#previous-sample { margin-left: auto; }
+#wave-links { display: flex; align-items: center; gap: 8px; margin-top: 5px; }
+#wave-links .hint { margin-left: auto; }
+#forecast-help { max-inline-size: min(34ch, 80vw); }
+#wave-links a { color: #79b8ff; }
+body:not(:has(#shape [value=wave]:checked)) #wave-knobs { display: none; }
+#wave-knobs input, #rate { width: 100%; min-width: 0; }
+#rate-out { min-width: 12ch; }
+#wake { stroke-linecap: round; }
+#wake0 { stroke: #4692e2; stroke-width: 1.5; }
+#wake1 { stroke: #46bdcf; stroke-width: 2; }
+#wake2 { stroke: #70e3ac; stroke-width: 2.5; }
+#wake3 { stroke: #ffe39a; stroke-width: 3; }
+/* Four lines for receipt and prediction, two for the selected tick.
+   Without a ruler (gaps or separate channels), use its space for the report. */
+#readings { display: grid; grid-template-rows: 1fr auto; height: calc(6lh + 81px); margin-top: 6px; }
+body:has(#shape [value=wave]:checked) #readings { height: calc(8lh + 81px); }
+#readings:has(#forecast:empty) { display: none; }
+#forecast { overflow: auto; overflow-wrap: anywhere; white-space: pre-line; font-variant-numeric: tabular-nums; }
+body[data-view=stream] #details[open] { height: 12lh; overflow: auto; }
+#decision-marks { position: fixed; inset: 0; pointer-events: none; fill: none; stroke-width: 2; stroke-linejoin: round; }
+#decision-marks path, #decision-handle { filter: drop-shadow(0 1px 2px #000); }
+#decision-handle { cursor: grab; pointer-events: all; touch-action: none; }
+#decision-handle:active { cursor: grabbing; }
+#canvas[data-picking] ~ #decision-marks #decision-handle { pointer-events: none; }
+#decision-line { stroke: #f6f9ff; stroke-width: 1.5; }
+#decision-gold { stroke: #ffd37b; stroke-width: 2.5; stroke-dasharray: 4 3; }
+#decision-cyan { stroke: #6ff8f0; stroke-width: 3; }
+#decision-spread { stroke: #fff; stroke-width: 3; }
+#decision { font-variant-numeric: tabular-nums; margin: 4px 0 8px; }
+#decision[hidden] { display: none; }
+#decision input[type=range] { width: 100%; min-width: 0; }
+#decision .verdict { font-size: 15px; font-weight: 600; }
+#decision .keep { color: #6ff8f0; }
+#decision .reset { color: #ffd37b; }
+#decision .ribbon { display: grid; grid-template-columns: 70px repeat(8, minmax(0, 1fr)); gap: 3px; margin-top: 4px; }
+#decision .ribbon b { border-radius: 4px; text-align: center; color: #0d1117; }
+#decision .ribbon b:first-of-type { outline: 1px solid white; }
+#quote[data-action=Buy] { color: #76e7a0; }
+#quote[data-action=Stop] { color: #9ecbff; }
+#quote-loss { margin: 3px 0 6px; padding-bottom: 16px; background:
+  linear-gradient(to right, #e4eafa var(--stop), #242b36 var(--stop)) left bottom 7px / 100% 5px no-repeat,
+  linear-gradient(to right, #6ff8f0 var(--reply), #ffd37b var(--reply) var(--cost), #242b36 var(--cost)) left bottom / 100% 5px no-repeat; }
+#quote-threshold { padding: 4px 8px; }
+#quote-threshold:disabled { color: #9ba8b7; cursor: default; }
+#forecast-marks { position: fixed; inset: 0; pointer-events: none; fill: none; stroke-width: 2; stroke-linejoin: round; }
+#forecast-marks path { filter: drop-shadow(0 0 1px #000); }
+#delay-walk, #observed { stroke: white; }
+#delay-walk { stroke-width: 2; stroke-opacity: .85; }
+#delay-walk, #trace-inputs { marker-start: url(#input-dot); marker-mid: url(#input-dot); }
+#pending-step, #predicted { stroke: #51e7ee; }
+#pending-step { stroke-dasharray: 5 4; }
+#missed { stroke: #ff9761; }
+#sample-track { position: relative; margin: 8px 0 5px; background: #0d151d; border-radius: 5px; }
+#sample-track svg { display: block; width: 100%; height: 68px; fill: none; stroke-linejoin: round; stroke-width: 2; }
+#sample-track input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: ew-resize; }
+#sample-track:focus-within { outline: 1px solid #79b8ff; }
+#trace-history { stroke: #7799ba; stroke-width: 1.5; }
+#trace-zero { stroke: #304253; stroke-width: 1; }
+#trace-inputs, #trace-head { stroke: white; }
+#trace-next { stroke: #51e7ee; stroke-dasharray: 4 3; marker-end: url(#trace-ring); }
+#trace-miss { stroke: #ff9761; }
+#trace-cursor, #trace-point { stroke: #ffe39a; }
+#trace-caption { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; color: #ffe39a; }
+#ruler footer { display: flex; min-height: 2lh; gap: 6px; align-items: center; justify-content: space-between; }
+#catch-sample { flex: none; min-width: 6.5em; color: #9dcfff; }
+#catch-sample:empty { display: none; }
+body[data-feed=text] #stream-steps, body[data-feed=url] #stream-steps { display: none; }
+.shared, .group { margin-bottom: 8px; padding-bottom: 4px; border-bottom: 1px solid #2a323c; }
+#guide, #details { margin: 6px 0; }
+#fold details > summary { font-size: 13px; font-weight: 400; }
+#fold details[open] > summary { margin-bottom: 4px; }
+#stops { padding: 0; margin: 4px 0; }
+#stops li { display: flex; align-items: center; gap: 4px; margin: 4px 0; flex-wrap: wrap; }
+#stops span { margin-right: auto; }
+#stops button { padding: 3px 6px; }
+#waypoints .insert { display: flex; align-items: center; gap: 8px; }
+#waypoints .insert label { flex: 1; }
+body:not([data-to=route]) #waypoints:not(:has(li)) { display: none; }
+#tour ol { margin: 0; padding-left: 26px; }
+#tour a { color: #9fb0c0; text-decoration: none; }
+#tour a:hover, #tour a[aria-current] { color: #58a6ff; }
+@media (max-width: 380px) {
+  #shadows table, #clock-word { font-size: 11px; }
+}
+#tree-nodes, #gap-posts { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+#tree-nodes button { position: absolute; top: 0; left: 0; translate: -50% -50%; width: 38px; height: 32px; min-height: 32px; padding: 0; border-color: currentColor; border-radius: 16px; pointer-events: auto; font: bold 13px/1 ui-monospace, monospace; }
+#tree-nodes button:not([data-kind="."]) { border-radius: 5px; }
+#tree-nodes [data-kind=S], #tree-short, #tree-next-s { color: #68f2cc; }
+#tree-nodes [data-kind=L], #tree-long, #tree-next-l { color: #ffad78; }
+#tree-owner, #tree-nodes [data-owner] { color: #ffde70; }
+#tree-nodes [data-owner] { background: #493608; }
+#tree-edit button:disabled { opacity: 0.52; cursor: default; }
+#tree-edit .camera { justify-content: space-between; }
+#tree-edit { font-variant-numeric: tabular-nums; }
+#tree-edit select { min-width: 0; }
+#tree-edit .tape { display: grid; grid-template-columns: 1fr 5em 5em; align-items: center; gap: 4px; }
+#tree-arrivals { white-space: nowrap; overflow-x: auto; }
+#tree-status, #tree-arrivals, #tree-measure { min-height: 1lh; }
+#gap-posts button { position: absolute; top: 0; left: 0; translate: -50% -50%; width: 38px; height: 38px; border-radius: 50%; padding: 0; color: #bfc9d3; border-color: currentColor; pointer-events: auto; touch-action: none; user-select: none; font: 11px/1.15 ui-monospace, monospace; }
+#gap-posts button::after { content: attr(data-height); display: block; font-weight: bold; font-size: 14px; }
+#gap-posts .pin { border-radius: 5px; color: #7fc3ff; background: #112943; }
+#gap-posts .forced { border-style: dashed; }
+#gap-posts :is(.lift, .gap) { cursor: ns-resize; }
+#gap-posts [data-loop=up] { color: #68f2cc; background: #103831; }
+#gap-posts [data-loop=down] { color: #ffbd78; background: #402614; }
+#gap-posts .lift { border: 3px double currentColor; }
+#gap-posts [data-loop]:not([data-after])::before { content: ""; position: absolute; inset: -6px 0 auto; width: 0; margin: auto; border: 4px solid transparent; border-top: 0; border-bottom: 5px solid currentColor; }
+#gap-posts [data-loop=down]:not([data-after])::before { top: auto; bottom: -6px; rotate: 180deg; }
+#gap-posts [data-after]::before { content: attr(data-after); position: absolute; top: -7px; right: -7px; border-radius: 50%; font: bold 11px/17px ui-monospace, monospace; width: 17px; color: #141a22; background: #d7dde4; box-shadow: 0 0 0 1px #0d1117; }
+#gap-posts [data-after="0"]::before { background: #68f2cc; }
+#gap-posts [data-after="0"] { box-shadow: 0 0 12px #68f2cc66; }
+:is(#gap-posts, #tree-nodes) :is(button:hover, button:focus-visible, [aria-pressed=true]) { outline: 2px solid white; outline-offset: 2px; z-index: 1; }
+#gap-loops:not([hidden]) { display: flex; align-items: center; gap: 8px; }
+#gap-loops select { width: auto; color: #68f2cc; }
+#gap-loops input { flex: 1; min-width: 40px; accent-color: #68f2cc; }
+#gap-loops output { min-width: 22px; }
+#gap-trade { flex: 1; }
+@media (max-width: 763px) {
+  #gap-posts button { width: 32px; height: 32px; min-height: 32px; font-size: 10px; }
+  #gap-posts button::after { font-size: 12px; }
+}
+#shadows { container-type: inline-size; font-variant-numeric: tabular-nums; }
+#shadows table { width: 100%; table-layout: fixed; border-spacing: 0 2px; font-size: min(13px, 4.2cqw); text-align: right; }
+#shadows th { font-weight: 500; color: #9fb0c0; }
+#shadows th:first-child { width: 13%; text-align: left; }
+#shadows td { white-space: nowrap; }
+#shadows .pair { color: #59d6db; }
+#shadows .twin { color: #fa8c3d; }
+#shadows .camera { justify-content: space-between; }
+#shadows .ticks { display: grid; grid-template-columns: 34px 1fr 34px 7.5em; }
+#shadows .prediction { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+#shadows .prediction p { font-size: min(13px, 4.6cqw); }
+#shadows .prediction span { display: inline-block; width: 8.5ch; text-align: right; }
+#shadows label:not(#shadow-trace) { grid-template-columns: 64px minmax(0, 1fr) 8ch; }
+#shadows #schedule { grid-column: 2 / -1; }
+#clock-word { margin: 0 8px 4px 58px; container-type: inline-size; white-space: nowrap; font: 12px ui-monospace, monospace; }
+#clock-word span { position: relative; left: calc(100cqw / 24 - .5ch); letter-spacing: calc(100cqw / 24 - 1ch); }
+#this-step { color: white; text-decoration: underline; }
+#future-steps { color: #8293a6; }
+#shadows button:disabled { opacity: .55; cursor: default; }
+#shadows input { min-width: 0; }
+#shadow-marks { position: fixed; inset: 0; pointer-events: none; }
+#shadow-marks .face { fill-opacity: .12; stroke-width: 1.8; vector-effect: non-scaling-stroke; }
+#shadow-marks .pair { fill: #59d6db; stroke: #59d6db; }
+#shadow-marks .twin { fill: #fa8c3d; stroke: #fa8c3d; stroke-dasharray: 7 5; }
+#phase-tip { fill: #0d1117; stroke: #59d6db; stroke-width: 2.5; }
+#shadow-trace { grid-template-columns: 46px 1fr; gap: 4px; cursor: ew-resize; }
+#shadow-trace .scale { font-size: 11px; line-height: 34px; color: #bdcbd8; }
+#shadow-trace .track { position: relative; min-width: 0; padding: 0 8px; background: #101923; border-radius: 5px; }
+#shadow-trace svg { display: block; width: 100%; height: 72px; overflow: visible; fill: none; stroke-linejoin: round; }
+#shadow-trace path { vector-effect: non-scaling-stroke; }
+#shadow-trace .pair { stroke: currentColor; stroke-width: 1.6; }
+#shadow-trace .twin { stroke: currentColor; stroke-width: 3.6; }
+#shadow-trace:focus-within .track { outline: 2px solid #58a6ff; }
+#tick { position: absolute; inset: 0; margin: 0; width: 100%; height: 100%; opacity: 0; cursor: ew-resize; touch-action: none; }
+#tick::-webkit-slider-thumb { appearance: none; width: 16px; height: 72px; }
+#tick::-moz-range-thumb { width: 16px; height: 72px; border: 0; }
+#shadows #tick-out { min-width: 0; text-align: center; }
+#register-marks { position: fixed; inset: 0; pointer-events: none; fill: none; stroke-width: 2; }
+#register-marks .rim { stroke: currentColor; fill: currentColor; fill-opacity: .09; stroke-width: 1.5; }
+#sent-rim { color: #59d6db; }
+#image-rim { color: #75faad; }
+body:has(#rival-volume:not(:empty)) #image-rim { color: #ff9761; stroke-dasharray: 7 4; }
+#rival-rim { color: #bf9cff; stroke-dasharray: 4 4; }
+#beacon { stroke: #ffda57; marker-end: url(#mark-tip); }
+#sent { stroke: #59d6db; marker-end: url(#send-tip); }
+#first-map { stroke: #75faad; marker-end: url(#solved-tip); }
+#other-map { stroke: #bf9cff; stroke-dasharray: 4 4; marker-end: url(#outer-tip); }
+body:has(#rival-volume:not(:empty)) #first-map { stroke: #ff9761; marker-end: url(#land-tip); stroke-dasharray: 7 4; }
+#register input { min-width: 0; }
+#register .readings { display: grid; grid-template-columns: 1fr auto; align-items: center; margin: 7px 0; }
+#register .readings span { white-space: pre; font: 12px ui-monospace, monospace; }
+#reports-s, #register .send { color: #59d6db; }
+#reports-r { color: #ff9761; }
+#register .mark { color: #ffda57; }
+#register .about { display: grid; font-size: 12px; line-height: 1.5; font-variant-numeric: tabular-nums; white-space: nowrap; overflow-x: auto; }
+#destinations { grid-template-columns: 1fr auto; column-gap: 6px; }
+#destinations .volume { text-align: right; }
+#destinations:has(#image-volume:not(:empty)) :is(#image-tip, #image-volume) { color: #75faad; }
+#destinations:has(#rival-volume:not(:empty)) :is(#image-tip, #image-volume) { color: #ff9761; }
+#destinations:has(#rival-volume:not(:empty)) :is(#rival-tip, #rival-volume) { color: #bf9cff; }
+#destinations .volume:empty { display: none; }
+#destinations span:has(+ .volume:empty), #scores .rule { grid-column: 1 / -1; }
+#scores { grid-template-columns: repeat(3, 1fr); }
+#scores .copy { color: #ff78a1; }
+#scores .adapt { color: white; }
+#scores .result { display: block; white-space: pre; text-align: center; }
+#scores .rule { display: flex; justify-content: space-between; }
+#scores .rule:first-of-type { border-top: 1px solid #30363d; margin-top: 4px; padding-top: 4px; }
+body[data-to=timing] #labels span { translate: 10px -11px; color: #d7dde4; }
+.timing input { min-width: 0; }
+.timing .camera { justify-content: space-between; }
+.timing .about { font-variant-numeric: tabular-nums; }
+#interval { display: block; margin-bottom: 3px; }
+#first-size { color: #59d6db; }
+#last-size { color: #fa8c3d; }
+#last-size:not(:empty)::before { content: " → "; color: #d7dde4; }
+#neighborhood { margin: 6px 0; font-variant-numeric: tabular-nums; }
+#neighborhood .unpinned, #neighborhood .aim { color: #b7c6d6; }
+#neighborhood button { margin-right: 5px; }
+#neighborhood .pin-key { display: flex; align-items: center; margin-top: 4px; }
+#neighborhood #next-dot { flex: none; margin: 0 0 0 auto; }
+#next-dot:disabled { visibility: hidden; }
+#pin-report:has(#retained:empty), #pin-report:has(#retained:empty) ~ #panel .pinned, #pin-report:has(#retained:not(:empty)) ~ #panel .unpinned,
+#neighborhood:has([aria-pressed=true]) :is(.unpinned, .pinned), #neighborhood:not(:has([aria-pressed=true])) .aim { display: none; }
+body:has(#choose-dot[aria-pressed=true]) #canvas { cursor: crosshair; }
+#neighbor-marks { position: fixed; inset: 0; pointer-events: none; fill: none; stroke-width: 2; stroke-linejoin: round; }
+#neighbor-marks .old { stroke: #ffcf68; stroke-width: 1.5; }
+#pin-diamonds { fill: #ffcf68; stroke: var(--backdrop); stroke-width: 1.5; }
+#neighbor-marks .new { stroke: #5ff3fc; }
+body:has(#pin-step:enabled) #neighbor-marks .new { stroke: #ff99b0; }
+#neighborhood:has(#pin-ray [value=off]:checked) .trial,
+#neighborhood:has(#pin-step:enabled) .pin-key span,
+#neighborhood:has(#pin-step:enabled) .pin-key:has(#next-dot:disabled),
+#neighborhood label:has(#pin-step:disabled),
+body:has(#pin-step:enabled) #pin-report .at-rest,
+body:has(#pin-step:disabled) #pin-report .in-flight { display: none; }
+#neighborhood b { color: #ffcf68; }
+#neighborhood strong { color: #5ff3fc; }
+#pin-report {
+  position: fixed; right: 14px; bottom: 12px; width: 320px; max-width: calc(100% - 410px);
+  padding: 5px 10px; background: rgb(13 17 23 / .9); border-radius: 6px;
+  font-variant-numeric: tabular-nums; pointer-events: none; text-align: center;
+}
+#retained { white-space: pre-line; }
+#radius-gauge { position: relative; margin: 10px 9px 7px; height: 2px; background: #687686; }
+#radius-gauge::before, #radius-gauge::after { content: ""; position: absolute; top: 50%; }
+#radius-gauge::before { left: var(--gold); background: #ffcf68; width: 7px; height: 7px; transform: translate(-50%,-50%) rotate(45deg); }
+#radius-gauge::after { left: var(--out); border: 2px solid #ff99b0; border-radius: 50%; width: 12px; height: 12px; transform: translate(-50%,-50%); }
+#pin-report small { display: flex; justify-content: space-between; gap: 8px; color: #ffcf68; }
+#pin-report small span { color: #ff99b0; }
+@media (max-width: 763px) {
+  #pin-report { max-width: 45vw; font-size: 12px; }
+}
+@media (max-width: 763px) and (orientation: portrait) {
+  #pin-report { left: 14px; width: auto; max-width: none; }
+  body:has(#fold[open]) #pin-report { bottom: calc(45dvh + 16px); }
+}
+/* Controls a finger can hit. */
+@media (pointer: coarse), (max-width: 763px) {
+  button, select, input[type=text], input[type=number] { min-height: 34px; }
+  .hint { min-width: 34px; }
+  .camera select:not(#steady, #compose) { max-width: 72px; }
+  input[type=checkbox] { width: 20px; height: 20px; }
+  input[type=range] { height: 30px; }
+  summary { padding: 7px 0; }
+  #tour li { padding: 5px 0; }
+}
+</style>
+</head>
+<body data-view="lab" data-to="route">
+<canvas id="canvas"></canvas>
+<svg id="shadow-marks" width="100%" height="100%" aria-hidden="true">
+  <circle class="face pair" id="pair-face" r="1"/>
+  <circle class="face twin" id="twin-face" r="1"/>
+  <g id="phase-tip"><circle r="10"/><circle r="3" fill="#59d6db" stroke="none"/></g>
+</svg>
+<svg id="neighbor-marks" width="100%" height="100%" aria-hidden="true">
+  <defs><path id="threads"/><path id="nearest"/><path id="anchor"/></defs>
+  <g stroke="#0d1117" stroke-width="4"><use href="#threads"/><use href="#nearest"/><use href="#anchor"/></g>
+  <use stroke="white" href="#anchor"/><use class="old" href="#threads"/><use class="new" href="#nearest"/><path id="pin-diamonds"/>
+</svg>
+<div id="pin-report">
+  <div id="retained"></div>
+  <div id="radius-gauge" aria-hidden="true"></div>
+  <small class="at-rest">◆ Farthest from pin<span>○ Nearest outsider</span></small>
+  <small class="in-flight">◆ Limiting gold<span>○ Limiting outsider</span></small>
+</div>
+<svg id="ray-marks" width="100%" height="100%" aria-hidden="true">
+  <defs>
+    <marker id="ray-centre" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" refX="5" refY="5"><circle cx="5" cy="5" r="4" fill="#fff"/></marker>
+    <marker id="ray-tip" markerUnits="userSpaceOnUse" markerWidth="28" markerHeight="28" refX="14" refY="14"><circle cx="14" cy="14" r="11" stroke="#c59fff" stroke-width="3"/></marker>
+    <marker id="ray-foot" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" refX="6" refY="6"><rect x="2" y="2" width="8" height="8" stroke="#ffb029" fill="#0d1117"/></marker>
+  </defs>
+  <path id="shell-arc"/><path id="ray-radius"/><path id="ray-shadow"/><path id="ray-depth"/>
+</svg>
+<div id="gap-posts" role="group" aria-label="Clock ticks and signed heights"></div>
+<div id="tree-nodes" class="tree" role="group" aria-label="Splits and leaf ticks"></div>
+<svg id="decision-marks" width="100%" height="100%" aria-hidden="true" display="none">
+  <path id="decision-line"/><path id="decision-gold"/><path id="decision-cyan"/><path id="decision-spread"/>
+  <g id="decision-handle">
+    <circle r="20" fill="transparent"/>
+    <circle r="10" stroke="#fff" fill="#0d1117" fill-opacity=".6"/>
+    <circle r="4" fill="#6ff8f0"/>
+  </g>
+</svg>
+<svg class="stream" id="forecast-marks" width="100%" height="100%" aria-hidden="true">
+  <defs>
+    <marker id="input-dot" markerUnits="userSpaceOnUse" markerWidth="7" markerHeight="7" refX="3.5" refY="3.5">
+      <circle cx="3.5" cy="3.5" r="2.5" fill="white" stroke="#0d1117" stroke-width="1"/>
+    </marker>
+    <marker id="trace-ring" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" refX="7" refY="7">
+      <circle cx="7" cy="7" r="5" fill="#0d151d" stroke="#51e7ee" stroke-width="2"/>
+    </marker>
+  </defs>
+  <g id="wake"><path id="wake0"/><path id="wake1"/><path id="wake2"/><path id="wake3"/></g>
+  <path id="delay-walk"/><path id="pending-step"/><path id="observed"/><path id="missed"/><path id="predicted"/>
+  <path id="trace-point"/>
+</svg>
+<svg class="register" id="register-marks" width="100%" height="100%" aria-hidden="true">
+  <defs>
+    <marker id="mark-tip" markerUnits="userSpaceOnUse" markerWidth="24" markerHeight="24" refX="12" refY="12"><path d="M12 1L23 12 12 23 1 12Z" fill="#ffda57" stroke="#0d1117"/></marker>
+    <marker id="send-tip" markerUnits="userSpaceOnUse" markerWidth="22" markerHeight="22" refX="11" refY="11"><circle cx="11" cy="11" r="9" fill="#59d6db" stroke="#0d1117"/></marker>
+    <marker id="land-tip" markerUnits="userSpaceOnUse" markerWidth="20" markerHeight="20" refX="10" refY="10"><circle cx="10" cy="10" r="7" stroke="#ff9761" stroke-width="3"/></marker>
+    <marker id="solved-tip" markerUnits="userSpaceOnUse" markerWidth="20" markerHeight="20" refX="10" refY="10"><circle cx="10" cy="10" r="7" stroke="#75faad" stroke-width="3"/></marker>
+    <marker id="outer-tip" markerUnits="userSpaceOnUse" markerWidth="32" markerHeight="32" refX="16" refY="16"><circle cx="16" cy="16" r="13" stroke="#bf9cff" stroke-width="2"/></marker>
+  </defs>
+  <path class="rim" id="sent-rim"/><path class="rim" id="image-rim"/><path class="rim" id="rival-rim"/>
+  <path id="beacon"/><path id="sent"/><path id="first-map"/><path id="other-map"/>
+</svg>
+<div id="gizmo">
+  <svg id="gizmo-axes" viewBox="-50 -50 100 100" width="100" height="100" role="group" aria-label="Camera axes">
+    <line id="axis-x" class="x" x1="0" y1="0" x2="34" y2="0"/>
+    <line id="axis-y" class="y" x1="0" y1="0" x2="0" y2="-34"/>
+    <line id="axis-z" class="z" x1="0" y1="0" x2="0" y2="0"/>
+    <g id="pose-iso"><title>Iso</title><circle r="6"/></g>
+    <g id="pose-left" class="x minus"><title>Left: looking along +x</title><rect x="-6" y="-6" width="12" height="12" rx="2"/><path/></g>
+    <g id="pose-bottom" class="y minus"><title>Bottom: looking along +y</title><rect x="-6" y="-6" width="12" height="12" rx="2"/><path/></g>
+    <g id="pose-back" class="z minus"><title>Back: looking along +z</title><rect x="-6" y="-6" width="12" height="12" rx="2"/><path/></g>
+    <g id="pose-side" class="x"><title>Side: looking along −x</title><rect x="-8" y="-8" width="16" height="16" rx="2"/><path/><text>X</text></g>
+    <g id="pose-top" class="y"><title>Top: looking along −y</title><rect x="-8" y="-8" width="16" height="16" rx="2"/><path/><text>Y</text></g>
+    <g id="pose-front" class="z"><title>Front: looking along −z</title><rect x="-8" y="-8" width="16" height="16" rx="2"/><path/><text>Z</text></g>
+  </svg>
+  <button id="lens" type="button" title="Ortho or perspective">Ortho</button>
+</div>
+<div id="labels"></div>
+<aside id="panel">
+  <details id="fold" open>
+  <summary>Morph</summary>
+  <label>View
+    <select id="view">
+      <option value="lab" selected>Lab</option>
+      <option value="stream">Stream</option>
+      <option value="credit">Credit</option>
+      <option value="paid">Paid</option>
+    </select><span></span>
+  </label>
+  <label class="lab experiment">Explore
+    <select id="experiment">
+      <option value="dots">Dot placements</option>
+      <option value="gaps">Clock · missing ticks</option>
+      <option value="tree">Plastic · split tree</option>
+      <option value="shadows">Plastic · twin shadows</option>
+      <option value="timing">Plastic · moving frame</option>
+      <option value="register">Frames · send an arrow</option>
+    </select><span></span>
+  </label>
+  <div class="lab">
+    <nav class="camera" id="energy" aria-label="Dot placement examples">
+      Demos
+      <a href="#chart=cube&amp;to=ball&amp;compose=1&amp;source=plastic&amp;paint=spin&amp;bend=0.5&amp;dots=8192&amp;pose=front">Spin colors</a>
+      <a href="#chart=circle&amp;to=disk&amp;compose=1&amp;bend=0.5&amp;pose=front&amp;dots=4096">Low-energy turn</a>
+    </nav>
+    <p class="note" id="spin-note">Gold means farther from the chart’s Z axis. Turning the view doesn’t change spin colors.</p>
+  </div>
+  <div class="tree" id="tree-edit">
+    <input id="tree" type="text" hidden>
+    <div class="about">
+      <div id="tree-arrivals" title="Leaf ticks in time order. × counts simultaneous arrivals."></div>
+      <div class="camera">
+        <button id="tree-a" title="Short then short on the left: leaf ticks 4, 5, 3">A · short</button>
+        <button id="tree-b" title="Long then short on the left: leaf ticks 3, 4, 5">B · long</button>
+        <button id="tree-reset" title="Restore two short levels and unfold">Reset</button>
+      </div>
+      <div class="tape">
+        <strong id="tree-owner" aria-live="polite" title="Bit 1 means the gold key lies past the first third of its current leaf."></strong>
+        <button id="tree-next-s" title="Split the gold leaf by Short. The arrow predicts when the key will be ready.">S → —</button>
+        <button id="tree-next-l" title="Split the gold leaf by Long. The arrow predicts when the key will be ready.">L → —</button>
+      </div>
+    </div>
+    <label>Piece<select aria-label="Tree piece"></select></label>
+    <div id="tree-status" aria-live="polite" title="At tick k the selected piece spans ρ to the power −k, where ρ³ = ρ + 1."></div>
+    <div class="camera">
+      <button id="tree-short" title="Children arrive 2 and 3 ticks later. Keep any deeper splits.">Short +2 +3</button>
+      <button id="tree-long" title="Children arrive 1 and 5 ticks later. Keep any deeper splits.">Long +1 +5</button>
+      <button id="tree-join" title="Replace this whole branch with one leaf">Join</button>
+    </div>
+    <label title="Fold the intervals into right triangles without changing their spans along x.">Intervals<input aria-label="Fold" type="range" id="tree-fold" min="0" max="100" value="0"><span>Chords</span></label>
+    <div class="note" id="tree-measure" title="Rank counts independent leaf directions before projection. Width stays fixed. Only at full fold does each squared length give its width on a split tree."></div>
+  </div>
+  <div id="gaps">
+    <input id="pins" type="text" hidden>
+    <div id="gap-status" aria-live="polite"></div>
+    <div class="camera"><span id="gap-trade" aria-live="polite"></span><button id="reset-gaps">Reset</button></div>
+    <div id="gap-loops">
+      Lift tick <select aria-label="Free tick"></select>
+      <input type="range" step="1" aria-label="Signed height">
+      <output id="gap-value"></output>
+    </div>
+  </div>
+  <div id="shadows">
+    <label>Clock
+      <select id="schedule">
+        <option value="plastic">Plastic · T</option>
+        <option value="circuit">Return · TTGTGG × 4</option>
+        <option disabled hidden>Edited steps</option>
+      </select>
+    </label>
+    <label id="shadow-trace">
+      <span class="scale">Radius<br>± Q z</span>
+      <span class="track">
+        <svg viewBox="0 0 240 72" preserveAspectRatio="none" aria-hidden="true">
+          <path stroke="#344353" d="M0 4H240M0 33H240M0 40H240M0 68H240M0 4V68M60 4V68M120 4V68M180 4V68M240 4V68"/>
+          <path stroke="#8192a4" d="M0 54H240"/>
+          <path id="twin-trace" class="twin"/><path id="pair-trace" class="pair"/>
+          <path id="selected-tick" stroke="#fff" stroke-width="1.5" d="M0 0V72"/>
+        </svg>
+        <input id="tick" type="range" min="0" max="24" value="0" aria-label="Tick">
+      </span>
+    </label>
+    <div id="clock-word" aria-label="Steps in time order"><span id="past-steps"></span><span id="this-step"></span><span id="future-steps"></span></div>
+    <div class="camera ticks">
+      <button id="previous-tick" aria-label="Previous tick">−</button>
+      <output id="tick-out" for="tick"></output>
+      <button id="next-tick" aria-label="Next tick">+</button>
+      <button id="swap-tick" disabled>Swap step</button>
+    </div>
+    <div class="prediction">
+      <p class="lead" id="shadow-lesson">Same Q. Press +. Still the same?</p>
+      <p class="lead" id="swap-forecast" hidden>Swap → Q z <span class="pair" id="alt-pair"></span> / <span class="twin" id="alt-twin"></span></p>
+      <button type="button" class="hint" popovertarget="shadow-help" aria-label="About the two readings and Swap" title="Read the pair and predict a swap">?</button>
+      <div popover id="shadow-help">
+        <p>The spokes u and v give Q = 2(u × v) / power. Power = |u|² + |v|² + t². Radius is the length of Q.</p>
+        <p>Try Detector pair, then +. Both pairs still have the same cross product, but cyan has twice the power and half the radius.</p>
+        <p>Swap changes the underlined step. The forecast gives both new Q z readings. Each radius stays fixed for that step, not necessarily the next.</p>
+      </div>
+    </div>
+    <table aria-label="Area shadows">
+      <tr><th>Q</th><th>Power</th><th>Radius</th><th>Q z</th><th>Lift</th></tr>
+      <tr><th class="pair">Pair</th><td id="pair-power"></td><td id="pair-radius"></td><td id="pair-z"></td><td id="pair-lift"></td></tr>
+      <tr><th class="twin">Twin</th><td id="twin-power"></td><td id="twin-radius"></td><td id="twin-z"></td><td id="twin-lift"></td></tr>
+    </table>
+    <p class="lead" id="phase-instruction">Use Phase. Orbit only turns the view.</p>
+    <label>Phase <input id="phase" type="range" min="-180" max="180" step="any" data-key="1" value="0"><output id="phase-out"></output></label>
+    <div class="camera">
+      <button id="orthogonal">Right-angle launch</button>
+      <button id="reset-shadows">Reset launch</button>
+    </div>
+    <div class="camera"><button id="detector-pair">Detector pair</button><span>Press +. Compare powers.</span></div>
+    <details>
+      <summary>Shape the launch · S⁶</summary>
+      <label>Lift t <input id="scalar" type="range" min="-1" max="1" step="any" data-key="0.01" data-snap="1"><output id="scalar-out"></output></label>
+      <div class="camera">
+        <button id="flip-lift" disabled>Flip sign</button><span>Watch the centres.</span>
+        <button type="button" class="hint" popovertarget="lift-help" aria-label="About the lift sign" title="What changes when lift flips?">?</button>
+        <div popover id="lift-help"><p>Move lift off zero and flip its sign. The two normalized spokes give a point in the six-ball. They fix the size of the normalized lift, not its sign. The centres show the sign; neither Q trace does.</p></div>
+      </div>
+      <label>x share <input id="x-share" type="range" min="0" max="1" step="any" data-key="0.01" data-snap="0.5"><output id="x-share-out"></output></label>
+      <label>y of rest <input id="y-share" type="range" min="0" max="1" step="any" data-key="0.01" data-snap="0.5"><output id="y-share-out"></output></label>
+      <label>y offset <input id="y-phase" type="range" min="-180" max="180" step="any" data-key="1" data-snap="90"><output id="y-phase-out"></output></label>
+      <label>z offset <input id="z-phase" type="range" min="-180" max="180" step="any" data-key="1" data-snap="90"><output id="z-phase-out"></output></label>
+    </details>
+  </div>
+  <div class="register" id="register">
+    <label title="Compare the two stations’ reports of the gold mark. Take reading 3 to test which map fits.">Readings <input id="reads" type="range" min="1" max="3" step="1" value="2"><output id="reads-out"></output></label>
+    <div class="readings" title="Last coordinate of the mark in each station’s moving frame">S reports<span id="reports-s"></span>R reports<span id="reports-r"></span></div>
+    <div class="about" id="destinations" role="status">
+      <b title="Drag the cyan sample at S. A and B are two possible answers at R.">Tip · x, y, z</b><b class="volume" title="Volume of the grid relative to a unit ball. Equal volumes need not mean equal shapes.">Unit balls</b>
+      <span class="send" id="sent-tip"></span><span class="volume send" id="sent-volume"></span>
+      <span id="image-tip"></span><span class="volume" id="image-volume"></span>
+      <span id="rival-tip"></span><span class="volume" id="rival-volume"></span>
+    </div>
+    <div class="camera">
+      <span class="send">Send</span>
+      <button id="send-ball">Ball</button><button id="send-sheet">Sheet</button>
+      <button id="send-line">Line</button><button id="send-dot">Point</button>
+    </div>
+    <label title="At 0 both stations agree. Slide toward 1 to mix the channels at R and replay the readings.">Mix at R <input id="receiver" type="range" min="0" max="1" step="0.01" value="1"><output id="receiver-out"></output></label>
+    <label title="The alarm fires at or above this score. ≈ limit means the difference is too small to see at three decimals.">Alarm <input id="cutoff" type="range" min="-4" max="4" step="0.05" value="0.5"><output id="cutoff-out"></output></label>
+    <div class="about" id="scores">
+      <div class="result send" title="Original alarm on the cyan sample"><b>S</b><span class="result" id="sent-score"></span></div>
+      <div class="result copy" title="Pink dashes: same weights on different channels. Does the alarm flip?"><b>R copy</b><span class="result" id="copy-score"></span></div>
+      <div class="result adapt" title="White curves: change the weights to keep the same alarm on the same sample."><b>R adapt</b><span class="result" id="adapt-score"></span></div>
+      <span class="rule">S weights <span id="sent-rule"></span></span>
+      <span class="rule">R adapt <span id="adapt-rule"></span></span>
+    </div>
+    <details>
+      <summary>Score = weighted sum of x, y, z</summary>
+      <label>Weight x <input id="gain-x" type="range" min="-4" max="4" step="1" value="0"></label>
+      <label>Weight y <input id="gain-y" type="range" min="-4" max="4" step="1" value="0"></label>
+      <label>Weight z <input id="gain-z" type="range" min="-4" max="4" step="1" value="1"></label>
+    </details>
+    <div class="camera">
+      <label title="Move the mark with each frame. Repeating a report gives no new direction."><input type="checkbox" id="carried">Carry mark</label>
+      <label title="Show the three numbered axes of each station."><input type="checkbox" id="stations">Station axes</label>
+      <button id="growth-mark" title="Place the mark on a line that misses the turning plane.">Growth line</button>
+      <button id="reset-register">Reset</button>
+    </div>
+    <details>
+      <summary>Start positions · x, y, z</summary>
+      <label class="mark">Mark x <input id="mark-x" type="range" min="-16" max="16" value="2" step="any" data-key="0.1"></label>
+      <label class="mark">Mark y <input id="mark-y" type="range" min="-16" max="16" value="2" step="any" data-key="0.1"></label>
+      <label class="mark">Mark z <input id="mark-z" type="range" min="-16" max="16" value="3" step="any" data-key="0.1"></label>
+      <label class="send">Send x <input id="send-x" type="range" min="-16" max="16" value="1" step="any" data-key="0.1"></label>
+      <label class="send">Send y <input id="send-y" type="range" min="-16" max="16" value="0" step="any" data-key="0.1"></label>
+      <label class="send">Send z <input id="send-z" type="range" min="-16" max="16" value="0" step="any" data-key="0.1"></label>
+    </details>
+  </div>
+  <div class="timing">
+    <div class="about" role="status">
+      <strong id="interval"></strong>
+      <span id="locked-measure"></span>
+      <div><span id="first-size"></span><span id="last-size"></span></div>
+    </div>
+    <div class="camera">
+      <label><input type="checkbox" id="lock-frame" checked>Lock A, B, C</label>
+      <label><input type="checkbox" id="match-drag">Same law for fourth</label>
+    </div>
+    <label>Capture <input id="capture" type="range" min="0" max="3" step="1" value="1"><output id="capture-out"></output></label>
+    <label>Drift <input id="drift" type="range" min="-1" max="1" step="0.01" value="0.6"><output id="drift-out"></output></label>
+    <label>Spacing <input id="spacing" type="range" min="0.2" max="1" step="0.01" value="0.85"><output id="spacing-out"></output></label>
+    <label>Launch <input id="tilt" type="range" min="0" max="90" step="1" value="32"><output id="tilt-out"></output></label>
+  </div>
+  <p id="notice" class="about" role="status"></p>
+  <div class="stream about">
+    <div id="stream-steps">
+      Demo
+      <a href="#view=stream&amp;stop=495&amp;pose=iso" title="First third-turn forecast">495</a>
+      <a href="#view=stream&amp;stop=720&amp;pose=iso" title="Last third-turn sample">720</a>
+      <a href="#view=stream&amp;stop=1296&amp;pose=iso" title="An order-four forecast">1296</a>
+      <button id="previous-sample" type="button" aria-label="Previous sample">−1</button>
+      <button id="next-sample" type="button" aria-label="Next sample">+1</button>
+    </div>
+    <div id="wave-links">
+      Waves
+      <a href="#view=stream&amp;shape=wave&amp;stop=180&amp;rate=0&amp;pose=front">Six ticks</a>
+      <button class="hint" type="button" popovertarget="forecast-help" aria-label="About the forecast and reading strip">?</button>
+    </div>
+    <div popover id="forecast-help">
+      The square is the last reading. White dots feed the prediction (hollow ring).
+      An orange cross shows a miss. Drag the strip or use arrow keys to find a reading in the plot.
+      A snapshot holds the strip while the feed runs. On a recording, Stop here returns to that
+      snapshot, not the cursor. Press +1 to test the prediction.
+    </div>
+    <div id="wave-knobs">
+      <label title="Ticks per turn. Compare three consecutive averages, each a third of a turn long.">Turn
+        <input id="lag" type="range" min="3" max="2880" step="3" value="6" data-snap="1440"><output id="lag-out"></output>
+      </label>
+      <label title="Time strip to two contrasts and a level. Gold is newest.">Wrap
+        <input id="wrap" type="range" min="0" max="100" value="100"><output id="wrap-out"></output>
+      </label>
+    </div>
+    <div id="readings">
+    <div id="forecast" tabindex="0" role="region" aria-label="Forecast and last result"></div>
+    <div id="ruler" hidden>
+      <div id="sample-track">
+        <svg viewBox="0 0 300 68" preserveAspectRatio="none" aria-hidden="true">
+          <path id="trace-zero"/><path id="trace-history"/><path id="trace-inputs"/>
+          <path id="trace-miss"/><path id="trace-head"/><path id="trace-next"/><path id="trace-cursor"/>
+        </svg>
+        <input type="range" min="0" step="1" aria-label="Inspect a reading in the plot">
+      </div>
+      <footer>
+        <span id="trace-caption"></span>
+        <button id="catch-sample" class="stream-stop" type="button">Stop here</button>
+      </footer>
+    </div>
+    </div>
+  </div>
+  <div class="lab" id="aperture">
+    <label>Detector
+      <select id="detector">
+        <option value="off">off</option>
+        <option value="depth">depth · z</option>
+        <option value="up">up · y</option>
+        <option value="across">across · x</option>
+      </select>
+      <button class="read-rim" id="face-rim" type="button">Face on</button>
+    </label>
+    <div class="read-rim about">
+      <label>Rim t <input id="rim" type="range" min="0.0000152587890625" max="0.5" step="any" data-key="0.0001" value="0.0625"><output id="rim-width"></output></label>
+      <div class="camera">
+        <button id="wider-gap">Wider gap</button>
+        <button id="first-gap">1/16</button>
+        <button id="finer-gap">Finer gap</button>
+      </div>
+      <div id="rim-bounds"></div>
+      <div class="hits"><span class="radial">In the band <b id="radial-hits"></b></span><span class="projected">Projected into the band <b id="projected-hits"></b></span>White: both</div>
+      <div id="ray-trace" hidden>
+        <div class="camera"><strong id="ray-dot"></strong><button id="prev-hit">Prev</button><button id="next-hit">Next</button><button id="profile-hit">Profile</button></div>
+        <div class="hits">
+          <span class="radius">Radius<b id="ray-length"></b></span>
+          <span class="projected">Projection<b id="ray-reach"></b></span>
+          <span>Depth<b id="ray-offset"></b></span>
+        </div>
+        Tap a gold or white dot. Profile shows its signed depth from the projection plane.
+      </div>
+      <div>Outside inner / outer rings</div>
+      <div id="rim-ratio"></div>
+    </div>
+  </div>
+  <div id="decision" hidden>
+    <div class="credit">
+      <div class="verdict" id="grant-next" aria-live="polite"></div>
+      <div class="ribbon keep" id="grant-keep"><span>Keep</span></div>
+      <div class="ribbon reset" id="grant-reset"><span>Restart</span></div>
+      <input id="checkpoint" type="text" hidden value="1">
+      <label id="grant-slider">After <input type="range" min="0" max="15" value="1"><output id="grant-out"></output></label>
+      <div class="camera"><button id="prev-grant">−1</button><button id="next-grant">+1</button><span class="lead">Drag the ring to move the restart.</span></div>
+    </div>
+    <div class="paid">
+      <div class="verdict" id="quote" aria-live="polite"></div>
+      <div id="quote-loss" title="White: decide now. Cyan: loss after a reply. Gold: fee."></div>
+      <button class="reset" id="quote-threshold"></button>
+      <label>Prior <input id="prior" type="range" min="0" max="128" value="64"><output id="prior-out"></output></label>
+      <label>Correct <input id="correct" type="range" min="64" max="128" value="96"><output id="correct-out"></output></label>
+      <label>Fee <input id="fee" type="range" min="0" max="100" step="1" value="10"><output id="fee-out"></output></label>
+      <p class="lead">Drag the ring. Orbit to see the gap between losses.</p>
+    </div>
+  </div>
+  <details id="guide">
+  <summary>Guide</summary>
+  <div class="about">
+  <p class="lead" id="gap-guide">Drag a green or orange post, or use ↑ ↓. Each link pivots to keep its row or column balanced. Tap pin 4, then pick a gap with a zero badge.</p>
+  <p class="lead tree">Start at Intervals. Slide to Chords: each pair of children meets at a right angle. Orbit to check. The same widths now give squared lengths.</p>
+  <p class="lead tree">Try A and B. Same arrivals, different tick for key ⅓. Try <a href="#experiment=tree&amp;tree=SLL....">tick 8 · bit 0</a> and <a href="#experiment=tree&amp;tree=SLS.S....">tick 8 · bit 1</a>. Bit 1 puts the key past the first third of its leaf. Press S → to split it. Which meets a deadline of 10?</p>
+  <p class="lead tree">Join 6 to its sibling. Both examples start at 2, 6, 7, 8. In <a href="#experiment=tree&amp;tree=S.LS...">the first tree</a>, tap S 4, then Join. In <a href="#experiment=tree&amp;tree=LL..S..">the second</a>, tap L 1, then Join. Which delivers ⅓ by tick 1?</p>
+  <p class="lead" id="shadow-guide">The spokes are real and imaginary parts of three channels. Try Detector pair, then +. Cyan has twice the power, so its Q is half as long. Swap the step: the forecast reads the same marks along a different axis. Advance again to test the changed mix. Orbit to see marks hidden in depth.</p>
+  <p class="lead register">Drag the cyan sample at S. A and B are possible tips at R. Take reading 3 of the fixed gold mark, then slide Mix at R from 0 to 1. Does copying the alarm (pink dashes) change its decision? At full mix subtract R’s first channel from its last. The white curves show the same alarm at both stations.</p>
+  <p class="lead timing">Follow the green curve from 0 to 3. It uses only 0 and 2. Does it pass through 1 and predict 3? Unlock A, B, C and drag Drift: straight links just join readings. Same law freezes the locked arrow.</p>
+  <p class="lead lab">Try <a href="#chart=circle&amp;to=ball&amp;bend=0.5&amp;pose=side&amp;dots=4096">circle to ball from the side</a>. Straight keeps the equator level. Choose Path → One sweep, then compare Tilt → Constant angular speed and No tilt.</p>
+  <p class="lead lab">To keep your dots and see their spin cost, set Color to spin about Z. Try One sweep from cube to ball. Hold volume, then width. Push Warp to an end. Do the two axes still agree?</p>
+  <p class="lead lab">Watch a <a href="#source=golden&amp;chart=disk&amp;to=sphere&amp;compose=1&amp;dots=2048&amp;pace=5">disk close at fixed area</a>. On the <a href="#source=golden&amp;chart=disk&amp;to=mirrors&amp;bend=0&amp;dots=16384&amp;pose=top">two-mirror disk</a>, Progress moves density between axes without changing the mass inside any centred circle.</p>
+  <p class="lead lab"><a href="#source=crystal&amp;to=cantor&amp;paint=arrival&amp;knife=depth&amp;pose=front&amp;dots=262144">Cut the Cantor shells in half</a>: dimension 2½, gaps at every scale. <a href="#to=cantor&amp;dots=1024&amp;detector=depth">Look through a gap</a>. Choose Profile to follow one gold projection back to its source, outside the cyan shell band.</p>
+  <p class="lead lab fixed-disk">Choose <a href="#source=plastic-disk&amp;chart=disk&amp;to=none&amp;dots=4096&amp;pose=top">the still disk</a>. Raise Dots to add places without moving the old ones. Compare with <a href="#source=golden&amp;chart=disk&amp;to=none&amp;dots=4096&amp;pose=top">golden</a>, which changes the radii.</p>
+  <p class="lead stream">A reader checks samples against Laws. Learn can add a rule the latest samples follow. Try the <a href="#view=stream&amp;feed=ports">ports demo</a>. Which port stops being redundant?</p>
+  <p class="lead credit">The cyan step pays the cell owed most after adding its share. The dashed step starts at zero instead. Both rows show the upcoming recipients with the same weights. Turn the plot to separate cells in depth.</p>
+  <p class="lead paid">Across: world 1’s prior. Up: reply accuracy. Green: buying beats deciding now. The dashed edge marks the first worthwhile reply at each prior. <a href="#view=paid&amp;pose=iso">Iso</a> shows expected losses in depth.</p>
+  </div>
+  <details id="tour">
+  <summary>Tour of every view</summary>
+  <p class="note">8 pictures in order. A step sets every control. Library paths omit only the crate name, <code>morph::</code>.</p>
+  <ol id="tour-stops"></ol>
+  </details>
+  </details>
+  <label class="lab" title="Keep the solid’s volume or its width across the coordinate axes. The other measure changes.">Hold
+    <select id="hold">
+      <option value="volume">Volume · 8</option>
+      <option value="width">Axis width · 2</option>
+    </select>
+  </label>
+  <p class="lab lead" id="material" tabindex="0"></p>
+  <div class="lab" id="neighborhood">
+    <input type="text" id="neighbors" hidden>
+    <button id="choose-dot" type="button" aria-pressed="false" title="Tap a dot in the picture to follow its eight nearest neighbors">Select point</button>
+    <span class="unpinned">Track 8 neighbors</span>
+    <span class="aim">Tap a dot in the picture</span>
+    <span class="pinned"><button id="repin" type="button">Pin nearest now</button><button id="clear-dot" type="button">Clear</button></span>
+    <div class="pinned pin-key">
+      <span title="Arrows point out for longer distances and in for shorter ones."><b>Gold: pinned</b> · <strong>Blue: nearest now</strong></span>
+      <button id="next-dot" type="button" title="Pin the next arrival at this exact 3D point and start a new comparison">Next point here</button>
+    </div>
+    <div class="pinned">
+      <label>Move pin
+        <select id="pin-ray">
+          <option value="off">Off</option>
+          <option value="short">Shortest path to a tie</option>
+          <option value="loop">XY loop · start toward +Y</option>
+          <option value="x">+X</option><option value="-x">−X</option>
+          <option value="y">+Y</option><option value="-y">−Y</option>
+          <option value="z">+Z</option><option value="-z">−Z</option>
+        </select><span></span>
+      </label>
+      <div class="trial">
+        <label>Travel <input id="pin-step" type="range" min="0" max="200" step="10" value="100" disabled><output id="pin-percent"></output></label>
+        <p class="note">Travel scales the straight move or loop radius. At 100% the marked pair ties at the cross. Tap Z to see the loop face on.</p>
+      </div>
+    </div>
+  </div>
+  <details id="details">
+    <summary>Details</summary>
+    <div class="readings" tabindex="0" role="region" aria-label="Live readings">
+      <pre id="summary"></pre>
+      <small id="timing"></small>
+    </div>
+  </details>
+  <div class="shared">
+  <div class="camera">
+    <label title="Average dot colors per pixel; brightness shows overlap."><input id="stack" type="checkbox" checked>Stack</label>
+    <button type="button" class="hint" popovertarget="cut-help" aria-label="About Stack and Clip scene">?</button>
+    <div popover id="cut-help">
+      <p><b>Stack</b> averages colors. More overlapping dots look brighter.</p>
+      <p><b>Clip scene</b> hides parts of the scene, not the camera view. Choose an axis and move Cut to trim the high side, or keep or remove a cylindrical core. It does not change the radius distances. Orbit to inspect the cut.</p>
+    </div>
+  </div>
+  <label>Clip scene
+    <select id="knife">
+      <option value="none">none</option>
+      <option value="across">across</option>
+      <option value="up">up</option>
+      <option value="depth">depth</option>
+      <option value="hollow">cylinder: remove core</option>
+      <option value="core">cylinder: keep core</option>
+    </select><span></span>
+  </label>
+  <div id="bore">
+    <div class="camera">
+      <label>Axis <select id="bore-axis">
+        <option value="across">across</option>
+        <option value="up">up</option>
+        <option value="depth" selected>depth</option>
+      </select></label>
+      <button id="pick-centre" title="Look along the axis and tap the picture">Pick centre</button>
+      <button id="reset-centre">Reset centre</button>
+    </div>
+    <p class="note" id="pick-note">Tap the picture to place the bore, or tap Pick centre again to cancel.</p>
+    <div class="camera">
+      <label><span class="across">Across</span><span class="first-up">Up</span>
+        <input id="bore-first" type="number" min="0" max="100" step="any" value="50">%</label>
+      <label><span class="second-up">Up</span><span class="depth-axis">Depth</span>
+        <input id="bore-second" type="number" min="0" max="100" step="any" value="50">%</label>
+    </div>
+  </div>
+  <label>Cut <input id="knife-size" type="range" min="0" max="1" step="any" value="0.5" data-key="0.01" data-snap="0.5" list="knife-stops" title="Cylinder radius; ticks mark the golden and two plastic turns"><span></span></label>
+  <datalist id="knife-stops"></datalist>
+  <label class="pace" title="Set the pace for a Progress sample or the checked live sliders. At each end they reverse.">Rate <input id="pace" type="range" min="0" max="6" step="1" value="0"><output id="pace-out"></output></label>
+  <div class="lab pace camera live-only">
+    Rate walks <label><input id="walk-bend" type="checkbox" checked>Progress</label>
+    <label><input id="walk-warp" type="checkbox">Warp</label>
+    <label><input id="walk-transport" type="checkbox">Transport</label>
+  </div>
+  </div>
+  <div class="lab group">
+  <div class="source-field">
+    <label for="source">Point layout</label>
+    <button type="button" class="hint" popovertarget="source-note" aria-label="About point layouts and spacing" title="Read about layouts and spacing in Details">?</button>
+    <div popover id="source-note">
+      <p class="overlap"><b>Dots overlap?</b> Pick the spot for its first arrival. <b>Next point here</b> selects another. Move <b>Progress</b> back to follow it.</p>
+      <p><b>7-gon · roots</b> is the opening layout. <b>7-gon · powers</b> keeps old directions as you add dots, not their distances from the centre. Saved research views show their current layout here until you switch.</p>
+      <p class="on-ball clocks"><b>Ball at rest, 131,072 dots.</b> <a href="#source=fourteen&amp;chart=ball&amp;to=none&amp;dots=131072&amp;paint=crowded">14-gon by powers</a> puts the closest pair farther apart, while <a href="#source=crystal&amp;chart=ball&amp;to=none&amp;dots=131072&amp;paint=crowded">7-gon roots</a> crowds fewer dots.</p>
+      <p class="on-sphere clocks"><b>Sphere, To none.</b> <a href="#source=plastic&amp;chart=sphere&amp;to=none&amp;dots=100000&amp;paint=crowded">Plastic</a> crowds fewer dots than the <a href="#source=fourteen&amp;chart=sphere&amp;to=none&amp;dots=100000&amp;paint=crowded">14-gon by powers</a> at 100,000; at 256,000 the 14-gon crowds fewer dots. Both keep old directions.</p>
+      <p class="on-disk"><b>Disk, To none.</b> At 4096 dots <a href="#source=golden&amp;chart=disk&amp;to=none&amp;dots=4096&amp;pose=top">golden</a> puts the closest pair farther apart and leaves a smaller hole than the <a href="#source=plastic-disk&amp;chart=disk&amp;to=none&amp;dots=4096&amp;pose=top">fixed plastic disk</a>. Raise <b>Exactly</b> to 4097. Golden keeps angles but changes radii. The fixed disk keeps every position and cannot bend to another shape.</p>
+      <p class="clocks" id="cubic-source-note">The two custom cubic layouts share one coefficient field. Powers uses the reciprocal of the largest real root above 1. The other method needs three distinct real roots.</p>
+      <p class="fixed-disk">Plastic’s real reading orders the dots, its complex reading places them. Color ranks run across the two axes.</p>
+      <p>Compare sources at the same dot count in <b>Details</b>. <b>Crowded</b> counts dots with another strictly closer than ¾ spacing. <b>Closest pair</b> measures the smallest gap between centres. <b>Largest hole</b> estimates how far any point in the region can be from its nearest centre.</p>
+      <p>One spacing is the side of a square or cube with one dot’s share of area or volume. These distances don’t change when you orbit. A pinned group uses scene units instead, from the pin to its farthest member.</p>
+    </div>
+    <select id="source" aria-describedby="source-note" title="cover::crystal(n), dot i. Each dot’s pair of whole numbers gives its turn and height. Its place in order of climb gives its order.">
+      <option value="crystal">7-gon · roots</option>
+      <option value="seven">7-gon · powers</option>
+    </select>
+    <datalist id="research-layouts">
+      <option value="seven-combinations" data-research>x³ + 1x² − 2x − 1 · 7-gon · by α² and α − 4α²</option>
+      <option value="fourteen-rests" data-research>x³ − 1x² − 2x + 1 · 14-gon · at its rests</option>
+      <option value="fourteen" data-research>x³ − 1x² − 2x + 1 · 14-gon · by powers</option>
+      <option value="plastic" data-research>x³ + 0x² − 1x − 1 · plastic · by powers</option>
+      <option value="golden" data-research>x³ + 0x² − 2x − 1 · golden · at its rests</option>
+      <option value="supergolden" data-research>x³ − 1x² + 0x − 1 · supergolden · by powers</option>
+      <option value="supersilver" data-research>x³ − 2x² + 0x − 1 · supersilver · by powers</option>
+      <option value="plastic-disk" data-research>x³ + 0x² − 1x − 1 · plastic · fixed disk</option>
+      <option value="volume-order" data-research>7 + 14 rays · volume by order</option>
+      <option value="volume-21" data-research>7 + 14 rays · volume by 21</option>
+      <option value="volume-28" data-research>7 + 14 rays · volume by 28</option>
+      <option value="volume-sum" data-research>7 + 14 rays · volume by running sum</option>
+      <option value="cubic" data-research>Powers of one reciprocal root</option>
+      <option value="cubic-rests" data-research>Three distinct real roots</option>
+    </datalist>
+  </div>
+  <label class="lab">x³ + ax² + bx + c <input id="coefficients" type="text" value="1 -2 -1" title="Enter a, b, c in that order: whole a and b, then −1 or 1 for c" spellcheck="false"><span></span></label>
+  <label class="lab chart">From
+    <select id="chart">
+      <option value="circle">circle</option><option value="cylinder">cylinder</option><option value="disk">disk</option><option value="bowl">bowl</option><option value="sphere">sphere</option><option value="ball" selected>ball</option><option value="torus">torus</option><option value="square">square</option><option value="cube">cube</option><option value="line">line</option>
+    </select><span></span>
+  </label>
+  <label class="lab">Dots <input id="count" type="range" min="4" max="22" step="0.25" value="17"><output id="count-out"></output></label>
+  <label class="lab">Exactly <input id="dots" type="number" min="16" max="4194304" step="1" placeholder="any whole number" title="dots to draw, any whole number from 16 to 4194304; the Dots slider moves to the nearest step"><span></span></label>
+  </div>
+  <div class="lab group">
+  <label class="lab">To
+    <select id="to">
+      <option value="none">none: stay on the starting chart</option>
+      <option value="line">line</option><option value="circle">circle</option><option value="square">square</option><option value="cylinder">cylinder</option><option value="torus">torus</option><option value="disk">disk</option><option value="bowl">bowl</option><option value="sphere" selected>sphere</option><option value="cube">cube</option><option value="ball">ball</option>
+      <option value="mirrors">two-mirror disk: move the split at dimension 2.5</option>
+      <option value="cantor">Cantor shells: a round set of dimension 2.5</option>
+    </select><span></span>
+  </label>
+  <label class="lab">Progress mode <select id="direction">
+    <option value="">Live or manual</option>
+    <option value="1">Sample toward To</option>
+    <option value="-1">Sample toward From</option>
+  </select><span></span></label>
+  <label class="lab sample-only">Elapsed (ms) <input id="elapsed_ms" type="text" inputmode="numeric" value="0" spellcheck="false"><span></span></label>
+  <label class="lab to" title="Fraction of the chosen path, not distance or time. Arrows step 1%; hold Shift for 10%."><span class="live-only">Progress</span><span class="sample-only">Start Progress</span> <input id="bend" type="range" min="0" max="1" step="any" value="0" data-key="0.01" data-snap="0.5"><output id="bend-out"></output></label>
+  <div class="lab to camera">
+    <label title="Choose what the path preserves">Path
+      <select id="compose">
+        <option value="straight" selected>Straight</option>
+        <option value="1">One sweep</option>
+        <optgroup label="Route details">
+          <option value="0">In stages</option>
+        </optgroup>
+      </select>
+    </label>
+    <label title="Compare orientations without changing the dots or their colors">Tilt
+      <select id="steady" aria-describedby="turn-note" disabled>
+        <option value="auto" selected>Auto</option>
+        <optgroup label="Compare turn timing">
+          <option value="0">Constant angular speed</option>
+          <option value="low">Low energy</option>
+        </optgroup>
+        <optgroup label="Compare end frames">
+          <option value="1">No tilt</option>
+        </optgroup>
+      </select>
+    </label>
+    <button type="button" class="hint" popovertarget="motion-help" aria-label="About paths, progress and tilt">?</button>
+    <div popover id="motion-help">
+      <p><b>Progress</b> starts at the <b>From</b> chart at 0 and reaches <b>To</b> at 1. It is not distance or elapsed time. Pin a dot before two meet: moving Progress back follows its arrival, not the shared position.</p>
+      <p><b>Straight</b> moves each label at constant velocity between its centred endpoints. The rings share an axis. Dots can meet and intermediate shapes can shrink.</p>
+      <p><b>One sweep</b> uses the geometry of the chosen pair. Disk to sphere holds area; cube to ball holds volume or axis width, not both. Under <b>Path → Route details</b>, <b>In stages</b> visits intermediate charts. Both use the original chart axes.</p>
+      <p>Tilt needs <b>One sweep</b> between circle or cylinder and disk, bowl, sphere or ball, either way.</p>
+      <p><b>Auto</b> chooses <b>Low energy</b> between circle and disk, bowl or sphere. With a cylinder or filled ball, it chooses <b>Constant angular speed</b>. Select Low energy there to use numerical integration.</p>
+      <p><b>Compare turn timing</b> keeps both end orientations fixed. From circle to disk, pause halfway: Low energy has turned farther than Constant angular speed.</p>
+      <p><b>Low energy</b> minimizes the added mean squared speed integrated over the turn, for uniform independent shares with fixed shape timing and end orientations. It tips faster when dots are nearer the tilt axis. Neither setting changes distances or spin colors. The cost is not runtime or a speed limit, and need not improve for each dot.</p>
+      <p><b>Compare end frames:</b> from circle to disk, choose Top at Progress 0. <b>Constant angular speed</b> shows the circle edge-on. <b>No tilt</b> shows it face-on. The neighbours are the same. Both finish with the disk face-on.</p>
+      <p><b>Transport</b> applies a fraction of Steps. Set Steps to 0 to skip it. <b>Warp</b> then changes the first angle. At either end, turns other than 0 and ½ collapse to one angle.</p>
+      <p>Check the sliders under Rate walks to animate them. Arrow keys step 1%; Shift steps 10%.</p>
+    </div>
+  </div>
+  <details id="waypoints" class="lab">
+    <summary>Waypoints</summary>
+    <p class="note">On Straight, visit up to seven charts between From and To. Each leg takes the same time.</p>
+    <input type="text" id="via" hidden>
+    <ol id="stops" aria-live="polite"></ol>
+    <div class="insert"><label>Via <select aria-label="Next waypoint"></select></label><button id="add-stop" type="button">Add</button></div>
+  </details>
+  <p class="note" id="turn-note" aria-live="polite"></p>
+  <div class="lab to" id="turn-model">
+    Added tilt cost · full sweep, fixed ends
+    <output id="turn-cost" for="chart to compose steady"></output>
+    <span class="note">Uniform shares · constant Progress rate</span>
+  </div>
+  <label class="lab" title="Change the first angle. The midpoint leaves it alone.">Warp <input id="warp" type="range" min="0" max="1" step="any" value="0.5" data-key="0.01" data-snap="0.5"><output id="warp-out"></output></label>
+  <label class="lab" title="Apply a fraction of Steps before Warp. Set Steps to 0 for no transport.">Transport <input id="transport" type="range" min="0" max="1" step="any" value="1" data-key="0.01" data-snap="0.5"><output id="transport-out"></output></label>
+  <label class="lab steps">Steps <input id="steps" type="text" value="0" placeholder="2 1r -1 2r" title="charges in [-2, 2], r for reciprocal, f to reflect, such as 2 1r -1 2r" spellcheck="false"><span></span></label>
+  </div>
+  <label class="lab">Color
+    <select id="paint">
+      <option value="owner">owner: first rank’s cell</option>
+      <option value="arrival">order: arrival in the cover</option>
+      <option value="crowded">crowded: another dot nearer than ¾ spacing</option>
+      <option value="spin">spin about Z: gold costs more</option>
+      <optgroup label="Advanced">
+        <option value="pair" hidden>pair (saved): draws owner on golden</option>
+        <option value="nested">nested: cells inside the first cell (depth 1: owner)</option>
+      </optgroup>
+    </select><span></span>
+  </label>
+  <label class="lab mix">Mix <input id="mix" type="range" min="0" max="1" step="0.0005" value="0" data-key="0.01" data-snap="0.5"><span></span></label>
+  <label class="lab depth">Depth <input id="depth" type="range" min="1" max="6" step="1" value="2"><span></span></label>
+  <label class="stream">Feed
+    <select id="feed">
+      <option value="demo">demo</option>
+      <option value="ports">Ports demo</option>
+      <option value="text">text</option>
+      <option value="url">events</option>
+    </select><span></span>
+  </label>
+  <label class="stream-text">Samples <textarea id="samples" spellcheck="false">0 1 1 0 -1 -1 0 1 1 0 -1 -1 3 1 4 1 5 9 2 6 5 3 5 8 9 7 9 3 2 3 8 4 6 2 6 4 3 3 8 3 2 7 9 5 0 2 8 8 4 1 9 7 1 6 9 3 9 9 3 7 5 1 0 5 8 2 0 9 7 4 9 4 4 5 9 2 3 0 7 8 1 6 4 0 6 2 8 6 2 0 8 9 9 8 6 2 8 0 3 4 8 2 5 3 4 2 1 1 7 0 6 7 9</textarea><span></span></label>
+  <label class="stream-text">File <input id="file" type="file" accept=".txt,.csv,.tsv,text/*"><span></span></label>
+  <label class="stream-text" title="One row per line, whole counts separated by spaces. Compare ports without changing the forecasts.">Aligned rows <input id="aligned" type="checkbox"><span></span></label>
+  <label class="stream-url">Address <input id="url" type="text" value="http://127.0.0.1:8100/" spellcheck="false"><span></span></label>
+  <label class="stream-rows" title="Leave blank to read every number in turn. Columns count from 1; each channel's readings are multiplied by the scale and rounded to whole counts.">Rows <input id="rows" type="text" value="" placeholder="clock 1 channels 2 3 4 scale 100000" spellcheck="false"><span></span></label>
+  <button class="stream-url" id="connect" type="button">Connect to events</button>
+  <label class="stream">Rate <input id="rate" type="range" min="0" max="14" step="1" value="3"><output id="rate-out"></output></label>
+  <label class="stream stream-stop" title="Stop after this many samples, not rows (0 to 1048576). Leave blank to continue to the end.">Stop after <input id="stop" type="text" inputmode="numeric" placeholder="samples"><span></span></label>
+  <label class="stream">Laws <input id="laws" type="text" value="-1 1; 1 -1 1; 1 0 1" spellcheck="false"><span></span></label>
+  <label class="stream">Error <input id="error" type="number" min="0" step="1" value="0"><span></span></label>
+  <label class="stream">Chart
+    <select id="shape">
+      <option value="auto">auto</option>
+      <option value="time">time</option>
+      <option value="plane">plane</option>
+      <option value="space">space</option>
+      <option value="wave">wave · three averages</option>
+    </select><span></span>
+  </label>
+  <label class="stream">Color
+    <select id="hue">
+      <option value="verdict">verdict: forecast by law</option>
+      <option value="grant" selected>grant: cell awarded the sample</option>
+      <option value="owner">owner: cell owning the sample’s rank</option>
+    </select><span></span>
+  </label>
+  <div class="stream camera">
+    <label><input id="run" type="checkbox" checked>Run</label>
+    <label><input id="learn" type="checkbox" checked>Learn</label>
+    <button id="restart">Restart</button>
+  </div>
+  <label class="paid">Miss <input id="miss" type="range" min="1" max="100" step="1" value="100"><output id="miss-out"></output></label>
+  <label class="paid">Alarm <input id="alarm" type="range" min="1" max="100" step="1" value="100"><output id="alarm-out"></output></label>
+  <label class="credit">Turns <input id="turns" type="range" min="4" max="17" step="0.25" value="4"><output id="turns-out"></output></label>
+  <label class="cells">Weights <input id="weights" type="text" value="5 3 2 1" spellcheck="false"><span></span></label>
+  <label class="cells">Units <input id="total" type="number" min="1" step="1" value="1000"><span></span></label>
+  </details>
+</aside>
+</body>
+</html>
