@@ -1,5 +1,8 @@
 //! Independent calculations used in the research handbook; no archived studies or inputs.
 
+#[path = "research_witnesses/recoupling.rs"]
+mod recoupling;
+
 #[test]
 fn paired_losses_need_a_boundary_valid_at_every_look() {
     const ROUNDS: usize = 24;
