@@ -1,5 +1,8 @@
 use super::*;
 
+#[path = "joint_margin_tests.rs"]
+mod margin_tests;
+
 fn eligible_worlds(case: &Case, count: usize) -> Vec<&Shadow> {
     case.training.iter().filter(|w| w.count == count).collect()
 }
