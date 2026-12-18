@@ -4,6 +4,8 @@ use super::Address;
 #[path = "meter_menu_wire.rs"]
 mod wire;
 use wire::{Format, Stamp};
+#[path = "meter_release.rs"]
+pub(in super::super) mod release;
 #[cfg(test)]
 #[path = "meter_menu_tests.rs"]
 mod tests;
