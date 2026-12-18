@@ -75,6 +75,11 @@ path = "../examples/classes.rs"
 test = true
 
 [[example]]
+name = "clearance_gauge"
+path = "../examples/clearance_gauge.rs"
+test = true
+
+[[example]]
 name = "clock_packet"
 path = "../examples/clock_packet.rs"
 
