@@ -594,13 +594,51 @@ would identify one ID. Those two have identical answers, so the other
 two also agree on both bits by balance. Grouping by answer pair now
 gives a fixed assignment without any probe.
 
-Fresh publication and repeating a cached label can have identical
-possible IDs but different odds. Under a uniform prior, \(n\) left
-labels with `x=0` leave `00, 01, 01′` with likelihoods
-\(2^{-n},2^{-n},1\). The posterior of `01′` tends to one; for a
-cached draw it stays at one half. The `meter_disclosure` replay above
-checks the partitions, both label orders, the leaked coin and the
-change of question.
+#### When does refreshing a label force a deterministic alternative?
+
+**For a fixed question and independent refresh, the largest possible
+posterior of an ID is its share of the prior mass of its identical-law
+class.** Use a finite full-support prior, a fixed opening, a finite
+public transcript alphabet, and a receiver that acts on its current label
+and question, not its transcript history. Include the label, the probe
+or stop, the reply, and the answer in the observable law \(P_i\) for
+ID \(i\). Other IDs with the same law have the same likelihood after
+every feasible history. They alone bound the posterior of \(i\) by
+\(\pi_i/\sum_{j:P_j=P_i}\pi_j\).
+
+For the converse, take finite words whose empirical frequencies converge
+to \(P_i\) using only symbols of positive \(P_i\) probability. Include
+each such symbol eventually; that eliminates every rival assigning any
+of them probability zero. For every other distinct law \(P_j\), the
+log likelihood ratio per emission converges to
+\(\sum_x P_i(x)\log(P_j(x)/P_i(x))<0\) by strict concavity of the
+logarithm. Thus the rival-to-true ratios tend to zero together. Any
+strictly lower cap fails on some finite feasible word. Equality with
+the class share is safe; the supremum need not be attained.
+
+Now group IDs by the **label marginal** shared across questions and
+pick one positive-probability label per marginal class. For every
+question, IDs with identical observable laws have the same marginal
+and produce the same deterministic trace at the chosen label. A
+deterministic trace therefore keeps the entire original law class of
+each possible ID, and may merge more. Its posterior respects the same
+cap with no extra labels or reads. The choice does not require knowing
+the late question.
+
+**Caching one private draw breaks the converse.** In the six-ID
+example, repeating one cached label for one fixed question adds no
+likelihood factor. Under a uniform prior, each feasible trace has
+either two equal-weight core IDs or two core IDs of weight \(1/2\)
+and one extra ID of weight 1. The maximum posterior is \(1/2\),
+though no fixed assignment even meets the support floor. With fresh
+draws, two left labels with `x=0` give likelihoods \(1/4,1/4,1\),
+so the extra `01′` reaches posterior \(2/3\). Revealing the coin or
+switching questions can identify an ID outright. These are bounds
+for this observation model, not a guarantee against side channels.
+
+```sh
+cargo test --locked --offline --features experimental --example session meter_disclosure
+```
 
 ### How much support must an archive keep for an unannounced cut?
 
