@@ -137,3 +137,44 @@ With \(n\) candidate sites, spread the pixel intensity \(A\) evenly over them. E
 The scan-backed locator loses to a full read even at zero distortion: when the mark is first, exact search inspects the other 63 pixels via disjoint suffixes and pays more than one negative-answer charge, versus 64 credits to read everything. An ideal native answer can instead rule out that entire interior without paying a separate pixel-read charge. Do not transfer the ideal result to an instrument that implements the answer by scanning.
 
 With several marks and a known nonempty root, a positive parent can have two live children. They compete along with other unresolved regions: a probe against a queried area of \(m\) pixels gets the conservative exposure bound \(m A^2\) divided by its maximum observation cost. Select the highest ratio above the common price that fits the remaining grant. Unknown siblings must earn their own probe; a negative answer against a positive parent can certify its other child is nonempty. Unresolved pixels are left black. The scorer reports the worst remaining region by missed marks, not only the total found. The exposure bound is not an expected improvement and the multi-mark policy has no optimality claim.
+
+## Answer a crop from exact tile sums
+
+Ship the exact sums of the 64 Morton-ordered 8×8 tiles before the crop
+is known. If a tile has sum \(S\), and the crop covers \(k\) of its \(n\)
+pixels, its contribution can be as low as \(\max(0,S-255(n-k))\) or as
+high as \(\min(S,255k)\). Fill the outside first for the lower bound or
+the inside first for the upper. Disjoint tiles can attain their extrema
+independently. If both limits agree on `sum >= threshold`, no pixels
+are needed. Otherwise the example requests the authorized tile with the
+widest remaining range, with Morton order breaking ties. This is a
+deterministic priority, not an optimal buying policy.
+
+```sh
+refine() { cargo run --quiet --locked --offline --example refine -- --crop "$@"; }
+refine encode 17 < image.gray > summary.bin
+refine ask 17 7 7 2 2 200 2 all summary.bin
+# If the receiver requests Morton tile 0:
+refine tile 17 0 < image.gray > tile.bin
+refine ask 17 7 7 2 2 200 2 all summary.bin 1 tile.bin
+```
+
+The image is exactly 4,096 row-major gray bytes. The ask arguments after
+the snapshot stamp are `X Y WIDTH HEIGHT THRESHOLD DEADLINE RIGHTS SUMMARY`,
+followed by `ARRIVAL FILE` pairs in request order. `RIGHTS` is `all`, `-`
+for no pixels, or a hexadecimal bitmask of authorized Morton tiles. The
+receiver knows only transported values, not the original image. A tile
+packet must answer the current request, carry the same stamp, arrive on
+time, and agree with the corresponding exact sum. A copy of a different
+image under the same stamp is not authenticated; retention and stamps are
+host responsibilities. The byte format is a fixture, not an image format.
+
+`refine --crop demo` compares one shared summary for coherent tile rounds,
+a crop crossing four tiles, and a dense crop with direct row-major crop
+and full-plane transfers. Both raw controls have the same source access
+and deadline. It counts payload and framing, not disk or transport
+latency. A one-off small crop can cost less as raw bytes, and packets
+that miss the deadline do not improve the result.
+Run `cargo test --locked --offline --example refine crop` for tight tiny
+bounds, the equal-summary patch witness, and stale, wrong-address and
+late refinement controls.
