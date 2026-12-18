@@ -101,6 +101,45 @@ the alarm cuts that to two. It also pays for two expired purchases.
 This compares schedules for the same deadlines and prices, not a guarantee
 that a change will persist until the next receipt.
 
+## Can delayed audits tell when to add an independent report?
+
+**Agreement is not validation when both reads share a fault.** In
+`cargo run --locked --offline --features experimental --example paid_read -- --audit`,
+two bench readers deliver the same alternating bit in every phase. The
+correct service action reverses in the middle 16 frames and then returns.
+Only the fixture knows those change times. The desk can keep trusting
+the bench, follow a fixed choice trained on a separate quiet prefix,
+trust bench agreement, or respond to audits. An always-direct reader
+buys on the same open frames and faces the same deadline.
+
+Each arm gets the same independent audit opportunities. An opening
+credit of zero and share $3/8$ of one opportunity per frame allocate at
+most 18 audits. The separate witness reports truth one or five frames
+later, possibly out of order. Only matching action IDs from the witness
+settle; an older audit cannot displace newer evidence. Restart carries
+the audit credit, remaining allowance, current mode, newest evidence,
+and issued actions still awaiting truth. Labels never rewrite a billable
+decision or settle the same action twice.
+
+After an audited mismatch, the desk quotes equal odds on whether the
+bench is right. It assumes five timely direct replies per two late
+replies on open frames for either case. Wrong service costs 8 and
+abstaining costs 2. Buying then saves $10/7$ before the fee, so fee 1
+buys and fee 2 stops. Late or unavailable reads leave the desk without
+a certified answer in that mode. The fixture charges each attempt and
+every change of read mode; after draining it prints audit, read and
+switch charges, wrong actions, abstentions, missed and false service,
+and frames to the first correct action in each phase.
+
+Independent truth cuts the number of wrong actions on the changed tape
+but arrives too late for some decisions. Agreement-only acts like hold
+throughout. On the quiet tape the hold arm beats buying on every open
+frame; the causal arm ties hold. These results compare the same rights
+and prices on a generated tape, not measured source reliability. The
+[reference replay](../../../examples/paid_read/audit_tests.rs) checks the
+next allocation, decisions and phase bills without the controller's
+credit update or quote.
+
 ## Decide a tote weight limit from scale counts
 
 **Pass only if every compatible mass is at or below the limit.** With this
