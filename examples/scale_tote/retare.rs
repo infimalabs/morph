@@ -1,12 +1,8 @@
-use super::{Band, MAX_REFERENCES, end, field};
+use super::{Band, MAX_REFERENCES, end, field, fit::Gains};
 use std::borrow::Cow;
 use std::ffi::OsStr;
 use std::io::{self, Read, Write};
 use std::str::SplitWhitespace;
-
-#[path = "retare_fit.rs"]
-mod fit;
-use fit::Gains;
 
 const LIMIT: i32 = 2;
 const REFERENCE: i32 = 4;
@@ -311,13 +307,9 @@ impl<'a> Evidence<'a> {
         if let Some(mass) = self.direct {
             return Some((mass, mass));
         }
-        let gains = self.gains.intersect(&self.rows)?;
         let [lo, hi] = self.counts;
-        let mut tote = Band::new(0, lo, hi)?;
-        bounds(GRID.filter(|&mass| {
-            tote.x = mass;
-            gains.supports(&self.rows, tote)
-        }))
+        let tote = Band::new(0, lo, hi)?;
+        bounds(self.gains.candidates(&self.rows, tote, GRID)?)
     }
 }
 

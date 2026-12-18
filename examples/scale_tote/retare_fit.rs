@@ -69,6 +69,19 @@ impl Gains {
         Some(self)
     }
 
+    pub(super) fn candidates(
+        self,
+        rows: &[Band],
+        mut tote: Band,
+        masses: impl Iterator<Item = i32>,
+    ) -> Option<impl Iterator<Item = i32>> {
+        let gain = self.intersect(rows)?;
+        Some(masses.filter(move |&mass| {
+            tote.x = mass;
+            gain.supports(rows, tote)
+        }))
+    }
+
     pub(super) fn supports(mut self, rows: &[Band], tote: Band) -> bool {
         rows.iter().all(|&a| self.constrain(a, tote).is_some())
     }

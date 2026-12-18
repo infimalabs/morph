@@ -131,6 +131,51 @@ for one settled exposure.
 `cargo test --locked --offline --example scale_tote retare` compares the
 gain intersection with an independent exact feasibility check.
 
+### Which load evidence should travel to the diversion belt?
+
+Run `cargo run --locked --offline --example scale_tote -- --belt`.
+The scale seals signed tote, zero and span count bands under one exposure.
+Only at handoff does the belt learn the open lane and its mass limit.
+Two old approvals (masses 1 and 2 under nominal limit 2) require opposite
+decisions when the open lane accepts only mass 1. The upper endpoint answers
+whether **every** compatible mass clears any upper limit; the lower endpoint
+answers whether **none** do. Equality clears, empty support is inconsistent,
+and a straddle means hold. Extrema do not recover the counts or even a
+private SKU set: `{1, 3}` and `{1, 2, 3}` have the same extrema.
+
+The receiver gets a stamped verdict (4 bytes), extrema (5), or signed
+bands plus SKU mask and gain promise (18). Direct transfer grants access
+to the original readings, not to the hidden mass, a new tare, or the
+hidden velocity. The carriage issues a stroke only when every endpoint
+consistent with its position and motion contract reaches the named lane.
+The fixture uses a four-byte-per-tick link, handoff at tick 2, and a
+one-tick stroke to settlement. Replies at the last command tick are
+eligible; those one tick later are billed but cannot release the tote.
+Wrong stamps and duplicate replies cannot issue a stroke. A restart
+reopens the stamped mailbox at handoff without taking a new reading.
+
+Use `--belt FILE` or `--belt -` for replay input. Start with `gain MIN MAX`;
+then give one independent tote per row:
+
+```text
+# epoch tote mass gain offset radius bias sku-mask limit lane centre velocity deadline link-delay delivery handoff
+7 1 1 2 -3 0 0 31 1 right 8 -2 5 0 single restart
+7 2 2 2 -3 0 0 31 1 right 8 2 5 0 single keep
+```
+
+Masses are 0–4; the SKU mask has bit `m` set for each permitted mass.
+`bias=0` keeps the instrument promise; nonzero bias injects a displaced
+tote band. Lanes are `left`, `straight` or `right`; velocity is `-2` or
+`2`. Delivery is `single`, `duplicate`, `tote` (wrong tote), or `epoch`
+(wrong exposure). The model bills three shared ADC reads, one per
+transmitted byte, one per waiting and post-settlement tail tick,
+stroke and switch charges, and hold or wrong-action loss separately.
+At the unchanged limit the verdict buys the same safe action as the
+larger record for less. These are fixture prices, not device timings.
+
+`cargo test --locked --offline --example scale_tote belt` compares the
+receiver against literal masses and carriage endpoints.
+
 <!-- command spellings -->
 ```text
 atlas: --card --report-bank
@@ -187,7 +232,7 @@ relay: --decode --encode golden plastic
 restraint: --directional --picked --soaked --soaked-pairs --time-sizing
 salem_exchange: --closure --folds --kept-warp --mediant --native-write --planar-return --reply --schottky --screw --shares
 sample: --adaptive
-scale_tote: --retare grid ref
+scale_tote: --belt --retare grid ref
 session: --clock-repair --crossings --energy-bill --feedback --meter --reconnect --recovery --review --score --seattle revise
 six_parts: --change --degrees --echo --echo-open --multiply --norm-open --norm-read --observe --parity-open --parity-read --product --report --spiral-open --spiral-read --spiral-repair --unit --walk joint
 station_primes: --all
