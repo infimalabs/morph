@@ -1,6 +1,8 @@
 //! An unattended capacity governor. All controllers see the same noisy, delayed output ratio.
 #[path = "stations/grid.rs"]
 mod grid;
+#[path = "governor/polarity.rs"]
+mod polarity;
 #[path = "governor/relay_decision.rs"]
 mod relay_decision;
 use morph::{LogScale, split::Weights};
@@ -292,6 +294,7 @@ fn main() -> Result<(), &'static str> {
     let mut args = std::env::args().skip(1);
     match args.next().as_deref() {
         Some("--relays") => return relay_tape(args),
+        Some("--polarity") => return polarity::demo(args),
         Some("--relay-decision") if args.len() == 0 => {
             relay_decision::run();
             return Ok(());
