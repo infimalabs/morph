@@ -16,6 +16,8 @@ mod mt19937;
 mod queued;
 #[path = "credit/reports.rs"]
 mod reports;
+#[path = "credit/winner_tapes.rs"]
+mod winner_tapes;
 #[path = "credit/withdrawal.rs"]
 mod withdrawal;
 use grid::{Grid, Rule, Run};
