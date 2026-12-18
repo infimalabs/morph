@@ -1,6 +1,9 @@
 //! Release only threshold partitions that leave the exact sum ambiguous.
 use super::{EPOCH, MENU, SOURCE, bins, readings};
 
+#[cfg(test)]
+#[path = "meter_disclosure_tests.rs"]
+mod disclosure_tests;
 #[path = "meter_release_replay.rs"]
 mod replay;
 #[path = "../support/stuffed_frame.rs"]

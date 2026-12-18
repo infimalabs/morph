@@ -390,6 +390,70 @@ A steady `sum ≥ 6` needs no request after that opening. The separately
 authorized native frame is a transport price reference, not an option
 for the answer-only client.
 
+### Can a public label help without identifying the record?
+
+**Five records suffice for private random choices to beat every fixed
+label assignment; four never suffice.** The receiver sees the label
+before one of two bit questions is chosen. It can make at most one
+public Boolean read and must answer correctly on every possible path.
+The observer sees the question, chosen probe, reply and answer. Every
+complete transcript must leave at least two distinct secret values.
+
+For each label, take exactly the records on which the sender emits it
+with positive probability. A receiver policy must work on this whole
+support for either question: it cannot use the sender's private coin,
+and neither can the observer. These feasible supports must **cover**
+the records. Conversely, for any such cover the sender can sample from
+the labels containing its record, giving each positive probability, and
+the receiver can use the corresponding feasible policy. A fixed sender
+instead needs a **partition**: each record occurs under exactly one
+label. Every transcript prefix is a union of its possible completions,
+so testing complete paths suffices under this public schedule.
+
+Use five physical records with bit pairs `00, 01, 10, 11, 00`. The
+available reads are `y` and two views of `x`: one flips `x` only at the
+first `00`, the other only at the last. Send the left label on the first
+`00`, the right label on the last, and choose privately between them
+on the three middle records. Each label sees four distinct pairs. For
+`x` use the view that flips only the excluded record; for `y` use its
+native read. Either answer leaves two IDs and two distinct pairs. The
+two `00` IDs have the same answers, but different native probe replies:
+they are not interchangeable physical records.
+
+Any feasible class where a requested bit varies needs at least four
+records: each answer needs at least two compatible secrets. In this
+fixture the only nonvarying class of size two is the pair of `00` IDs,
+which is not safe if the protected secret is the bit pair itself. No
+partition of five can use a varying class of size four and safely place
+the last record; a single class of five cannot recover `x` from any
+allowed read. Nonvarying classes cannot cover the three singleton
+pairs. With at most four records in **any** such problem, a cover
+either uses a varying class containing all records, or uses only
+classes constant on both answers. In the latter case merge them by
+answer pair: their unions still satisfy the ambiguity floor, need no
+read, and give a partition.
+
+A native `x` read makes the single class of five feasible. Revealing
+the independent coin instead leaves a fixed assignment for that
+coin's value, and the minority label identifies its unique `00` ID.
+Two fresh private publications can expose a different secret: seeing
+both labels leaves only `01, 10, 11`, and then `x=0` identifies `01`.
+Repeating the **same** sampled label and the same question in this
+stationary fixture adds no evidence; asking `y` after `x` identifies
+the record in either four-record label. A secret shared channel would
+change which records the receiver must handle under a public label.
+This is single-use **support ambiguity**, not a bound on posterior
+probability, protection against other observations, or an authority to
+answer additional queries.
+
+The [replay](../../examples/session/meter_disclosure_tests.rs) enumerates
+literal probe/answer maps and fixed senders up to label renaming, then
+groups actual public transcripts from one or two publications:
+
+```sh
+cargo test --locked --offline --features experimental --example session meter_disclosure
+```
+
 ## Can a warm checkpoint accept a newly legal command?
 
 **The old checkpoint cannot supply information it omitted.** In the

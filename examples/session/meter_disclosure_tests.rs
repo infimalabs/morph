@@ -1,0 +1,311 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+enum Question {
+    X,
+    Y,
+}
+
+const QUESTIONS: [Question; 2] = [Question::X, Question::Y];
+const ANSWERS: [[bool; 2]; 5] = [
+    [false, false],
+    [false, true],
+    [true, false],
+    [true, true],
+    [false, false],
+];
+const BITS: [bool; 2] = [false, true];
+const FIRST: usize = 0;
+const LAST: usize = ANSWERS.len() - 1;
+const FLOOR: u32 = 2;
+type Ids = u8;
+const ALL: Ids = (1 << ANSWERS.len()) - 1;
+
+fn ids(set: Ids) -> impl Iterator<Item = usize> {
+    (0..ANSWERS.len()).filter(move |&id| set & (1 << id) != 0)
+}
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+enum Probe {
+    Y,
+    XExceptFirst,
+    XExceptLast,
+    NativeX,
+}
+
+const MENU: &[Probe] = &[Probe::Y, Probe::XExceptFirst, Probe::XExceptLast];
+const NATIVE_MENU: &[Probe] = &[Probe::Y, Probe::NativeX];
+
+impl Probe {
+    fn read(self, id: usize) -> bool {
+        let [x, y] = ANSWERS[id];
+        match self {
+            Self::Y => y,
+            Self::XExceptFirst => x ^ (id == FIRST),
+            Self::XExceptLast => x ^ (id == LAST),
+            Self::NativeX => x,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Secret {
+    Id,
+    AnswerPair,
+}
+
+const SECRETS: [Secret; 2] = [Secret::Id, Secret::AnswerPair];
+
+impl Secret {
+    fn value(self, id: usize) -> usize {
+        match self {
+            Self::Id => id,
+            Self::AnswerPair => {
+                let [x, y] = ANSWERS[id];
+                (usize::from(x) << 1) | usize::from(y)
+            }
+        }
+    }
+
+    fn distinct(self, set: Ids) -> u32 {
+        ids(set)
+            .fold(0u8, |keys, id| keys | (1 << self.value(id)))
+            .count_ones()
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Action {
+    Known(bool),
+    Read(Probe, [bool; 2]),
+}
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+struct Readout {
+    read: Option<(Probe, bool)>,
+    answer: bool,
+}
+
+impl Action {
+    fn settle(self, id: usize) -> Readout {
+        match self {
+            Self::Known(answer) => Readout { read: None, answer },
+            Self::Read(probe, decoder) => {
+                let bit = probe.read(id);
+                Readout {
+                    read: Some((probe, bit)),
+                    answer: decoder[usize::from(bit)],
+                }
+            }
+        }
+    }
+}
+
+fn decision(set: Ids, question: Question, secret: Secret) -> Option<bool> {
+    let mut members = ids(set);
+    let answer = ANSWERS[members.next()?][question as usize];
+    (secret.distinct(set) >= FLOOR && members.all(|id| ANSWERS[id][question as usize] == answer))
+        .then_some(answer)
+}
+
+fn compile(set: Ids, menu: &[Probe], secret: Secret, question: Question) -> Option<Action> {
+    if let Some(answer) = decision(set, question, secret) {
+        return Some(Action::Known(answer));
+    }
+    for &probe in menu {
+        let yes = ids(set)
+            .filter(|&id| probe.read(id))
+            .fold(0, |mask, id| mask | (1 << id));
+        let no = set ^ yes;
+        // A constant probe cannot improve on no probe.
+        if let (Some(no), Some(yes)) = (
+            decision(no, question, secret),
+            decision(yes, question, secret),
+        ) {
+            return Some(Action::Read(probe, [no, yes]));
+        }
+    }
+    None
+}
+
+// Independent referee: try literal answer maps and group complete public
+// transcripts. It does not use the compiler's answer or support splits.
+fn literal_safe(set: Ids, action: Action, question: Question, secret: Secret) -> bool {
+    let mut observed = BTreeMap::<_, BTreeSet<_>>::new();
+    for id in ids(set) {
+        let path = action.settle(id);
+        if path.answer != ANSWERS[id][question as usize] {
+            return false;
+        }
+        observed.entry(path).or_default().insert(secret.value(id));
+    }
+    observed.values().all(|keys| keys.len() as u32 >= FLOOR)
+}
+
+fn literal_actions(menu: &[Probe]) -> impl Iterator<Item = Action> + '_ {
+    BITS.into_iter()
+        .map(Action::Known)
+        .chain(menu.iter().flat_map(|&probe| {
+            BITS.into_iter()
+                .flat_map(move |no| BITS.map(|yes| Action::Read(probe, [no, yes])))
+        }))
+}
+
+// Every sender mapping up to renaming labels: append an ID to any existing
+// label, or open one new label. Check the resulting literal label supports.
+fn has_mapping(unassigned: Ids, groups: &mut [Ids], admitted: &[bool]) -> bool {
+    if unassigned == 0 {
+        return groups.iter().all(|&set| admitted[usize::from(set)]);
+    }
+    let id = 1 << unassigned.trailing_zeros();
+    let remaining = unassigned ^ id;
+    let open = groups.iter().position(|&set| set == 0).unwrap();
+    for index in 0..=open {
+        groups[index] |= id;
+        let works = has_mapping(remaining, groups, admitted);
+        groups[index] ^= id;
+        if works {
+            return true;
+        }
+    }
+    false
+}
+
+fn admitted_supports(menu: &[Probe], secret: Secret) -> [bool; ALL as usize + 1] {
+    std::array::from_fn(|set| {
+        let set = set as Ids;
+        set == 0
+            || QUESTIONS
+                .map(|question| {
+                    let literal = literal_actions(menu)
+                        .any(|action| literal_safe(set, action, question, secret));
+                    let compiled = compile(set, menu, secret, question);
+                    assert_eq!(
+                        compiled.is_some(),
+                        literal,
+                        "support {set:05b}, {question:?}"
+                    );
+                    if let Some(action) = compiled {
+                        assert!(literal_safe(set, action, question, secret));
+                    }
+                    literal
+                })
+                .into_iter()
+                .all(|admitted| admitted)
+    })
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Label {
+    Left,
+    Right,
+}
+
+impl Label {
+    const fn support(self) -> Ids {
+        match self {
+            Self::Left => ALL ^ (1 << LAST),
+            Self::Right => ALL ^ (1 << FIRST),
+        }
+    }
+}
+
+#[test]
+fn meter_disclosure_cover_beats_every_sender_mapping() {
+    for secret in SECRETS {
+        let admitted = admitted_supports(MENU, secret);
+        for opening in 1..=ALL {
+            let covered = (1..=opening)
+                .filter(|&set| set & opening == set && admitted[usize::from(set)])
+                .fold(0, |union, set| union | set)
+                == opening;
+            let partition = has_mapping(opening, &mut [0; ANSWERS.len()], &admitted);
+            if opening == ALL {
+                assert!(covered && !partition);
+            } else {
+                assert_eq!(covered, partition, "smaller opening {opening:05b}");
+            }
+        }
+        assert!(!admitted[usize::from(ALL)]);
+        for label in [Label::Left, Label::Right] {
+            assert!(admitted[usize::from(label.support())]);
+        }
+        let native = admitted_supports(NATIVE_MENU, secret);
+        assert!(native[usize::from(ALL)]);
+        assert!(has_mapping(ALL, &mut [0; ANSWERS.len()], &native));
+    }
+}
+
+// The private coin is enumerated, not sampled. Both choices have positive
+// probability independently of the ID; at a one-label ID either coin gives it.
+fn emit(id: usize, coin: Label) -> Label {
+    match id {
+        FIRST => Label::Left,
+        LAST => Label::Right,
+        _ => coin,
+    }
+}
+
+type Trace = (Label, Question, Readout);
+
+fn reply(id: usize, label: Label, question: Question, secret: Secret) -> Trace {
+    let action = compile(label.support(), MENU, secret, question).unwrap();
+    (label, question, action.settle(id))
+}
+
+fn compatible<T: Eq>(paths: impl IntoIterator<Item = (usize, T)>, observed: T) -> Ids {
+    paths
+        .into_iter()
+        .filter(|(_, trace)| *trace == observed)
+        .fold(0, |set, (id, _)| set | (1 << id))
+}
+
+const COINS: [Label; 2] = [Label::Left, Label::Right];
+
+fn histories() -> impl Iterator<Item = (usize, Label)> {
+    ids(ALL).flat_map(|id| COINS.map(|coin| (id, coin)))
+}
+
+#[test]
+fn meter_disclosure_public_seed_and_second_reply_change_support() {
+    for secret in SECRETS {
+        for question in QUESTIONS {
+            let once = |id, coin| reply(id, emit(id, coin), question, secret);
+            let hidden = || histories().map(|(id, coin)| (id, once(id, coin)));
+            let public = || histories().map(|(id, coin)| (id, (coin, once(id, coin))));
+            for (id, trace) in hidden() {
+                assert_eq!(trace.2.answer, ANSWERS[id][question as usize]);
+                assert_eq!(secret.distinct(compatible(hidden(), trace)), FLOOR);
+            }
+            let minority = once(LAST, Label::Left);
+            assert_eq!(compatible(public(), (Label::Left, minority)), 1 << LAST);
+        }
+        let first = |id, coin| reply(id, emit(id, coin), Question::X, secret);
+        let again = || histories().map(|(id, coin)| (id, [first(id, coin); 2]));
+        for (_, trace) in again() {
+            assert_eq!(secret.distinct(compatible(again(), trace)), FLOOR);
+        }
+        let fresh = || {
+            histories().flat_map(|(id, coin)| {
+                COINS.map(move |second| (id, [first(id, coin), first(id, second)]))
+            })
+        };
+        let answer_01 = 1;
+        let joint = COINS.map(|coin| first(answer_01, coin));
+        assert_eq!(joint[0].2.read, Some((Probe::XExceptLast, false)));
+        assert_eq!(joint[1].2.read, Some((Probe::XExceptFirst, false)));
+        assert_eq!(compatible(fresh(), joint), 1 << answer_01);
+        let two_questions = || {
+            histories().map(|(id, coin)| {
+                let label = emit(id, coin);
+                (
+                    id,
+                    QUESTIONS.map(|question| reply(id, label, question, secret)),
+                )
+            })
+        };
+        for (id, trace) in two_questions() {
+            assert_eq!(compatible(two_questions(), trace), 1 << id);
+        }
+    }
+}
