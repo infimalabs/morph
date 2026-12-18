@@ -2,6 +2,9 @@
 use super::{Chart, HOME, N, Request};
 use morph::paid_read::{ReadValue, price_read};
 
+#[path = "refinement_audit.rs"]
+pub(super) mod audit;
+
 const BAND_LO: u64 = 1792;
 const BAND_HI: u64 = 1920;
 const WINDOW_LO: u64 = 1856;

@@ -122,6 +122,45 @@ These are example inputs and wire bytes, not estimates of a deployed sensor.
 checks the fee boundary against all contingent action maps and checks
 timely, late, expired and mismatched receipts against the held sample.
 
+## Can the coarse mode notice a faster offset channel?
+
+**Not without an offset request.** Use the same held positions,
+coarse bytes and split alarm in two worlds. In one, a bought
+suffix would arrive by the alarm deadline; in the other, it would
+arrive one tick late. Holding gives identical receipts, answers and
+losses in both. At fee 3 and miss charge 8, buying a timely reply
+beats holding on the split window; buying a late one costs 3
+without closing the alarm. An aligned window already answers
+from the prefix, so holding beats auditing there even with
+a fast channel.
+
+With $b$ instantaneous audits over $T$ ticks including the last
+tick, the smallest worst delay to sample a persistent change is
+$\lceil T/b\rceil-1$ ticks. Include tick zero as the start of
+the first gap. The $b$ gaps sum to $T$; the adversary starts
+just after the largest gap's left endpoint. Audit at
+$\lceil jT/b\rceil$ for $1\le j\le b$: the gaps differ by at most
+one, attaining the bound. A change can begin and end strictly
+inside a gap instead. With fixed reply lag $L$, receipt delay adds
+$L$ to the sampled-change bound; this can extend beyond tick $T$.
+
+```sh
+cargo run --locked --offline --example extensible_sensor -- --refinement-audit
+cargo test --locked --offline --example extensible_sensor refinement_audit
+```
+
+On each tape hold, full and the [staged alarm](#is-a-timely-offset-worth-buying)
+use the same access, prices and deadline as the audited arm. The
+audited arm asks at ticks 4, 8 and 12 even when the alarm does not
+need detail. It enables the ordinary staged decision only after
+a delivered audit confirms timely detail. A late audit can teach
+future decisions but cannot repair its own closed alarm. A
+timely channel starting at tick 5 is first sampled at 8 and
+settled at 9; a timely spell limited to ticks 5 and 6 leaves the
+same trace as an always-late channel. The budget and audit
+interpretation are host settings, not inferred rights to purchase
+or guarantees that the next reply will match the last one.
+
 ## When should the archive retain the offset?
 
 Run `cargo run --locked --offline --example extensible_sensor -- --tune-archive`.
