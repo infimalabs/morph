@@ -140,10 +140,18 @@ fn main() {
 }
 
 #[cfg(test)]
+#[path = "paid_read/jumping.rs"]
+mod jumping;
+
+#[cfg(test)]
 mod tests {
     use super::price_read;
 
-    type Support = (u128, u128); // Live ranks, then those still clean.
+    pub(super) type Support = (u128, u128); // Live ranks, then those still clean.
+
+    pub(super) fn update((live, clean): Support, matching: u128) -> Support {
+        ((live & matching) | clean, clean & matching)
+    }
 
     fn arc_mask(n: u32, first: u32, len: u32) -> u128 {
         assert!(first < n && (1..n).contains(&len));
@@ -152,17 +160,11 @@ mod tests {
         mask | ((1 << wrap) - 1)
     }
 
-    fn inspect(
-        n: u32,
-        (live, clean): Support,
-        (first, len): (u32, u32),
-        rank: u32,
-        lie: bool,
-    ) -> Support {
+    fn inspect(n: u32, state: Support, (first, len): (u32, u32), rank: u32, lie: bool) -> Support {
         let answer = ((rank + n - first) % n < len) ^ lie;
         let yes = arc_mask(n, first, len);
         let matching = if answer { yes } else { !yes };
-        ((live & matching) | clean, clean & matching)
+        update(state, matching)
     }
 
     // Pair opposite ends. Each gap needs one end plus one for each
@@ -283,9 +285,13 @@ mod tests {
             unreachable!("the complementary half reverses the imbalance")
         }
 
-        for n in [2u32, 4, 8, 16, 32, 64, 128] {
+        let perfect_packing = 16;
+        for n in [2u32, 4, 8, perfect_packing, 32, 64, 128] {
             let all = u128::MAX >> (128 - n);
             let price = (1..).find(|&q| n * (q + 1) <= 1 << q).unwrap();
+            if n == perfect_packing {
+                assert_eq!(price, 7);
+            }
             if n == 128 {
                 assert_eq!(price, 11);
             }

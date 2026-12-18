@@ -374,10 +374,56 @@ intersection missed just one reply. Three more ticks would need at
 least $2(3+1)+2=10$ transcripts, but supply eight. Even with free
 jumps four ranks need five ticks since $4(4+1)>2^4$.
 
-**Free jumps, same width.** At 128 ranks the optimum is 11 or 12,
-against 67 sliding. The transcript bound gives
-11. For an upper bound take $q$ with $2m(q+1)\le2^{q-1}$. With $r$
-calls left give the state weight $(r+1)c+d$. The two child weights sum
+### What if a half-window can jump?
+
+**Eleven reads suffice at 128 ranks, against 67 sliding.** Keep the
+stationary mark and one possible false reply, even on the last read.
+Only motion changes: choose any gap before each read. Ten cannot work:
+$128(10+1)>2^{10}$ by the [transcript count](#how-many-arcs-locate-one-misplaced-unit).
+
+With $r$ reads left, keep the live and clean masks as before. Their
+weight is $W=|L|+r|C|$. Try gaps $0,\ldots,m-1$ (the other half just
+exchanges the answers). Choose the least absolute difference between
+the two updated weights at $r-1$, breaking ties by smallest gap.
+At 128 the [physical replay](https://github.com/infimalabs/morph/blob/HEAD/examples/paid_read/jumping.rs)
+locates every rank on all $128(11+1)$ paths, padding early decisions.
+This is **not** a general optimality result for balancing.
+
+**Why a short search works.** With a clean rank after at least three
+replies, lift each matching half-window to the integer interval containing
+that rank. Sort their starts $s_1\le\cdots\le s_k$. Intersecting all,
+or all but one, gives respectively
+
+$$C=[s_k,s_1+m),\qquad L=[s_{k-1},s_2+m).$$
+
+Only dropping an extreme can enlarge the intersection. The live width
+is at most $m$, so every question splits the ordered **spent, clean,
+spent** runs at a single cut, and every cut is legal. Keep the physical
+start too, to name the gap and the answer. Try each prefix; both children
+must fit the remaining transcript count and themselves admit a solution.
+Mismatching clean ranks become spent, mismatching spent ranks disappear.
+With no clean rank, the live set may have holes. Slide to the complement:
+the live count inside changes by at most one per step, so ordinary
+halving works from the live mask alone.
+
+- **16 ranks:** seven reads fit free arcs but not half-windows.
+  Since $16(7+1)=2^7$, every split must halve weight. Rotate to gap
+  zero and follow yes. Up to complement the next gap must be 4:
+  its eight ranks need four clean and four spent. Follow yes again.
+  Of gaps 0 through 7 only 6 takes clean and spent counts $c,d$
+  satisfying $4c+d=12$. After yes the live ranks 4 through 11 have
+  runs $(2,2,4)$. No prefix or suffix has $3c+d=6$ as required.
+  Balancing succeeds in eight.
+- **256 ranks:** balancing for twelve reads gives the same replies
+  for rank 66 telling the truth and 67 lying on read ten. Instead,
+  balance the first three reads and use the run search above.
+  It succeeds on all $256(12+1)$ paths; eleven fail by counting.
+
+Replay both the free and fixed widths with
+`cargo test --locked --offline --features experimental --example paid_read ring_inspections`.
+
+**General upper bound.** Take $q$ with $2m(q+1)\le2^{q-1}$. With $r$
+calls left and $c$ clean, $d$ spent, the weight is $(r+1)c+d$. The two child weights sum
 to this; the yes child weighs $c$ plus $r-1$ per clean and one per spent
 rank inside. Slide the semicircle to its complement **before** asking.
 Each exchange changes this weight by at most $\max(r-1,1)$, so take
