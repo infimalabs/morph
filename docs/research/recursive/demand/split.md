@@ -10,6 +10,57 @@ cargo run --locked --offline --release --features experimental --example demand_
 
 For anonymous counts on stdin, see [eight slots per activity window](../../coordination/activity-counts.md#which-queue-should-get-the-next-slot), including a gap and a change that reverses which rule serves more.
 
+## When delivered counts hide demand
+
+```sh
+cargo run --quiet --locked --offline --features experimental --example demand_split -- --censored
+```
+
+One unit per queue delivers `(1,1)` on both `(3,1)` and `(1,3)` requests.
+When the next budget rises from two to four, those persistent demands
+favor opposite splits. A saturated queue reports a lower bound, not an
+exact count; allocating zero yields no demand information. At four units,
+if `(2,2)` already delivers all four, holding is optimal for total service
+throughout the compatible box, even though the backlog is still unknown.
+
+The dispatcher bills a separate rejected-count read only when allowed and
+its quoted benefit strictly exceeds its fee, in eighths of a job. An
+attempt pays even if late.
+A reply must belong to the settled issue and arrive before the next issue;
+duplicates do not settle it again. On restart, `(1,1)` with last exact
+demand `(3,1)` still issues `(3,1)` at the higher budget. A timely counter
+for that same issue reports two rejects from the second queue, changing
+the new split to `(1,3)`. A late counter cannot change the issued split.
+
+The quote enumerates next-issue *persistence*, not a promise of future
+arrivals. It assigns one vote to each demand compatible with the last
+service, plus the weight of that whole box to the last measured exact
+count if still compatible. It prices a counter as if it arrived in time:
+an upper bound on its benefit under this model, not a guarantee. Neither
+the box nor a guessed point trains the forecast. The host chooses the
+request bound, budget schedule, measurement rights, fee, deadline and
+whether persistence is an appropriate model at all.
+
+The replay uses generated quiet, surge and return legs and an interleaving
+with the same requests at each budget. It reruns decisions at each fee.
+Compare equal division, prefix-trained fixed weights, last service counts,
+and the boxed decision with and without counters or memory. Zero fees do
+not make extra decision work disappear: holding serves the same quiet
+requests without reading a counter. `work` counts split/world evaluations,
+not time; `recovery` is the first high-budget tick matching the direct
+service bound within that leg. Moves exclude capacity added or removed.
+On the free-counter tape, exploration serves 24 surge requests versus
+20 for holding, loses one job on the return (15 versus 16), and ties at
+16 in the quiet leg while making four extra reads. Interleaving the
+same low/high-budget pairs erases the gain in jobs served.
+Requests here expire after the issue. A queue that carries work has a
+different next-state law; a rejected count in this replay is not such a
+queue's continuing backlog.
+
+`cargo test --locked --offline --features experimental --example demand_split censored::`
+replays the actual settlements and checks the quote against literal
+enumeration of compatible demands.
+
 ## Which forecast should divide the budget?
 
 Each queue has its own [adaptive reader](../../../../src/experimental/stream/adaptive.rs), which sees only that queue's counts. Before each tick the forecasts split a fixed whole budget by `IntegerWeights`, ties to even in queue order. Negative forecasts weigh zero. If every weight is zero, including before the first receipt, the budget is split equally. A unit serves one request of its own queue in its own tick. Nothing carries over. The bound is the smaller of budget and demand each tick, summed over ticks. Loss is the shortfall against that bound, excluding unavoidable shortage and spare.
