@@ -4,6 +4,8 @@ use std::error::Error;
 
 #[path = "flow/bytes.rs"]
 mod bytes;
+#[path = "flow/range.rs"]
+mod range;
 #[path = "support/snapshot.rs"]
 pub mod snapshot;
 #[path = "flow/topology.rs"]
@@ -96,6 +98,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     let file = args
         .next()
         .unwrap_or_else(|| "examples/support/snapshot/field-records.txt".into());
+    if file == "--range" || file == "--resume-range" {
+        return Ok(range::run(file == "--resume-range", args)?);
+    }
     if args.next().is_some() {
         return Err("usage: flow [FILE]".into());
     }

@@ -93,3 +93,46 @@ byte-paced: peak bytes before/after 969/885, all 143780 bytes verified in order 
 ```
 
 Byte pacing cut the receiver's post-service peak from 5,347 to 885 bytes and finished 23 ticks earlier on this input. For equal-length lines the mismatch between units disappears. Use carried credit where grants, service and the bottleneck agree on the unit; use actual costs or backpressure where they do not. All bounds here concern queueing and packetization around the existing `Credit::grant`, not a new kernel primitive.
+
+## Resume a byte range across files
+
+`flow --range` builds cumulative byte ends from a caller-ordered file
+list, reads only the touched fragments, and writes raw payload to stdout.
+Its checkpoint on stderr names the caller's snapshot, unit, next byte
+and original exclusive end. Resume with the same files, order and
+snapshot. Short writes advance only by the bytes accepted by the sink;
+the CLI prints a checkpoint only after successful output and flush.
+
+```sh
+dir=$(mktemp -d)
+printf 'A\342' > "$dir/a"
+: > "$dir/empty"
+printf '\202\254B\000C' > "$dir/b"
+flow() { cargo run --quiet --locked --offline --example flow -- "$@"; }
+flow --range s1 4 5 8 "$dir/a" "$dir/empty" "$dir/b" > "$dir/inside" # B
+flow --range s1 7 7 8 "$dir/a" "$dir/empty" "$dir/b" > "$dir/eof"    # empty
+flow --range s1 1 6 2 "$dir/a" "$dir/empty" "$dir/b" > "$dir/reply"  # s1:byte:3:6
+flow --resume-range s1 s1:byte:3:6 8 "$dir/a" "$dir/empty" "$dir/b" >> "$dir/reply"
+printf '\342\202\254B\000' > "$dir/expected"
+cmp "$dir/reply" "$dir/expected"
+```
+
+The first two output bytes of the resumed example split a UTF-8 code
+point; neither the sender nor the checkpoint needs to know that. The
+empty file keeps its index but has no payload. The snapshot name is a
+host promise, not a digest: replacing a file with different contents
+of the same length under the old name can change the answer. Use a
+fresh name for a new snapshot. The example does not detect out-of-band
+replacements, authorize files, or provide an exactly-once network protocol.
+
+The bill separates payload read and written, API request counts, the
+in-memory index's end words and the checkpoint text. It makes one
+metadata request per file, even for an empty range, and counts actual
+seek/read calls, not device I/O. The metadata calls are not a claim
+about their OS byte cost. For one known file, an ordinary seek and read
+avoids building the index. In the eight-one-byte-file test, a range
+over the last two files still builds all eight ends but opens only two
+payload sources; the one-file direct control needs one seek and one
+read. The [range replay](../../../examples/flow/range_tests.rs)
+compares complete bytes and the next address against a concatenated
+slice: `cargo test --locked --offline --example flow file_range`.
