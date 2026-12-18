@@ -44,6 +44,47 @@ consuming every radius. Compare the median of three runs of the same mode
 and source at two revisions on the same machine and toolchain. The count
 is not a pass threshold or a cost for the cell arithmetic alone.
 
+## What can you still change after restart?
+
+Run `cargo run --locked --offline --release --example tour -- '--clock-repair /dev/stdin'`
+to check all three decisions below, or run the commands separately.
+They share a question, not a data pipeline. The host chooses the command
+menu, the last safe issue tick and the price of a miss. These policies
+are examples, not guarantees of the allocation library.
+
+```sh
+cargo run --locked --offline --features experimental --example session -- --clock-repair /dev/stdin <<'CLOCK'
+7 1 Q 0 1 1 4 6 ok@6 A
+7 1 Q 0 1 1 4 6 ok@7 A
+CLOCK
+cargo run --locked --offline --example scale_tote -- --belt - <<'BELT'
+gain 1 4
+7 1 1 2 -3 0 0 31 1 right 8 -2 5 3 single restart
+7 2 1 2 -3 0 0 31 1 right 8 -2 5 4 single restart
+BELT
+cargo run --locked --offline --features experimental --example paid_read -- --guarded-dispatch
+```
+
+1. **Repair a [clock checkpoint](session.md#can-a-warm-checkpoint-accept-a-newly-legal-command).**
+   At Q the old record kept `x`, not the parities needed by the expanded
+   menu. The source sealed those bits under the same checkpoint ID.
+   With `ok@6`, the newly legal A runs: `reads=[(P, 2)]`. Change only
+   the arrival to `ok@7`: `hold=Some(A)`. Even a late reply counts:
+   **13 wire bytes versus 4 upfront** for each independent replay.
+2. **Divert a [weighed tote](experiments.md#which-load-evidence-should-travel-to-the-diversion-belt).**
+   Approval under limit 2 cannot certify limit 1. Keep the stamped mass
+   bounds in the handoff mailbox. With link delay 3 the rightward stroke
+   can still issue: `Bounds: Release(4) load=Safe issue=5`. Raise the
+   delay just before `single` to 4: `Bounds: Hold`. The deadline is for
+   the command, not for the stroke to finish.
+3. **[Limit the cost of a trial](../proofs/acquisition.md#can-that-cap-govern-more-than-one-read).**
+   Compare the two guarded B/A/B runs. Before the first send, raising
+   the permitted excess over never buying from 3 to 27 changes phase 0
+   from `Never (prefix cap)` to `Side (buy)`. Keep credit, outstanding
+   deliveries and receipts: a read can change the next phase’s first
+   grant. At cap 3, summed over the declared tapes, **fixed wins**:
+   `guarded=526, cheapest fixed=-288` in excess cost.
+
 ## What can one stream predict?
 
 For the two unaided exercises, start with the [sample handout](session.md) before reading the results below.
