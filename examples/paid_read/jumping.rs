@@ -2,8 +2,11 @@
 use super::tests::{Support, update};
 use std::collections::HashMap;
 
+#[path = "routes.rs"]
+mod routes;
+
 // Two masks per half let the existing inspection update cover up to 256 ranks.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 struct Ring {
     m: u32,
     halves: [Support; 2],
