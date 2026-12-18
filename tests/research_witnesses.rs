@@ -998,7 +998,9 @@ fn cube_views_price_adaptation_and_leave_parity_unresolved() {
 }
 
 // Complex linear forms, with each coefficient stored as (real, imaginary).
-const EIGHT_FORMS: [[(i64, i64); 3]; 8] = [
+type PhaseForm = [(i64, i64); 3];
+
+const EIGHT_FORMS: [PhaseForm; 8] = [
     [(1, 0), (0, 0), (1, 0)],
     [(1, 0), (0, 0), (-1, 0)],
     [(1, 0), (0, 0), (0, 1)],
@@ -1008,6 +1010,27 @@ const EIGHT_FORMS: [[(i64, i64); 3]; 8] = [
     [(3, 0), (4, 0), (5, 0)],
     [(3, 0), (0, 4), (5, 0)],
 ];
+
+fn resilient_phase_bank() -> [PhaseForm; 10] {
+    let [a, b, c, d, e, f, g, h] = EIGHT_FORMS;
+    let i = [(2, 2), (0, 1), (3, 0)];
+    let j = [i[1], i[0], i[2]];
+    [a, b, c, d, e, f, g, h, i, j]
+}
+
+fn hermitian_row(c: PhaseForm) -> [i64; 9] {
+    let cross = |i: usize, j: usize| {
+        let ((a, b), (u, v)) = (c[i], c[j]);
+        [2 * (a * u + b * v), 2 * (a * v - b * u)]
+    };
+    let [d1, d2, d3] = c.map(|(re, im)| re * re + im * im);
+    let ([r12, i12], [r13, i13], [r23, i23]) = (cross(0, 1), cross(0, 2), cross(1, 2));
+    [d1, d2, d3, r12, i12, r13, i13, r23, i23]
+}
+
+fn same_phase([a, b]: [i64; 2], [c, d]: [i64; 2]) -> bool {
+    (a == 0 && b == 0 && c == 0 && d == 0) || (a * d == b * c && a * c + b * d > 0)
+}
 
 fn rank_mod_101<const M: usize, const N: usize>(mut a: [[i64; N]; M]) -> usize {
     let mut rank = 0;
@@ -1031,15 +1054,6 @@ fn rank_mod_101<const M: usize, const N: usize>(mut a: [[i64; N]; M]) -> usize {
 
 #[test]
 fn fixed_angle_views_have_exact_certificates_and_losing_controls() {
-    let hermitian_row = |c: [(i64, i64); 3]| {
-        let cross = |i: usize, j: usize| {
-            let ((a, b), (u, v)) = (c[i], c[j]);
-            [2 * (a * u + b * v), 2 * (a * v - b * u)]
-        };
-        let [d1, d2, d3] = c.map(|(re, im)| re * re + im * im);
-        let ([r12, i12], [r13, i13], [r23, i23]) = (cross(0, 1), cross(0, 2), cross(1, 2));
-        [d1, d2, d3, r12, i12, r13, i13, r23, i23]
-    };
     let four = [
         [(1, 0), (0, 0), (0, 0)],
         [(0, 0), (1, 0), (0, 0)],
@@ -1063,9 +1077,6 @@ fn fixed_angle_views_have_exact_certificates_and_losing_controls() {
     }
     assert_eq!((tangent_rank::<7>(), tangent_rank::<9>()), (7, 9));
 
-    let same_phase = |[a, b]: [i64; 2], [c, d]: [i64; 2]| {
-        (a == 0 && b == 0 && c == 0 && d == 0) || (a * d == b * c && a * c + b * d > 0)
-    };
     for (i, [(a, b), (c, d), _]) in EIGHT_FORMS.into_iter().enumerate() {
         assert_eq!(same_phase([a + c, b + d], [a + 2 * c, b + 2 * d]), i < 7);
     }
@@ -1080,6 +1091,37 @@ fn fixed_angle_views_have_exact_certificates_and_losing_controls() {
             );
         }
     }
+}
+
+#[test]
+fn fixed_angle_views_correct_one_replaced_report() {
+    let bank = resilient_phase_bank();
+    let rows = bank.map(hermitian_row);
+    assert!(rows.iter().all(|r| r[0] + r[1] - r[2] == 0));
+    for i in 0..rows.len() {
+        for j in i + 1..rows.len() {
+            let mut survivors = rows
+                .iter()
+                .enumerate()
+                .filter_map(|(k, &r)| (k != i && k != j).then_some(r));
+            let eight: [[i64; 9]; 8] = std::array::from_fn(|_| survivors.next().unwrap());
+            assert_eq!(rank_mod_101(eight), 8, "without views {i} and {j}");
+        }
+    }
+
+    // The distinct rays (1,1,0) and (1,2,0) agree on the original seven.
+    let [x, y] = [1, 2].map(|z2| bank.map(|[a, b, _]| [a.0 + z2 * b.0, a.1 + z2 * b.1]));
+    let distance = |left: &[[i64; 2]], right: &[[i64; 2]]| {
+        left.iter()
+            .zip(right)
+            .filter(|&(&a, &b)| !same_phase(a, b))
+            .count()
+    };
+    assert_eq!(distance(&x[..7], &y[..7]), 0);
+    assert_eq!(distance(&x, &y), 3);
+    let mut received: [[i64; 2]; 9] = x[..9].try_into().unwrap();
+    received[8] = y[8];
+    assert_eq!([&x, &y].map(|word| distance(&word[..9], &received)), [1, 1]);
 }
 
 #[test]
