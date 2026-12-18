@@ -1547,6 +1547,91 @@ At ten per byte they are 198 versus 200. The full rank record needs
 eleven reads **before** handoff; the other needs nine before and at
 most one after. The cheaper arm is useful only if its slots are legal.
 
+#### Can the public handoff keep the rank ambiguous?
+
+**One possible lie costs three fresh scans, however much the sender
+already knows.** More generally the exact worst case is $2t+1$ for
+$t\ge1$ under the following fault rule. There are $2m$ stationary ranks,
+$m\ge2$. Every rank admits a truthful prefix. Allow at most $t$ false replies
+across both stages. First cap prefix faults at one; below we remove
+even that cap. The prefix can be private; its public label precedes
+the choice of any one target half. The receiver only knows that label,
+the request and the subsequent public history. Its scan starts on the
+physical ring, replies, stopping
+time and exact verdict are all visible. Every possible transcript must
+still fit at least two distinct ranks, not just two fault placements.
+This says nothing about their probabilities.
+
+**Why $2t$ scans fail.** For two ranks needing different verdicts, if their
+remaining lie allowances sum to at least the remaining slots, they can
+give identical replies throughout. Match a common bit for free; on a
+disagreement charge one lie to a rank that still has one. The next
+question is the same on both paths, even for an adaptive reader.
+
+Take a public label possible on a truthful prefix at rank $x$. Let $S$
+contain all ranks that can emit it. The same rank may emit several
+labels. Within this one, keep each rank's **largest** remaining allowance:
+smaller ones add no possible public suffix. No other rank in $S$ can
+retain $t$ lies, since some request separates it from $x$. Thus every
+other rank has exactly $t-1$ left. A singleton already fails.
+
+Request a half $H$ containing $x$ with the fewest ranks of $S$. Some
+rank lies outside it, since a half through $x$ can exclude any other
+rank. Make $x$ lie on the first $t$ fresh scans. To see why this path
+exists, suppose it has lied $r<t$ times and **all** outsiders have
+answered honestly. The reader cannot stop. Its next scan must separate
+$x$ from *every* outsider: a common honest bit with even one leaves
+$(t-r)+(t-1)$ lies between them for at most $2t-r-1$ further slots.
+The side of this scan containing $x$ is itself a half. On $S$ it is a
+subset of $H$, hence by minimality contains exactly $H\cap S$.
+So the false bit for $x$ is truthful for every outsider, continuing the
+induction. This argument orients a half for the proof; it does not
+conceal which physical start was used.
+
+After these $t$ replies every other insider has spent one lie too many.
+Finish truthfully at $x$. The required inside verdict excludes every
+outsider and the public record identifies $x$.
+
+**Attainment and limits.** Send one constant label, spend no prefix
+scans and pay for all $2t+1$ reads of the requested half. Majority is
+exact and every rank on the winning side fits the same replies. This
+requires the right to jump and repeat; a strictly moving head need not
+have those slots. On two ranks the verdict alone discloses the rank.
+If the map is known before sealing and the sender knows the rank, it
+can send just membership and spend no fresh scans. A hidden rank lookup
+after sealing would likewise change the receiver's rights.
+
+The prefix cap matters to the **first-probe argument**. With $t=2$, target $\{0,1\}$
+on four ranks and first scan $\{3,0\}$, ranks 0 and 3 can both say yes.
+If they retain two and zero lies, three repetitions of the target
+separate them; with two and one they can still tie. This breaks the
+forced first separation, not the privacy bound by itself.
+
+**Allow all $t$ lies before handoff.** The bound still holds. With
+$2t$ slots, $x$ is still the only rank in $S$ with all $t$ lies left.
+Let $y$ be its nearest preceding rank in $S$. Rotate so $y=0$ and
+$x=d>0$. If $d\ge m$, the half ending at $x$ already isolates it.
+Otherwise request ranks $1,\ldots,m$. A scan separating $x$ from $y$,
+oriented toward $x$, starts in $1,\ldots,d$. It therefore contains
+**every possible insider**, since no rank of $S$ lies strictly between
+0 and $d$.
+
+Follow the truthful replies of $y$, counting only scans that separate
+it from $x$. Stopping before the count exceeds $t$ cannot be exact:
+$x$ can imitate this path at one lie per separation. Thus on a putative
+winning tree we can follow $y$ up to the $t$-th separation, regardless
+of intervening scans. Every insider disagrees on all $t$ of those
+replies. Only $x$ can still be inside. Switch to truthful replies for
+$x$; its verdict exposes the rank. Unlike the first proof this needs
+no lower bound on the lies left to outsiders.
+
+The [replay](../../examples/paid_read/public_half.rs) tries every
+label support admitting a fresh rank on four and six bins, with
+one or two lies and all residual levels.
+It checks the constant-label strategy with one and two lies by grouping
+actual replies by the ranks producing them.
+Run `cargo test --locked --offline --features experimental --example paid_read public_half`.
+
 #### When do five opening histories block a two-scan route?
 
 With two half-window scans left, a stationary rank on an even ring,
