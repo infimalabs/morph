@@ -2,6 +2,10 @@
 //! lines two readings up, what a reading is worth, and how sampling aliases.
 
 #[cfg(test)]
+#[path = "cube_reports.rs"]
+mod cube_reports;
+
+#[cfg(test)]
 #[path = "interval_cover.rs"]
 mod interval_cover;
 
