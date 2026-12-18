@@ -123,7 +123,7 @@ demand_split: --activity --censored
 dimension_dial: --six-ranges
 extensible_sensor: --carriage --refinement-audit --schedule --tune-archive empirical safe
 feedback_population: --revision --state
-flow: --batch-range --flush-range --pulses --range --repack --resume-range
+flow: --batch-range --flush-range --pulse-meter --pulses --range --repack --resume-range
 flux: --adaptive-reserves --adjacent-menus --allowance --allowance-fixtures --beam-menus --changes --correct-backlog --daily-knobs --depth --derived-menus --example --exchange --executor-time --full-grid --generated-streams --grow-shrink --hash-cap --help --hint --history --jitter --live --live-clearing --live-facts --live-forget --live-hold --live-kept --live-measured --live-prices --live-restart --live-shifts --live-sizes --live-squared --live-stations --live-week --locked --look-when --lull-release --matched-placement --nasa-holdout --offline --order-utility --price-reserve --priced-confirmation --priced-menus --quiet --range --regroup --release --reserve-reach --reserve-review-trace --reserves --retune-spares --return-host --review-clock --sensor-inputs --sessions --set-once --shadow-delay --shadow-resize --shadow-starts --shapes --share-transitions --shared --soaked --soaked-flows --start-drift --start-limits --steady-spans --surprise --surrogate --three-kept --tick-time --unattended --unattended-facts cost instant0 lookbacks marginals query queued4 ranges seal show time wall
 follow: --fixed --soaked
 forget: --adaptive

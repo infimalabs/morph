@@ -66,6 +66,49 @@ versus two. This measures pulses, not light output.
 Run `cargo test --locked --offline --example flow pulse` for the integer
 entitlement and restart comparisons.
 
+## What can one aggregate pulse meter learn?
+
+Run `cargo run --locked --offline --example flow -- --pulse-meter`.
+An optional file supplies one scene per line:
+`AMBIENT GAIN_A GAIN_B GAIN_C QUANTUM ERROR STATUS RIGHT`. The ambient
+range is 0–3 and each gain range is 0–6, in ADC counts per tick.
+`QUANTUM` is 1–32 counts; `ERROR` is a signed offset in −1…1 before
+floor quantization. `STATUS` (`ready`, `late`, `clip`) controls the last
+lit probe, and `RIGHT` (`dark` or `lit`) permits or forbids the independent
+all-off observation. Up to 24 stationary scenes; no device qualification.
+
+Measure a 16-tick pulse window by integrating the received one-hot masks.
+The controller gets achieved counts, a quantized count interval, sample
+and arrival ticks, not the plant parameters. With one lit channel every
+tick, replacing ambient with ambient minus one and every gain with gain
+plus one changes neither the waveform counts nor any window integral.
+The fixtures include a channel with zero gain in one world and nonzero
+gain in the other. An authorized all-off window separates them. Predicting
+the lit sum does not diagnose that channel.
+
+Three independent achieved rows can identify the effective lit rates in
+the exact model. At finite precision the replay instead keeps all feasible
+integer gains and ambient values. It issues a new duty only when one
+allowed setting maximizes next-window counts in **every** feasible world.
+On a tie keep the current duty if eligible. Repeating a row supplies no
+new direction. Alternating the child command only when the pair misses
+produces `[0,4,4]`, not the commanded product's `[2,2,4]`. Adding pure B
+and pure C windows still leaves A unobserved, even though the nominal
+three-row determinant is nonzero.
+
+Every policy has the same decision tick and acquisition rights.
+The first scene trains the fixed duty; the causal rule measures again and
+the dark variant uses the separate all-off slot only when authorized.
+Late and clipped probes still cost their fee, but cannot change the
+decision. Then the same divider emits the chosen service window and the
+meter reads it. Prices are 2 per lit probe, 5 per dark probe, and 3 per
+duty change, in count-equivalent units. The output separates ADC readings
+from scorer-only service totals. Hidden gain changes, delayed or clipped
+windows and a return use the same three duty settings. The host still
+supplies the model range, permissions and within-scene stationarity; old
+scenes are never fused as if they measured one plant. Replay the controls
+with `cargo test --locked --offline --example flow pulse_meter`.
+
 ## A fork needs a bound on what reaches each leaf
 
 Route every source grant to exactly one receiver. A fixed-share binary split sends a fraction $r$ of admitted items down a given branch (use $1-r$ for the other child). Over **any interval** its actual grant differs from $r$ times its parent's actual count by strictly less than one: subtract the two prefix floors. This holds for either child and every starting phase. A source clock has interval error $<e_0=1$ relative to its entitlement. If its parent has error $<e$, the child's error is $<1+re$ by the triangle inequality. Iterate down the route.

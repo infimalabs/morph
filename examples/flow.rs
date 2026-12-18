@@ -105,6 +105,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     if file == "--pulses" {
         return pulses::run(args).map_err(Into::into);
     }
+    if file == "--pulse-meter" {
+        return Ok(pulses::run_meter(args)?);
+    }
     if file == "--range" || file == "--resume-range" {
         return Ok(range::run(file == "--resume-range", args)?);
     }
