@@ -133,7 +133,7 @@ gain intersection with an independent exact feasibility check.
 
 <!-- command spellings -->
 ```text
-atlas: --card
+atlas: --card --report-bank
 blind: --batch --cases --fickle --recommend
 branch_capacity: --families --resize
 budget: alarm files frame-tune serial
