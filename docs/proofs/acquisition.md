@@ -223,6 +223,47 @@ or `None` if fewer than two consecutive correct answers close the phase.
 It is not an estimate of the next change. Run
 `cargo test --locked --offline --features experimental --example paid_read effort`.
 
+### Can the desk guarantee an audit deadline?
+
+**A domain with reply lag $L$ and a $D$-tick detection window needs
+an audit at least every $D-L$ ticks.** Treat tick 0 as independently
+known clean. A fault starts before tick $t$ and must be detected by
+the end of tick $t+D-1$, counting the onset tick. The worst onset is
+just after an audit. With gap $g$, the next audit arrives $g+L-1$
+ticks after that onset, so $g+L\le D$ is necessary and sufficient.
+There is no schedule if $D\le L$. This guarantee assumes a
+persistent discrepancy on every audit of that domain, a trusted
+reference, and a reply at the stated lag.
+
+One audit per tick does not make the sum of rates a feasibility test.
+Gaps $(2,3,12)$ require only $1/2+1/3+1/12=11/12$ units per tick,
+but every visit to the third domain must have the first domain on
+both adjacent ticks. The second domain then has a gap of at least
+four across those three slots. In contrast, $(2,4,4)$ works with
+the repeating tape $A,B,A,C$. Starting each domain's credit
+balance at zero and giving shares $(2,1,1)$ repeats $A,B,C,A$:
+the right number of visits but a three-tick gap for $A$.
+
+The finite oracle tracks time since each domain's last audit.
+A move resets one age and increments the others; reaching a
+domain's gap limit without auditing it rejects the move. An
+unbounded schedule exists exactly when a cycle is reachable from
+the opening. Idle slots cannot make an infeasible bank feasible:
+replacing an idle slot by any audit does not increase any age.
+
+```sh
+cargo run --locked --offline --features experimental --example paid_read -- --audit-cadence
+cargo test --locked --offline --features experimental --example paid_read audit_cadence
+```
+
+For lags $(2,1,3)$ and deadlines $(4,5,7)$, the replay checks
+every onset phase. In the tight third-domain case, a first-tick
+fault is sampled at tick 4 and detected at tick 7. One extra
+tick of lag, a missing receipt, or a fault that lies only off
+audit each defeats that deadline. The host supplies the audit
+authority, reference and lag contract; neither credit nor a
+finite replay supplies them.
+
 ### How much loss can the desk leave unsettled?
 
 A cap on settled loss alone does not bound the desk's exposure. At
