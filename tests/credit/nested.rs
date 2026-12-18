@@ -1,5 +1,7 @@
 use morph::credit::{Credit, Share};
 
+#[path = "corridor.rs"]
+mod corridor;
 #[path = "nested_fairness.rs"]
 mod fairness;
 

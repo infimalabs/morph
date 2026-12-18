@@ -170,6 +170,55 @@ product grid, not a second rounded share. Test every two-offer
 unit prefix on this grid and a separate two-release minimax game:
 `cargo test --locked --offline --test credit_handbook nested_grant`.
 
+#### Which promise fits the eligible turns?
+
+On a **sealed** schedule, a pair of prefix times can certify that even
+perfect foresight cannot keep both children within a promised error.
+In the alternating example above, a tolerance of one turn suffices
+through release four. At release five the third turn must go to B,
+already owed only $3/2$ in total. The minimum tolerance has risen to
+$3/2$. After eight releases it is two. By contrast, at a single full
+turn with quarter share for A, paying B immediately is already optimal.
+
+Keep the same $Y,Z,P$. At release $t$ the host permits between $l_t$
+and $u_t$ inclusive of the new turns to go to A, with the rest to B.
+An empty grant range is an immediate obstruction: if neither child
+can accept a mandatory turn, no error budget repairs that. For
+tolerance $E$, the two inequalities on $A_t$ and $P_t-A_t$ give
+
+$$
+L_t=\lceil\max(Y_t,P_t-Z_t)-E\rceil,\qquad
+U_t=\lfloor\min(Y_t,P_t-Z_t)+E\rfloor.
+$$
+
+Begin at $L_0=U_0=0$. Shift the previous reachable interval by
+$[l_t,u_t]$ (add the lower ends and the upper ends), then intersect
+with $[L_t,U_t]$. This loses no assignments: sums of consecutive
+integers have no gaps. An empty local interval fails even without a
+lock. Otherwise, carry the time $s$ of the last binding endpoint on
+each side. If the shifted lower end exceeds $U_t$, then
+$L_s+\sum_{s<i\le t}l_i>U_t$; if the shifted upper end falls below
+$L_t$, then $U_s+\sum_{s<i\le t}u_i<L_t$. Either inequality rules
+out **every** assignment just from those endpoints and intervening
+locks. For instance, if A is due all of turn one and B all of turn
+two, locking the second to A rules out zero error between times one
+and two, even though each time separately admits an integer total.
+
+On success, start at the final maximum and walk backward. Take the
+smaller of the previous reachable maximum and $A_t-l_t$; the forward
+intersection ensures this predecessor is at least $A_t-u_t$ and still
+reachable. The differences give the grants. Feasibility persists as
+$E$ increases, so bisect in exact product ticks up to the final
+parent issue plus half a turn, which bounds both nominal totals and
+all payments. This prices a known schedule, not permission to consult
+future locks or a promise of completed work.
+
+The [replay](../../../tests/credit/corridor.rs) uses quarter shares
+and sixteenth-turn ticks. It checks the actual parent grants against
+cumulative rounding, the minimum against literal assignments, and
+each reported conflict without imposing the intermediate error bounds.
+Run `cargo test --locked --offline --test credit_handbook nested_grant_corridor`.
+
 #### What do I need to restart?
 
 Keep the unit, ordered identities, exact credit, request position and
