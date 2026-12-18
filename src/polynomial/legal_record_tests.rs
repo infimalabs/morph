@@ -4,6 +4,8 @@ use std::{vec, vec::Vec};
 
 #[path = "diagnostic_return_tests.rs"]
 mod diagnostic_return;
+#[path = "noisy_coordinate_tests.rs"]
+mod noisy_coordinate;
 #[path = "partial_repair_tests.rs"]
 mod partial_repair;
 

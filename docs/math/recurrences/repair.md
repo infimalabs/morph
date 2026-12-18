@@ -618,6 +618,65 @@ every fixed word through length eight against literal ticks on all 64
 openings and checks the next commands, direct read and receipt charges.
 Run `cargo test --locked --offline -p morph --lib clock_diagnostic_return`.
 
+### When does one false reply make feedback cheaper?
+
+**For $d\ge1$ independent bits and one possible false reply, a fixed
+word needs $3d$ native reads; feedback needs $2d+1$ in the worst case.**
+Each command reads one chosen coordinate without moving the opening.
+Repeats are legal and the false reply can occur anywhere. These counts
+do not include decision turnaround.
+
+With at most two preset visits to a coordinate, the two openings
+differing only there can produce the same reports: split the
+disagreements between their lie allowances. Three visits per bit
+suffice by majority. With feedback, read each bit twice. Agreement
+settles it; at the first mismatch read once more to resolve the bit.
+The lie has now been spent, so read the remaining bits just once. A
+lie in the first pair costs $d+2$ reads; a lie on the last necessary
+second visit costs $2d+1$. No lie uses $2d$.
+
+For the adaptive lower bound, follow an honest transcript. Every
+coordinate needs two visits before it can end: a different bit could
+have matched a lone report by lying. Just before the last coordinate
+gets its second visit, at least $2d-1$ reads are already spent.
+Disagree on that visit. Either bit remains possible, and honest
+reports on other coordinates cannot break this tie. One more visit
+is necessary. The bound includes $d=1$, where feedback ties.
+
+The same argument for $t$ possible false replies gives
+$(2t+1)d$ preset and $(t+1)d+t$ adaptive. With residual allowance $r$,
+read the next coordinate until one bit has $r+1$ votes. Its minority
+count is exactly the number of lies those reads used. Subtract it
+before the next bit: each coordinate costs its majority quota plus
+its minority, with total minority at most $t$. For the lower bound,
+on an honest path wait until just before the last coordinate reaches
+$t+1$ visits. Give the opposite bit on its next $t$ visits and honest
+reports elsewhere. Both values still fit, so that coordinate needs
+another visit. Fixed visits fewer than $2t+1$ still allow a common
+word by dividing its disagreements.
+
+A noisy transcript is not necessarily one coset of a common
+observation kernel. Two equal native replies settle a bit with one
+lie allowed, but a different transcript on that same word (`01`)
+leaves both bit values. A word from a successful adaptive leaf
+therefore need not succeed on every opening and fault placement.
+If there are $s$ additional independent bits that are never read,
+each exact terminal transcript still admits exactly $2^s$ distinct
+openings. This counts openings, not possible false-reply schedules,
+and says nothing about their posterior probabilities.
+
+With four target bits the latest lie needs nine reads. If a decision
+slot follows each two-reply comparison while the lie is still
+unspent, the same contingent word takes thirteen elapsed slots.
+The preset finishes in twelve and meets a common cutoff of twelve;
+the last corrective reply on the contingent word misses it. These
+are declared slot prices, not measured delivery times.
+
+The [one-lie replay](../../../src/polynomial/noisy_coordinate_tests.rs)
+searches literal fixed words and adaptive subtrees on small cubes
+and groups the observed transcripts with spare coordinates.
+Run `cargo test --locked --offline -p morph --lib noisy_coordinate`.
+
 ### When does feedback shorten a restoring diagnosis?
 
 **Feedback cuts the worst raw restore from eight ticks to seven,
