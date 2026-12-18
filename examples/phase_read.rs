@@ -3,6 +3,8 @@
 mod fixture;
 #[path = "phase_read/observe.rs"]
 mod observe;
+#[path = "phase_read/view_action.rs"]
+mod view_action;
 use fixture::{C, CASES, Frame, N, Tape};
 use observe::{Lookup, Reference, Scan, Score};
 
@@ -234,11 +236,15 @@ fn main() {
     let mut trace = None;
     let mut args = std::env::args_os().skip(1);
     let usage = || -> ! {
-        eprintln!("usage: phase_read [--trace PATH] [--episodes]");
+        eprintln!("usage: phase_read [--view-action | [--trace PATH] [--episodes]]");
         std::process::exit(2);
     };
     while let Some(arg) = args.next() {
         match arg.to_str() {
+            Some("--view-action") if !labels && trace.is_none() && args.len() == 0 => {
+                view_action::demo();
+                return;
+            }
             Some("--episodes") if !labels => labels = true,
             Some("--trace") if trace.is_none() => {
                 let Some(path) = args.next() else {
