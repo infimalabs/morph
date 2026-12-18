@@ -2,9 +2,12 @@
 use morph::credit::{Credit, Share};
 use std::collections::VecDeque;
 
-#[cfg(test)]
 #[path = "dispatch_paired.rs"]
 mod paired;
+
+pub(super) fn guarded() -> Result<(), &'static str> {
+    paired::guarded()
+}
 #[path = "dispatch_replay.rs"]
 mod replay;
 #[cfg(test)]

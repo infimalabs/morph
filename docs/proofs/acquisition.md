@@ -395,6 +395,58 @@ absent, repeated and reordered receipts and resumes with live work
 and the retained set of compatible schedules.
 Run `cargo test --locked --offline --features experimental --example paid_read paired_dispatch`.
 
+#### Can that cap govern more than one read?
+
+```sh
+cargo run --locked --offline --features experimental --example paid_read -- --guarded-dispatch
+cargo test --locked --offline --features experimental --example paid_read guarded_dispatch
+```
+
+The [guarded dispatch replay](../../examples/paid_read/dispatch_guarded.rs)
+gives each arm the same arrivals and separately runs its FIFO lanes,
+credit and receipt queue. A phase permits one request before the first
+send. Its later read may select the other lane, arrive too late, or
+never arrive. The phases join only after delivery and acknowledgments
+drain; credit and cumulative exposure cross that boundary. Within a
+phase the receiver restarts with outstanding deliveries and receipts
+intact. Job IDs are local to the phase; the wire trace identifies both.
+
+At issue, condition on the delivered ingress count and earlier wire
+histories, not the hidden choice of tight lane or the comparator's
+actual bill. Price the proposed read against holding on each
+compatible tape with equal weight. It must repay both the two-unit
+acquisition fee and one unit of review effort. The shield first
+checks whether review and fallback fit; it then checks the maximum
+paired prefix loss with the proposed read and no more acquisitions
+through the last drain. A new decision may replace this commitment
+only after a new check against the original comparator. A revoked
+port does not forgive exposure. An unsupported wire history stops
+the replay rather than clearing the cap.
+
+Equal cost this phase need not mean equal fallback cost: a forced
+grant can leave different credit, changing the first ordinary
+delivery in the next phase. The shield can therefore decline a read
+even when its own phase alone fits the cap.
+
+A side read can redirect a packet without consuming a send slot; a
+shared read cannot. A single waiting job has no lane choice to
+improve. The replay compares the same local quote without the cap,
+never buying, and the cheapest safe precommitted schedule. The
+separate exhaustive decision table groups equal observed histories
+before choosing an action. It reports a reference for exact decisions
+on this finite support without repeated model-review charges, not
+a promise about timing, fees or safety outside the declared tapes.
+
+At cap 3 the fixed **last-phase read** is cheaper than re-quoting
+at every phase: over the 216 equally weighted tapes, its summed
+excess over never buying is −288, against +526 for the guarded
+rule. The exhaustive causal table gives −360 before review
+charges. At cap 27 the guarded rule can act earlier; on the
+hidden B/A/B change it replaces the first ordinary A send with B
+and prevents three missed deadlines. Cap 27 allows for a different
+tape where the first read only changes credit and the fallback
+misses the next two deadlines.
+
 ### Compare the quote with a direct calculation
 
 Suppose an occupied queue is equally likely to be young or old. Review
