@@ -640,6 +640,74 @@ for this observation model, not a guarantee against side channels.
 cargo test --locked --offline --features experimental --example session meter_disclosure
 ```
 
+#### How much can tuning the coin buy on the second draw?
+
+**The second fresh label must break the one-half cap, even with
+arbitrarily many labels.** In fact the best worst posterior is just
+below \(16/25\), better than the fair coin's \(2/3\). Keep the six IDs,
+uniform prior, public menu and fixed question above. The sender cannot
+change the rule after learning the question.
+
+First reduce any sender with a cap below one to two labels:
+
+* A label containing `10` or `11` needs both, and at least one `00`
+  and one `01` (primed or not), or some answer identifies its ID.
+  To answer `x` it must exclude at least one primed ID: `y` separates
+  `10` from `11`, and the two other probes each fail on one extra.
+* A label with just `x=0` needs both copies of one pair or all four
+  IDs. All four are impossible: seeing this and the preceding kind
+  of label isolates an ID at the `y` value of a missing extra. A
+  constant pair would force every label containing `10` to contain
+  **both** copies of that pair by the same intersection test. Then
+  none can carry the other extra, and a constant pair covering it
+  would force all four again.
+
+Merge labels excluding `00′` into left and those excluding `01′` into
+right, breaking ties arbitrarily. Retain the answer. Each resulting
+posterior is a mixture of old posteriors, so cannot exceed the cap.
+The two prescribed probes for these labels reveal nothing beyond the
+answer. The extras now emit their forced labels.
+
+Write \(a,b,c,d\) for the left probabilities on `00, 01, 10, 11`.
+The optimum is \(r^2/(1+r^2)\), where
+\[
+ s=1/(r(r+1)),\qquad s^2+(1-s)^2=1/r^2,\qquad 33/25<r<4/3.
+\]
+The left side increases and the right decreases across this bracket.
+Use \((a,b,c,d)=(s,1-s,rs,1-rs)\). With two left labels, `x=0`
+gives the extra the stated posterior; `y=1` gives it no more because
+\(d>s\). The other two answers leave two weights in ratio \(r^2\).
+Two right labels are symmetric. With both labels, the weights are
+\(s(1-s)\) on each of `00, 01` and \(c(1-c)\) on each of `10, 11`;
+their ratio is at most \(r\). This also bounds the one-draw posterior
+by averaging over continuations.
+
+To see why no smaller cap works, put \(M=1/r^2\). Two left or two
+right labels with `x=0` would require
+\[
+ \min\{a^2+b^2,(1-a)^2+(1-b)^2\}>M.
+\]
+For a fixed gap this minimum is largest when the pair is centered at
+one half. Thus \(|a-b|>1-2s>1/3\). Two left labels with `y=0`
+require \(a,c\) within a factor \(r\); two right with `y=1` do
+likewise for \(1-b,1-d\). Both repeated labels with `x=1` give the
+same bounds for \(c,d\) and their complements. In particular
+\(d-c\le(r-1)/(r+1)\) by adding \(d\le rc\) and
+\(1-c\le r(1-d)\). So
+\[
+ 2s\le(1+c-d)/r\le a+1-b\le r(1+c-d).
+\]
+This rules out \(b>a\). If \(a>b\), the middle sum \(a+1-b\)
+exceeds \(4/3>r\), forcing \(c>d\). But the extra after two left
+labels with `y=1` requires \(b^2+d^2>M\), hence \(a^2+c^2>M\).
+Two right with `y=0` require \((1-a)^2+(1-c)^2>M\). The same gap
+argument gives \(|a-c|>1/3\), impossible for probabilities within a
+factor \(r<4/3\).
+
+The `meter_disclosure` replay checks literal transcripts on each
+side of the root with rational coins, including the attainable
+\(16/25\) cap at \(r=4/3\). Caching still wins at one half.
+
 ### How much support must an archive keep for an unannounced cut?
 
 With at most \(d\) certified removals and **one** new threshold, keep
