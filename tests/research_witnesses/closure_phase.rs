@@ -128,6 +128,14 @@ fn closure_phase_chordless_square_changes_rank_without_changing_any_triple() {
     }
     assert_eq!(loop_product(&a, &[0, 1, 2, 3]), one);
     assert_eq!(loop_product(&b, &[0, 1, 2, 3]), Gaussian(-1, 0));
+
+    // Three honest downstream computers can share a single bad raw edge.
+    let acquire = |g| [loop_product(g, &[0, 1, 2, 3]); 3];
+    let mut damaged = a;
+    damaged[3][0] = Gaussian(-1, 0);
+    damaged[0][3] = damaged[3][0].conj();
+    assert_eq!(acquire(&damaged), acquire(&b));
+    assert_ne!(acquire(&damaged), acquire(&a));
 }
 
 const FACES: [[usize; 3]; 10] = [
@@ -198,4 +206,87 @@ fn closure_phase_full_real_rank_can_leave_a_discrete_unknown() {
         extra[usize::from(side.0 == 1)] += 1;
     }
     assert_eq!(extra, [1, 1]);
+}
+
+// Each route delivers the ten signs first, then a stamped 125 diagnostic.
+// A set bit means a negative phase. The fault stamp is not the route index.
+const DIAGNOSTIC: u16 = 1 << FACES.len();
+
+#[derive(Clone, Copy)]
+struct CopyReport {
+    source: u8,
+    word: u16,
+    diagnostic_at: u8,
+}
+
+fn signed_readout(g: &Gram<6>) -> (u16, bool) {
+    let negative = |face: [usize; 3]| loop_product(g, &face.map(|j| j - 1)).0 < 0;
+    let mut word = DIAGNOSTIC * u16::from(negative([1, 2, 5]));
+    for (i, &face) in FACES.iter().enumerate() {
+        word |= u16::from(negative(face)) << i;
+    }
+    (word, negative([1, 2, 6]))
+}
+
+// Independent of the lattice test: try every signed Gram and count distinct
+// source mismatches across all of its delivered reports.
+fn possible_targets(worlds: &[(u16, bool)], reports: &[CopyReport], cutoff: u8) -> [bool; 2] {
+    let mut possible = [false; 2];
+    for &(expected, target) in worlds {
+        let mut bad = 0_u8;
+        for report in reports {
+            let mut mismatch = expected ^ report.word;
+            if report.diagnostic_at > cutoff {
+                mismatch &= !DIAGNOSTIC;
+            }
+            if mismatch != 0 {
+                bad |= 1 << report.source;
+            }
+        }
+        if bad.count_ones() <= 1 {
+            possible[usize::from(target)] = true;
+        }
+    }
+    possible
+}
+
+#[test]
+fn closure_phase_corrects_sources_not_routes() {
+    let worlds = std::array::from_fn::<_, { 1 << CHORDS.len() }, _>(|mask| {
+        let g = star_fixed(mask);
+        let phase = |face: [usize; 3]| loop_product(&g, &face.map(|j| j - 1));
+        let inferred = phase([1, 2, 5])
+            .mul(phase([1, 5, 6]))
+            .mul(phase([2, 5, 6]).conj());
+        assert_eq!(inferred, phase([1, 2, 6]));
+        signed_readout(&g)
+    });
+    let decode = |reports: &[CopyReport], cutoff| possible_targets(&worlds, reports, cutoff);
+    for (word, negative) in [(0, false), (DIAGNOSTIC, true)] {
+        assert!(worlds.contains(&(word, negative)));
+        let bank = [0, 1, 2].map(|source| CopyReport {
+            source,
+            word,
+            diagnostic_at: source + 1,
+        });
+        let only_truth = [!negative, negative];
+        assert_eq!(decode(&bank, 0), [true; 2]);
+        assert_eq!(decode(&bank, 1), [true; 2]);
+        assert_eq!(decode(&bank, 2), only_truth);
+        assert_eq!(decode(&[bank[0]; 3], 3), [true; 2]);
+
+        let mut split = bank;
+        split[0].word ^= DIAGNOSTIC;
+        assert_eq!(decode(&split[..2], 2), [true; 2]);
+        assert_eq!(decode(&split, 2), [true; 2]);
+        assert_eq!(decode(&split, 3), only_truth);
+
+        for source in 0..bank.len() {
+            let mut received = bank;
+            for replacement in 0..2 * DIAGNOSTIC {
+                received[source].word = replacement;
+                assert_eq!(decode(&received, 3), only_truth);
+            }
+        }
+    }
 }
