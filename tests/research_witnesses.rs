@@ -2,6 +2,8 @@
 
 #[path = "research_witnesses/cyclic_placement.rs"]
 mod cyclic_placement;
+#[path = "research_witnesses/probe_tariff.rs"]
+mod probe_tariff;
 #[path = "research_witnesses/recoupling.rs"]
 mod recoupling;
 
