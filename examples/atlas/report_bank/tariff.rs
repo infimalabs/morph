@@ -5,6 +5,8 @@ use super::*;
 mod fault_epoch;
 #[path = "receipt_wire.rs"]
 mod receipt_wire;
+#[path = "source_action.rs"]
+mod source_action;
 
 #[cfg(test)]
 #[path = "tariff_tests.rs"]
@@ -251,4 +253,5 @@ pub(super) fn demo() {
     }
     fault_epoch::demo();
     receipt_wire::demo();
+    source_action::demo();
 }
