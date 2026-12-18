@@ -1,6 +1,8 @@
 //! Does a phase address earn the next read? Reference lookup and acquisition are separate trials.
 #[path = "phase_read/fixture.rs"]
 mod fixture;
+#[path = "phase_read/gain_action.rs"]
+mod gain_action;
 #[path = "phase_read/observe.rs"]
 mod observe;
 #[path = "phase_read/view_action.rs"]
@@ -236,13 +238,19 @@ fn main() {
     let mut trace = None;
     let mut args = std::env::args_os().skip(1);
     let usage = || -> ! {
-        eprintln!("usage: phase_read [--view-action | [--trace PATH] [--episodes]]");
+        eprintln!(
+            "usage: phase_read [--view-action | --gain-action | [--trace PATH] [--episodes]]"
+        );
         std::process::exit(2);
     };
     while let Some(arg) = args.next() {
         match arg.to_str() {
             Some("--view-action") if !labels && trace.is_none() && args.len() == 0 => {
                 view_action::demo();
+                return;
+            }
+            Some("--gain-action") if !labels && trace.is_none() && args.len() == 0 => {
+                gain_action::demo();
                 return;
             }
             Some("--episodes") if !labels => labels = true,
