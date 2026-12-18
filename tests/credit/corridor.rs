@@ -4,7 +4,7 @@ use super::{Credit, Share};
 const D: u64 = 4;
 const UNIT: i64 = (D * D) as i64;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Lock {
     Both,
     A,

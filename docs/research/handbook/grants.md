@@ -219,6 +219,60 @@ cumulative rounding, the minimum against literal assignments, and
 each reported conflict without imposing the intermediate error bounds.
 Run `cargo test --locked --offline --test credit_handbook nested_grant_corridor`.
 
+#### How early must a lock be announced?
+
+**No fixed amount of preview suffices for a half-turn promise.** Pay
+one turn due equally to A and B. Then issue $k\ge0$ turns, each owed
+and locked to A. The last turn is again owed equally but locked to
+one child. The public family consists of the two possible last locks.
+All $k+2$ releases pay real turns.
+
+On either sealed tape give the first turn to the child **not** locked
+in at the end. Each intervening payment preserves the half-turn error
+and the last clears it. The first split already costs half a turn, so
+this is optimal. With $h$ future releases visible in addition to the
+current one, the least sufficient $h$ is $k+1$. Any shorter preview
+forces the same opening choice on both tapes. On one tape its recipient
+gets both split turns and ends one whole turn ahead. One is also an
+upper bound, whichever child starts. Extra time to watch the intervening
+turns does not help once the opening grant is committed.
+
+**Test a public family, not each tape separately.** Group together
+all tapes with the same visible prefix at each release. For a proposed
+tolerance, work backward. Start each group's safe cumulative A count
+at the local integer interval $[L_t,U_t]$ above. For every possible
+next observation, let $[a,b]$ be its safe count and $[l,u]$ its legal
+grant to A. Intersect the current interval with
+
+$$[a-u,b-l].$$
+
+This is exact: a count $x$ can enter that child precisely when
+$[x+l,x+u]$ meets $[a,b]$. The current count must work for **every**
+next observation, but the next grant can differ **after** observing it.
+Reject empty intervals or illegal splits. From zero each possible
+opening group must be reachable. At issue time take the smallest legal
+grant entering the observed group's safe interval. Bisect as for a
+sealed tape. No warning rescues a mandatory turn with neither recipient
+eligible.
+
+**Price the bit, not hindsight.** The [restart](../../../tests/credit/preview_notice.rs)
+prepends a forced A payment, then uses $k=1$. Keep the public policy,
+epoch, observed prefix and cumulative A paid. A trusted bit naming the
+last lock, stamped for this epoch and release, can select the corresponding
+policy before the split. With the final turn locked to B, the resumed
+A grants change from `0,1,0` to `1,1,0`. With A locked the same purchase
+changes nothing. Price peak error at one per sixteenth of a turn. Across
+the two tapes a guaranteed timely bit saves eight before fees; at eight
+the buyer ties skipping. At fee one, the worst bill is nine versus
+sixteen. Missing, stale or one-release-late notice still costs one,
+giving seventeen. The late policy cannot undo the committed grant.
+
+Run `cargo test --locked --offline --test credit_handbook nested_grant_preview -- --nocapture`.
+The [policy check](../../../tests/credit/preview.rs) independently tries
+all legal grants after each distinct observation on small branching tapes,
+including zero issues. The unbounded preview claim follows from the
+two-lock construction, not the sweep.
+
 #### What do I need to restart?
 
 Keep the unit, ordered identities, exact credit, request position and
