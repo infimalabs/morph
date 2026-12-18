@@ -11,15 +11,20 @@ pub(super) enum Tape {
     Shuffled,
 }
 
-fn row(text: &mut String, kind: &str, id: &str, index: usize, sync: bool) {
+fn row(
+    text: &mut String,
+    prefix: impl std::fmt::Display,
+    [older, newer]: [Tick; 2],
+    index: usize,
+    sync: bool,
+) {
     let old = (index / 2) % 2;
     let urgent = (index / 4) % 2;
     let a = index.is_multiple_of(2);
     let p = a == sync;
-    let [older, newer] = if kind == "train" { [14, 19] } else { [16, 20] };
     writeln!(
         text,
-        "{kind} {id} {} {} - {}:{} {}:{}",
+        "{prefix} {} {} - {}:{} {}:{}",
         if a { 1 } else { 3 },
         if p { 1 } else { 3 },
         if old == 0 { older } else { newer },
@@ -33,7 +38,7 @@ fn row(text: &mut String, kind: &str, id: &str, index: usize, sync: bool) {
 pub(super) fn fixture(tape: Tape) -> String {
     let mut out = format!("desk {tape:?} 20 2 1 1 -\n");
     for i in 0..8 {
-        row(&mut out, "train", "1", i ^ 6, true);
+        row(&mut out, "train 1", [14, 19], i ^ 6, true);
     }
     for i in 0..3 * PHASE {
         let source = if matches!(tape, Tape::Shuffled) {
@@ -47,7 +52,13 @@ pub(super) fn fixture(tape: Tape) -> String {
             1 => "change",
             _ => "return",
         };
-        row(&mut out, "run", &format!("{tag}/{i}"), source, sync);
+        row(
+            &mut out,
+            format_args!("run {tag}/{i}"),
+            [16, 20],
+            source,
+            sync,
+        );
     }
     out
 }

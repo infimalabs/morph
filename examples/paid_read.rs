@@ -131,7 +131,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         _ => {
             return Err(concat!(
                 "usage: paid_read [--queue [FILE|-] | --joint-queue [FILE|-]",
-                " | --paired-audit [CAP FILE|-]",
+                " | --paired-audit [CAP FILE|-] | --paired-audit tune [FILE|-]",
                 " | --dispatch | --shared-queue | --effort [TAPE] | --audit | --audit-cadence",
                 " | --guarded-dispatch",
                 " | --calibration | --drift | --headroom | --stamped",
