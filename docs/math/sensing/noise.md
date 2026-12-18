@@ -64,3 +64,38 @@ decision in place. This price is for the stated joint reply table, not
 a gain estimate or a device result.
 
 Run `cargo run --locked --offline --features experimental --example paid_read -- --calibration`.
+
+## Decide a tote weight limit from scale counts
+
+**Pass only if every compatible mass is at or below the limit.** With this
+table, the scale could be $y=2m$ and the tote could weigh 2 mass units.
+The same count bands also admit $y=2m-1$ and a tote weighing 3.
+At a limit of 2, put the tote on hold rather than passing it on one fit.
+
+```text
+grid 0 4 2
+ref 7 3 0 -1 1
+ref 7 3 4 7 9
+tote 7 3 4 5
+```
+
+`grid` gives the inclusive integer mass bounds and the limit, all in the
+same caller-chosen mass unit. Each `ref` row gives exposure, configuration,
+certified mass and inclusive signed ADC counts. `tote` gives exposure,
+configuration and counts only. Supply 2–16 references at strictly increasing
+masses with strictly separated increasing count bands. The example rejects
+mixed stamps, reversed intervals and grids wider than 256 values.
+
+The host must be authorized to use the references and tote reading from
+one settled exposure and configuration. It supplies the grid and count
+error bands and assumes one positive affine response for them all. First
+check that the reference bands admit such a response. Then try each mass
+with the tote band at that mass. If every surviving mass is above the
+limit, reject; if neither calibration nor tote has support, report
+the inconsistency separately. The printed mass bounds are conditional
+on those assumptions, not a scale qualification or a forecast.
+
+Run `cargo run --locked --offline --example scale_tote -- counts.txt` with
+the table, pass `-` for stdin, or omit the path for the same synthetic
+table. The independent exact check enumerates intersections of the
+gain/offset constraints in `cargo test --locked --offline --example scale_tote`.
