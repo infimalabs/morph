@@ -4,6 +4,8 @@ use std::io::{self, BufRead, BufReader};
 use std::ops::RangeInclusive;
 use std::str::{FromStr, SplitWhitespace};
 
+#[path = "scale_tote/retare.rs"]
+mod retare;
 const MAX_GRID: i64 = 256;
 const MAX_REFERENCES: usize = 16;
 const DEMO: &str = "grid 0 4 2\nref 7 3 0 -1 1\nref 7 3 4 7 9\ntote 7 3 4 5\n";
@@ -147,8 +149,15 @@ fn report(input: Input) -> String {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args_os().skip(1);
     let path = args.next();
+    if path.as_deref().is_some_and(|arg| arg == "--retare") {
+        let source = args.next();
+        if args.next().is_some() {
+            return Err("usage: scale_tote --retare [FILE|-]".into());
+        }
+        return retare::main(source.as_deref());
+    }
     if args.next().is_some() {
-        return Err("usage: scale_tote [FILE|-]".into());
+        return Err("usage: scale_tote [--retare] [FILE|-]".into());
     }
     let input = match path {
         None => parse(DEMO.as_bytes()),

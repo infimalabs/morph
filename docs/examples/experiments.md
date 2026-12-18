@@ -104,6 +104,33 @@ Use `cargo run --locked --offline --example check_catalog -- --filters` to build
 
 This is the reviewed baseline, not a generated help listing. `check_catalog --list` shows spellings found in the source; the table lets the audit reject an unreviewed addition or a retired spelling. For invocation details use [Flux help](../../examples/flux/command.rs) or the [Rennes recipe with `--ignored` and stdin](../research/coordination/activity-counts.md#does-forecasting-the-readers-own-mistakes-help). The audit tracks literal options and arguments, not a CLI grammar: `tour` compares `md` as a file extension, not an option.
 
+### When does a drifting scale need more than a tare?
+
+Run `cargo run --locked --offline --example scale_tote -- --retare`.
+The replay uses ADC bands to decide whether a tote is at or below mass 2.
+At count 6, mass 2 with offset 2 and mass 3 with offset 0 need opposite
+decisions even with an exact count. A fresh tare distinguishes them at
+the old gain of 2. If the gain can change, mass 2 at gain 3 and mass 3 at
+gain 2 still match at tare zero. Now the fresh mass-4 reference can help.
+At each candidate gain, all same-exposure bands must permit one common
+offset. The old gain bounds carry only under an explicit stability promise;
+a tare does not check that promise.
+
+Supply `--retare FILE` or `--retare -` with `gain MIN MAX`, earlier
+`prior MASS LO HI` rows, then `case NAME CHANGE MASS GAIN OFFSET RADIUS
+DELAY PORT` rows. `CHANGE` is the host's promise (`same`, `offset`, or `gain`);
+the next four fields specify the hidden plant and its count-band radius.
+Masses are integers 0–4, delay is 1–4 ticks, and the decision deadline
+is tick 2 inclusive. `PORT` is `open`, `closed`, or `foreign` (a reply from
+an incompatible exposure). The direct-mass control uses a separate
+instrument with the same delay. Charges include replies delivered after
+the cutoff; a denied purchase sends nothing. Fees are chosen units, not
+device timings. The original `scale_tote FILE` still reads measured bands
+for one settled exposure.
+
+`cargo test --locked --offline --example scale_tote retare` compares the
+gain intersection with an independent exact feasibility check.
+
 <!-- command spellings -->
 ```text
 atlas: --card
@@ -160,7 +187,7 @@ relay: --decode --encode golden plastic
 restraint: --directional --picked --soaked --soaked-pairs --time-sizing
 salem_exchange: --closure --folds --kept-warp --mediant --native-write --planar-return --reply --schottky --screw --shares
 sample: --adaptive
-scale_tote: grid ref
+scale_tote: --retare grid ref
 session: --crossings --energy-bill --feedback --meter --reconnect --recovery --review --score --seattle revise
 six_parts: --change --degrees --echo --echo-open --multiply --norm-open --norm-read --observe --parity-open --parity-read --product --report --spiral-open --spiral-read --spiral-repair --unit --walk joint
 station_primes: --all
