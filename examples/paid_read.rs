@@ -1,3 +1,5 @@
+#[path = "paid_read/calibration.rs"]
+mod calibration;
 #[path = "paid_read/queue.rs"]
 mod queue;
 
@@ -93,9 +95,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     match args.as_slice() {
         [] => previews(),
+        [mode] if mode == "--calibration" => calibration::demo(),
         [mode] if mode == "--queue" => queue::cli(None)?,
         [mode, path] if mode == "--queue" => queue::cli(Some(path))?,
-        _ => return Err("usage: paid_read [--queue [FILE|-]]".into()),
+        _ => return Err("usage: paid_read [--queue [FILE|-] | --calibration]".into()),
     }
     Ok(())
 }
