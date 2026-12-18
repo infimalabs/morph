@@ -564,6 +564,69 @@ one move to the named recipient. [Replay the transfers and compare with
 literal vectors and trees](../../../tests/credit/owner_probe.rs):
 `cargo test --locked --offline --no-default-features --features experimental-grants --test credit_handbook owner_probe`.
 
+#### How many demands defeat a grant made before notice?
+
+**Failure can require all $\binom{d}{m}$ possible notices**, rather
+than the $d$ histories for one common final owner box. Use $d$
+owners, each capped at one, with final supply $d-1$. Install exactly
+$m$ whole units irrevocably ($1\le m<d$) before notice. Each
+nonempty notice set $S$ requires every owner outside $S$ to receive
+one unit by the deadline. It need not disclose a preferred
+allocation. The dispatcher knows the possible notice sets, not the
+one that will arrive.
+
+Write $T$ for the prefix owners. After a full notice, omit one owner
+from $S\setminus T$ and install the rest. Thus $T$ is safe precisely
+when that difference is nonempty for every possible $S$. If all
+prefixes fail, one defeating notice per prefix certifies failure.
+The family of all $m$-subsets is sharp: each $S$ defeats only $T=S$.
+Delete a notice $S_0$ and prefix $S_0$ works on every remaining
+notice. With four owners and two early units, all six demands are
+necessary. With one early unit the bound falls to $d$. Private
+randomization cannot guarantee success: any prefix selected with
+positive probability loses on the matching notice.
+
+No notice requires one final allocation on the entire menu:
+the omitted owner must lie in every $S$. A partial notice after
+the prefix has exactly the same intersection rule on its remaining
+possibilities, except that a paid owner in $T$ cannot be omitted.
+For prefix AB, notices AC and BD admit omissions C and D respectively,
+but no common omission. Full notice before commitment instead lets
+the dispatcher choose an omission first and put all $m$ early units
+elsewhere. Even one truthful bit before commitment suffices on the
+hard family if a full notice follows: ask whether A is in $S$ and
+give A the opposite membership in $T$. A bit that can be arbitrarily
+replaced provides no such guarantee: each report can reach the
+prefix on its own defeating notice, and an accurate late notice
+does not undo that commitment.
+
+**The price of a repair.** Deferring one early unit gives a prefix
+of size $m-1$, too small to contain an entire $m$-subset. It works
+if the late window can install $d-m$ units instead of $d-1-m$.
+Alternatively leave the prefix solely as movable reservations.
+On $T=S$, move one queued unit from $S$ to its complement, then
+omit its old owner. This needs one transfer before the final issue
+deadline, not permission to move spent service. In the four-owner
+fixture, either repair uses two late slots: two issues after
+deferral, or one transfer and one issue. With only one late slot,
+neither suffices on the hard input.
+
+**Divisible relaxation.** Let $0\le p_i\le1$ be installed amounts
+with sum $m$. On the hard family, a history $S$ is feasible exactly when
+$\sum_{i\notin S}p_i\ge1$. Otherwise filling the complement requires
+more than the $d-1-m$ units still available. If it fits, remaining
+supply can fill any unused room. Averaging over the hard family,
+the complement sum is $m(d-m)/d$; the uniform prefix $p_i=m/d$
+attains that average for every notice. So divisible feasibility is
+exactly $m(d-m)\ge d$. Four half-units pass at $d=4,m=2$ but no
+whole prefix does. Even division cannot help at $m=1$ or $m=d-1$.
+
+The [replay](../../../tests/credit/owner_prefix.rs) compares the
+omission rule with literal sequential installations and applies
+[`repair`](../../../src/experimental/grants.rs) to each actual
+issue or allowed queued transfer. Run
+`cargo test --locked --offline --features experimental-grants --test credit_handbook owner_prefix`.
+
 **Which reservation should move?** Keep four units in their original slots,
 with owners `AABC`, and demand final counts `(1,1,2)` at the same deadline.
 Initially no unit is locked and every destination is eligible. Price movement
