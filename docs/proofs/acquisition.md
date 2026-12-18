@@ -1181,9 +1181,9 @@ the receiver's first such run is traced.
 
 Three four-bin histories all certify chute A in the old `AAAA` map.
 After the switch to `ABCD`, two have one read left and need different
-first reads: the spent-lie candidates \(\{0,1\}\) need gap 1, while
-\(\{1,2\}\) need gap 0. Their union cannot reach three different
-chutes on the two branches of one read. But the third history leaves
+first reads: the spent-lie candidates \(\{0,1\}\) need gap 1 or 3
+(the replay picks 1), while \(\{1,2\}\) need gap 0. Their union
+cannot reach three chutes on two branches. But the third history leaves
 only rank 0, and can share a label with \(\{0,1\}\). **Two labels
 are necessary and sufficient** for this public family and the menu
 `AAAA`, `ABCD`, `ABBA`. Sharing a label can add a read on the
