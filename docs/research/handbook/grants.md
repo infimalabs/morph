@@ -400,6 +400,29 @@ preserve that packing. This changes the removal tie, not the price.
 [Replay](../../../tests/credit/resize.rs):
 `cargo test --locked --offline --no-default-features --features experimental-grants --test credit_handbook resize::`.
 
+**Resize a crew while jobs are still running.**
+`cargo run --locked --offline --features experimental-grants --example branch_capacity -- --resize`
+replays two crews with two slots each at most, starting at `(0,2)` in
+epoch 1. Append a trace file to use your own events, one per line:
+`job ID A|B UNITS` releases a job, `resize EPOCH TOTAL` requests supply,
+`done EPOCH ID` acknowledges a busy job, and `restart NEW_EPOCH` restores
+installed slots and outstanding work. Use increasing job IDs and epochs;
+blank lines and `#` comments do not advance the event clock. The host
+must get a fresh current-epoch acknowledgment after a restart; an old
+receipt cannot release a live slot.
+
+An infeasible shrink leaves installed counts untouched and stops new
+admissions until enough actual completions arrive or a new resize
+supersedes it. The drain control instead waits for **all** busy jobs
+before a shrink; both have the same slot limits and input tape. The
+built-in shrink reaches equality after one completion and installs
+while a job is still busy. Restoring supply installs `(1,1)` rather than
+the frozen opening's `(0,2)`. Slot starts and stops are not owner
+transfers. The bill counts release-to-start waits for started jobs,
+time with a resize pending in trace events, and completed work units;
+it lists busy and waiting jobs separately. Frozen queries do not issue
+instructions. The trace is a host model, not measured crew throughput.
+
 **What if the quota moves instead?** Raise a single floor or ceiling
 by one. At a fixed supply feasible both ways, either nothing moves or
 one unit enters that subtree from outside. Follow the edited branch

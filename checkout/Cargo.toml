@@ -48,6 +48,7 @@ path = "../examples/blind.rs"
 [[example]]
 name = "branch_capacity"
 path = "../examples/branch_capacity.rs"
+test = true
 
 [[example]]
 name = "budget"
