@@ -238,3 +238,49 @@ compares extracted witnesses and winning decisions against the
 unpruned tariff policy search. It checks sparse and noncontiguous
 price groups and a trip that needs a different fee on its second
 test. Run `cargo test --locked --offline --test research_witnesses probe_price_levels`.
+
+### How many histories prove an overspend beyond tolerance?
+
+**For two probes, order $1/\varepsilon$ is necessary and sufficient.**
+If every policy costs **more** than $(1+\varepsilon)B$, some subset
+already costs more than $B$, with that many histories in the worst
+case. Here $B>0$, $0<\varepsilon<1$, and the same line, sites, starting
+head and free terminal action apply to every subset.
+
+Drop fees above $(1+\varepsilon)B$ and round the rest **down** to
+multiples of $\varepsilon B/2$, including zero. Keep travel exact.
+
+* A rounded win at $B$ gives the same actions on the same replies at
+  true cost at most $(1+\varepsilon)B$: at most two fees increase,
+  each by less than a step. An immediate action still costs zero.
+* A rounded loss at $B$ gives a witness losing at $B$ with the original
+  fees too. No dropped site could help there. Only
+  $1+\lfloor 2/\varepsilon\rfloor$ rounded prices can start within
+  budget. The preceding bound uses at most eight histories per price
+  (two incompatible rows suffice if no site can start).
+
+In fact only **first** fees need rounding. Use step $\varepsilon B$
+there and exact prices for the second test. The same shortcut applies
+within each first-price group, and the one-read proof needs only the
+set of affordable continuations, not equal prices. This gives the
+smaller bound $8(1+\lfloor 1/\varepsilon\rfloor)$.
+
+For the reverse bound, the priced trip above has budget
+$B=2(n+1)^2-1$ and full cost $B+n+3$. Since $2n(n+3)>B$, taking
+$n=\lfloor 1/(2\varepsilon)\rfloor$ for $\varepsilon\le1/2$ forces a
+loss even with slack, yet every single deletion fits $B$. For larger
+tolerances even a pair of incompatible rows with no cut needs both.
+Nearly equal fees alone give no such guarantee at **exact** budget:
+add $K$ to each fee in the travel-free example and $2K$ to budget $n$.
+The full middle path must pay for at least two tests and still exceeds
+budget. Every deletion uses at most two. The price ratio
+$(K+n)/(K+1)$ can approach one for any chosen $n$.
+
+**Inside the gap either outcome is possible.** Start at 0 with ranks
+0, 2, 4 needing different actions. Post cuts at 2 and 4, both priced
+11. Travel costs four on the cheapest two-test route. With $B=20$ and
+$\varepsilon=2/5$ the rounded bill is 20, but the true bill is 26.
+Raise the second fee to 13: the rounded bill now fails at 24, yet the
+true bill 28 fits the enlarged budget exactly.
+[Replay both bills and the physical deletions](../../../tests/research_witnesses/probe_slack.rs):
+`cargo test --locked --offline --test research_witnesses probe_slack`.

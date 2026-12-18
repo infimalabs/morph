@@ -3,6 +3,9 @@
 use super::{Row, Site, catalogue, issue, optimum};
 use std::collections::{BTreeMap, BTreeSet};
 
+#[path = "probe_slack.rs"]
+mod probe_slack;
+
 type Witness = BTreeSet<i32>;
 
 fn incompatible(rows: &[Row]) -> Option<[i32; 2]> {
