@@ -1177,6 +1177,44 @@ after early routing has no effect. Totals count suffix moves, stationary
 reads, routes and misses across those cases, not expected costs. Only
 the receiver's first such run is traced.
 
+#### What if the next shift changes the chute map?
+
+Three four-bin histories all certify chute A in the old `AAAA` map.
+After the switch to `ABCD`, two have one read left and need different
+first reads: the spent-lie candidates \(\{0,1\}\) need gap 1, while
+\(\{1,2\}\) need gap 0. Their union cannot reach three different
+chutes on the two branches of one read. But the third history leaves
+only rank 0, and can share a label with \(\{0,1\}\). **Two labels
+are necessary and sufficient** for this public family and the menu
+`AAAA`, `ABCD`, `ABBA`. Sharing a label can add a read on the
+already-settled rank 0; the label certifies a common continuation,
+not that every member takes its own fastest path.
+
+For histories at the same head and deadline, take the unions of
+their live masks and their clean masks separately. Each next sensor
+result filters the union exactly as filtering the individual histories
+and then taking their union. Thus a policy on that union works for
+every member, and any common policy must work on the union. Test each
+candidate group for **every** allowed map before minimizing the
+partition. Pairwise checks do not suffice: any pair of spent
+singletons from ranks 0, 1 and 2 can answer `ABCD` in one read,
+while all three together cannot.
+
+Run `cargo run --locked --offline --features experimental --example paid_read -- --carousel menu split`
+(or `old` or `join`). The [replay](../../examples/paid_read/carousel_menu.rs)
+enumerates actual routes, moves, stationary reads and holds on every
+compatible damage location. A verdict alone still serves the old map;
+at a new map it holds if the old journal is no longer available. A
+stale stamp or an undeclared map is refused. Journals, exact masks
+and the menu code all use the same trusted handoff context. With that
+context amortized over three ordered records, the one-bit labels use
+7 bytes versus 9 for byte-packed exact masks. Each separately framed
+label and tightly packed mask instead costs 6 bytes. A trusted direct
+rank fits in the same 6 bytes and settles every map, but needs a
+separate paid acquisition right. The small partition check is for
+this public menu and support, not arbitrary unknown histories.
+Check the literal decoder enumeration with `cargo test --locked --offline --features experimental --example paid_read carousel_menu`.
+
 ### What if a half-window can jump?
 
 **Eleven reads suffice at 128 ranks, against 67 sliding.** Keep the
