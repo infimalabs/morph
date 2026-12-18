@@ -147,10 +147,13 @@ impl Score {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Pending {
-    id: usize,
     order: Order,
     review: bool,
     truth: bool, // referee only, until delivery if permitted
+}
+
+fn due(id: usize) -> usize {
+    id + if id.is_multiple_of(2) { 1 } else { 3 }
 }
 
 // The host keeps pending labels and scores isolated from the controller.
@@ -179,26 +182,33 @@ impl Stream {
             if key.0 > now {
                 break;
             }
-            let Pending {
-                id,
-                order,
-                review,
-                truth,
-            } = self.pending.remove(&key).unwrap();
-            let phase = &mut self.phases[(id - 1) / PHASE];
-            phase.settled += 1;
-            phase.probes += u64::from(order.probe);
-            phase.switches += u64::from(order.switch);
-            phase.misses += u64::from(!review && truth);
-            phase.extra += u64::from(review && !truth);
-            if review != truth {
-                phase.last_error = phase.last_error.max((id - 1) % PHASE + 1);
-            }
-            if self.labels == Labels::All || order.probe {
-                self.desk.accept(id, truth);
-                if log {
-                    println!("  receipt {id} at {} truth={truth}", key.0);
-                }
+            self.receive(key.1, key.0, log);
+        }
+    }
+
+    fn receive(&mut self, id: usize, arrived: usize, log: bool) {
+        // The pending entry is spent once, even if redelivery has a new timestamp.
+        let Some(Pending {
+            order,
+            review,
+            truth,
+        }) = self.pending.remove(&(due(id), id))
+        else {
+            return;
+        };
+        let phase = &mut self.phases[(id - 1) / PHASE];
+        phase.settled += 1;
+        phase.probes += u64::from(order.probe);
+        phase.switches += u64::from(order.switch);
+        phase.misses += u64::from(!review && truth);
+        phase.extra += u64::from(review && !truth);
+        if review != truth {
+            phase.last_error = phase.last_error.max((id - 1) % PHASE + 1);
+        }
+        if self.labels == Labels::All || order.probe {
+            self.desk.accept(id, truth);
+            if log {
+                println!("  receipt {id} at {arrived} truth={truth}");
             }
         }
     }
@@ -219,11 +229,9 @@ impl Stream {
             );
         }
         let truth = referee(&jobs, at);
-        let due = id + if id.is_multiple_of(2) { 1 } else { 3 };
         self.pending.insert(
-            (due, id),
+            (due(id), id),
             Pending {
-                id,
                 order,
                 review,
                 truth,

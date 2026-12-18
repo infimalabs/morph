@@ -64,10 +64,6 @@ fn effort_only_delivered_evidence_can_retune() {
     assert_eq!(all.desk.latest, Some((4, false)));
     all.step(&quote, b'.', false);
     assert_eq!(all.desk.latest, Some((4, false)));
-    let before = all.clone();
-    all.desk.accept(4, false);
-    all.desk.accept(3, true);
-    assert_eq!(all, before);
 
     let mut a = Stream::new(Arm::Tune, Labels::All);
     let mut b = Stream::new(Arm::Tune, Labels::Audits);
@@ -105,5 +101,37 @@ fn effort_restart_preserves_next_probe_and_drained_score() {
             let bill = resumed.finish(false);
             assert_eq!((resumed, bill), replay(RETURN, Arm::Tune, labels));
         }
+    }
+}
+
+#[test]
+fn effort_duplicate_receipts_do_not_resettle_after_restart() {
+    let quote = Quote::train(PREFIX);
+    let id = 11; // First full-effort probe; its receipt carries both charges.
+    let arrived = 14;
+    for labels in [Labels::All, Labels::Audits] {
+        let mut stream = Stream::new(Arm::Tune, labels);
+        for (index, &event) in RETURN[..arrived].iter().enumerate() {
+            let order = stream.step(&quote, event, false);
+            if index + 1 == id {
+                assert!(order.probe && order.switch);
+            }
+        }
+        let mut ordinary = stream.clone();
+        stream.receive(id, arrived, false);
+        assert_eq!(stream, ordinary);
+
+        let mut resumed = stream.clone();
+        resumed.desk.credit = Credit::from_bits(stream.desk.credit.bits());
+        resumed.receive(id, arrived + 1, false);
+        assert_eq!(resumed, ordinary);
+        for &event in &RETURN[arrived..] {
+            assert_eq!(
+                resumed.step(&quote, event, false),
+                ordinary.step(&quote, event, false)
+            );
+        }
+        assert_eq!(resumed.finish(false), ordinary.finish(false));
+        assert_eq!(resumed, ordinary);
     }
 }
