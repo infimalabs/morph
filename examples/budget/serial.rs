@@ -3,11 +3,18 @@ use super::{Rule, Sharing, Zero};
 
 #[path = "alarm.rs"]
 pub(super) mod alarm;
+#[path = "frame_tune.rs"]
+pub(super) mod frame_tune;
 
 const END: u8 = 0x7e;
 const ESC: u8 = 0x7d;
 const MASK: u8 = 0x20;
 const HEADER: usize = 3; // stream ID, then a little-endian byte offset
+
+fn frame_bound(chunk: usize) -> usize {
+    // Fixed ID and terminator; the offset and payload may each double.
+    2 * (chunk + HEADER - 1) + 2
+}
 
 fn encode(wire: &mut Vec<u8>, id: usize, offset: u16, payload: &[u8]) {
     for byte in [id as u8]
@@ -95,12 +102,7 @@ impl<'a> Sender<'a> {
         if !(1..=max).contains(&chunk) || input.iter().any(|s| s.len() > max) {
             return Err("need a positive 16-bit chunk and 16-bit stream lengths");
         }
-        // Stream IDs 0 and 1 and the terminator each take one byte. The
-        // offset and payload may double. Check the common cap before picking.
-        let bound = (chunk + HEADER - 1)
-            .checked_mul(2)
-            .and_then(|n| n.checked_add(2))
-            .ok_or("frame bound overflow")?;
+        let bound = frame_bound(chunk);
         let rule = if bytes {
             Rule::Owed(bound as u64)
         } else {
