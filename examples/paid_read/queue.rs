@@ -8,7 +8,7 @@ use std::{
     io::{self, Write},
 };
 
-type Tick = u64;
+pub(super) type Tick = u64;
 type Id = u64;
 const OLD: Tick = 4;
 const WAIT: Tick = 2;
@@ -53,9 +53,15 @@ struct Coarse {
 type Key = (Coarse, Tap);
 
 #[derive(Clone, Copy)]
-struct Job {
-    submitted: Tick,
-    urgent: bool,
+pub(super) struct Job {
+    pub(super) submitted: Tick,
+    pub(super) urgent: bool,
+}
+
+impl Job {
+    pub(super) fn old_at(self, at: Tick) -> bool {
+        at.checked_sub(self.submitted).is_some_and(|age| age >= OLD)
+    }
 }
 
 fn coarse(jobs: &BTreeMap<Id, Job>, at: Tick) -> Coarse {
@@ -67,14 +73,14 @@ fn coarse(jobs: &BTreeMap<Id, Job>, at: Tick) -> Coarse {
 
 fn sample(jobs: &BTreeMap<Id, Job>, at: Tick, tap: Tap) -> u8 {
     u8::from(jobs.values().any(|j| match tap {
-        Tap::Age => at - j.submitted >= OLD,
+        Tap::Age => j.old_at(at),
         Tap::Priority => j.urgent,
     }))
 }
 
 // The referee sees actual jobs. Neither a tap nor the current truth enters the quote.
 fn referee(jobs: &BTreeMap<Id, Job>, at: Tick) -> bool {
-    jobs.values().any(|j| j.urgent && at - j.submitted >= OLD)
+    jobs.values().any(|j| j.urgent && j.old_at(at))
 }
 
 fn supported([no, yes]: [u64; 2]) -> Option<bool> {

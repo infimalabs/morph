@@ -1,5 +1,7 @@
 #[path = "paid_read/calibration.rs"]
 mod calibration;
+#[path = "paid_read/joint.rs"]
+mod joint;
 #[path = "paid_read/queue.rs"]
 mod queue;
 
@@ -98,7 +100,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         [mode] if mode == "--calibration" => calibration::demo(),
         [mode] if mode == "--queue" => queue::cli(None)?,
         [mode, path] if mode == "--queue" => queue::cli(Some(path))?,
-        _ => return Err("usage: paid_read [--queue [FILE|-] | --calibration]".into()),
+        [mode] if mode == "--joint-queue" => joint::cli(None)?,
+        [mode, path] if mode == "--joint-queue" => joint::cli(Some(path))?,
+        _ => {
+            return Err(
+                "usage: paid_read [--queue [FILE|-] | --joint-queue [FILE|-] | --calibration]"
+                    .into(),
+            );
+        }
     }
     Ok(())
 }
