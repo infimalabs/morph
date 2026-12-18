@@ -42,3 +42,61 @@ The reference was computed independently of Morph. For each nonzero binary64 cha
 Run `cargo test --locked --offline --test ordered_lookup_scale -- --nocapture`. The 30 [independent reference rows](../../../examples/ordered_lookup/scale_reference.txt) cover both orientations, endpoint neighbors on both sides of the old limits, the new ends and their inward neighbors, fractional wings, signed zeros and tiny normal and subnormal charges. The worst observed difference is one binary64 step each for log and factor, on both the shipped range and the wings (test allowance: eight steps). The test also checks the old log bits across 4,097 grid points and rejects the first values outside ±3, infinities and NaN. This is not an all-input rounding or monotonicity guarantee.
 
 On the old interval the solver takes `ln_1p` of the displacement: at $10^{-300}$ the log survives though the factor rounds to one, while at the smallest nonzero binary64 charge even the log vanishes. On the wings the computed root is far enough from one to take its log directly. Reciprocation negates that same log exactly; two independently rounded factors need not multiply to one.
+
+## Can prices hide every small failure?
+
+**Yes. Two truthful comparisons can fail on $2n+2$ histories and succeed
+on every proper subset**, for any $n\ge1$. Only the price changes from
+site to site. After the comparisons, choose one integer action legal for
+every history still possible. Minimize the largest bill over all replies;
+the second comparison is optional and may depend on the first.
+
+Order the histories $P,L_1,\ldots,L_n,C,R_1,\ldots,R_n$. The only tests
+ask whether the hidden rank is at or beyond a posted cut.
+
+| History | Legal actions | Cut just before it | Fee |
+| --- | --- | --- | --- |
+| $P$ | $-1$ only | — | — |
+| $L_i$ | $[-1,i-1]$ | $g_i$ | $i$ |
+| $C$ | $[0,n]$ | — | — |
+| $R_j$ | $[j,n]$ | $s_j$ | $n+1-j$ |
+
+**Follow the replies of $C$.** The pairs $(P,C)$ and $(L_h,R_h)$ for
+$1\le h\le n$ each have disjoint action sets. Until a comparison splits a
+pair, both members give the same replies as $C$, which lies between them
+or is an endpoint. Thus this *one path* must split every intact pair.
+A $g_i$ splits the first pair and the $i-1$ pairs with $h<i$; an $s_j$
+splits only the $n+1-j$ pairs with $h\ge j$. Neither can discharge more
+obligations than its fee. This works in either order, even with more
+comparisons. If $C$ is absent, follow its hypothetical replies up to a
+leaf or the first empty branch: no intact unsplit pair can remain there.
+Up to and including that last comparison a real history incurs the bill.
+
+The exact price is **$n+1$**: use $g_i,s_i$ in either order, stopping on
+the outer branch. Left, middle and right admit $-1,i-1,n$ respectively.
+Delete any one row **without moving or repricing any cut**. Exactly one
+obligation disappears and price **$n$** suffices:
+
+* Without $P$ or $C$, use $s_1$. The left accepts $0$ or $-1$ respectively,
+  and the right accepts $n$.
+* Without $L_i$ or $R_i$, use $g_i$ and, on its right, $s_{i+1}$.
+  The middle now accepts $i$ or $i-1$ respectively. At $i=n$ omit the
+  second test; that middle extends to the end.
+
+So a budget of $n$ fails only on the full set. At $n=3$ without $L_1$,
+$g_1$ and $g_2$ even induce the **same split**. On the right both need
+at least the price of $s_2$, namely two. The totals are three and four:
+moving the first cut right can lose a feasible right branch. At a flat
+unit fee both totals are two.
+
+**Charge for travel too.** Start at rank zero ($P$), put each cut at
+its row's original rank, pay one per edge and multiply every fee by
+$M=2n+2$. The terminal action is still free. Each deletion policy above
+moves only forward, at most $M-1$ edges, so budget $Mn+M-1$ suffices.
+The full set needs at least $M(n+1)$ in fees alone. Its cheapest trip
+visits $g_1$ then $s_1$, reaching rank $n+2$, the first possible right
+cut. Reversing those tests adds $n+1$ edges on the middle branch.
+
+The [policy replay](../../../tests/research_witnesses/probe_tariff.rs)
+tries every first cut, independent continuations and immediate action:
+`cargo test --locked --offline --test research_witnesses probe_tariff`.
