@@ -1,7 +1,10 @@
 //! Byte stuffing and ordered receipt checks shared by the two example links.
-pub(super) const END: u8 = 0x7e;
-pub(super) const ESC: u8 = 0x7d;
-const MASK: u8 = 0x20;
+#[path = "../support/stuffed_frame.rs"]
+mod stuffed_frame;
+use stuffed_frame::octet;
+
+pub(super) const END: u8 = stuffed_frame::END;
+pub(super) const ESC: u8 = stuffed_frame::ESC;
 pub(super) const HEADER: usize = 3; // stream ID, then a little-endian byte offset
 
 pub(super) fn frame_bound(chunk: usize) -> usize {
@@ -10,31 +13,13 @@ pub(super) fn frame_bound(chunk: usize) -> usize {
 }
 
 pub(super) fn encode(wire: &mut Vec<u8>, id: usize, offset: u16, payload: &[u8]) {
-    for byte in [id as u8]
-        .into_iter()
-        .chain(offset.to_le_bytes())
-        .chain(payload.iter().copied())
-    {
-        match byte {
-            END | ESC => wire.extend([ESC, byte ^ MASK]),
-            _ => wire.push(byte),
-        }
-    }
-    wire.push(END);
-}
-
-fn octet(body: &mut &[u8]) -> Result<u8, &'static str> {
-    let (&byte, rest) = body.split_first().ok_or("short frame")?;
-    *body = rest;
-    if byte != ESC {
-        return Ok(byte);
-    }
-    let (&escaped, rest) = body.split_first().ok_or("dangling escape")?;
-    *body = rest;
-    match escaped ^ MASK {
-        byte @ (END | ESC) => Ok(byte),
-        _ => Err("bad escape"),
-    }
+    stuffed_frame::encode(
+        wire,
+        [id as u8]
+            .into_iter()
+            .chain(offset.to_le_bytes())
+            .chain(payload.iter().copied()),
+    );
 }
 
 // Only a complete, in-order frame advances the input or either output.

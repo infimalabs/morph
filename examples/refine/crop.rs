@@ -11,6 +11,8 @@ use std::{
 
 #[path = "crop_replay.rs"]
 mod replay;
+#[path = "crop_series.rs"]
+mod series;
 
 const SIDE: usize = 8;
 const AREA: usize = SIDE * SIDE;
@@ -20,7 +22,7 @@ const HEADER: usize = 1 + size_of::<u64>();
 const SUMMARY: usize = HEADER + TILES * size_of::<u16>();
 const REQUEST: usize = HEADER + 1;
 const TILE: usize = REQUEST + AREA;
-const USAGE: &str = "usage: refine --crop encode STAMP | tile STAMP INDEX | ask STAMP X Y WIDTH HEIGHT LIMIT DEADLINE RIGHTS SUMMARY [ARRIVAL FILE]... | demo";
+const USAGE: &str = "usage: refine --crop encode STAMP | tile STAMP INDEX | ask STAMP X Y WIDTH HEIGHT LIMIT DEADLINE RIGHTS SUMMARY [ARRIVAL FILE]... | demo | series [QUERY_TAPE]";
 const ENDS: [u64; TILES] = {
     let mut ends = [0; TILES];
     let mut tile = 0;
@@ -163,7 +165,11 @@ fn inspect(
     if receipt.arrival <= issue {
         return Err(Refusal::BeforeIssue);
     }
-    let bytes = &receipt.bytes;
+    let payload = admit(&receipt.bytes, archive, tile)?;
+    Ok(project(payload, mask))
+}
+
+fn admit<'a>(bytes: &'a [u8], archive: &Archive, tile: usize) -> Result<&'a [u8; AREA], Refusal> {
     if bytes.len() != TILE || bytes[0] != b'T' {
         return Err(Refusal::Malformed);
     }
@@ -173,19 +179,24 @@ fn inspect(
     if usize::from(bytes[HEADER]) != tile {
         return Err(Refusal::Address);
     }
-    let payload = &bytes[REQUEST..];
+    let payload: &[u8; AREA] = bytes[REQUEST..].try_into().unwrap();
     if payload.iter().copied().map(u16::from).sum::<u16>() != archive.sums[tile] {
         return Err(Refusal::Sum);
     }
+    Ok(payload)
+}
+
+fn project(payload: &[u8; AREA], mask: u64) -> u32 {
     let mut mask = mask;
     let mut sum = 0;
     while mask != 0 {
         sum += u32::from(payload[mask.trailing_zeros() as usize]);
         mask &= mask - 1;
     }
-    Ok(sum)
+    sum
 }
 
+#[derive(Clone, Copy)]
 struct Query {
     rect: Rect,
     threshold: u32,
@@ -339,6 +350,9 @@ pub(super) fn run(mut args: impl Iterator<Item = OsString>) -> Fallible<()> {
             return Err(USAGE.into());
         }
         return replay::demo();
+    }
+    if mode == "series" {
+        return series::run(args);
     }
     let stamp = number(args.next().ok_or(USAGE)?)?;
     match mode.to_str() {

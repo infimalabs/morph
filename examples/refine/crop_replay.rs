@@ -26,7 +26,7 @@ fn fixture() -> [u8; N] {
     image
 }
 
-fn direct(image: &[u8; N], r: Rect) -> u32 {
+pub(super) fn direct(image: &[u8; N], r: Rect) -> u32 {
     image
         .chunks_exact(W)
         .skip(r.y)
@@ -37,10 +37,10 @@ fn direct(image: &[u8; N], r: Rect) -> u32 {
         .sum()
 }
 
-fn raw_crop(image: &[u8; N], r: Rect) -> Vec<u8> {
+pub(super) fn raw_crop(image: &[u8; N], stamp: u64, r: Rect) -> Vec<u8> {
     const RECT_BYTES: usize = 4;
     let mut frame = vec![0; HEADER + RECT_BYTES];
-    header(b'C', STAMP, &mut frame);
+    header(b'C', stamp, &mut frame);
     frame[HEADER..].copy_from_slice(&[r.x as u8, r.y as u8, r.w as u8, r.h as u8]);
     for y in r.y..r.y + r.h {
         let start = y * W + r.x;
@@ -85,7 +85,7 @@ fn compare(name: &str, image: &[u8; N], crops: impl IntoIterator<Item = Rect>) -
         // Same retained stamped source, all pixels authorized, one tick per
         // request/response. Raw crop uses its own row-major payload. A full
         // plane is shared by all queries in the workload, as is the summary.
-        let raw = raw_crop(image, rect);
+        let raw = raw_crop(image, STAMP, rect);
         let address = HEADER + 4;
         let raw_total: u32 = raw[address..].iter().copied().map(u32::from).sum();
         assert_eq!(raw_total, truth);
