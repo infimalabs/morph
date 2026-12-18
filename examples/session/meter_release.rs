@@ -4,6 +4,9 @@ use super::{EPOCH, MENU, SOURCE, bins, readings};
 #[cfg(test)]
 #[path = "meter_disclosure_tests.rs"]
 mod disclosure_tests;
+#[cfg(test)]
+#[path = "meter_release_labels.rs"]
+mod labels;
 #[path = "meter_release_replay.rs"]
 mod replay;
 #[path = "../support/stuffed_frame.rs"]

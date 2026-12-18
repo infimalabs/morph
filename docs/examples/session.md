@@ -390,6 +390,48 @@ A steady `sum ≥ 6` needs no request after that opening. The separately
 authorized native frame is a transport price reference, not an option
 for the answer-only client.
 
+### When must a public checkpoint keep different records together?
+
+If every answer to every allowed late question has exactly \(k\) possible
+records, a public checkpoint cannot split any answer class. After a
+label, a question and its exact answer become visible, the transcript
+can only narrow that class. Any visible transcript that leaves out one
+member falls below \(k\). Overlapping classes therefore force the same
+label throughout their connected component. With random labels it is
+the set of **possible** labels that must agree, not their probabilities.
+Count distinct secrets, not occurrences of a record. A class larger
+than \(k\) can split: for \(k=2\), a four-record class can contribute two
+records to each of two labels.
+
+The components say what must stay together, not what the receiver can
+answer. Try blocks made of whole components. For each question, check
+whether the receiver can answer on that block without splitting any of
+its answer classes at a visible probe or reply. A fixed public probe
+whose reply is already known buys nothing in this replay. With binary
+answers and binary probes, the first probe with two possible replies
+must already distinguish the two answers. Among the blocks that pass
+every question, find a smallest partition of the opening support.
+
+For the four bit pairs, opening labels precede one public choice of
+`x` or `x XOR y`. Each answer has two possible pairs; the two partitions
+overlap and force a constant label. One coordinate cannot answer XOR,
+and two public coordinates identify the pair. A native XOR probe next
+to the `x` probe works. Computing XOR privately and exposing only its
+result has the same observable support; making both coordinates
+public does not. If the question is known before sealing, its answer
+itself is a valid two-label checkpoint. These are different observation
+rights, not a promise about wire cost or privacy against outside
+information. Only one question is asked per opening.
+
+The [offline check](../../examples/session/meter_release_labels.rs)
+enumerates literal label partitions and public probe trees on small
+balanced menus, including a disconnected case that needs two labels
+and a constant answer that needs no probe:
+
+```sh
+cargo test --locked --offline --features experimental --example session meter_release_labels
+```
+
 ### Can a public label help without identifying the record?
 
 **Five records suffice for private random choices to beat every fixed
