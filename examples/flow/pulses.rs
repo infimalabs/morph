@@ -3,6 +3,10 @@ use super::{Credit, grant, rate};
 use morph::{credit::serve, partition::Partition};
 use std::ffi::OsString;
 
+#[path = "pulse_meter.rs"]
+mod meter;
+pub(super) use meter::run as run_meter;
+
 const LIMIT: usize = 256; // Print the whole tape, including the end gaps.
 const USAGE: &str = "flow --pulses START END TICKS:OUTER:INNER ... (shares in quarters)";
 
@@ -37,6 +41,7 @@ impl Run {
     }
 }
 
+#[derive(Clone)]
 struct Divider {
     run: usize,
     within: usize,
@@ -54,20 +59,24 @@ impl Divider {
         }
     }
 
+    fn paint(&mut self, run: Run, tape: &mut [u8]) {
+        let (outer, inner) = (rate(64 * run.outer), rate(64 * run.inner));
+        for mask in tape {
+            *mask = if grant(&mut self.parent, 1, outer) == 0 {
+                4
+            } else if grant(&mut self.child, 1, inner) == 1 {
+                1
+            } else {
+                2
+            };
+        }
+    }
+
     fn fill(&mut self, runs: &[Run], mut tape: &mut [u8]) {
         while !tape.is_empty() {
             let r = runs[self.run];
-            let (outer, inner) = (rate(64 * r.outer), rate(64 * r.inner));
             let n = tape.len().min(r.ticks - self.within);
-            for mask in &mut tape[..n] {
-                *mask = if grant(&mut self.parent, 1, outer) == 0 {
-                    4
-                } else if grant(&mut self.child, 1, inner) == 1 {
-                    1
-                } else {
-                    2
-                };
-            }
+            self.paint(r, &mut tape[..n]);
             tape = &mut tape[n..];
             self.within += n;
             if self.within == r.ticks {
