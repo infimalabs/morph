@@ -1,6 +1,9 @@
 //! One false report; offers and the issuer's credit stay intact.
 use super::{Credit, cell_width, grid_share};
 
+#[path = "balanced_tapes.rs"]
+mod balanced_tapes;
+
 const N: usize = 128;
 const FIRST: usize = 16;
 const ADVANCE: usize = 3 * N / FIRST;
