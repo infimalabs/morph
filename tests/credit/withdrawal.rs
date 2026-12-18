@@ -1,5 +1,6 @@
 //! Compare labelled receipts with replay after withdrawing a subset of offers.
 use morph::credit::{Credit, Share};
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct Span {
@@ -34,6 +35,32 @@ impl Span {
     }
 }
 
+// One ordered source range. Unlike Span, addition must not count retries.
+#[derive(Default)]
+struct Crossings {
+    next: usize,
+    jumps: BTreeMap<u64, isize>,
+}
+
+impl Crossings {
+    fn append(&mut self, label: usize, b: u64, end: u64) -> bool {
+        if label != self.next {
+            return false;
+        }
+        self.next += 1;
+        if b != end {
+            *self.jumps.entry(b.min(end)).or_default() += 1;
+            *self.jumps.entry(b.max(end)).or_default() -= 1;
+        }
+        true
+    }
+
+    fn count(&self, d: u64) -> usize {
+        let sum: isize = self.jumps.range(..d).map(|(_, change)| change).sum();
+        sum.try_into().unwrap()
+    }
+}
+
 #[derive(Debug, PartialEq)]
 struct Settlement {
     before_withdrawal: Credit,
@@ -55,7 +82,8 @@ fn compare<const N: usize>(
     let mut run = Span::default();
     let mut run_start = live.bits();
     let mut run_delta = 0i128;
-    let mut run_changed = false;
+    let mut crossings = Crossings::default();
+    let mut prior_changes = 0;
     let mut changed = 0;
     for (label, &(n, p)) in offers.iter().enumerate() {
         let b = live.bits();
@@ -67,10 +95,14 @@ fn compare<const N: usize>(
             run = Span::default();
             run_start = live.bits();
             run_delta = 0;
-            run_changed = false;
+            crossings.jumps.clear();
+            crossings.next = label + 1;
+            prior_changes = changed;
             continue;
         }
 
+        assert!(crossings.append(label, b, live.bits()));
+        let predicted = crossings.count(d);
         let (expected, next) = omitted.grant(n, p);
         omitted = next;
         receipts[label] = Some(expected);
@@ -83,7 +115,8 @@ fn compare<const N: usize>(
         let receipt = Span::between(b, live.bits());
         assert_eq!(receipt.conflicts(d, true), Some(paid != expected));
         changed += usize::from(paid != expected);
-        run_changed |= paid != expected;
+        assert_eq!(prior_changes + predicted, changed);
+        let run_changed = predicted != 0;
         run = run.join(receipt);
         assert_eq!(run.conflicts(d, true), Some(run_changed));
         if let Some(early) = run.conflicts(d, false) {
@@ -261,4 +294,90 @@ fn local_and_joined_spans_predict_omission_across_offer_orders() {
             }
         }
     }
+}
+
+#[test]
+fn equal_boundary_histograms_can_hide_different_reissue_counts() {
+    let half = Share::of(1, 1).unwrap();
+    let alternating = [half; 4];
+    let paused = [Share::NOTHING, half, Share::ALL, half];
+    let record = |survivors: [Share; 4], expected| {
+        let mut offers = [(1, half); 5];
+        let mut boundaries = [0; 5];
+        let mut word = Credit::EVEN.grant(1, half).1;
+        boundaries[0] = word.bits();
+        let mut span = Span::default();
+        let mut crossings = Crossings::default();
+        let d = Credit::EVEN.bits();
+        for (i, p) in survivors.into_iter().enumerate() {
+            offers[i + 1] = (1, p);
+            let b = word.bits();
+            word = word.grant(1, p).1;
+            boundaries[i + 1] = word.bits();
+            span = span.join(Span::between(b, word.bits()));
+            assert!(crossings.append(i, b, word.bits()));
+            assert!(!crossings.append(i, b, word.bits()));
+        }
+        assert_eq!(span.conflicts(d, true), Some(true));
+        assert_eq!(crossings.count(d), expected);
+        assert_eq!(boundaries[0], boundaries[4]); // zero net change
+        let (net, changed, _) = compare(&offers, 1);
+        assert_eq!(changed, expected);
+        boundaries.sort_unstable();
+        (net, boundaries, span)
+    };
+    assert_eq!(record(alternating, 4), record(paused, 2));
+}
+
+#[test]
+fn all_shift_counts_recover_the_excursion_multiset_but_not_its_order() {
+    // Three excursions on an eighth grid embedded in the real credit word.
+    const STEP: u64 = 1 << 61;
+    let mut profiles = BTreeSet::new();
+    let mut order_witness = BTreeSet::new();
+    for code in 0..7_u64.pow(3) {
+        let mut heights = [0, 1, 2].map(|i| 1 + code / 7_u64.pow(i) % 7);
+        let offers = heights.map(|x| [x, 8 - x].map(|w| Share::of(w, 8 - w).unwrap()));
+        let mut crossings = Crossings::default();
+        let mut live = Credit::from_bits(0);
+        let mut paid = [0; 6];
+        for (i, &p) in offers.as_flattened().iter().enumerate() {
+            let b = live.bits();
+            (paid[i], live) = live.grant(1, p);
+            assert!(crossings.append(i, b, live.bits()));
+        }
+        assert_eq!(paid, [0, 1, 0, 1, 0, 1]);
+        assert_eq!(live.bits(), 0);
+        heights.sort_unstable();
+        let counts = std::array::from_fn::<_, 8, _>(|k| {
+            let d = k as u64 * STEP;
+            let mut shifted = Credit::from_bits(d.wrapping_neg());
+            let mut mask = 0_u8;
+            for (i, &p) in offers.as_flattened().iter().enumerate() {
+                let (new, next) = shifted.grant(1, p);
+                shifted = next;
+                if new != paid[i] {
+                    mask |= 1 << i;
+                }
+            }
+            let count = crossings.count(d);
+            assert_eq!(count, mask.count_ones() as usize);
+            if k == 4 && heights == [2, 4, 6] {
+                order_witness.insert(mask);
+            }
+            count
+        });
+        assert_eq!(counts[0], 0);
+        for k in 1..=7 {
+            let next = counts.get(k + 1).copied().unwrap_or(0);
+            let copies = heights.iter().filter(|&&x| x == k as u64).count();
+            assert_eq!(counts[k] - next, 2 * copies);
+        }
+        profiles.insert(counts);
+    }
+    assert_eq!(profiles.len(), 9 * 8 * 7 / 6); // choose(7 + 3 - 1, 3)
+    assert_eq!(
+        order_witness,
+        BTreeSet::from([0b111100, 0b110011, 0b001111])
+    );
 }

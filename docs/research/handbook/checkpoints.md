@@ -1135,4 +1135,37 @@ Start each run with `(0, 0)` and merge `(!minimum, maximum)` by taking the large
 
 **Split at withdrawals.** From even credit, `NOTHING, half, NOTHING` on single units puts the two idle reports at $D/2$ and $0$. Joining across the omitted half would signal a conflict at $D/2$, yet both grants stay zero. The host supplies run membership and completeness; the two extrema do not establish an epoch, snapshot or order.
 
-[Replay the labelled orders](../../../tests/credit/withdrawal.rs) with `cargo test --locked --offline --test credit_handbook withdrawal`.
+### How many receipts would need reissue?
+
+Keep the same order and split at each withdrawal. For each surviving
+edge $b\to b'$ add $+1$ at its smaller word and $-1$ at its larger
+word in a signed histogram. Sum entries **strictly below** the run's
+shift $d$. Each edge contributes one exactly for
+$\min(b,b')<d\le\max(b,b')$, including wraps and excluding self-loops.
+Add the counts across runs. Unlike the extrema alarm, addition requires
+disjoint reports or deduplication by source and range.
+
+From `EVEN`, withdraw a leading half before four more one-unit halves,
+or before `NOTHING, half, ALL, half`. With $H=D/2$, the original
+survivor boundaries are respectively `0,H,0,H,0` and `0,0,H,H,0`.
+Even their word frequencies agree. At $d=H$ both alarms fire and the
+endpoint marks give zero net change. But four receipts change versus two.
+
+**What does an exact quote have to retain?** Start at word zero and
+take $m$ pairs of one-unit offers with numerators $(x,D-x)$,
+$1\le x<D$. Each pays `BA` and returns to zero. At a later supplied
+shift $1\le d<D$, both receipts in a pair change iff $x\ge d$. Thus
+
+$$C(d)=2\#\{i:x_i\ge d\},\qquad
+\operatorname{multiplicity}(x)=\frac{C(x)-C(x+1)}2,$$
+
+where $C(D)=0$ and zero shift also changes nothing. So even given all
+old winners, a record answering every shift without the tape needs
+exactly $\binom{m+D-2}{m}$ labels on this family: one per multiset
+of heights. This counts possible records, not the work of encoding or
+replay. Permuting the pairs preserves every quote but can change which
+labels need correction. To name them, keep labelled edges or replay;
+none of these summaries authorizes reversing delivered service.
+
+[Replay](../../../tests/credit/withdrawal.rs) all three questions with
+`cargo test --locked --offline --test credit_handbook withdrawal`.
