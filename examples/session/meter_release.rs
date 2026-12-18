@@ -7,6 +7,9 @@ mod disclosure_tests;
 #[cfg(test)]
 #[path = "meter_release_labels.rs"]
 mod labels;
+#[cfg(test)]
+#[path = "meter_release_removals.rs"]
+mod removals;
 #[path = "meter_release_replay.rs"]
 mod replay;
 #[path = "../support/stuffed_frame.rs"]
