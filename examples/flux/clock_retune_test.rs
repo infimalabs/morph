@@ -85,15 +85,21 @@ fn retune_during_drawdown_keeps_the_inherited_crew_and_ignores_future_arrivals()
     let mut release = Did::default();
     live.advance(jobs[2], tariff, &mut release);
     assert_eq!((live.pool.held, release.stopped), (16, 15));
+    // The manual advance preserves its release receipt; restore the full
+    // training prefix's review boundary before comparing decisions.
+    live.due = TRAIN;
 
     let (spare, _) = live.physical_choice(tariff);
     assert_eq!(live.pool.held, 16);
     let mut changed_future = jobs;
-    changed_future[3] = MAX_ARRIVALS;
+    changed_future[TRAIN] = MAX_ARRIVALS;
     for choice in [Choice::Physical, Choice::Shadow] {
-        let first = play(&jobs, tariff, choice, live.clone()).first;
+        let first = play(&jobs, tariff, choice, live.clone())
+            .first
+            .expect("opening review");
+        assert_eq!(first.0, TRAIN);
         let changed = play(&changed_future, tariff, choice, live.clone()).first;
-        assert_eq!(first, changed);
+        assert_eq!(changed, Some(first));
     }
     live.review(spare);
     live.advance(0, tariff, &mut release);
