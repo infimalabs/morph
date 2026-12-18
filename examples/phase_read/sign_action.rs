@@ -31,32 +31,22 @@ impl Ray {
 #[derive(Clone, Copy)]
 enum Menu {
     Plane,
-    Wedge(Ray, Ray), // Counterclockwise, strictly less than a half turn.
-    Axes,            // Two rays, not their convex cone.
+    Wedge(Ray, Ray),          // Counterclockwise, strictly less than a half turn.
+    Discrete(&'static [Ray]), // No directions between mounts.
 }
 
 const X: Ray = Ray(1, 0);
 const Y: Ray = Ray(0, 1);
 const QUADRANT: Menu = Menu::Wedge(X, Y);
+const AXES: Menu = Menu::Discrete(&[X, Y]);
 const POS: i64 = 1;
 const NEG: i64 = -1;
 
-impl Menu {
-    fn allows(self, ray: Ray) -> bool {
-        ray.dot(ray) != 0
-            && match self {
-                Self::Plane => true,
-                Self::Wedge(lo, hi) if lo == hi => lo.cross(ray) == 0 && lo.dot(ray) > 0,
-                Self::Wedge(lo, hi) => lo.cross(ray) >= 0 && ray.cross(hi) >= 0,
-                Self::Axes => (ray.0 > 0 && ray.1 == 0) || (ray.1 > 0 && ray.0 == 0),
-            }
-    }
-
-    fn boundaries(self) -> [Ray; 2] {
-        match self {
-            Self::Wedge(lo, hi) => [lo, hi],
-            Self::Plane | Self::Axes => [X, Y],
-        }
+fn in_wedge(ray: Ray, lo: Ray, hi: Ray) -> bool {
+    if lo == hi {
+        lo.cross(ray) == 0 && lo.dot(ray) > 0
+    } else {
+        lo.cross(ray) >= 0 && ray.cross(hi) >= 0
     }
 }
 
@@ -100,7 +90,7 @@ impl View {
 fn positive_margin(scenes: &[Scene], menu: Menu, polarity: i64) -> Option<View> {
     let mut best: Option<View> = None;
     let mut consider = |ray: Ray| {
-        if !menu.allows(ray) {
+        if ray == Ray(0, 0) || matches!(menu, Menu::Wedge(lo, hi) if !in_wedge(ray, lo, hi)) {
             return;
         }
         let projection = scenes
@@ -124,8 +114,13 @@ fn positive_margin(scenes: &[Scene], menu: Menu, polarity: i64) -> Option<View> 
             best = Some(next);
         }
     };
-    for edge in menu.boundaries() {
-        consider(edge);
+    match menu {
+        Menu::Plane => {}
+        Menu::Wedge(lo, hi) => [lo, hi].into_iter().for_each(&mut consider),
+        Menu::Discrete(mounts) => {
+            mounts.iter().copied().for_each(consider);
+            return best;
+        }
     }
     for (i, &scene) in scenes.iter().enumerate() {
         let signed = scene.signed(polarity);
@@ -199,6 +194,7 @@ const TRIANGLE: [Scene; 3] = [
 ];
 const PERTURBED: [Scene; 3] = [TRIANGLE[0], TRIANGLE[1], Scene(Ray(-1, 1), NEG)];
 const AXIS_CASE: [Scene; 2] = [Scene(X, POS), Scene(Y.scale(NEG), NEG)];
+const INVERTED: [Scene; 2] = [Scene(Ray(-1, 0), POS), Scene(Y, NEG)];
 
 pub(super) fn demo() {
     println!(
@@ -222,7 +218,7 @@ pub(super) fn demo() {
     println!(
         "convex quadrant vs axes only: {:?} vs {:?}",
         steer(&AXIS_CASE, QUADRANT, QUARTER, false),
-        steer(&AXIS_CASE, Menu::Axes, QUARTER, false)
+        steer(&AXIS_CASE, AXES, QUARTER, false)
     );
     let fixed = positive_margin(&AXIS_CASE, Menu::Wedge(Ray(1, 1), Ray(1, 1)), POS).unwrap();
     println!(
@@ -230,4 +226,12 @@ pub(super) fn demo() {
         issue(AXIS_CASE[0], fixed, -0.25, 2, false)
     );
     println!("only one chute remains: {:?}", constant(&AXIS_CASE[..1]));
+    let inverted = steer(&INVERTED, QUADRANT, QUARTER, true).unwrap();
+    println!(
+        "wired vs free polarity: {:?} vs {}; action with 1 vs 2 slots: {:?} vs {:?}",
+        steer(&INVERTED, QUADRANT, QUARTER, false),
+        inverted.polarity,
+        issue(INVERTED[0], inverted, 0.25, 1, true),
+        issue(INVERTED[0], inverted, 0.25, 2, true),
+    );
 }
