@@ -672,9 +672,38 @@ The preset finishes in twelve and meets a common cutoff of twelve;
 the last corrective reply on the contingent word misses it. These
 are declared slot prices, not measured delivery times.
 
-The [one-lie replay](../../../src/polynomial/noisy_coordinate_tests.rs)
-searches literal fixed words and adaptive subtrees on small cubes
-and groups the observed transcripts with spare coordinates.
+**One shared turnaround attains the optimal read count for every
+$t$.** Send $t+1$ reads per coordinate in one fixed batch. Take
+majorities, breaking ties either way. Let $m_i$ count minority votes
+and $M=\sum_i m_i\le t$. Reversing bit $i$ costs
+$M+t+1-2m_i$ disagreements. Thus only a bit with $2m_i>M$ can still
+vary: changing any other bits as well never reduces that cost. There
+is at most one such bit.
+
+If it exists, the other coordinates have spent exactly $M-m_i$ lies.
+Request $t-2(M-m_i)$ further reads of bit $i$ in one batch. Including
+the first votes, that gives $2(t-M+m_i)+1$ votes there, enough for a
+strict majority. No follow-up is needed otherwise. This uses at most
+$(t+1)d+t$ reads, matching the lower bound.
+
+If a batch must finish before spending $w$ idle slots to issue the next
+batch, the optimal worst elapsed time is
+
+$$\min\{(2t+1)d,\ (t+1)d+t+w\}.$$
+
+Charge one slot per reply, no wait for final decoding and no overlap.
+A first batch shorter than the preset bound needs a second on some
+path. The longest read path then also uses a second batch, so it pays
+at least one wait on top of the adaptive lower bound. Batching beats
+the preset exactly for $w<t(d-1)$. With four bits, one lie and one
+wait slot, it finishes in ten even on the late mismatch. Serial
+confirmation wins on a first-pair mismatch in seven; the preset wins
+against both worst cases at four wait slots.
+
+The [replay](../../../src/polynomial/noisy_coordinate_tests.rs)
+searches literal one-lie words and adaptive subtrees on small cubes,
+counts distinct openings with spare coordinates, and enumerates
+fault patterns through $t=3$ for the batched reader.
 Run `cargo test --locked --offline -p morph --lib noisy_coordinate`.
 
 ### When does feedback shorten a restoring diagnosis?
