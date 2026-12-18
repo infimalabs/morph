@@ -230,6 +230,48 @@ cycle even after the current split becomes `0 + 2`. Reject the mixed
 epoch before testing any cycles. Arithmetic cannot recover a stamp.
 Run `cargo test --locked --offline --features experimental --example atlas source_faults`.
 
+#### Can the desk settle a charge without knowing the total?
+
+**Yes.** The meter's possible increments are $(x,7,p,0,b)$, with
+$x,b\in\{0,1\}$ and $p\in\{0,2\}$. After reading $[2,3)$, the desk
+must decide whether $[1,5)$ reached nine. The total is $7+p+b$.
+Only the pulse $p$ matters for this charge.
+
+Buy $[0,3)$ and $[1,4)$ from two more independent sources. Each of
+$p$, $x+7+p$ and $7+p$ distinguishes the two pulses. With one possible
+bad source the replies `(0,10,9)` leave totals **nine and ten**.
+Charge at nine, but hold if the tariff changes to ten. No report saw
+$b$. Copying a route or missing the last reply can leave even the
+first decision open.
+
+For any finite support and fixed delivered reports, compare worlds
+with **different actions**. Count the sources on which their honest
+payload vectors differ. The action survives $t$ arbitrary source
+replacements exactly when every such pair differs on more than $2t$
+sources. Otherwise split their differing sources into two sets of at
+most $t$ each and take one world's replies on each set: either world
+could have sent the result. Conversely, two explanations of the same
+replies agree outside their combined fault sets. For a particular
+delivery, keep all fitting totals after each allowed source omission.
+No fits means inconsistent evidence; conflicting actions mean hold.
+
+The [meter replay](../../../examples/atlas/report_bank/tariff.rs)
+uses seven bytes per receipt: meter, epoch, acquisition, source, start,
+stop and sum. Only the last byte can be wrong. The desk trusts the
+other fields and its arrival clock. The opening arrives at tick six;
+follow-ups must arrive by eight. All requests pay the bank fee even
+if late. The three receipts cost four and 21 bytes. The exact bank
+reuses the opening and buys the rest of its signed paths. When permitted,
+the desk can instead prepay eight for one trusted window before learning
+the threshold. That beats a hold costing twelve at the tighter tariff.
+With a hold cost of one, keeping just the opening costs three including
+the hold. Bytes are reported separately, not priced as fees.
+
+```sh
+cargo run --locked --offline --features experimental --example atlas -- --report-bank
+cargo test --locked --offline --features experimental --example atlas report_bank_tariff
+```
+
 #### When does adaptive reading lower the worst fee?
 
 **For \(n\ge1\) independently varying cells, unit-fee singleton
