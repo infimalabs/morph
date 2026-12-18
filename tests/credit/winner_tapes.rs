@@ -1,6 +1,17 @@
 //! Identify the opening from a fixed tape of one-unit grants and damaged reports.
 use morph::credit::{Credit, Share};
 
+#[path = "adaptive_tapes.rs"]
+mod adaptive_tapes;
+
+fn cell_width(n: usize) -> u64 {
+    ((1_u128 << 64) / n as u128) as u64
+}
+
+fn grid_share(n: usize, p: usize) -> Share {
+    Share::of(p as u64, (n - p) as u64).unwrap()
+}
+
 struct Tape {
     cuts: Vec<usize>,
     words: Vec<Vec<bool>>,
@@ -8,13 +19,13 @@ struct Tape {
 
 impl Tape {
     fn replay(n: usize, steps: &[usize]) -> Self {
-        let width = ((1_u128 << 64) / n as u128) as u64;
+        let width = cell_width(n);
         let mut cuts = Vec::with_capacity(steps.len() + 1);
         let mut shares = Vec::with_capacity(steps.len());
         cuts.push(0);
         for &p in steps {
             cuts.push((cuts.last().unwrap() + n - p) % n);
-            shares.push(Share::of(p as u64, (n - p) as u64).unwrap());
+            shares.push(grid_share(n, p));
         }
         let end_cut = *cuts.last().unwrap();
         let words = (0..n)
