@@ -61,6 +61,56 @@ desk from its retained journal without inspecting the queue again.
 The last 16 audits for the same coarse report and tap are a calibration
 window, not proof that unobserved outcomes cannot occur.
 
+### When should the desk inspect more often?
+
+**A quarter-rate patrol can discover a burst that a silent desk cannot.**
+In this separate binary decision, each request presents one job aged
+less than eight ticks. A review is needed if that job is old **and**
+urgent. The desk can buy a priority bit. Without a timely positive
+it takes no action; that is a default, not evidence of youth. The host
+charges eight per miss, two per unnecessary review, one per attempt
+and two per change of the effort setting after startup.
+
+```sh
+cargo run --quiet --locked --offline --features experimental --example paid_read -- --effort
+cargo run --quiet --locked --offline --features experimental --example paid_read -- --effort '........++++++++........'
+```
+
+Edit the 24 snapshots: `.` old normal, `+` old urgent, `?` young
+urgent, `x` old urgent with a late priority reply if bought. Each new
+job replaces the last. The coarse count and age band never distinguish
+them. Four previously audited timely jobs `...+` supply the same fixed
+quote to all policies: always skipping would cost eight, always reviewing
+six, buying four. The priority bit settled the action on that prefix;
+`?` breaks that association. Never use an unbought reply for calibration.
+
+Compare no reads, the prefix choice, a quarter-rate patrol and a tuner.
+The tuner starts on patrol, asks every time after a positive settled
+label, and returns to patrol after a negative one. The newest labelled
+**request** wins: odd IDs settle three requests later and even IDs one
+later. Compare independent labels on every request with labels only on
+attempts. The scorer scans every job in both cases. There is no charge
+for these host-provided labels. `Credit` carries fractional effort; a
+separate cap stops purchases after twelve attempts, including exploration.
+Settings still cost money to change. Neither state resets at phase changes.
+
+On the return tape above with attempt-only labels, patrol finds job 10.
+That receipt raises effort at 11. Job 18 lowers it at 19. Compared with
+never buying, seven saved misses pay for two switches and twelve probes:
+the realized bill falls from 64 to 24. **Holding this schedule fixed**,
+the break-even price per probe is $(7·8-2·2)/12=13/3$; the quote itself
+can decline a purchase sooner. With no audits the quiet and return tapes
+look identical. On quiet input patrol costs six and saves nothing.
+Permuting the same return jobs by stride five also makes tuning lose
+to never buying.
+
+The [replay](https://github.com/infimalabs/morph/blob/HEAD/examples/paid_read/effort.rs)
+reports each eight-request phase after draining its outstanding scores.
+Delay counts requests before the final uninterrupted correct suffix,
+or `None` if fewer than two consecutive correct answers close the phase.
+It is not an estimate of the next change. Run
+`cargo test --locked --offline --features experimental --example paid_read effort`.
+
 ### Compare the quote with a direct calculation
 
 Suppose an occupied queue is equally likely to be young or old. Review

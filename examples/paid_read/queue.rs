@@ -1,3 +1,6 @@
+#[path = "effort.rs"]
+pub(super) mod effort;
+
 use morph::{
     experimental::evidence::{Verdict, decide},
     paid_read::price_read,
