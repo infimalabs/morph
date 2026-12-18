@@ -258,6 +258,44 @@ comparison, not a guarantee for every pair above the stated angle.
 Replay the exact row ranks, losing controls and equal-budget pair checks:
 `cargo test --locked --offline --test research_witnesses fixed_angle_views`.
 
+### What if one exact phase report is replaced?
+
+**Ten fixed views suffice, and nine cannot guarantee recovery.** Each report
+is an exact signed ray in its calibrated plane, or a distinct dark symbol.
+Append the forms with complex rows $(2+2i,i,3)$ and $(i,2+2i,3)$ to the eight
+above. Both satisfy $cJc^*=0$ for $J=\operatorname{diag}(1,1,-1)$ since
+$8+1=9$. The replay checks rank eight modulo 101 for the integer Hermitian
+rows of all 45 eight-view subsets. A nonzero minor modulo 101 is nonzero
+over the reals; normalizing each view only scales its row by a positive
+factor. Thus each subset has Hermitian kernel exactly $\mathbb R J$.
+
+If two directions agree on such a subset, the projected determinants
+vanish there, including at dark views. As above, $H=(xy^*-yx^*)/(2i)$
+cannot be a nonzero multiple of $J$, so $x,y$ are real proportional. They
+cannot be opposite rays with identical signs: a nonzero vector dark at
+every surviving view would put its rank-one $xx^*$ in the same kernel.
+Every eight reports therefore identify a direction. The ten-report words
+of distinct directions differ in at least three positions, so a word
+with one replaced report has at most one valid explanation.
+
+For any nine views, some seven have a collision by the clean lower bound
+above. The two words then differ in at most two positions; a received
+word can be within one replacement of both. On this bank's first nine,
+take the two rays $(1,1,0)$ and $(1,2,0)$: keep the first eight reports
+from one and use the ninth from the other. Both explanations require
+exactly one replacement.
+
+The same ten views tolerate two *marked* erasures, not one erasure plus
+one arbitrary replacement in general. As with
+[winner reports](../handbook/checkpoints.md#how-many-damaged-winner-reports-can-identify-the-opening),
+each replaced position costs two units of distance and each marked
+erasure one. A fault capable of changing several views in one acquisition
+does not obey the one-position contract. The certificate is digital; it
+does not bound noise, quantization or sensitivity near darkness.
+
+Replay:
+`cargo test --locked --offline --test research_witnesses fixed_angle_views_correct_one_replaced_report`.
+
 ## Angular resolution as dimension grows
 
 Tilt the $xy$ plane about its $x$ axis by $\tau$. The two disk readings differ by $0.8|\sin\tau|$. Suppose the Euclidean error in each reported disk is bounded by $\eta=0.1$ independently of orientation. The two closed error disks are disjoint exactly when $0.8|\sin\tau|>0.2$. Between $0°$ and $90°$ the tilt must exceed $14.477512°$. At equality the disks touch. The same planned $xz$ view works after padding both points with arbitrarily many zeros.
