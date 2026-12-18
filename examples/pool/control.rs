@@ -22,12 +22,13 @@ pub const ARMS: [(Arm, &str); 6] = [
     (Arm::Paced, "Paced"),
 ];
 
-#[derive(Default, Clone, Copy)]
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Signal {
     pub waste: u64,
     pub waits: usize,
 }
 
+#[derive(Clone)]
 pub struct Control {
     pub arm: Arm,
     from: usize,
