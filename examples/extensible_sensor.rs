@@ -4,6 +4,8 @@ use morph::partition::Partition;
 use morph::split::{Weights, shares};
 use std::ops::Range;
 
+#[path = "extensible_sensor/carriage.rs"]
+mod carriage;
 #[path = "extensible_sensor/staged.rs"]
 mod staged;
 #[path = "extensible_sensor/versioned.rs"]
@@ -290,7 +292,17 @@ fn local_changes(choices: &[(f64, &str)]) {
     }
 }
 
-fn main() {
+fn main() -> Result<(), &'static str> {
+    let mut args = std::env::args().skip(1);
+    match (args.next().as_deref(), args.next()) {
+        (None, None) => archive(),
+        (Some("--carriage"), None) => carriage::demo(),
+        _ => return Err("usage: extensible_sensor [--carriage]"),
+    }
+    Ok(())
+}
+
+fn archive() {
     let share = |q| shares(CubicStep::new(q, Orientation::Forward).unwrap().scale())[0];
     let p = share(1.0);
     let g = share(2.0);
