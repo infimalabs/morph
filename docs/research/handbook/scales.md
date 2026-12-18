@@ -352,6 +352,65 @@ cargo run --locked --offline --features experimental --example atlas -- --report
 cargo test --locked --offline --features experimental --example atlas receipt_wire
 ```
 
+#### Can another source still authorize a timely tariff?
+
+**Count separating sources along a feasible policy, not reports in
+its eventual transcript.** Fix two frozen meter worlds that require
+different actions. A delivered transcript is compatible with a world
+if at most \(t\) distinct source domains disagree with one or more of
+its payloads. An honest source must match every delivered payload; a
+damaged one can replace each independently. Stamps are immutable,
+trusted reads cannot disagree, and erasure does not count as a
+payload replacement.
+
+To keep both worlds possible against an adaptive buyer, wait until a
+source first receives a request whose truthful results differ across
+the two worlds. Assign that source to answer according to one of the
+worlds. Allocate up to \(t\) separating sources to each world. All
+earlier requests to that source had equal truths, so the assignment
+does not contradict an earlier reply; every later reply from it
+follows the same world. Neither possible world needs more than \(t\)
+damaged sources while at most \(2t\) separating domains have been
+used. The buyer sees the same replies and therefore chooses the same
+requests in both worlds. It cannot issue either exact action on this
+branch. This is a worst-path lower bound, not a claim that every
+transcript with few sources is ambiguous. For the same pair, a fixed
+bank of \(2t+1\) separating domains delivered before a legal issue
+slot suffices: each listed domain must disagree with at least one
+world, so both cannot fit. With more than two worlds the bank must
+separate every pair requiring different actions.
+
+The [Atlas replay](../../../examples/atlas/report_bank/source_action.rs)
+opens with two seven-byte stamped receipts. An agreeing pair costs
+18 at two per attempt and one per byte. On the disputed trace,
+source A reports 0 and B reports 2. Buying a separate C makes the
+charge safe at the cutoff, for 27. The same C one turn later gives
+the same evidence through drain, but no timely charge. Sending the
+issue crew to collect C arrives on time and also proves the charge,
+but spends the only issue opportunity. A second route from A can
+repeat 0 and preserve the dispute; if A changes its reply to 2,
+that particular trace proves the high band without a third domain.
+These cases have the same three paid attempts and 21 sent bytes.
+The three failed purchases cost 59 including a hold loss of 32.
+The policy that skips the known-useless field purchase holds for 50
+on disagreement; a trusted direct read, when permitted up front,
+costs 22 and beats the report policy's worst bill while losing to
+its clean pair. Holding immediately costs 32 without any read.
+
+With independent per-receipt replacements, the same argument counts
+receipts rather than sources; the extra receipt now carries another
+unit of fault protection. Removing the cutoff repairs the late
+remote route but not the spent crew right. Starting a new source
+epoch with a fresh fault budget changes the compatibility calculation:
+one mismatch in each epoch need not contradict either world. Keep
+the source epoch and issue right in the next model; do not apply a
+fixed-bank verdict to an actuator selected from a completed transcript.
+
+```sh
+cargo run --locked --offline --features experimental --example atlas -- --report-bank
+cargo test --locked --offline --features experimental --example atlas source_action
+```
+
 #### When does adaptive reading lower the worst fee?
 
 **For \(n\ge1\) independently varying cells, unit-fee singleton
