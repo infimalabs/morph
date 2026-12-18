@@ -299,8 +299,9 @@ fn main() -> Result<(), &'static str> {
     match (args.next().as_deref(), args.next()) {
         (None, None) => archive(),
         (Some("--carriage"), None) => carriage::demo(),
+        (Some("--refinement-audit"), None) => staged::audit::run(),
         (Some("--tune-archive"), None) => archive_tune::run(),
-        _ => return Err("usage: extensible_sensor [--carriage|--tune-archive]"),
+        _ => return Err("usage: extensible_sensor [--carriage|--refinement-audit|--tune-archive]"),
     }
     Ok(())
 }
