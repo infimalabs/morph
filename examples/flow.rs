@@ -106,6 +106,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     if file == "--range" || file == "--resume-range" {
         return Ok(range::run(file == "--resume-range", args)?);
     }
+    if file == "--batch-range" {
+        return Ok(range::batch::run(args)?);
+    }
     if args.next().is_some() {
         return Err("usage: flow [FILE]".into());
     }
