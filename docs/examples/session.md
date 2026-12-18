@@ -94,6 +94,38 @@ The first receipt scores measured hours after the 16-slot warm-up. Its bits pay 
 
 `nested` asks whether a caller needs to pick a single lookback. Start with the last hour (`one`); at lags 2, 4, …, 128 compare the lagged count with the forecast selected by the finer levels. Take the coarser forecast only if it beat the finer rule on their **previous** jointly measured comparisons; otherwise keep the finer forecast. Each level learns on the completed hour, including during warm-up, never before predicting it. This removes a manual choice *among these lags*, not the host's choice of hourly counts, powers of two, maximum history or loss. Beyond the last-hour fallback it needs up to 128 hours of history and seven running loss differences; `updates` counts their paired updates. `changed` counts different forecasts, not wins: compare the two losses on the same targets, including ties and regressions. These already inspected windows select no default forecast or codec.
 
+## When is it worth reviewing a forecast law?
+
+```sh
+cargo run --quiet --locked --offline --features experimental --example session -- --review
+```
+
+Compare persistence, a schedule chosen on a separate quiet prefix,
+review on every new comparison, and review only when the accumulated
+settled advantage of the other rule strictly exceeds review plus switch
+cost. Every rule gets the same generated counts and deadlines: steady,
+alternating, then steady again, with late and missing counts in each
+phase. The choice is between the previous on-time count and a point
+from the existing stepped-law bank.
+
+At issue the desk freezes both candidates for the same target. An
+on-time count can both settle the pair and extend the next forecast's
+history. A late count can settle only its retained pair; it does not
+backfill history or repair a missed deadline. The desk drops the pair
+after four slots and rejects a second receipt or one from another meter
+or epoch. The bill separates point, review, switch and retained-pair
+charges, plus observed loss and the replay scorer's loss including
+undelivered counts. Only the scorer sees those hidden counts.
+
+At review price 1, the full changed-tape bill is 352 for paid review,
+416 for every settled opportunity, and 507 for persistence and the
+prefix-trained schedule (which selects persistence). On the quiet
+tape paid review loses, 243 versus 159 for persistence, entirely on
+retention. Changing a permanently missing count can reverse which
+frozen prediction was better without changing a single delivered
+comparison. Silence does not justify promoting either rule. The host
+still supplies the candidate bank, deadlines, retention window and prices.
+
 ## Can the better forecast take more bits?
 
 Yes. Generate two tapes without recordings. Run from the checkout root:
