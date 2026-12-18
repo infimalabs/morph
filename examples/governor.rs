@@ -1,6 +1,8 @@
 //! An unattended capacity governor. All controllers see the same noisy, delayed output ratio.
 #[path = "stations/grid.rs"]
 mod grid;
+#[path = "governor/relay_decision.rs"]
+mod relay_decision;
 use morph::{LogScale, split::Weights};
 
 const BASE: f64 = 64.0;
@@ -288,8 +290,14 @@ fn run(
 
 fn main() -> Result<(), &'static str> {
     let mut args = std::env::args().skip(1);
-    if args.next().as_deref() == Some("--relays") {
-        return relay_tape(args);
+    match args.next().as_deref() {
+        Some("--relays") => return relay_tape(args),
+        Some("--relay-decision") if args.len() == 0 => {
+            relay_decision::run();
+            return Ok(());
+        }
+        Some("--relay-decision") => return Err("usage: governor --relay-decision"),
+        _ => {}
     }
     let native = Governor {
         k: 0,

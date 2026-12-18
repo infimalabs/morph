@@ -239,6 +239,7 @@ test = true
 name = "governor"
 path = "../examples/governor.rs"
 required-features = ["std"]
+test = true
 
 [[example]]
 name = "grant_hedge"
