@@ -7,6 +7,62 @@ loss? Neither answer implies the other.
 
 [`morph::paid_read::price_read`](../../src/paid_read.rs) needs no feature. It quotes a read from joint losses **before** acquisition; it neither grants permission nor establishes which replies are possible. The [queue replay](https://github.com/infimalabs/morph/blob/HEAD/examples/paid_read.rs) also uses the experimental support-set reader: run `cargo run --locked --offline --features experimental --example paid_read`. It checks 240 outcomes against all eight reply-to-action maps.
 
+### Replay a queue review from job stamps
+
+```sh
+cargo run --quiet --locked --offline --features experimental --example paid_read -- --queue
+```
+
+The two opening requests both see one job in oldest-age band `0` (ages
+0–7). One job arrived two ticks ago and the other four ticks ago. A paid
+age reply distinguishes them; the desk does not see their job stamps.
+It seals the action two ticks after issue, then receives a separate score
+from a literal scan of the jobs that were present at issue. Excerpts:
+
+```text
+decide 1 at 16 no-review evidence=Value(0)
+decide 2 at 21 review evidence=Value(1)
+settle 2 at 21 review direct=review loss=0
+settle 1 at 22 no-review direct=no-review loss=0
+desk: 9 settled, 7 paid attempts, fees=7, loss=28, bill=35
+direct (all job stamps available): 9 scans, no paid reads, loss=0
+```
+
+At the quoted fee of four the desk declines the tie. A denied read costs
+nothing; a purchased late, missing, stale, unsupported or conflicting
+reply can leave the desk without an answer and still costs the fee. The
+fixture charges four for abstaining and 65 for a wrong decision. Denying
+every purchase on the same tape costs 36, rather than 35. Counting logical
+attempts does not measure sensor latency. If job stamps are already
+available, scan them directly rather than buying an age or priority proxy.
+
+Pass `--queue FILE` or `--queue -` (standard input) to supply a tape. Ticks
+must be nondecreasing; `DELAY` is in ticks after sampling, or `-` for no
+arrival. Lines beginning with `#` are comments.
+
+```text
+submit T JOB urgent|normal
+cancel T JOB
+audit T age|priority DELAY
+ask T REQUEST age|priority FEE allow|deny DELAY
+reply T REQUEST SAMPLED_TICK VALUE
+settle T REQUEST
+restart T
+```
+
+Job and request IDs are integers. `audit` describes an independent past
+inspection; it enters calibration after two ticks. `reply` injects an
+arrival, e.g. to replay a conflicting value. Value `1` reports at least one
+old job or at least one urgent job, depending on the requested tap. Only
+the referee can check whether the **same** queued job was both old and
+urgent. `settle` scores an issued request at or after its deadline; the
+replay drains outstanding requests at end of input. `restart` rebuilds the
+desk from its retained journal without inspecting the queue again.
+The last 16 audits for the same coarse report and tap are a calibration
+window, not proof that unobserved outcomes cannot occur.
+
+### Compare the quote with a direct calculation
+
 Suppose an occupied queue is equally likely to be young or old. Review
 only the old queue. A wrong decision costs eight, so stopping costs
 four on average.
