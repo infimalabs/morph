@@ -318,6 +318,101 @@ separating cuts.
 Replay actual credits, closing words and damaged transcripts with
 `cargo test --locked --offline --test credit_handbook winner_tapes::`.
 
+### What if I can change the offers after reading winners?
+
+On 128 credit cells with every grid share available and at most one
+false winner report, the exact worst-case numbers of one-unit grants are:
+
+| When reports can change offers | No return required | Return the exact credit |
+|---|---:|---:|
+| Never (fixed tape) | 255 | 256 |
+| Once (two fixed lists) | 31 | 32 |
+| After each grant | 11 | 12 |
+
+[Freely placed arcs on a stationary mark](../../proofs/acquisition.md#how-many-arcs-locate-one-misplaced-unit)
+need 192, 26 and 11 under the same report error model. A grant inherits
+one cut from the last grant. The issuer always carries the true credit;
+only its reports can lie. The reader knows the shares it issues, not the
+true opening or winners.
+
+**One pause.** Use sixteen offers at $3/16$. In cyclic order of the
+first-list positions by cumulative displacement, each block of eight
+opening cells has a distinct triple of consecutive A reports. A clean
+reply leaves just its eight clean openings. A damaged triple has two or
+four A reports and can come from at most two triples, leaving at most
+sixteen spent openings (no lie left). For the next list, contract the
+gaps between surviving openings, representing the wrap gap by cut zero
+(the first list returns to zero). Visit all gaps in a circuit. Each pair
+of candidates differs twice or more per circuit. Use two circuits less
+one edge for eight clean openings; one circuit less one edge suffices
+for up to sixteen spent. Pad unused offers with zero shares to make the
+second list fifteen grants.
+
+For a returning second list use full circuits. A gap permutation pays
+one A per ascent: the share numerator from gap $g$ to $h$ is
+$(g-h)\bmod128$, and the numerators sum to 128 times the ascent count.
+Start at zero, visit the next $w-1$ gaps in increasing order and the
+rest in decreasing order, then return to zero, to pay $w$ A. The first
+list pays three A; the two eight-gap clean circuits pay six and seven
+more, a sixteen-gap spent circuit pays thirteen, and an eight-gap spent
+circuit pays seven with six full-share and two zero-share offers to
+fill the list. Thus all 32 grants return the opening word and pay 16:16,
+regardless of the false report.
+
+**Why shorter lists lose.** With $k$ first grants there are at most
+$k+1$ clean runs of constant winner words. For a run of $a\ge2$ openings
+the contracted second walk must correct a lie on those openings alone.
+It needs at least $2a-1$ grants, or $2a$ for return, since the initial
+and final cuts of the second walk are then in the same gap of the run.
+For a second list of at most $b$ grants, the run cap is
+$\max(1,\lfloor(b+1)/2\rfloor)$, or $\max(1,\lfloor b/2\rfloor)$ for
+return. Multiplying by $k+1$, at 128 cells the only budgets not excluded
+with $k+b\le30$ (or $31$ for return) are $k=15$ and $b=15$ (or $16$),
+with sixteen runs of eight. The last cut must be new. Its neighboring
+runs differ only in the last report. An honest first reply on one run
+therefore leaves eight clean and eight spent openings. Neighbor pairs
+around the contracted circle require $3,2,1$ incident cut ends according
+as both, one or neither opening is clean. The fourteen within-run gaps
+and two joining gaps require $7\cdot3+2\cdot2+7=32$ ends. Fifteen
+grants cannot supply them. Sixteen could only meet the requirements
+exactly, but fourteen of those degrees are odd and a returning walk has
+none.
+
+**Read after each grant.** At $r$ remaining offers give a clean opening
+$r+1$ possible reply strings and a spent opening one. Split the live
+openings in current credit order so that the weights of the two next
+states are closest; choose the shortest prefix on ties. A reply's
+matching side contributes $r-1$ extra per clean opening and one per
+spent opening, on top of a common base of one per clean opening
+anywhere. Update disagreements with the delivered report, but rotate
+*all* retained candidates by the applied share. The replay identifies
+every one of 128 openings in eleven grants for every lie position or no
+lie. Ten cannot suffice: $128(10+1)>2^{10}$ reply strings would have to
+fit. At sixteen cells seven grants would force exact halves of the
+remaining transcript count. The first cut leaves eight clean then eight
+spent openings in current order, or the reverse. At the second cut a
+prefix with $c$ clean and $s$ spent would need $8+5c+s=32$. One of the
+counts must be zero or eight, and no actual prefix meets the equation.
+Eight grants work here despite seven for freely placed arcs.
+
+**The last returning grant cannot identify the opening.** On any common
+prefix with two survivors, if one is clean it can mimic the other's last
+report. If both are spent, their actual A counts differ from the observed
+count by $\pm1$, but differ from each other by at most one on the known
+prefix of shares. They must therefore be equal. A final returning
+share fixes the total A count to the sum of the issued numerators divided
+by 128, so both must pay the same last winner. The opening has to be
+known before that step. Append a complementary share to return after
+the eleven adaptive reads, ignoring the last report for choice of
+opening. This preserves all 64 bits of credit, not the recipient
+history; unlike the 32-grant list it need not pay equal totals. Keeping
+the original word is cheaper if it is already available. Neither return
+nor report correction revokes a delivered payment.
+
+`cargo test --locked --offline --test credit_handbook winner_tapes::adaptive_tapes`
+replays both low-bit extremes of each cell, including false first and
+last reports and padding.
+
 ### Can this checkpoint outlast its promise?
 
 **Compare the extremes.** For a decoded interval $[l,h]$ (original
