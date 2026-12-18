@@ -85,6 +85,41 @@ desk from its retained journal without inspecting the queue again.
 The last 16 audits for the same coarse report and tap are a calibration
 window, not proof that unobserved outcomes cannot occur.
 
+### What if the read takes a dispatch slot?
+
+Run `cargo run --quiet --locked --offline --features experimental --example paid_read -- --dispatch`.
+Unlike the snapshot review, the answer changes which bytes actually
+leave the queue. Each six-tick burst brings an express job and a second
+job in lane zero, plus one job in lane one. The receiver accepts a sent
+job two ticks later. Express is due at tick two of the burst. Of the
+other two, one is due at three and the other at five. The tighter
+deadline belongs to lane zero for two bursts, then lane one for four,
+then lane zero again. The dispatcher doesn't get those phase labels.
+
+Without a reply, serve express first, then use `Credit` at half share
+when both lanes compete. `Side` and `Shared` quote one miss penalty if
+any acceptance in the previous burst was late, zero otherwise. They
+buy only if that quote exceeds the fee.
+The answer one tick later selects the earlier ordinary job's lane for
+one grant, without skipping a FIFO head or changing a committed send.
+`Side` uses a separate sensor; `Shared` spends the send slot on the
+request. `Earliest` has stronger rights: both head deadlines are visible
+for free. `Fifo` uses only submission time and ID.
+
+Each miss costs 12, a read costs two, and each tick waiting to send
+costs one. Count requests, answers, sends and acknowledgements as
+messages; `sends` counts actual service moves. At tick 12 `Side` sends
+job 6 while requesting the tighter deadline. The answer at 13 sends
+job 8 before 7; `Half` would have sent 7. Job 8 is accepted at 15,
+just in time. When the half-share grant would miss the tighter
+deadline, a separate read can
+save ten. The same read on the shared link leaves only one send before
+the two early deadlines and adds three waiting ticks. Reusing the
+separate channel's on-time labels would also suppress the shared
+channel's next purchase. These are chosen prices and logical slots,
+not measured network latency. Replay the [ledger and restart checks](../../examples/paid_read/dispatch_tests.rs)
+with `cargo test --locked --offline --features experimental --example paid_read dispatch::`.
+
 ### When does a first read buy access to a useful second read?
 
 Run `cargo run --quiet --locked --offline --features experimental --example paid_read -- --joint-queue`.
