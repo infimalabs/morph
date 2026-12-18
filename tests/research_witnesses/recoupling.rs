@@ -141,6 +141,114 @@ fn batch_coding_same_single_graph_different_pair_alphabets() {
     check_decoder(&dense, |[i, j]| N * i + j, 25); // send both phases
 }
 
+// One entry of H^⊗r − (H−G)^⊗r. The empty packet agrees and cannot conflict.
+fn batch_conflict(h: &Relation, g: &Relation, mut x: usize, mut y: usize, r: usize) -> bool {
+    let mut different = false;
+    for _ in 0..r {
+        let (i, j) = (x % N, y % N);
+        if !h[i][j] {
+            return false;
+        }
+        different |= g[i][j];
+        x /= N;
+        y /= N;
+    }
+    different
+}
+
+#[test]
+fn batch_coding_tensor_matches_direct_side_packet_join() {
+    for dense in [false, true] {
+        let rows = support(dense);
+        let (h, g) = relations(&rows);
+        let pairs = || rows.iter().flat_map(|a| rows.iter().map(move |b| [a, b]));
+        let index = |[a, b]: [&Reading; 2]| (a.total - 1) as usize + N * (b.total - 1) as usize;
+        let mut joined = [[false; N * N]; N * N];
+        for x in pairs() {
+            for y in pairs() {
+                if x.map(|r| r.old) == y.map(|r| r.old) && x.map(|r| r.root) != y.map(|r| r.root) {
+                    joined[index(x)][index(y)] = true;
+                }
+            }
+        }
+        for (x, row) in joined.iter().enumerate() {
+            for (y, &expected) in row.iter().enumerate() {
+                assert_eq!(batch_conflict(&h, &g, x, y, 2), expected);
+            }
+        }
+        // Total 1 vs 3 is neutral only in the dense bank; 1 vs 2 changes the root.
+        assert!(!g[0][2] && g[0][1]);
+        assert_eq!(joined[0][2 + N], dense);
+    }
+}
+
+#[test]
+fn batch_coding_sparse_orthogonality_and_paired_labels() {
+    let (h, g) = relations(&support(false));
+    // Five cyclic rows of K, in the basis (1,t) with t²=1−t.
+    let row = [(0, 2), (1, -1), (-1, 0), (-1, 0), (1, -1)];
+    for (shift, &(a, b)) in row.iter().enumerate() {
+        let (mut m, mut n) = (0, 0);
+        for (i, &(u, v)) in row.iter().enumerate() {
+            let (w, z) = row[(i + shift) % N];
+            m += u * w + v * z;
+            n += u * z + v * w - v * z;
+        }
+        assert_eq!((m, n), (5 * b, 5 * (a - b))); // K Kᵀ = 5t K
+        assert_eq!((1 + a, b) == (0, 0), !h[0][shift]);
+    }
+    let code = |x: usize| (x % N + 2 * (x / N % N)) % N;
+    let label = |x| code(x) + N * code(x / (N * N));
+    for x in 0..N.pow(4) {
+        for y in 0..x {
+            if label(x) == label(y) {
+                assert!(!batch_conflict(&h, &g, x, y, 4));
+            }
+        }
+    }
+}
+
+#[test]
+fn batch_coding_dense_translate_cover() {
+    const R: usize = 3;
+    const WORDS: usize = N * N * N;
+    let (h, g) = relations(&support(true));
+    // Translate {0,2}^3 modulo five, one coordinate at a time.
+    let block = |start: usize| {
+        let mut bits = 0u128;
+        for corner in 0..1usize << R {
+            let mut x = 0;
+            let mut stride = 1;
+            for i in 0..R {
+                let delta = 2 * ((corner >> i) & 1);
+                x += (start / stride + delta) % N * stride;
+                stride *= N;
+            }
+            bits |= 1 << x;
+        }
+        bits
+    };
+    let mut left = (1u128 << WORDS) - 1;
+    while left != 0 {
+        let taken = (0..WORDS)
+            .map(|s| block(s) & left)
+            .max_by_key(|b| b.count_ones())
+            .unwrap();
+        assert!(taken.count_ones() as usize * WORDS >= (left.count_ones() as usize) << R);
+        for x in 0..WORDS {
+            if taken & (1 << x) == 0 {
+                continue;
+            }
+            for y in 0..x {
+                if taken & (1 << y) != 0 {
+                    assert!(!batch_conflict(&h, &g, x, y, R));
+                }
+            }
+        }
+        left ^= taken;
+    }
+}
+
 #[test]
 fn batch_coding_interval_support_has_no_interior_hole() {
     let mut fibers = BTreeMap::<_, Vec<_>>::new();
