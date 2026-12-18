@@ -262,6 +262,66 @@ Replay the prefix groups with
 
 For the integer third, $-3P\equiv1$. Group the cuts $-jP$ by $j\bmod3$. For $0\le N<D$ they form three sorted runs with starts $0,P+1,2P+1$ and lengths $\lfloor N/3\rfloor+1,\lfloor(N+1)/3\rfloor,\lfloor(N+2)/3\rfloor$. Skip empty runs. Count their entries through $b$ and subtract one to encode; subtract whole run lengths and add the remaining index to its run start to decode. Use wide counts. A million payments need 20 bits without a million-entry table. The [checkpoint replay](../../../tests/credit/checkpoint.rs) shows failure on payment 1,000,001. The ordinary eight-byte word has no deadline or menu restriction.
 
+### When do returning policies need the whole credit word?
+
+**Two returning policies can still require all 64 bits.** On a dyadic
+grid $D$, let the active policy offer $a,D-a$ on alternating out and
+back phases; the other policy uses $b,D-b$. Both numerators are interior
+and odd. Given $s$ future switches allowed before a grant without
+changing its phase, the exact alphabet has
+$2\min(s+1,D/\gcd(D,a-b))$ labels. Count only credit: the caller carries
+the active policy, current phase and **remaining** rights separately.
+
+Write the initial phase as $e$ (0 out, 1 back), $\delta=a-b$, and
+$a_j$ for the active numerator after $j$ switches. If switch $i$ occurs
+in phase $e_i$, a prefix ending in phase $f$ has displacement
+
+$$f a_j-e a+\delta(e_1-e_2+\cdots+(-1)^{j-1}e_j).$$
+
+Without switches a grant is the change in the potential “phase times
+numerator,” modulo $D$. A switch changes that potential without
+advancing credit, giving the alternating correction. Any sequence of
+switch phases and either final phase can be reached: insert a grant
+to change phase or a full pair to keep it. For $f=0$ the correction
+coefficient covers every integer from $-\lfloor j/2\rfloor$ to
+$\lceil j/2\rceil$. For $f=1$, replacing $a_j$ by $a$ shifts that
+interval down one when $j$ is odd, giving
+$[-\lceil j/2\rceil,\lfloor j/2\rfloor]$. For each $f$ the ranges nest,
+so $j=s$ already covers every cut from earlier stops. The negatives of
+the two displacement ranges have opposite parity. Each is an orbit
+segment of length $s+1$ with period $D/\gcd(D,\delta)$, including period
+one for identical policies. Zero is present (the empty prefix).
+For any two openings straddling a newly reachable cut, choose the
+switch phases and final phase that reach it. Their cumulative payments
+differ on this prefix, so at least one ordered grant differs.
+
+Rank an opening by counting the cuts through it and subtracting one.
+For a segment of residues $r_i=(c+i h)\bmod D$, the difference
+$\lfloor(c+i h+D-B)/D\rfloor-\lfloor(c+i h)/D\rfloor$ counts $r_i\ge B$.
+Sum by Euclidean floor sums, or count the congruence class directly
+when the segment covers its period. No cut table is needed. A decoder
+can take the smallest opening at the saved rank and then replay and
+re-rank after each legal grant. With $D=2^{64}$ and $a,b=1,3$, saturation
+starts at $s=2^{63}-1$: each parity is full, the rank is the credit
+word, and only the **alphabet count** needs more than 64 bits.
+
+In eighths with $a,b=1,3$, the counts are 2, 4, 6 and 8 at $s=0,1,2,3$.
+Openings 1 and 2 agree without a switch. Offer $1$, switch on the back
+phase, and offer $5$: the first opening pays `BB`, the second `BA`.
+Switching only between completed pairs leaves zero displacement per
+pair, so only zero and the two possible out cuts remain. From a back
+restart the first grant is forced; the two later cuts are pulled
+back by that grant, one agreeing with zero, again at most three classes.
+
+The [replay](../../../tests/credit/switch_budget.rs) compares ranks,
+next payments and successor ranks with ordinary `Credit::grant` and
+finite table refinement. Run
+`cargo test --locked --offline --test credit_handbook switch_budget`.
+The checkpoint predicts payments on all legal continuations; it
+does not identify the original word, pay for diagnostic offers, or
+certify receipt delivery. Raising the switch allowance can invalidate
+an existing code; a restart cannot silently renew a consumed right.
+
 ### How many honest payments find an unknown opening?
 
 **On $m^2$ cells with increments 1 and $m$, the worst specified pair
