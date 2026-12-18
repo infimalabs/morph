@@ -137,3 +137,51 @@ fn feedback_ring_deadline_replacement_can_merge() {
     assert_ne!(early[10], early[15]);
     assert_eq!(late[10], late[15]);
 }
+
+fn bank<const N: usize>(sites: [(u64, u64); N]) -> Vec<usize> {
+    let (trips, bottoms) = ring(sites);
+    let last = trips.iter().map(|t| t.ticks).max().unwrap();
+    let saturation = sites.iter().map(|&(p, d)| (d - 1) / p).min().unwrap();
+    let mut best = vec![0; last as usize];
+    // Bit h-1 selects deadline h. Outside 1..last a flag is constant.
+    for mask in 0..1_u64 << (last - 1) {
+        let flags = |t: &Trip| mask & (u64::MAX << (t.ticks - 1));
+        let expected = classes(bottoms.iter().zip(trips.iter().map(flags)));
+        for watched in 0..N {
+            let labels = refine(&trips, |t| (t.exit == watched, flags(t)));
+            assert_eq!(labels, expected, "{sites:?} mask={mask} exit={watched}");
+        }
+        let k = mask.count_ones() as usize;
+        best[k] = best[k].max(count(&expected));
+    }
+    for (k, &max_states) in best.iter().enumerate() {
+        let unsplit: u64 = sites
+            .iter()
+            .map(|&(p, d)| d.saturating_sub((k as u64 + 1) * p))
+            .product();
+        assert_eq!(max_states, trips.len() - unsplit as usize);
+        assert_eq!(max_states == trips.len(), k as u64 >= saturation);
+        let on_time = |t: &Trip| (1..=k).filter(|&i| t.ticks <= (i * N) as u64).count();
+        let labels = refine(&trips, |t| (t.exit == 0, on_time(t)));
+        assert_eq!(count(&labels), max_states, "{sites:?}, K={k}");
+    }
+    best
+}
+
+#[test]
+fn feedback_ring_deadline_bank() {
+    let quarters = [(1, 4); 2];
+    assert_eq!(&bank(quarters)[..4], &[7, 12, 15, 16]);
+    let (trips, _) = ring(quarters);
+    let one = refine(&trips, |t| (t.exit == 0, t.ticks <= 2));
+    let duplicate = refine(&trips, |t| (t.exit == 0, t.ticks <= 2, t.ticks <= 2));
+    assert_eq!(one, duplicate);
+    // (1,1) and (2,2) finish one lap apart, both late at two sends.
+    assert_eq!(one[5], one[10]);
+    let two = refine(&trips, |t| (t.exit == 0, t.ticks <= 2, t.ticks <= 4));
+    assert_ne!(two[5], two[10]);
+    bank([(1, 4), (1, 8)]);
+    bank([(3, 8), (1, 4)]);
+    bank([(1, 4), (1, 2), (3, 4)]);
+    bank([(1, 4); 3]);
+}
