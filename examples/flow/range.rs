@@ -6,6 +6,9 @@ use std::{
     io::{self, Read, Seek, SeekFrom, Write},
 };
 
+#[path = "range/batch.rs"]
+pub(super) mod batch;
+
 const USAGE: &str = "usage: flow --range SNAPSHOT START END LIMIT FILE...
        flow --resume-range SNAPSHOT CHECKPOINT LIMIT FILE...";
 
@@ -110,6 +113,22 @@ fn copy_reply<R: Read + Seek>(
     Ok(())
 }
 
+fn file_ends(files: &[OsString]) -> io::Result<Vec<u64>> {
+    let mut ends = Vec::with_capacity(files.len());
+    let mut total = 0u64;
+    for path in files {
+        let metadata = fs::metadata(path)?;
+        if !metadata.is_file() {
+            return Err(invalid("expected a regular file"));
+        }
+        total = total
+            .checked_add(metadata.len())
+            .ok_or_else(|| invalid("file extents exceed u64"))?;
+        ends.push(total);
+    }
+    Ok(ends)
+}
+
 pub(super) fn run(resume: bool, mut args: impl Iterator<Item = OsString>) -> io::Result<()> {
     let mut take = || {
         args.next()
@@ -135,20 +154,11 @@ pub(super) fn run(resume: bool, mut args: impl Iterator<Item = OsString>) -> io:
     if files.is_empty() {
         return Err(invalid(USAGE));
     }
-    let mut bill = Bill::default();
-    let mut ends = Vec::with_capacity(files.len());
-    let mut total = 0u64;
-    for path in &files {
-        bill.metadata += 1;
-        let metadata = fs::metadata(path)?;
-        if !metadata.is_file() {
-            return Err(invalid("expected a regular file"));
-        }
-        total = total
-            .checked_add(metadata.len())
-            .ok_or_else(|| invalid("file extents exceed u64"))?;
-        ends.push(total);
-    }
+    let mut bill = Bill {
+        metadata: files.len(),
+        ..Bill::default()
+    };
+    let ends = file_ends(&files)?;
     let view = Partition::from_ends(&ends).unwrap();
     let mut out = io::stdout().lock();
     let result = copy_reply(

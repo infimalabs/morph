@@ -173,3 +173,49 @@ payload sources; the one-file direct control needs one seek and one
 read. The [range replay](../../../examples/flow/range_tests.rs)
 compares complete bytes and the next address against a concatenated
 slice: `cargo test --locked --offline --example flow file_range`.
+
+## Fetch overlapping byte ranges once
+
+`flow --batch-range FIXED PER_BYTE LIMIT REQUESTS PERMITTED OUT_DIR FILE...`
+reads a frozen, caller-ordered file list. The request manifest has one
+`ID START LENGTH` per line; IDs are unique letters, digits, underscores or
+hyphens. The read permission manifest has one `START END` per line, with
+exclusive ends. Empty lines are ignored. Set `LIMIT` to `-` for no length
+limit. Fees are unsigned 32-bit integers in the same unit. Reply files are
+created in an existing output directory named by ID, and the reply bill is
+printed in input order. A zero-length request gets an empty file, even at EOF.
+
+Fetching an authorized gap does not authorize sending its contents. The
+reader rejects any request that spans a forbidden byte before opening a
+payload source; it never combines reads across a file boundary. For one
+legal span, merge a gap of length \(g\) exactly when
+\(g\,\mathrm{PER\_BYTE}\le\mathrm{FIXED}\), taking fewer reads at a tie.
+Every merged gap adds its own byte fee and saves exactly one fixed fee.
+With a maximum length, those choices are coupled. With requests for
+bytes 0, 3 and 5, length limit 4 and fees 3+1 per byte, merging the first
+eligible gap costs 11; reading byte 0 alone and grouping 3 with 5 costs 10.
+The bounded planner chooses the cheapest segmentation of the requested union.
+For a read starting at the first uncovered byte, candidates end at each
+reachable run end or the length limit within a run: pulling an earlier
+end right within that same run removes only a prefix of subsequent reads.
+
+```sh
+dir=$(mktemp -d)
+mkdir "$dir/replies"
+printf 'A\000B\377CdeFGH' > "$dir/log"
+printf 'tail 6 3\nfirst 0 3\nsame 6 3\noverlap 2 2\nempty 10 0\n' > "$dir/requests"
+printf '0 4\n6 10\n' > "$dir/allowed"
+cargo run --quiet --locked --offline --example flow -- --batch-range \
+  3 1 - "$dir/requests" "$dir/allowed" "$dir/replies" "$dir/log"
+dd if="$dir/log" bs=1 skip=6 count=3 2>/dev/null | cmp - "$dir/replies/tail"
+```
+
+The bill compares logical read spans and bytes with direct per-request
+reads (one request has no batching gain) and a single bounding read, only
+when legal. It also reports seeks, actual bytes read and emitted, peak
+payload in the single streaming chunk and index sizes. These tariffs are
+not filesystem timing, I/O amplification, or memory footprint. The host
+still owns the frozen-file and authorization promises; the example does
+not authenticate manifests or resume a partially delivered batch.
+`cargo test --locked --offline --example flow batch` checks the segmentation
+against literal byte partitions and the separate sinks against direct slices.
