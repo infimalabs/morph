@@ -88,6 +88,35 @@ The [moving reader example](https://github.com/infimalabs/morph/blob/HEAD/exampl
 both paths and the switch. Replay the independent clocks with
 `cargo test --locked --offline --features experimental --example moving_reader plastic_window`.
 
+### When can two checked ticks become one endpoint calculation?
+
+For a word of integer linear steps $A_1,\ldots,A_n$, let
+$P_j=A_j\cdots A_1$, with $P_0=I$. If each native step accepts exactly
+when its outputs fit the native coordinate box $B$, the word can run
+from precisely $D=\bigcap_{j=0}^n P_j^{-1}(B)$. Here the superscript
+means inverse image: at each successful tick the native result equals
+the exact prefix, so the first prefix outside the box is the first
+refusal. If word $U$ is followed by word $V$, the combined domain is
+$D_U\cap P_U^{-1}(D_V)$, where $P_U$ is the endpoint map of $U$.
+
+For two padded golden ticks the exact vector endpoint is
+$(a+b,a+2b,c)$; its paired reader ends at $(2x-y,y-x,z)$.
+The first planar updates $a+b$ and $y-x$ already occur at the
+endpoint, but the first negations $-c,-z$ do not. Thus a fitting
+endpoint certifies two native ticks exactly when the vector spare, and the
+reader spare when present, are not `i64::MIN`. Either minimum fits at
+the endpoint yet refuses on the first tick. The adjacent `MIN+1`
+fits at both prefixes when the planar coordinates fit too.
+
+A caller asking only for the exact terminal value can use the powered
+map, with enough arithmetic width. A caller asking whether the native
+word completed needs the prefix checks; a caller reading marked slots
+also needs the corresponding successful prefix. For example, the spare
+pair $(3,6)$ reads $(-3,-6)$ on the first tick and $(3,6)$ again
+on the second. A refusal is a native observation, not a failure of the
+integer identity. Replay the vector and pair controls with
+`cargo test --locked --offline -p morph --features experimental padded_golden_two_ticks`.
+
 **Can one run measure both corners?** Not in the same first tick. If the
 only operation is to advance one side, take state, reader, reader, state.
 The relative lags are `0, 1, 0, −1, 0` and the scores `1, 2, 1, 4, 1`.
