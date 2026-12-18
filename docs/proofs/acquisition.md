@@ -347,6 +347,54 @@ dispatch can change which jobs remain at the next tick. In that case
 applying the baseline action to the treated queue is not the baseline
 replay; the paired-snapshot certificate is refused.
 
+### Can you cap a trial that changes the queue?
+
+**Replay two queues, not two actions on one queue.** Declare a finite
+public family of exogenous releases, deadlines and receipt schedules,
+the no-trial comparator, and the treatment commitment: this read now
+and the specified fallback thereafter, through the last delivery.
+For each common tape \(w\), the two policies run separately, with their
+own FIFO queues, grant credit, sends and outstanding receipts. Score
+actual sends and delivery in each world; a lost acknowledgment is
+not a lost payload. Let \(E_w(s)\) be treatment bill minus comparator
+bill through prefix \(s\). At prefix \(k\), keep only tapes \(W_k\)
+whose treatment action and delivered evidence history agree with the
+observed one. The smallest uniform remaining-prefix cap is
+
+$$
+U_k = \max_{w\in W_k}\ \max_{k\le s\le \mathrm{drain}} E_w(s).
+$$
+
+Include the current balance and the tail even if no more reads are
+allowed. Every actual remaining prefix is represented in the maximum.
+Conversely, a compatible tape attaining the maximum is indistinguishable
+at issue, so any smaller cap can fail. A receipt can narrow compatible
+tapes but cannot change an already issued action. With no compatible
+tape, refuse the certificate rather than assuming zero exposure.
+The bound depends on the stated support, prices, transport and fixed
+commitment; it is not an expected return or a right to change policy
+without requoting.
+
+The minimal collision has one two-byte job due at tick 2 and two
+ticks of delivery lag. The baseline sends it at tick 0. A shared-slot
+read takes that opportunity, leaving the fallback to send at tick 1,
+so the delivery is late at tick 3. Restarting the *baseline comparison*
+on that waiting queue wrongly charges both arms the same wait and
+miss: it quotes just the read fee 2 against a true excess of 15.
+Returning to the same scheduling rule at tick 1 does not undo the
+lost slot or its pending liability. A side read leaves that slot
+intact and fits cap 2 exactly; in the burst where it delivers the
+urgent lane at tick 1, it can avert a miss, but on the quiet single
+job it only adds the fee.
+
+The [paired dispatch replay](../../examples/paid_read/dispatch_paired_tests.rs)
+independently rebuilds literal send and delivery histories on short
+tapes and accounts for attempted reads, displaced slots, bytes, wait
+at send, and misses at delivery through drain. It includes late,
+absent, repeated and reordered receipts and resumes with live work
+and the retained set of compatible schedules.
+Run `cargo test --locked --offline --features experimental --example paid_read paired_dispatch`.
+
 ### Compare the quote with a direct calculation
 
 Suppose an occupied queue is equally likely to be young or old. Review
