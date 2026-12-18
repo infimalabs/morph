@@ -4,6 +4,8 @@ use std::{vec, vec::Vec};
 
 #[path = "diagnostic_return_tests.rs"]
 mod diagnostic_return;
+#[path = "partial_repair_tests.rs"]
+mod partial_repair;
 
 const MOD: u8 = 4;
 const DIM: usize = 3;

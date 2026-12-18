@@ -357,7 +357,7 @@ cargo test --locked --offline --features experimental --example session meter_me
 ## Can a warm checkpoint accept a newly legal command?
 
 **The old checkpoint cannot supply information it omitted.** In the
-[modulo-four clock](../math/representations.md#what-does-one-new-legal-clock-command-cost-the-restart-record),
+[modulo-four clock](../math/recurrences/repair.md#what-does-one-new-legal-clock-command-cost-the-restart-record),
 the old record at P needs `x` and the parity of `y`; at Q it needs
 only `x`. The expanded menu needs both `y` and `z` parities. A source
 that sealed the missing bits alongside the original checkpoint can
