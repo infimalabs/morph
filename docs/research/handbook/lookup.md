@@ -181,3 +181,60 @@ cut. Reversing those tests adds $n+1$ edges on the middle branch.
 The [policy replay](../../../tests/research_witnesses/probe_tariff.rs)
 tries every first cut, independent continuations and immediate action:
 `cargo test --locked --offline --test research_witnesses probe_tariff`.
+
+### What if only a few probe prices occur?
+
+**With $q\ge1$ truthful probes and $r\ge1$ distinct site prices, any
+failure on a line has a witness of at most $4(2r)^{q-1}$ histories.**
+Keep the original cut sites, prices, line start and budget when removing
+histories. Charge the distance moved and the posted fee; a common
+terminal action may be taken immediately at no travel cost. Each
+history permits an interval of actions. This is a sufficient bound,
+not a sharp exponent. With no affordable first site, two incompatible
+histories witness failure.
+
+With one read, each pair with disjoint action intervals forces a cut
+strictly after the earlier rank and at or before the later one. Those
+cut constraints suffice: each resulting side has pairwise intersecting
+intervals, hence a common action. The latest lower bound and earliest
+upper bound are certified by two pairs. If no affordable site meets both
+bounds, retain those pairs. If there are no disjoint intervals, act
+without a read.
+
+With more reads, group the affordable first sites by fee, in physical
+order within each group. Fix two sites $g_1<g_2$ of the same fee. If
+the left reply at $g_2$ has a winning continuation, restrict its
+policy to the smaller support left of $g_1$. Omit forced tests before
+the first still-informative cut $u$: both replies there are possible
+only for $u<g_1$. If none remains, act immediately. The shortcut costs
+no more in travel: from the starting head $a$,
+$|a-g_1|+g_1-u\le |a-g_2|+g_2-u$, and omitted tests had nonnegative
+fees. The rest of the policy uses its original sites. Thus a losing
+left reply at a site certifies the entire later tail of its price
+group, even if the witness removes other histories. A losing right
+reply certifies the earlier tail by the mirror argument.
+
+In a losing group, find the first site with a losing left reply. Keep
+a recursive witness for that reply and for the losing right reply at
+the previous site, when present. If every left reply wins, keep just
+the losing right reply at the last site. These at most two witnesses
+cover the group, even when other-priced sites fall between them.
+Recursive policies still have the entire original site menu, not just
+the parent's fee group. The calls decrease the remaining read count;
+their union has at most $2r$ times the previous bound and still
+rules out immediate action, since each child witness retains an
+incompatible pair. This gives the stated bound from the one-read
+case.
+
+Linear growth in $r$ really is needed at depth two: the preceding
+minimal failure has $n$ price levels and requires all $2n+2$ histories.
+Grouping unlike prices is not sound: in the deletion of $L_1$ the
+same right reply is feasible after $g_1$ but not after $g_2$ at
+budget $n$. Setting the two sites to equal prices is a different
+problem; with all prices one and no travel, two tests suffice.
+
+The [replay](../../../tests/research_witnesses/probe_price_levels.rs)
+compares extracted witnesses and winning decisions against the
+unpruned tariff policy search. It checks sparse and noncontiguous
+price groups and a trip that needs a different fee on its second
+test. Run `cargo test --locked --offline --test research_witnesses probe_price_levels`.
