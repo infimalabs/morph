@@ -65,6 +65,55 @@ For $[a,b)$ set $d(a)=0$; $d(t)$ is the minimum of $1+d(t-w)$ over available $w\
 
 Dyadic wins the tested worst cases, but $[0,3)$ needs 2 / 1 / 1 pieces. The [independent interior-cut enumeration](../../../examples/atlas/interval_cover.rs) checks the optimum at stops 7, 11 and 13. Run `cargo test --locked --offline --features experimental --example atlas aligned_interval_covers_at_unknown_stop -- --nocapture`.
 
+#### How many independent reports correct a damaged interval?
+
+**For one query, the smallest separating cut must cross at least
+$2t+1$ independently acquired reports to correct $t$ arbitrary
+replacements.** Fix the epoch and interval identities first. Write each
+report as a difference of prefix sums. Subtract known fixed-cell
+contributions and identify the boundaries on either side of each fixed
+cell. An interval with coincident contracted endpoints is already known.
+For the necessity claim, the remaining cells vary independently and each
+admits some consecutive integer pair.
+
+By the edge form of Menger's theorem, the cut condition gives $2t+1$
+edge-disjoint paths between the query boundaries. Sum each path with signs
+for traversal direction. At most $t$ paths can use a replaced report;
+the majority equals the unknown part of the target. Add its known offset.
+For all intervals, require the global minimum cut on the contracted graph
+to be at least $2t+1$ (unless there is only one vertex).
+
+Conversely, label the vertices on one side of a separating cut by one,
+and the others by zero. Add these labels to the prefix values, up to
+an irrelevant common translation. The resulting cell changes are
+$-1,0,+1$. Choose the first world's cell independently at the high end
+of an admitted consecutive pair for a decrease, or the low end for an
+increase. The changed world is then feasible too. The truths differ by
+one on the query and differ on exactly the crossing report positions.
+If at most $2t$ cross, split those positions in two sets of size at most
+$t$, taking the received value from one truth on one set and from the
+other truth on the other. Either truth explains that same received word.
+
+With holes, a small cut need not imply ambiguity. For independent cells
+in $\{0,2\}$ and $\{0,1\}$, three independent whole-interval acquisitions
+correct one replacement and their majority recovers both cells by binary
+digits. Even with a single acquisition of each cell added, the cut
+isolating the middle boundary crosses only two reports.
+
+A corrected target need not locate a fault. The replay fixes one cell
+and uses a direct report and two detours. Changing a cell outside the
+query changes both reports on one detour, not the target. Taking one
+detour report from each truth makes either position a possible fault.
+When every interval is reconstructed, compare its true sum against
+each received copy to identify changed values, not invisible failures
+that returned the correct value. Fetching the same sealed receipt
+again cannot add a position. Neither path count nor cut size prices
+retrieval; for shared failures count [sources](#can-several-reports-share-one-failure).
+
+The [replay](../../../examples/atlas/report_faults.rs) compares the
+two- and three-path cases with direct cell sums.
+Run `cargo test --locked --offline --features experimental --example atlas report_faults`.
+
 #### When is an enclosing report worth reading?
 
 **At stop 8, a signed retrieval of the dyadic interval $[1,7)$
