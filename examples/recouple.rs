@@ -18,11 +18,13 @@ mod plastic;
 mod refinement;
 #[path = "recouple/staged_phase.rs"]
 mod staged_phase;
+#[path = "recouple/voltage.rs"]
+mod voltage;
 
 type Four = [i64; 4];
 type Details = [i64; 3]; // indexed by the boundary between consecutive original cells
 
-// All masses in a frame sum to 64 or less, all input levels fit i16.
+// Frame mass is at most 64. Even signed i32 sample sums times mass fit i64.
 fn predict(sum: i64, left: i64, total: i64) -> i64 {
     (sum * left).div_euclid(total)
 }
@@ -129,6 +131,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mass = ranges.each_ref().map(|r| r.len() as i64);
     let mut levels = [2, -1, 3, 5];
     let mut args = std::env::args().skip(1).peekable();
+    if args.next_if(|arg| arg == "--voltage").is_some() {
+        return voltage::run(args);
+    }
     if args.next_if(|arg| arg == "--plastic").is_some() {
         return plastic::run(args);
     }
