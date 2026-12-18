@@ -268,6 +268,79 @@ For the physical loop use $(a,b,c)=(H,C_\pm,D)$ in the trace. Conjugation reflec
 
 The [loop witness](../../examples/harmonic_read/polarizer.rs) applies each projector directly to the carried field and checks, to $10^{-12}$, the trace formula, equal pair powers $1/2$, the amplitudes $(1\mp i)/4$, the interference readings $(9\mp4)/8$ and $13/8$, conjugation on reversal, invariance under rephasing, and a zero loop through an orthogonal pair: `cargo test --locked --offline --features experimental --example harmonic_read polarizer`.
 
+### Which loop measurements determine the phases between rays?
+
+**The measured loops must generate the integer cycle lattice, not
+just span it over the reals.** Let \(g_{ij}=\langle v_i,v_j\rangle\)
+for labeled complex unit rays. Keep the magnitudes and use only the
+declared edges with nonzero overlap. Replacing \(v_i\) by \(u_i v_i\),
+\(|u_i|=1\), multiplies \(g_{ij}\) by \(\bar u_i u_j\). Products of
+normalized overlaps \(g_{ij}/|g_{ij}|\) along ordered loops cancel
+these arbitrary choices. Reversal conjugates the phase; a zero edge
+does not supply one.
+
+Make a spanning forest of the available graph positive by choosing
+the phases from each root outward. Its remaining edges now carry
+one independent phase each; each such edge plus its return path in
+the forest gives an oriented fundamental cycle. Write a measured
+loop as its signed integer counts on these non-forest edges. If
+the measured vectors generate the lattice, multiply and invert
+their phases to get every fundamental phase. More generally, the
+phase of a specified target loop is determined exactly when its
+vector belongs to the generated sublattice. For necessity, integer
+row and column changes put the subgroup in Smith normal form.
+A missing direction leaves a free phase; a diagonal generator
+\(d>1\) leaves a choice of \(d\)-th roots. For a target outside
+the subgroup, one of these choices changes its phase while leaving
+all measured loops fixed.
+
+This necessity assumes phases may range independently. It applies
+to genuine Grams when the fixed magnitudes in each row sum to less
+than one: every Hermitian choice of phases with unit diagonal is
+then positive definite. At a singular margin or fixed smaller
+ambient rank, Gram constraints can remove some choices. Even exact
+recovery of the supplied edges up to rephasing says nothing about a
+missing edge unless there is an independent completion constraint.
+Unlike the [Icosian center ratios](golden/icosian.md#how-many-relative-taps-do-several-centers-need),
+these overlaps are not ratios of vertex values; their cycle
+products need not be one.
+
+**Pair distances can agree while rank or oriented phase changes.**
+Take three cyclic overlaps \(1/2,1/2,e^{i\theta}/2\). Their
+distance table is equilateral, so on these three rays it even
+satisfies the ultrametric inequality. The Gram determinant is
+\((1+\cos\theta)/4\). The Grams at \(0\) and \(\pi\) are positive
+semidefinite of ranks three and two; at \(\pm\pi/2\) their ranks
+and determinants agree but their loop phases are opposite. A
+chordless square with edge magnitude \(1/2\) and zero diagonally
+opposite overlaps is a separate failure of triple reads. Give all
+edges positive sign, or just one edge negative sign. Every induced
+triple is a path and agrees up to local rephasing; the full Gram
+has rank three in the first case and rank four in the second.
+Only the four-edge loop detects the changed sign.
+
+**Even a menu of triangles of full real rank can miss a sign.**
+On six rays with all overlap magnitudes \(1/6\), measure the ordered
+triangles \(123,124,135,146,156,236,245,256,345,346\), all with phase
+one. Make the star at vertex 1 positive. The first five triangles
+fix \(23,24,35,46,56\) to phase one. Triangles \(236,245,256\)
+identify the phases of \(25,26,36,45\) as one common \(u\).
+Triangle \(345\) needs phase \(u^{-1}\) on \(34\), while \(346\)
+needs \(u\). Thus \(u^2=1\): both signs agree on every measured
+triangle. Reading \(125\) reveals \(u\); before that, its square
+but not its sign was determined. These Grams are both strictly
+positive definite. The ambiguity is a discrete phase, not an
+unmeasured infinitesimal direction.
+
+The [exact check](../../tests/research_witnesses/closure_phase.rs)
+tests principal minors independently of the loop products, compares
+all induced triples in the square, and checks real rank and all
+gauged sign choices for the six-ray menu:
+
+```sh
+cargo test --locked --offline --test research_witnesses closure_phase
+```
+
 ### How much can one binary port distinguish?
 
 For a qubit input with Bloch vector $r$, the probability of one specified

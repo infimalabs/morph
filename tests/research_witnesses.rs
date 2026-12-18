@@ -2,6 +2,8 @@
 
 #[path = "research_witnesses/clock_correction.rs"]
 mod clock_correction;
+#[path = "research_witnesses/closure_phase.rs"]
+mod closure_phase;
 #[path = "research_witnesses/cyclic_placement.rs"]
 mod cyclic_placement;
 #[path = "research_witnesses/ordered_convex.rs"]
