@@ -197,7 +197,7 @@ fn admitted_supports<const N: usize>(menu: &[Probe], secret: Secret) -> [bool; N
     })
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 enum Label {
     Left,
     Right,
@@ -464,4 +464,67 @@ fn meter_disclosure_posterior_caching_passes_but_refresh_does_not() {
     let core = QUESTIONS.map(|q| refresh(0, Label::Left, q));
     let mass = posterior_mass(prior, &changed, &[core], true);
     assert_eq!(mass, [1, 0, 0, 0, 0, 0]);
+}
+
+// Weight each private coin path, not each distinct trace: a forced label
+// has both paths. The denominator cancels within one public history.
+fn peak_after_two(left: [u64; 4], scale: u64) -> (u64, u64) {
+    let mut peak = (0, 1);
+    for q in QUESTIONS {
+        let mut histories = BTreeMap::new();
+        for id in ids(SIX) {
+            let weight = left.get(id).copied().unwrap_or(0);
+            let paths = COINS.map(|coin| {
+                let count = if coin == Label::Left {
+                    weight
+                } else {
+                    scale - weight
+                };
+                (refresh(id, coin, q), count)
+            });
+            for (first, a) in paths {
+                for (second, b) in paths {
+                    if a * b != 0 {
+                        histories
+                            .entry([first, second])
+                            .or_insert([0; ANSWERS.len()])[id] += a * b;
+                    }
+                }
+            }
+        }
+        for mass in histories.values() {
+            let high = *mass.iter().max().unwrap();
+            let total = mass.iter().sum::<u64>();
+            if high * peak.1 > total * peak.0 {
+                peak = (high, total);
+            }
+        }
+    }
+    peak
+}
+
+#[test]
+fn meter_disclosure_tuning_cannot_save_the_second_draw() {
+    let (high, total) = peak_after_two([1; 4], 2);
+    assert_eq!(3 * high, 2 * total);
+    // Opposite deterministic corners balance x=0 but expose a singleton at y.
+    let (high, total) = peak_after_two([0, 2, 1, 1], 2);
+    assert_eq!(high, total);
+    for (p, q, below_crossing) in [(33_u64, 25_u64, true), (4, 3, false)] {
+        let scale = p * (p + q);
+        let a = q * q;
+        let c = p * q;
+        let (high, total) = peak_after_two([a, scale - a, c, scale - c], scale);
+        // Below the crossing the forced extra dominates. Above it the
+        // worst transcript instead has two core weights in ratio r².
+        let extra = scale * scale;
+        let core = a * a + (scale - a).pow(2);
+        if below_crossing {
+            assert!(extra * q * q > core * p * p);
+            assert_eq!(high * (extra + core), total * extra);
+        } else {
+            assert!(extra * q * q < core * p * p);
+            assert_eq!(high * (p * p + q * q), total * p * p);
+        }
+    }
 }
