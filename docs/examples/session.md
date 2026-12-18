@@ -193,3 +193,38 @@ These two files describe the *same* 128 minutes at different scales. The first t
 - In the two-minute trace, repeat the reconstruction on a tick with a nonzero point forecast. Check it against the corresponding two-minute total, not a single minute.
 - Give two different nonnegative integer minute histories that would produce **both** files. What is known at the coarse scale? What remains unknown at the minute scale, even if a coarse forecast wins?
 - Name one measurement, at a specific interval and scale, that separates your two histories. Compare it with repeating a total already supplied. Say what remains unresolved if the new reading is unavailable, or if two explanations predict the same new reading. Propose the reading; do not obtain it or rewrite any previous forecast.
+
+## What must travel when a residual reader reconnects?
+
+`cargo run --locked --offline --features experimental --example session -- --reconnect`
+checks three real byte packets against one requested suffix: restart
+from slot zero and replay the prefix, take a checkpoint and the same
+residual bytes, or ask for an independently framed raw suffix. Append
+`FILE [SLOT]` to use your own signed counts or `?` rows, starting at the
+given zero-based slot or comparing the middle and final slots. Each bill
+counts the bytes actually sent and the number of count records decoded,
+including explicit gaps. The sender holds the source block and can capture
+the checkpoint at the requested cut; a byte address alone does not do that.
+
+The causal session picks a mode before the target is read. A changed
+mode sends its ID and a full literal, with no reliance on the old
+predictor. Between starts the codec uses one byte for small residuals
+and a tagged signed word for larger ones or unavailable predictions.
+A gap consumes its own slot and clears the history. A received zero is
+a count, not a gap. The frame includes generation, first slot, and
+count. The checkpoint adds the active mode and the available native
+suffix: at most one word for constant, at most two for period-two and
+linear. Raw sends signed words and gap tags with no predictor history.
+
+For period-two, both `4,11` and `−8,11` can precede a zero residual.
+The reply is `4` or `−8`, respectively; the shared last word cannot
+choose it. The reconnect replay refuses a cold or one-word checkpoint
+for that residual. A literal restart at a mode change needs neither
+word. On the generated tape, the checkpoint cuts bytes and replay
+updates for the longer suffix, while raw costs fewer bytes at the
+final slot. This is a local, trusted, ordered packet experiment, not a
+format for detecting arbitrary damage or a claim about compression
+on new inputs.
+
+Replay all generated cuts and the cold controls:
+`cargo test --locked --offline --features experimental --example session reconnect`.

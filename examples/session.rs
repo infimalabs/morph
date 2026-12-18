@@ -5,6 +5,8 @@ mod feedback;
 mod meter_wire;
 #[path = "session/probe.rs"]
 mod probe;
+#[path = "session/reconnect.rs"]
+mod reconnect;
 #[path = "session/recovery.rs"]
 mod recovery;
 #[path = "session/trial.rs"]
@@ -222,13 +224,16 @@ fn main() -> Result<(), Box<dyn Error>> {
     if args[0] == "--meter" {
         return meter_wire::run(&args[1..]);
     }
+    if args[0] == "--reconnect" {
+        return reconnect::run(&args[1..]);
+    }
     let (score, args) = match args.split_first() {
         Some((flag, rest)) if flag == "--score" => (true, rest),
         _ => (false, args.as_slice()),
     };
     let [unit, cadence, files @ ..] = args else {
         return Err(
-            "usage: session --seattle FILE ... | --feedback | --meter [FILE] | --recovery [WORD_PRICE_IN_SIXTEENTHS] | [--score] UNIT CADENCE FILE ... (one i64 count or ? per slot)".into(),
+            "usage: session --seattle FILE ... | --feedback | --meter [FILE] | --reconnect [FILE [SLOT]] | --recovery [WORD_PRICE_IN_SIXTEENTHS] | [--score] UNIT CADENCE FILE ... (one i64 count or ? per slot)".into(),
         );
     };
     if files.is_empty() {
