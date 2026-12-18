@@ -552,6 +552,56 @@ groups actual public transcripts from one or two publications:
 cargo test --locked --offline --features experimental --example session meter_disclosure
 ```
 
+#### Can the sender draw a fresh label every time?
+
+**Six IDs suffice to beat every fixed assignment through any finite
+number of fresh publications; five no longer suffice.** Protect the
+record ID. Keep the same two possible questions, but repeat just one
+of them, chosen after the first label. Each receiver gets only its own
+label and the question. The record stays fixed. On every publication
+the sender draws independently from the same distribution for that ID.
+
+For a fixed question, list the IDs that can produce each complete
+public transcript (label, question, probe or stop, reply and answer).
+Intersect the lists for the transcripts seen so far. This is exact:
+every surviving ID can produce the whole sequence with positive
+probability by independence. Thus every nonempty intersection must
+contain at least two IDs, and that suffices. A repeated list changes
+nothing; with finitely many transcripts this is a finite test.
+
+Start with `00, 01, 10, 11` and add `00′, 01′`. Send right on `00′`,
+left on `01′` and flip a private fair coin on each original ID. Read
+`y` directly. For `x` the only views flip the bit on `00′` or on `01′`;
+choose the one that flips the excluded ID. Even after both labels the
+four original IDs remain possible before conditioning on the answer.
+Either answer leaves two of them. With a public coin the unexpected
+label singles out an extra ID. With both questions and both labels,
+the two answers identify one original ID.
+
+A fixed assignment cannot use one block: no read answers `x` on all
+six. Two varying blocks need at least eight IDs. A constant block must
+take both copies of `00` or both copies of `01`; this leaves a singleton
+`y` answer on the other side, and taking both pairs strands `10, 11`.
+
+Why not five? Exclude a feasible full block and a cover by constant
+blocks as [before](#can-a-public-label-help-without-identifying-the-record).
+Every varying block now has size four. Two different ones intersect in
+three IDs, which would have to be constant on both bits to avoid a
+singleton answer. But any varying bit splits a four-block two against
+two. So there is only one varying block. A constant block covering the
+fifth ID must share at least two IDs with it, or seeing both labels
+would identify one ID. Those two have identical answers, so the other
+two also agree on both bits by balance. Grouping by answer pair now
+gives a fixed assignment without any probe.
+
+Fresh publication and repeating a cached label can have identical
+possible IDs but different odds. Under a uniform prior, \(n\) left
+labels with `x=0` leave `00, 01, 01′` with likelihoods
+\(2^{-n},2^{-n},1\). The posterior of `01′` tends to one; for a
+cached draw it stays at one half. The `meter_disclosure` replay above
+checks the partitions, both label orders, the leaked coin and the
+change of question.
+
 ### How much support must an archive keep for an unannounced cut?
 
 With at most \(d\) certified removals and **one** new threshold, keep
