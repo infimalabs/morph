@@ -554,6 +554,33 @@ intersection missed just one reply. Three more ticks would need at
 least $2(3+1)+2=10$ transcripts, but supply eight. Even with free
 jumps four ranks need five ticks since $4(4+1)>2^4$.
 
+#### What if the head has to come home?
+
+**Returning to physical gap zero costs $2m-1$ reads honest or $2m+1$
+with one lie** ($m\ge2$, counting the first read). The latter ties
+the unreturned $m+3$ at four ranks only. A separator names two
+complementary questions, not a head position: arriving at $m$ with
+the bit inverted does not put the head at zero.
+
+Sweep $0,\ldots,m-1$ and retrace to zero. Honest replies need no hold.
+Against one lie, read $m-1$ twice at the turn so each gap has an
+outward and a return reply. On disagreement hold there once for
+majority, even if the disagreement came at home. There can be only
+one. The return journey does almost all the verification.
+
+With at most $2m$ reads a closed path has fewer than a lap of moves.
+Lift it to a line: its span $s$ costs at least $2s$ moves, so
+$s\le m-1$. Follow all yes. The common intersection has $m-s$
+ranks, forcing $s=m-1$ even honestly. This gives the honest bound.
+With one lie each extreme needs two visits: the neighbor just outside
+the intersection misses only that extreme. After $2m-2$ moves there
+is at most one hold. The minimum walk visits each extreme just once
+unless it starts there, so it must start at one extreme and hold at
+the other. Now answer **no** on the second far visit. Both the
+intersection rank and its neighbor excluded only there fit, each
+with its lie spent. The remaining $m-1$ moves are forced straight
+home; none reads that separator again. Thus $2m$ cannot suffice.
+
 ### What if a half-window can jump?
 
 **Eleven reads suffice at 128 ranks, against 67 sliding.** Keep the
@@ -614,6 +641,49 @@ $$\frac{2m(q+1)}{2^q}+\sum_{r=1}^q\frac{\max(r-1,1)}{2^r}
 
 Thus a single rank remains. This argument buys no free motion on
 the sliding instrument.
+
+#### How much does one pause save with jumping halves?
+
+**On 128 ranks, 35 reads instead of 192 fixed.** Free-width arcs
+need only 26 with the same pause. Ask the 16 half-windows starting
+at $0,4,\ldots,60$. The 32 runs of four have word distances equal
+to their shorter cyclic separation, since each separator flips in
+turn twice around the ring.
+
+A clean match leaves four clean between two spent runs of four.
+Within this stretch each half-window can cut only one internal gap.
+Ask at each gap once plus once per clean endpoint: $3\cdot3$ inside
+the clean run, $2\cdot2$ at its edges and $2\cdot3$ inside the
+spent runs, **19** in all. Distances add along the stretch, meeting
+the last-list condition for every pair. Without a clean match,
+distinct surviving runs must be pairwise two steps apart, hence at
+most two on this 32-cycle. Both fit within a half and all are spent;
+cut once between each pair of successive survivors, at most seven.
+
+**Why not 34?** Let $k$ be the first list length, $b$ the second
+budget. An empty list leaves the fixed problem (three visits per
+separator). Otherwise $s$ distinct first separator pairs give $2s$
+runs, repeating in length after $s$. With a truthful first word,
+each internal gap of its length-$c$ run needs three second cuts, so
+$c\le\lfloor b/3\rfloor+1$. This rules out $s\le2$: even four runs
+of 12 cannot cover 128.
+
+For $s\ge3$ the run and both neighbors fit in 64 ranks. A neighbor
+of length $a$ across a single-use separator survives spent. It
+costs $a-1$ internal cuts **and two at the transition**. Thus
+$$b\ge3(c-1)+\sum_{\text{single-use sides}}(a+1).$$
+Sum over the $2s$ truthful runs. With every side present the right
+side sums to $5\cdot128-2s$. Each repeated separator pair deletes
+four side terms, each at most $\lfloor b/3\rfloor+2$, and consumes
+at least one extra first read. Hence
+$$640\le2s(b+1)+4(k-s)(\lfloor b/3\rfloor+2).$$
+For $b\ge9$ this is at most $2k(b+1)\le35^2/2$ if $k+b\le34$;
+for $b\le8$ it is at most $34\max(18,16)=612$. Both contradict 640.
+
+`cargo test --locked --offline --features experimental --example paid_read ring_inspections`
+[replays](../../examples/paid_read/routes.rs) all $128(35+1)$ paths
+with padding, checks closed sweeps through $m=16$ and at 64, and
+searches both closed deadlines and one read less through $m=7$.
 
 ### Does a wider window help with two marks?
 
