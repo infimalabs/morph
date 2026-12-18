@@ -144,11 +144,17 @@ impl Meter {
     }
 
     fn open(&mut self, want: Plan) -> Plan {
+        self.open_with(want, 0)
+    }
+
+    // A matched experiment may decline to spend returned slots. They
+    // remain in the real balance; never charge an unissued attempt.
+    fn open_with(&mut self, want: Plan, withheld: u64) -> Plan {
         assert!(self.pending.is_none());
         let (grant, credit) = self.credit.grant(ALLOTMENT, Share::of(1, 1).unwrap());
         self.credit = credit;
         self.bank += grant;
-        let plan = if want.reserve() <= self.remaining.min(self.bank) {
+        let plan = if want.reserve() <= self.remaining.min(self.bank) - withheld {
             want
         } else {
             Plan::Skip

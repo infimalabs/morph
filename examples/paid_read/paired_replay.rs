@@ -84,6 +84,6 @@ pub(crate) fn cli(args: &[String]) -> Result<(), Box<dyn Error>> {
             };
             run(&text, cap.parse()?, &mut out)
         }
-        _ => Err("expected --paired-audit [CAP FILE|-] or tune [FILE|-]".into()),
+        _ => Err("expected --paired-audit [CAP FILE|-] or tune [[CAP] FILE|-]".into()),
     }
 }

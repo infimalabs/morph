@@ -61,7 +61,8 @@ fn literal(case: &Case, attempts: &[(Plan, Order)], cap: u64, rule: Rule) -> Bil
     let mut bill = Bill::default();
     let mut label_ticks = BTreeMap::new();
     let mut window = BTreeMap::new();
-    let mut ask = matches!(rule, Rule::Trained | Rule::Patrol | Rule::Causal);
+    let learning = matches!(rule, Rule::Causal | Rule::Matched | Rule::Reuse);
+    let mut ask = learning || matches!(rule, Rule::Trained | Rule::Patrol);
     let clock = case.desk.clock;
     for (index, ((_, jobs), &(want, actual))) in case.trials.iter().zip(attempts).enumerate() {
         let id = index + 1;
@@ -78,7 +79,7 @@ fn literal(case: &Case, attempts: &[(Plan, Order)], cap: u64, rule: Rule) -> Bil
         };
         let block = (index / 8) % 4;
         let polling = [block * 2, block * 2 + 1].contains(&(index % 8));
-        if rule == Rule::Causal && !polling && jobs.jobs.len() == 2 {
+        if learning && !polling && jobs.jobs.len() == 2 {
             if window.len() >= 4 {
                 let value: i32 = window
                     .values()
@@ -93,15 +94,29 @@ fn literal(case: &Case, attempts: &[(Plan, Order)], cap: u64, rule: Rule) -> Bil
             assert_eq!(want, if ask { Plan::Ask } else { Plan::Skip });
         }
         balance += if index.is_multiple_of(2) { 2 } else { 1 };
-        let plan = if (jobs.jobs.len() == 2) && reserved <= left.min(balance) {
-            want
-        } else {
+        let survey = want == Plan::Pair;
+        let plan = if jobs.jobs.len() != 2 || reserved > left.min(balance) {
             Plan::Skip
+        } else if survey && matches!(rule, Rule::Matched | Rule::Reuse) {
+            Plan::Ask
+        } else {
+            want
         };
         assert_eq!((actual.id, actual.plan), (id, plan));
         let (used, delivered) = literal_ports(case, jobs, actual, &mut bill);
-        balance -= used;
-        left -= used;
+        if survey && used == 1 {
+            bill.canceled_surveys += 1;
+        }
+        // Count the compulsory reservation on the matched shadow budget;
+        // the physical fee ledger counts only actual reads.
+        let debit = if survey && used == 1 && rule == Rule::Matched {
+            bill.withheld += 1;
+            2
+        } else {
+            used
+        };
+        balance -= debit;
+        left -= debit;
         bill.attempts += used;
         let good = jobs
             .jobs
@@ -110,7 +125,7 @@ fn literal(case: &Case, attempts: &[(Plan, Order)], cap: u64, rule: Rule) -> Bil
         let action = delivered[0] && delivered[1] && good;
         assert_eq!(actual.review(), action);
         bill.mistakes += u64::from(action != good);
-        if plan == Plan::Pair {
+        if survey && plan != Plan::Skip {
             let due = id + if index.is_multiple_of(2) { 3 } else { 1 };
             label_ticks
                 .entry(due)
@@ -166,7 +181,7 @@ fn paired_tune_restarts_mid_issue_and_accepts_each_late_label_once() {
     let case = read_case(&fixture(Tape::Change));
     let clock = case.desk.clock;
     let mut live = Tuner::new(5, clock.epoch, true);
-    assert_eq!(live.meter.open(Plan::Pair), Plan::Pair);
+    assert_eq!(live.open(Plan::Pair, Rule::Causal), Plan::Pair);
     let jobs = &case.trials[0].1;
     let age = read(jobs, clock, 1, Tap::Age, clock.epoch);
     let priority = read(jobs, clock, 1, Tap::Priority, clock.epoch + 1);
@@ -179,9 +194,9 @@ fn paired_tune_restarts_mid_issue_and_accepts_each_late_label_once() {
     assert_eq!(closed, resumed.close());
     let older = closed.1.unwrap();
     for desk in [&mut live, &mut resumed] {
-        assert_eq!(desk.meter.open(Plan::Skip), Plan::Skip);
+        assert_eq!(desk.open(Plan::Skip, Rule::Causal), Plan::Skip);
         assert_eq!(desk.close().1, None);
-        assert_eq!(desk.meter.open(Plan::Pair), Plan::Pair);
+        assert_eq!(desk.open(Plan::Pair, Rule::Causal), Plan::Pair);
         issue(desk, &case, &case.trials[1].1, [1, 1]);
         let (_, later) = desk.close();
         let later = later.unwrap();
@@ -198,7 +213,7 @@ fn paired_tune_restarts_mid_issue_and_accepts_each_late_label_once() {
     assert_eq!((live.meter.fees, live.reviews), (4, 2));
     assert_eq!(live.choose(Rule::Causal, 1, [1, 1]), Plan::Skip);
     assert_eq!(resumed.choose(Rule::Causal, 2, [1, 1]), Plan::Ask);
-    assert_eq!(resumed.meter.open(Plan::Ask), Plan::Skip); // one funded slot remains
+    assert_eq!(resumed.open(Plan::Ask, Rule::Causal), Plan::Skip); // one funded slot remains
 }
 
 #[test]
@@ -228,3 +243,6 @@ fn paired_tune_charges_equality_and_abstains_outside_count() -> Result<(), Box<d
     );
     Ok(())
 }
+
+#[path = "paired_contingent_tests.rs"]
+mod contingent;
