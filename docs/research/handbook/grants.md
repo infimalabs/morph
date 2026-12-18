@@ -39,11 +39,78 @@ of fixed intervals cannot guarantee fairness under moving cuts. A lottery
 at fixed ¼ gives no grant in eight independent draws with probability
 $(3/4)^8$; credit gives exactly two. See [fixed rhythms](../recursive/grant-words.md).
 
-**Nested failure.** Give a parent the odd turns. Its child asks for
-100% only on even turns. In eight turns the child gets zero, not the
-two predicted by multiplying shares. Each fork accounts only for what
-arrives. Charge at the root for a root guarantee. Compare [conditioning](../recursive/conditioning.md)
-and [time shares](../recursive/renewal.md#why-the-morph-split-gives-the-fastest-source-in-this-channel).
+#### When does changing a child share cost the leaf?
+
+**Opposite phases can starve a leaf without either splitter missing its
+local target.** Give the parent half of one unit per turn starting even.
+It gets the odd turns. The child asks for everything on even turns
+and nothing on odd turns. After eight turns it has zero, not the two
+units predicted by the product of the shares. Charge at the root if
+the root must guarantee that product.
+
+On turn $t$ offer $m_t$ units at parent share $p_t$. Offer the child only
+the parent's actual grant $a_t$ at child share $q_t$. Write $c_t,r_t$
+for the closing parent and child debts (entitlement minus grants).
+The parent grants $a_t=m_tp_t+c_{t-1}-c_t$. The leaf grants
+$a_tq_t+r_{t-1}-r_t$. Subtract the root target
+$Y_T=\sum_{t=1}^T m_tp_tq_t$ from the issued leaf total $G_T$:
+
+$$
+G_T-Y_T
+=r_0-r_T+\sum_{t=1}^T q_t(c_{t-1}-c_t)
+=r_0-r_T+c_0q_1-c_Tq_T+
+  \underbrace{\sum_{t=1}^{T-1}c_t(q_{t+1}-q_t)}_{\text{retuning term}}.
+$$
+
+The signed term charges a change at the debt **before** the next offer,
+including turns on which nothing reaches the child. Keep its running
+sum, the previous share, and the opening boundary contribution to
+recover the prefix error without replaying old offers. The retuning
+magnitude is at most half the total variation
+$\sum_{t<T}|q_{t+1}-q_t|$; that bound need not track cancellation.
+Including the boundary terms gives
+$|G_T-Y_T|\le 1+(q_1+q_T+\sum_{t<T}|q_{t+1}-q_t|)/2$ for arbitrary
+opening debts. Constant shares remove the retuning term, not the
+boundary debts.
+
+| Child gets a full share on | Leaf issued | Root product target | Retuning term |
+| --- | ---: | ---: | ---: |
+| Even turns | 0 | 2 | −2 |
+| Odd turns | 4 | 2 | +2 |
+| Turns 3–4 and 7–8 | 2 | 2 | 0 |
+
+All three close with both debts zero. Repeat the first two schedules
+and the error grows by one unit per pair, in opposite directions.
+The third schedule applies the requests `0,1,1,0,0,1,1,0` only
+when the parent debt is zero, holding the previous share otherwise.
+The turn-two request for a full share waits until turn three.
+This suppresses the retuning term against the **applied** target; it
+does not promise to meet the original request on time.
+
+Opposite phases can also cancel without waiting for neutral debt. Use the
+even phase for four turns and the odd phase for four: the retuning term is
+minus one at the midpoint and zero at the end, despite further switches.
+
+**Down a fixed path.** For stage $i$ let $d_{i,t}$ be its closing debt
+and $w_{i,t}$ the product of all shares strictly below it on that turn
+(one at the leaf). Substituting each stage's grant into the next gives
+the leaf's excess on a turn as $\sum_i w_{i,t}(d_{i,t-1}-d_{i,t})$.
+Sum by parts at every stage: the boundary contribution is
+$\sum_i(w_{i,1}d_{i,0}-w_{i,T}d_{i,T})$, and the retuning contribution
+is $\sum_i\sum_{t<T}d_{i,t}(w_{i,t+1}-w_{i,t})$. The total magnitude
+is bounded by half the sum of the endpoint weights and the variation
+of all the downstream products, since every debt has magnitude at most
+half a unit.
+
+Run `cargo test --locked --offline --test credit_handbook nested_grant_retuning_meter`.
+The replay uses quarter shares through three stages, with at most eight
+turns of up to eight units: the leaf total needs at most 4,096 ticks
+on the $4^3$ grid. It checks every prefix against actual grants and
+independent accrued-entitlement rounding, including a restart after the
+parent grant but before its child offer. Restore the issued parent
+amount and pending shares, not just the two credit words. These are
+represented shares and **issued** units, not a measurement of delivery,
+a right to spend, or a claim that a deferred change was accepted.
 
 #### What do I need to restart?
 

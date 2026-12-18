@@ -12,6 +12,8 @@ mod grid;
 mod migration;
 #[path = "../examples/support/mt19937.rs"]
 mod mt19937;
+#[path = "credit/nested.rs"]
+mod nested;
 #[path = "credit/queued.rs"]
 mod queued;
 #[path = "credit/reports.rs"]
@@ -170,20 +172,6 @@ fn interrupted_and_moving_cuts() {
         "Ties-to-even grant delta: {}; independent P(no A in 8): {}",
         even(3) - even(1),
         ratio(3i64.pow(8), 4i64.pow(8))
-    );
-    let (mut parent, mut child, mut leaf, mut product) = (Credit::EVEN, Credit::EVEN, 0, 0);
-    for t in 0..8u64 {
-        let (got, next) = parent.grant(1, share(2));
-        parent = next;
-        let (got, next) = child.grant(got, share(4 * (t % 2)));
-        child = next;
-        leaf += got;
-        product += t % 2;
-    }
-    assert_eq!((leaf, product), (0, 4));
-    println!(
-        "Nested: leaf {leaf}, integrated product {}",
-        ratio(product as i64, 2)
     );
     for (case, expected) in [[256, 2, 6], [128, 2, 6], [129, 2, 127]]
         .into_iter()
