@@ -390,6 +390,62 @@ A steady `sum ≥ 6` needs no request after that opening. The separately
 authorized native frame is a transport price reference, not an option
 for the answer-only client.
 
+#### What survives a certified removal?
+
+**Keep each cell count capped at \(d+2\)** for a fixed threshold menu
+and at most \(d\) certified removals. The declared thresholds partition
+the ordered support into atomic cells. Count distinct sums, not rows.
+Each visible or promised answer class is a union of cells. The release
+test needs to distinguish empty, singleton and at least two in each
+class, not to identify its members.
+
+For a cell with \(n\) possibilities and \(r\le d\) certified removals,
+\(\min(2,\min(n,d+2)-r)=\min(2,n-r)\). Below the cap the subtraction
+is exact; at saturation at least two survive even after all \(d\)
+removals. Capping only at two before a removal is wrong: opening cell
+counts two and three then look alike, but one common removal leaves
+one versus two. Add cell contributions with saturation at two; this
+preserves the three cases for any union. Restrict to the cells still
+visible, then include queued or in-flight cut boundaries just as in the
+unchanged guard.
+
+**One cell needs \(d+3\) distinguishable levels in the worst fixed
+menu.** Surround the target cell and its neighboring singleton with
+two distinct sentinel sums on each outer side. Use three cuts: before the
+target, between the target and singleton, and after the singleton.
+Compare nested target supports of sizes \(k<\ell\) in
+\(\{0,1,\ldots,d+2\}\). For \(k>0\) remove the same \(k-1\) members
+in both histories, then isolate the target with the first two cuts.
+One history exposes a singleton; the other permits the release. The
+same cuts distinguish zero from one without removing anything. For
+zero versus two or more, use the outer cuts to isolate the target
+**and** its neighbor: only the empty target leaves a singleton.
+The first cut alone is safe in all cases because of the sentinel pairs.
+The last level represents \(d+2\) or more. This is a one-cell lower
+bound, not a bound on the sum of storage over all cells.
+
+An external certificate names a distinct member known to be present
+and its original cell. The count cannot authenticate it. Refusal and
+its timing are computed for the whole public support, never by asking
+if the hidden true value matches a proposed removal. A removal can
+itself expose a singleton, including along an already committed reply;
+admission after the update does not revoke that earlier commitment.
+A later model could allow the deletion event to carry its own
+information, which would require guarding the event and its public
+transcript as well as later answers.
+
+The [bounded check](../../examples/session/meter_release_removals.rs)
+replays capped classes against literal distinct sums, with zero to two
+removals and pending cuts. In the wire control, removing sum 3 leaves
+cuts 2 and 4 individually safe but jointly isolates 2. With the first
+reply in flight, the existing shield sends the same refusal bytes at
+turns 9–11 for every survivor. The certificate itself adds no wire
+format or new command.
+
+```sh
+cargo test --locked --offline --features experimental --example session meter_release_removals
+```
+
 ### Can a public label help without identifying the record?
 
 **Five records suffice for private random choices to beat every fixed
