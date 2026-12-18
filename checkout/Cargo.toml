@@ -552,6 +552,7 @@ path = "../examples/scratch_layout.rs"
 name = "session"
 path = "../examples/session.rs"
 required-features = ["experimental"]
+test = true
 
 [[example]]
 name = "shell_growth"

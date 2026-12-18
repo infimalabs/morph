@@ -667,6 +667,35 @@ On the switch-and-return control, the bank took eight ticks to recover each time
 
 **Optional acquisition.** The [host replay](../../examples/session/probe.rs) starts with two zero sums from the same source. Another total cannot distinguish alternating `+3,−3` from silence; at both two- and four-tick scales they coincide. A fine-slot request specifies the source, tick, unit, aggregation span, deadline and price; a matching receipt enters a separate session on the original clock. A missing reading leaves both possibilities open. At the requested slot, measured `0` selects silence, `3` selects alternation, and `7` contradicts both. Without a host, with no budget, or after expiry, the coarse evidence stands. Equal fine histories still cannot distinguish their latent generators. Neither a fitted model nor a request authorizes an external read.
 
+**Paired meter counts and a fine-slot alarm.** Run
+`cargo run --locked --offline --features experimental --example session -- --meter`
+or append a file with one signed count or `?` per line. The sender reports
+the exact sum of each aligned pair. The pair alarm asks whether that sum
+exceeds 8; the fine alarm asks whether a selected slot exceeds 4. The
+built-in tape switches from `1,5` to `3,3` and back. Both pairs total 6,
+but the second slot changes its answer. A pair of signed `i64` counts
+can sometimes settle the fine alarm: intersect the word range with the
+possible complements of the known sum. If both answers remain possible,
+the desk asks only for the selected slot, not its sibling.
+
+This [wire replay](../../examples/session/meter_wire.rs) sends a five-byte
+epoch/slot/span address in each request, and repeats it with a one-byte
+value tag in each reply. Ordinary counts and sums use eight payload bytes;
+out-of-word pair sums use sixteen and missing values use none. Each
+four-slot built-in phase sends 56 bytes for native readings, 28 for
+totals only, or 66 for totals with both requested fine answers. The
+last policy loses to native transmission at this demand rate. These
+are bytes in the example's serialized packets, not network framing costs.
+
+The host supplies the source identity, count unit, current epoch, fine-read
+permission and arrival times. Before both slots have been sampled there
+is no pair to send; an odd final slot can still be requested directly.
+No forecast is assumed to survive an unannounced change. The receiver
+starts with no reading for each address; a missed deadline, incompatible
+stamp or absent sample is not a measured zero, and a reply cannot revise
+an issued alarm. Replay the stamped cases with
+`cargo test --locked --offline --features experimental --example session meter_`.
+
 **What does it cost to stay ready for change?** Run `cargo run --locked --offline --release --features experimental --example session -- --recovery`. Three synthetic streams share 24 fours. The next 24 stay quiet, alternate 12 and 4, or rise from 5 to 28; the final 24 return to four. Slot 38 is missing and every policy misses the deadline at slot 54. No policy sees a change label, gets a free training prefix, or buys another reading.
 
 Compare persistence, a zero fallback, a fixed two-tick lag, the causal trend and the existing law bank. Three switchers toggle between persistence and lag-two on a published miss: **hot** retains the second word, **restart** collects it again, and **salvage** reuses the previous persistence word when switching. Every slot pays capped absolute error or 8 for missing, late or withheld service, never twice. By default each distinct prior word retained for a decision costs another sixteenth; `--recovery 0` removes that charge without changing forecasts. The word count is not a byte or runtime measurement.

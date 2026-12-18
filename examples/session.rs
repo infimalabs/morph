@@ -1,6 +1,8 @@
 //! A marked integer stream, one causal forecast at a time. Checkout instrument only.
 #[path = "session/feedback.rs"]
 mod feedback;
+#[path = "session/meter_wire.rs"]
+mod meter_wire;
 #[path = "session/probe.rs"]
 mod probe;
 #[path = "session/recovery.rs"]
@@ -212,13 +214,16 @@ fn main() -> Result<(), Box<dyn Error>> {
         feedback::run();
         return Ok(());
     }
+    if args[0] == "--meter" {
+        return meter_wire::run(&args[1..]);
+    }
     let (score, args) = match args.split_first() {
         Some((flag, rest)) if flag == "--score" => (true, rest),
         _ => (false, args.as_slice()),
     };
     let [unit, cadence, files @ ..] = args else {
         return Err(
-            "usage: session --seattle FILE ... | --feedback | --recovery [WORD_PRICE_IN_SIXTEENTHS] | [--score] UNIT CADENCE FILE ... (one i64 count or ? per slot)".into(),
+            "usage: session --seattle FILE ... | --feedback | --meter [FILE] | --recovery [WORD_PRICE_IN_SIXTEENTHS] | [--score] UNIT CADENCE FILE ... (one i64 count or ? per slot)".into(),
         );
     };
     if files.is_empty() {
