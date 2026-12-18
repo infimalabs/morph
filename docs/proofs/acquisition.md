@@ -223,6 +223,54 @@ or `None` if fewer than two consecutive correct answers close the phase.
 It is not an estimate of the next change. Run
 `cargo test --locked --offline --features experimental --example paid_read effort`.
 
+### How much loss can the desk leave unsettled?
+
+A cap on settled loss alone does not bound the desk's exposure. At
+each prefix, freeze the action the no-probe rule would have taken on
+each exogenous request. For trial $i$, let $\delta_i(y)$ be the
+trial's loss and actual fees minus that baseline's loss **and fees**,
+given truth $y$. Group pending trials only when they have verified
+common truth. With settled excess $S$ and compatible truth sets $Y_g$,
+the certificate is
+
+$$
+U=S+\sum_g\max_{y\in Y_g}\;\sum_{i\text{ pending in }g}\delta_i(y).
+$$
+
+The actual excess at that prefix is at most $U$: each group's actual
+truth is one of the maximized cases. Equality is attainable when
+groups may vary independently. Before buying, account for all possible
+replies including timeout, and require the resulting upper bound to be
+at most the cap. The actual reply can only narrow that quote. A
+compatible settled receipt moves its actual increment into $S$ and
+restricts its group; neither step increases the bound. An unmatched,
+repeated or permanently absent receipt cannot itself release the reserve.
+Revoking purchase authority stops new experiments, not existing exposure.
+
+In the replay, one probe can cost 11 more than the baseline, or save 5.
+At cap 11 the first can issue but a second independent probe must wait:
+two unresolved attempts can cost 22. A delivered saving can fund a
+later probe. Two **opposing** trials on one certified incident have
+vectors $(11,-5)$ and $(-7,9)$, so their committed joint upper bound
+is 4. With distinct incidents the same vectors can cost 20, so grouping
+for convenience can invalidate the guarantee.
+
+```sh
+cargo run --quiet --locked --offline --features experimental --example paid_read -- --headroom
+cargo test --locked --offline --features experimental --example paid_read headroom_
+```
+
+The generated replay compares never buying, an unrestricted adaptive
+desk, and the same desk with a cap. It starts with old urgent work,
+switches to old routine work, then returns to urgent; the quiet control
+is routine throughout. It reports missed gains from an offline job scan
+separately from the certificate and remaining headroom. The host
+supplies the cap, loss prices, acquisition authority,
+and what counts as independent or compatible audit evidence. A
+dispatch can change which jobs remain at the next tick. In that case
+applying the baseline action to the treated queue is not the baseline
+replay; the paired-snapshot certificate is refused.
+
 ### Compare the quote with a direct calculation
 
 Suppose an occupied queue is equally likely to be young or old. Review
