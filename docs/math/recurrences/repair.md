@@ -706,6 +706,94 @@ counts distinct openings with spare coordinates, and enumerates
 fault patterns through $t=3$ for the batched reader.
 Run `cargo test --locked --offline -p morph --lib noisy_coordinate`.
 
+### Can a pending reply redirect the last read?
+
+**With one possible lie, reserve just the final issue slot.** Allow
+one native read or idle per slot. A read issued in slot $s$ arrives
+at the end of $s+w$, usable from $s+w+1$. Unlike a batch barrier,
+this permits more issues while waiting. For $d\ge1$ the optimal
+worst last issue slot is
+
+$$
+T=\min\left\{3d,\ \min_{1\le r\le d}\max(3d-r,\ 2r+w+1)\right\}.
+$$
+
+The answer is due by $T+w$: charge the final drain once, including
+for preset schedules. Equivalently, at an answer deadline $D$ ignore
+issues after $D-w$ since their results cannot help.
+
+Follow an honest transcript. Each bit needs at least two visits or
+its opposite could match by lying once. If exactly $r$ bits get two,
+there are at least $3d-r$ reads. When $r>0$, the last second visit
+among these bits occurs no earlier than slot $2r$. Flip that reply.
+Until it arrives, every issue stays unchanged, even in an adaptive
+schedule with idles. Both values fit the split pair and can match
+every other bit honestly. A third visit must still be possible,
+giving the second lower bound.
+
+For $r=0$ use triples throughout. Otherwise issue the $r$ pairs
+first. Issue triples for the rest except that the very last triple
+lacks its third visit. At the proposed last slot all pairs are in.
+If one split, redirect the slot there: the lie is spent, so the
+truncated triple is already truthful. Otherwise complete the triple.
+When $r=d$ there is no triple; use the extra slot only for a split.
+Idle before the reserved slot if needed.
+
+For three bits and lag two, two pairs and a truncated triple need
+seven issues including the reserved slot. Decode by nine, against
+eleven for either nine preset issues or six issues followed by a
+two-slot barrier and a correction. At lag **six** the preset is
+optimal: even one pair requires slot nine. With no lag the bound
+returns $2d+1$.
+
+**Keep the pending reads in order.** For two bits with lag two,
+suppose three issues have returned just $A=0$, leaving two issue
+slots. With $A,B$ pending, issue $B$ and then either $A$ on a split
+or $B$ on agreement. With $B,A$ pending, the final choice sees only
+one vote per bit. Either first $B$ value admits a clean opening.
+Each bit still needs three visits in total: if a bit ends with only
+two, split those votes and let the two openings spend their lies
+on opposite visits. Five slots cannot supply six.
+
+For any fault allowance, keep each opening's remaining lies (or mark
+it impossible) and a queue of the last $w$ commands, including idle
+slots. Choose the next issue **before** branching on the report due
+that slot. Append the command and remove the oldest; for each possible
+reply subtract one from every disagreeing opening, dropping those
+below zero. Drain with idles after the issue limit. An empty branch
+is irrelevant; every nonempty branch must finish with one opening.
+This recursion is exact by backward induction: the queue fixes the
+next observation, and an adaptive liar can realize every surviving
+history by assigning its disagreements to the corresponding reads.
+During issue slots an extra read can always replace an idle if the
+reader ignores it; this uses unrestricted reads and no separate fee.
+
+**A split need not exhaust the faults.** Two bits, three lies and
+lag four require twelve issue slots. Send four $A$, then five $B$.
+If the four $A$ reports disagree, spend the last three issues on $A$:
+seven votes settle it and at most two lies remain on $B$. Otherwise
+$A$ is settled and eight $B$ visits suffice.
+
+To rule out eleven, only the first six slots can affect routing.
+Fix their reports. Two openings differing in one bit can still tie
+if the number of outstanding visits to it is at most the sum of
+their remaining allowances: split the disagreements between them.
+These outstanding visits include reads in flight; no later report
+can change their number. On an honest run some bit $B$ has at most
+three visits in the first six. Its opposite still fits, so it needs
+seven visits overall. This leaves just four for $A$, necessarily all
+in the first six by the same argument. Now invert the fourth $A$
+reply. It arrives too late to change the first six issues. The two
+$A$ values retain two and zero lies, forcing three more $A$ visits.
+The $B$ alternatives with majority $A$ have spent one lie in common,
+so $B$ still needs five visits overall. That requires twelve, even
+allowing different later orders on this branch.
+
+The [pending-reply game](../../../src/polynomial/pipelined_coordinate_tests.rs)
+checks both sides of the deadline, reverses the queue and replays
+the twelve issues under every allowed flip pattern:
+`cargo test --locked --offline -p morph --lib noisy_coordinate`.
+
 ### When does feedback shorten a restoring diagnosis?
 
 **Feedback cuts the worst raw restore from eight ticks to seven,
