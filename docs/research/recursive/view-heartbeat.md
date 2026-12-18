@@ -296,6 +296,69 @@ does not bound noise, quantization or sensitivity near darkness.
 Replay:
 `cargo test --locked --offline --test research_witnesses fixed_angle_views_correct_one_replaced_report`.
 
+### When does a finite phase word separate distant directions?
+
+**All 45 surviving eight-view banks certify directions at least $30°$
+apart at 24 bits per view and disk error at most $2^{-24}$.** This
+is a sufficient bound, not a minimum width. Ten acquisitions carry 240
+bits before erasures. A dark report uses the reserved code of a delivered
+word; an erasure discards the entire word and identifies its position.
+The bound applies after up to two marked
+erasures, or against one arbitrary replacement: two competing explanations
+would still have eight common unaltered positions. The additive disk
+error applies to every nonreplaced normalized report.
+
+For normalized row $c_i$, let $P_i=c_i^*c_i$. The projector Gram
+$G_{ij}=\operatorname{tr}(P_iP_j)=|c_ic_j^*|^2$ has rational entries.
+The replay bounds $\operatorname{tr}(G^{-1})$ by $2^{20}$ for each
+survivor, using integer determinants and weighted principal cofactors.
+Thus the least singular value $\sigma$ on $J^\perp$ is at least
+$2^{-10}$. For the rank-two Hermitian determinant witness $H$ above,
+$\|H\|_F\ge\sin(\theta)/\sqrt2$, where $\theta$ is the real angle.
+Writing $H=\alpha J+K$ with $K\perp J$, a unit null vector of $H$ gives
+$\|K\|_F\ge|\alpha|$. Hence $\|K\|_F\ge\|H\|_F/2$ and at least one of
+the eight absolute disk determinants is at least
+$\sigma\sin(\theta)/\sqrt{48}$.
+
+If $\|x+y\|\ge1/16$ and $\theta\ge30°$, then
+$\sin(\theta)=\|x-y\|\|x+y\|/2>1/64$. The port determinant exceeds
+$2^{-19}$. Perturbing each disk by at most $\eta$ changes the
+determinant by at most $2\eta+\eta^2$. If two perturbed phases
+share a bin of width $h$, their absolute determinant is at most
+$(1+\eta)^2 h$. The replay checks a strict rational upper bound for the
+sum of those two allowances. Both radii before noise exceed $2\eta$:
+neither exceeds one, and their product bounds the determinant.
+
+For $\|x+y\|\le1/16$ use the coverage Gram $\sum_i P_i$ instead.
+On the real coordinates of the complex space, the replay bounds the
+trace of its inverse by eight. Some port has radius at least $1/8$ for
+$x$ and at least $1/16$ for $y$. After perturbation the sum of the
+two disks has norm at most $1/16+2\eta$, smaller than the first
+perturbed radius when $3\eta<1/16$. Their dot product is then negative;
+one bin narrower than a right angle cannot contain both. This includes
+exact antipodes, missed by the determinant test.
+
+At 23 bits with the same disk error this sufficient bound leaves the
+all-pairs claim unresolved. The earlier 72-bit experiment instead
+compares selected pairs at error $1/10$; this bound does not certify
+the ten-view bank at that error and budget. It neither outranks the
+eight- or nine-view fixture there nor disproves their selected-pair
+results. Additional acquisitions and report bits are separate costs.
+
+**Full exact rank can still lose a clean 72-bit pair.** Keep the original
+eight acquisitions and replace their last row by
+$(3,4e^{i\epsilon},5)$ with $\tan(\epsilon/2)=1/1024$. The Hermitian
+rows still have rank eight, but the normalized directions along
+$(2,1,0)$ and $(1,2,0)$ make an angle $\arccos(4/5)>30°$ and both
+give the same eight nine-bit codes, without any noise. Their last
+disks have different exact phases strictly inside the same first bin;
+the other disks are on its included positive real endpoint. The
+replay forms the two disks independently and checks bin membership
+without relying on a floating-point rank or on rounding at the endpoint.
+
+Replay:
+`cargo test --locked --offline --test research_witnesses fixed_angle_views`.
+
 ## Angular resolution as dimension grows
 
 Tilt the $xy$ plane about its $x$ axis by $\tau$. The two disk readings differ by $0.8|\sin\tau|$. Suppose the Euclidean error in each reported disk is bounded by $\eta=0.1$ independently of orientation. The two closed error disks are disjoint exactly when $0.8|\sin\tau|>0.2$. Between $0°$ and $90°$ the tilt must exceed $14.477512°$. At equality the disks touch. The same planned $xz$ view works after padding both points with arbitrarily many zeros.
