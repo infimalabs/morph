@@ -171,7 +171,15 @@ struct Plan {
 }
 
 impl Plan {
-    fn issue(&self, scene: Receipt<2>, acquire: impl FnOnce() -> Option<Receipt<3>>) -> Action {
+    fn issue(
+        &self,
+        scene: Receipt<2>,
+        delivered: Option<Receipt<3>>,
+        acquire: impl FnOnce() -> Option<Receipt<3>>,
+    ) -> Action {
+        if let Some(action) = turn(scene, delivered, DEADLINE, 0) {
+            return action;
+        }
         let reply = self.value.buy.then(acquire).flatten();
         self.actions[reply_index(turn(scene, reply, DEADLINE, 0))]
     }
@@ -204,7 +212,7 @@ pub(super) fn demo() {
     );
     for fee in 0..=2 {
         let plan = plan(&worlds, fee);
-        let actions = worlds.map(|case| plan.issue(case.scene, || Some(case.pilots)));
+        let actions = worlds.map(|case| plan.issue(case.scene, None, || Some(case.pilots)));
         println!(
             "fee {fee}: buy {} / stop {}, informed {} before fee (loss numerators over {}) / {actions:?}",
             plan.value.buy,
@@ -213,6 +221,16 @@ pub(super) fn demo() {
             worlds.len(),
         );
     }
+    let [ordinary, _, reflected, _] = worlds;
+    let fallback = plan(&worlds, 0);
+    let mut attempts = 0;
+    let direct = [ordinary, reflected].map(|case| {
+        fallback.issue(case.scene, Some(case.pilots), || {
+            attempts += 1;
+            Some(case.pilots)
+        })
+    });
+    println!("Matching pilots already delivered: {direct:?}, new attempts {attempts}.");
 }
 
 #[cfg(test)]
@@ -298,7 +316,7 @@ mod tests {
             );
             for case in worlds {
                 let mut issued = 0;
-                let action = plan.issue(case.scene, || {
+                let action = plan.issue(case.scene, None, || {
                     issued += 1;
                     Some(case.pilots)
                 });
@@ -311,11 +329,39 @@ mod tests {
                 assert_eq!(action, expected);
             }
         }
-        let trusted = plan(&worlds[..1], 0);
-        assert!(!trusted.value.buy);
-        assert_eq!(
-            trusted.issue(worlds[0].scene, || panic!("unexpected pilot")),
-            worlds[0].truth,
-        );
+    }
+
+    #[test]
+    fn delivered_pilots_settle_the_turn_before_buying() {
+        let worlds = cases();
+        let [ordinary, late, reflected, _] = worlds;
+        assert_eq!(ordinary.scene.counts, reflected.scene.counts);
+        let mut stale = ordinary.pilots;
+        stale.stamp.exposure += 1;
+        let mut unauthorized = ordinary.pilots;
+        unauthorized.stamp.domain = ordinary.scene.stamp.domain;
+        for fee in 0..=2 {
+            let plan = plan(&worlds, fee);
+            for case in [ordinary, reflected] {
+                let action = plan.issue(case.scene, Some(case.pilots), || panic!("duplicate read"));
+                assert_eq!(action, case.truth);
+                assert_eq!(loss(action, case.truth), 0);
+            }
+            // An invalid ordinary bundle must not override the reflected scene.
+            for delivered in [None, Some(stale), Some(unauthorized), Some(late.pilots)] {
+                let mut attempted = false;
+                let action = plan.issue(reflected.scene, delivered, || {
+                    attempted = true;
+                    Some(reflected.pilots)
+                });
+                assert_eq!(attempted, fee == 0);
+                let expected = if attempted {
+                    reflected.truth
+                } else {
+                    Action::Hold
+                };
+                assert_eq!(action, expected);
+            }
+        }
     }
 }

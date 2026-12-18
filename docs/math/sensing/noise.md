@@ -56,9 +56,11 @@ In the [synthetic replay](../../../examples/paid_read/calibration.rs), each
 handedness is equally likely and the fresh pilot bundle is late in half
 the cases, equally for either sign. A wrong turn costs 8, holding costs 2.
 Stopping costs 2; buying cuts expected decision loss to 1 before the fee.
-Buy below a fee of 1 and stop at the tie. If a trusted current calibration
-already settles the turn, that bundle does not change the action. This
-price is for the stated joint reply table, not a gain estimate or a device
-result.
+Buy below a fee of 1 and stop at the tie. With matching pilots already
+delivered by the deadline, the same scene counts give opposite turns
+under the two charts. Neither needs another purchase, even at zero fee.
+Missing, stale, late or unauthorized pilots leave the original purchase
+decision in place. This price is for the stated joint reply table, not
+a gain estimate or a device result.
 
 Run `cargo run --locked --offline --features experimental --example paid_read -- --calibration`.
