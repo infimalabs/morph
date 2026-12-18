@@ -509,6 +509,61 @@ ceilings alone does not. No allocation. Revalidate before committing:
 input order breaks ties, not host priorities. [`settle`](../../proofs/credit/settle.md)
 reprices work without moving it.
 
+**How many histories can rule out a common grant?** For $d\ge2$ owners
+and at most $q$ truthful threshold questions, **$d\,2^q$ suffice and
+sometimes all are needed**. Each history has a distinct ordered rank and
+an integer interval per owner. The dispatcher knows this table but not
+the rank. All cuts are available before commitment, with no travel cost.
+Keep supply, opening assignments, locks and transfer authority fixed.
+The host must permit any allocation obeying the surviving bounds, with
+interchangeable unlocked units. This is not permission to undo service.
+
+Intersect the bounds of a candidate block, raising floors to the locks.
+A crossed coordinate needs at most two histories to exhibit it. If the
+floors require too many units, keep one maximizing history per owner.
+If the ceilings leave too little room, keep the minimizers instead.
+Even a transfer cap preserves the bound: at unchanged supply the
+minimum price above is $\max(X,D)$. Excess $X$ depends only on ceilings,
+deficit $D$ only on floors. Keep the extrema for the sum that breaks
+the cap. These are witnesses of at most $d$ histories in every case.
+The replay uses `u64` counts and supply; `repair` accumulates bounds
+in `u128`, so a sum of ceilings above `u64::MAX` need not disqualify a
+grant.
+
+As in [ordered search](lookup.md#how-many-histories-rule-out-every-search),
+take longest feasible prefixes. A bad singleton already suffices.
+Otherwise each failed extension forces a cut within its witness's rank
+span. Successive spans can share an endpoint but no gap. With $k=2^q$,
+the first $k$ failures therefore require more than $k$ leaves even on
+just their witnesses. With at most $k$ blocks, bisect the list of blocks
+by asking whether the rank precedes the first rank of the right half.
+Run `repair` on the chosen block's common bounds, not on the hidden row.
+
+For sharpness, take supply $k+d-2$ and allow all transfers. In each
+block $i=1,\ldots,k$ give each owner one successive rank, imposing only
+a lower bound for that owner. In owner order the demands are
+
+$$k+1-i,\quad \underbrace{1,\ldots,1}_{d-2},\quad i.$$
+
+Each block needs one more unit than exists, forcing its own internal
+cut. Remove any rank in block $i$. Cut just before the last rank in
+each **earlier** block and just after the first rank in each **later**
+block. Ordinary pieces between cuts take their last-owner demand from
+block $j$ and their first-owner demand from $j+1$, saving one unit.
+The piece through $i$ loses a middle demand or replaces a missing
+end demand by one smaller from its neighbor (zero at the edge).
+Outer pieces missing an end also fit. Distribute any slack. This gives
+$k$ leaves without changing rank names, including one leaf for $q=0$.
+At $d=2$ there are no middle owners: fixing the first count determines
+the second, recovering the scalar bound.
+
+For example, A holds two units and either B or C needs one. Without
+notice move one to each. Lock one A unit **before** the search or cap
+transfers at one: the same supply now needs a comparison, followed by
+one move to the named recipient. [Replay the transfers and compare with
+literal vectors and trees](../../../tests/credit/owner_probe.rs):
+`cargo test --locked --offline --no-default-features --features experimental-grants --test credit_handbook owner_probe`.
+
 **Which reservation should move?** Keep four units in their original slots,
 with owners `AABC`, and demand final counts `(1,1,2)` at the same deadline.
 Initially no unit is locked and every destination is eligible. Price movement

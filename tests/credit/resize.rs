@@ -1,6 +1,8 @@
 //! A supply query keeps its opening. An installed plan becomes the next opening.
 use morph::experimental::grants::{Group, Owner, repair};
 
+#[path = "owner_probe.rs"]
+mod owner_probe;
 #[path = "quota.rs"]
 mod quota;
 #[path = "restore.rs"]
