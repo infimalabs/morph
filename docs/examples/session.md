@@ -640,13 +640,14 @@ for this observation model, not a guarantee against side channels.
 cargo test --locked --offline --features experimental --example session meter_disclosure
 ```
 
-#### How much can tuning the coin buy on the second draw?
+#### When does a mixed label history become the worst disclosure?
 
-**The second fresh label must break the one-half cap, even with
-arbitrarily many labels.** In fact the best worst posterior is just
-below \(16/25\), better than the fair coin's \(2/3\). Keep the six IDs,
-uniform prior, public menu and fixed question above. The sender cannot
-change the rule after learning the question.
+**The second fresh label already breaches one half, and a mixed word
+first sets the optimal cap at four draws.** Keep the six IDs, uniform
+prior, public menu and one fixed question above. Choose the stationary
+coin probabilities for a known horizon \(n\), before learning the
+question. The sender cannot change the rule midstream. A bound at
+\(n\) also bounds every shorter prefix, by averaging over completions.
 
 First reduce any sender with a cap below one to two labels:
 
@@ -668,45 +669,89 @@ posterior is a mixture of old posteriors, so cannot exceed the cap.
 The two prescribed probes for these labels reveal nothing beyond the
 answer. The extras now emit their forced labels.
 
+For one draw the fair coins attain \(1/2\), and `x=1` has only two
+possible IDs. For \(n\ge2\) the optimum is \(r^n/(1+r^n)\), where
+\[
+ R=\begin{cases}r^2+r-1,&n=2,3,\\ r^{n/(n-2)},&n\ge4,\end{cases}
+ \qquad s=\frac1{1+R},\qquad s^n+(1-s)^n=r^{-n}.
+\]
+The root is unique for \(r>1\): the left side increases from \(2^{1-n}\)
+and the right side decreases from one to zero. At \(n=2\) it lies
+between \(33/25\) and \(4/3\), giving a cap just below \(16/25\)
+instead of the fair coin's \(2/3\).
+
 Write \(a,b,c,d\) for the left probabilities on `00, 01, 10, 11`.
-The optimum is \(r^2/(1+r^2)\), where
-\[
- s=1/(r(r+1)),\qquad s^2+(1-s)^2=1/r^2,\qquad 33/25<r<4/3.
-\]
-The left side increases and the right decreases across this bracket.
-Use \((a,b,c,d)=(s,1-s,rs,1-rs)\). With two left labels, `x=0`
-gives the extra the stated posterior; `y=1` gives it no more because
-\(d>s\). The other two answers leave two weights in ratio \(r^2\).
-Two right labels are symmetric. With both labels, the weights are
-\(s(1-s)\) on each of `00, 01` and \(c(1-c)\) on each of `10, 11`;
-their ratio is at most \(r\). This also bounds the one-draw posterior
-by averaging over continuations.
+Both coarse labels carry `10, 11` with positive probability. Each
+extra forces one label; a mixed word excludes both extras. On `y=0`
+a mixed word therefore needs `00` as well as `10`, forcing \(0<a<1\).
+On `y=1` the same argument forces \(0<b<1\). Thus zero weights are
+already excluded from any contender with cap below one.
 
-To see why no smaller cap works, put \(M=1/r^2\). Two left or two
-right labels with `x=0` would require
+To beat the proposed cap, two pure words on `x=0` (all left and all
+right) would need
 \[
- \min\{a^2+b^2,(1-a)^2+(1-b)^2\}>M.
+ \min\{a^n+b^n,(1-a)^n+(1-b)^n\}>r^{-n}.
 \]
-For a fixed gap this minimum is largest when the pair is centered at
-one half. Thus \(|a-b|>1-2s>1/3\). Two left labels with `y=0`
-require \(a,c\) within a factor \(r\); two right with `y=1` do
-likewise for \(1-b,1-d\). Both repeated labels with `x=1` give the
-same bounds for \(c,d\) and their complements. In particular
-\(d-c\le(r-1)/(r+1)\) by adding \(d\le rc\) and
-\(1-c\le r(1-d)\). So
-\[
- 2s\le(1+c-d)/r\le a+1-b\le r(1+c-d).
-\]
-This rules out \(b>a\). If \(a>b\), the middle sum \(a+1-b\)
-exceeds \(4/3>r\), forcing \(c>d\). But the extra after two left
-labels with `y=1` requires \(b^2+d^2>M\), hence \(a^2+c^2>M\).
-Two right with `y=0` require \((1-a)^2+(1-c)^2>M\). The same gap
-argument gives \(|a-c|>1/3\), impossible for probabilities within a
-factor \(r<4/3\).
+These are the total core likelihoods competing with a forced extra.
+For fixed gap the smaller of the two sums is largest at midpoint
+\(1/2\): take the pair whose midpoint is at most \(1/2\) and shift
+both probabilities up to that midpoint. The inequality therefore
+forces \(|a-b|>1-2s\).
 
-The `meter_disclosure` replay checks literal transcripts on each
-side of the root with rational coins, including the attainable
-\(16/25\) cap at \(r=4/3\). Caching still wins at one half.
+* **Two or three draws.** On all-left `y=0`, \(a,c\) must be within
+  a factor \(r\); all-right `y=1` does the same for \(1-b,1-d\).
+  Both pure `x=1` words similarly bound \(c,d\) and their complements.
+  Adding \(d\le rc\) and \(1-c\le r(1-d)\) gives
+  \(d-c\le(r-1)/(r+1)\). Consequently
+  \[
+  2s\le (1+c-d)/r\le a+1-b\le r(1+c-d).
+  \]
+  The gap rules out \(b>a\). In the other order,
+  \(a+1-b>2-2s>r\), forcing \(c>d\). The last strict inequality
+  follows from \(r<\sqrt2\): at \(\sqrt2\) the root's left side
+  already exceeds its right, since \(1-s=1/r\) there, and
+  \(2-2s-r=(r-1)(2-r^2)/(r(r+1))\).
+  The extra on all-left `y=1` requires \(b^n+d^n>r^{-n}\), hence
+  \(a^n+c^n>r^{-n}\); all-right `y=0` requires
+  \((1-a)^n+(1-c)^n>r^{-n}\). That needs \(|a-c|>1-2s\), whereas
+  the factor-\(r\) bound gives \(|a-c|\le1-1/r<1-2s\).
+* **Four or more draws.** Let \(u<v\) be \(a,b\) in either order.
+  In the mixed `x=0` words with one unlike label, the likelihood ratios
+  \(v^{n-1}(1-v)/(u^{n-1}(1-u))\) and
+  \(u(1-u)^{n-1}/(v(1-v)^{n-1})\) are each at most \(r^n\).
+  Multiplying bounds the odds ratio \(v(1-u)/(u(1-v))\) by
+  \(r^{2n/(n-2)}\). For a fixed gap \(g=v-u\) this odds ratio is
+  \(1+g/(u(1-v))\), smallest when \(u+v=1\). It is therefore
+  at least \(((1+g)/(1-g))^2\), so \(g\le1-2s\).
+  These mixed words alone rule out a better cap; the two-ID `y`
+  bounds used above are no longer needed for that lower bound.
+
+**Attaining the bound.** Use \((a,b,c,d)=(s,1-s,1/(r+1),r/(r+1))\).
+For pure `x=0` words the extra attains the bound by the root
+equation. In the corresponding `y` word with an extra, its competing
+core mass is no smaller (\(d>s\) on left `y=1` and symmetrically on
+right). On any pure word with an extra, it is the largest single
+likelihood. On other words all likelihood ratios for `y` and `x=1`
+are at most \(r^n\): in a `y` pair, \(s\le c\le1/2\) and
+\((1-s)/(1-c)\le c/s\le r\), with the opposite pair obtained by
+reflection; for `x=1`, \(d/c=(1-c)/(1-d)=r\). A mixed `x=0`
+word with \(k\) left labels has ratio (larger over smaller)
+\(R^{|2k-n|}\). Its maximum is \(R^{n-2}\), attained at either
+end of the mixed range. Thus the first regime allows the pure-word
+choice \(R=r^2+r-1\): there is no mixed restriction at \(n=2\),
+and \(r^2+r-1<r^3\) at \(n=3\). Starting at \(n=4\),
+\(r^{n/(n-2)}\le r^2<r^2+r-1\); mixed words bind instead.
+
+The `meter_disclosure` replay counts literal traces with rational
+weights, retaining the two-draw bracket. At four draws, the old
+pure-word tuning with \(r=3/2\) passes the pure-word cap \(81/97\)
+but `LLLR` with `x=0` gives \(121/137\), as does its reversal.
+Retuning from \(s=4/15\) to \(s=4/13\) meets \(81/97\) on every
+four-draw word at that test price. This is a finite-horizon choice,
+not one sender that can meet a fixed cap below one forever: the
+identical-law argument would then give a deterministic assignment,
+which this fixture rules out. Cached draws still pass the one-half
+cap; neither bound covers changing questions or correlated refresh.
 
 ### How much support must an archive keep for an unannounced cut?
 
