@@ -365,6 +365,7 @@ path = "../examples/packed_rank_sqlite.rs"
 name = "paid_read"
 path = "../examples/paid_read.rs"
 required-features = ["experimental"]
+test = true
 
 [[example]]
 name = "phase_leftovers"

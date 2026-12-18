@@ -1,3 +1,6 @@
+#[path = "paid_read/queue.rs"]
+mod queue;
+
 use morph::{
     experimental::evidence::{Verdict, decide},
     paid_read::price_read,
@@ -86,7 +89,18 @@ fn priced_queue() {
     );
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    match args.as_slice() {
+        [] => previews(),
+        [mode] if mode == "--queue" => queue::cli(None)?,
+        [mode, path] if mode == "--queue" => queue::cli(Some(path))?,
+        _ => return Err("usage: paid_read [--queue [FILE|-]]".into()),
+    }
+    Ok(())
+}
+
+fn previews() {
     // World 0: empty. 1/2: young, different owners. 3/4: old, different owners.
     let old = 0b11000;
     let occupied = 0b11110;
