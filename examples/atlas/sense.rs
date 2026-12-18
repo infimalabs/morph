@@ -5,6 +5,10 @@
 #[path = "interval_cover.rs"]
 mod interval_cover;
 
+#[cfg(test)]
+#[path = "source_faults.rs"]
+mod source_faults;
+
 use std::f64::consts::{FRAC_PI_3, FRAC_PI_6, TAU};
 
 use morph::{

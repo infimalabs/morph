@@ -65,6 +65,48 @@ For $[a,b)$ set $d(a)=0$; $d(t)$ is the minimum of $1+d(t-w)$ over available $w\
 
 Dyadic wins the tested worst cases, but $[0,3)$ needs 2 / 1 / 1 pieces. The [independent interior-cut enumeration](../../../examples/atlas/interval_cover.rs) checks the optimum at stops 7, 11 and 13. Run `cargo test --locked --offline --features experimental --example atlas aligned_interval_covers_at_unknown_stop -- --nocapture`.
 
+#### Can several reports share one failure?
+
+**Count sources across a separating cut, not reports along separate
+paths.** Each interval report joins its two prefix boundaries. Its value
+is the later prefix minus the earlier one. Read reports from one sampling
+epoch and give each acquisition a source label. A bad source may change
+any subset of its reports; asking twice for one receipt does not add an
+independent source.
+
+For unrestricted integer cell sums, a query survives up to $t$ bad
+sources exactly when every cut separating its endpoints crosses reports
+from at least $2t+1$ distinct sources. If two explanations differ on the
+target, delete the union of their disputed source sets. At most $2t$
+sources are gone, and surviving reports agree in both explanations.
+A surviving path then forces the same target, a contradiction. Conversely,
+shift the prefix values by one on one side of a smaller cut. These are
+again valid cell sums, and only reports crossing that cut change.
+Divide their sources between the two explanations to produce one received
+bank consistent with either target.
+
+For one possible bad source, try keeping all reports and then omitting
+each source in turn. Reject a candidate if any retained cycle fails to
+close. Report **inconsistent** if no candidate fits; **unresolved** if a
+fitting candidate disconnects the endpoints or if two fitted targets
+differ. Otherwise report the common target. This recovers a value, not
+the identity of the bad source.
+
+The [replay](../../../examples/atlas/source_faults.rs) compares two and three
+independent paths on the same cell sums. One shared source can change two
+of three path sums, defeating report-majority. The converse also fails:
+take ten branches, one for each triple of five sources, with three
+reports per branch. Any two branches share a source, but after deleting
+any two sources the complementary triple still gives a path. One bad
+source is correctable without a source-disjoint majority. Four sources
+and all their triples instead admit a two-source cut and two distinct
+truths with the same received bank.
+
+An old split `1 + 1` and a new total `2` close the same arithmetic
+cycle even after the current split becomes `0 + 2`. Reject the mixed
+epoch before testing any cycles. Arithmetic cannot recover a stamp.
+Run `cargo test --locked --offline --features experimental --example atlas source_faults`.
+
 ### Move, divide, or observe
 
 A factor $m$ can move a quantity, $x\mapsto mx$, or specify odds for dividing a fixed budget. With odds 2:1, twelve hours split into eight and four; doubling both amounts preserves odds but doubles the budget. [Scale and undo](../../proofs/ratio.md) compose moves in log coordinates; [split](../../proofs/split.md#proof) normalizes positive odds. Demand, grant and actual spend remain different inputs.
