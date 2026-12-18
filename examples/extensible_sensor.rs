@@ -4,6 +4,8 @@ use morph::partition::Partition;
 use morph::split::{Weights, shares};
 use std::ops::Range;
 
+#[path = "extensible_sensor/staged.rs"]
+mod staged;
 #[path = "extensible_sensor/versioned.rs"]
 mod versioned;
 
@@ -299,6 +301,7 @@ fn main() {
     let moved = Ends::new(2560, [[0.5; BANDS / 2]; 2]);
     let equal = Ends::new(2048, [[0.5; BANDS / 2]; 2]);
     let (c, m, eq) = (home.view(), moved.view(), equal.view());
+    staged::run(&eq);
     for x in 0..N {
         let old = c.encode(x).unwrap();
         let new = c.reframe(&old, &m).unwrap();

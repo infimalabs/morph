@@ -80,4 +80,46 @@ The row header is `[source tick, chart revision, retained depth]`. A request ide
 
 An independent width walk checks the two named addresses and the return for every code. The publication witness acquires code 150 once. Golden `[0,0,150]` converts directly to plastic `[0,1,4]`. Going through unity `[0,1,22]` produces the same plastic bytes and source tick. The histories differ: direct publication and return append two events; publishing unity first appends three. Returning appends the original golden address without retracting either earlier publication. None of these conversions measures the carriage again.
 
+## Is a timely offset worth buying?
+
+Keep the half and band bytes, the sample epoch and the chart revision.
+The [staged replay](../../../examples/extensible_sensor/staged.rs)
+uses the equal band `[1792,1920)`. An alarm for that band is settled
+already; the new window `[1856,1920)` splits it in half. A reply must
+be the offset of **that sample under that chart**, by tick 1. A later
+sample, another chart or a late response cannot close the archived
+alarm. Changing the view grants no acquisition rights.
+
+For the split alarm, price all 128 compatible codes and both arrival
+ticks (1 and 2) equally. The host charges 8 for no answer and 24 for a
+wrong alarm. The loss table for
+[`price_read`](../../../src/paid_read.rs) groups timely offsets by their
+answer and keeps late replies in the no-detail row. Holding costs 8
+in expectation; requesting costs 4 before the fee, because half the
+replies miss the deadline. Buy at fee 3, hold at fee 4 (a tie) or more.
+Even a late reply is charged. The pricing model and deadline belong
+to the caller; no trajectory or delivery rate is learned here.
+
+The example runs both queries on the same code and arrival table for
+all three policies. The full policy requests the sealed offset on
+every frame, under the same deadline; it does not get a faster path.
+At fee 3:
+
+| Policy | Prefix bytes | Request bytes | Offset reply bytes | Attempts | Misses | Fees |
+|---|---:|---:|---:|---:|---:|---:|
+| Coarse only | 2048 | 0 | 0 | 0 | 256 | 0 |
+| Always full | 2048 | 1024 | 1536 | 512 | 128 | 1536 |
+| Staged | 2048 | 512 | 768 | 256 | 128 | 768 |
+
+Prefix records carry the two tags and two address bytes; requests
+carry the tags, and replies add one offset byte. Counts include
+late replies through drain and exclude shared calibration and transport
+framing. At fee 4 the staged policy makes no attempts and matches
+holding; always-full costs more even counting the misses it avoids.
+These are example inputs and wire bytes, not estimates of a deployed sensor.
+
+`cargo test --locked --offline --example extensible_sensor staged_alarm`
+checks the fee boundary against all contingent action maps and checks
+timely, late, expired and mismatched receipts against the held sample.
+
 [Development criterion](../../program.md#when-to-keep-a-primitive) · [Regroup stored integer readings without reopening the sensors](integer-recoupling.md) · [When a second physical observation is necessary](coupling.md#can-two-averages-replace-the-contrast)
