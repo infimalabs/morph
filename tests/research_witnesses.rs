@@ -1000,6 +1000,9 @@ fn cube_views_price_adaptation_and_leave_parity_unresolved() {
     }
 }
 
+#[path = "research_witnesses/phase_margin.rs"]
+mod phase_margin;
+
 // Complex linear forms, with each coefficient stored as (real, imaginary).
 type PhaseForm = [(i64, i64); 3];
 
@@ -1101,15 +1104,8 @@ fn fixed_angle_views_correct_one_replaced_report() {
     let bank = resilient_phase_bank();
     let rows = bank.map(hermitian_row);
     assert!(rows.iter().all(|r| r[0] + r[1] - r[2] == 0));
-    for i in 0..rows.len() {
-        for j in i + 1..rows.len() {
-            let mut survivors = rows
-                .iter()
-                .enumerate()
-                .filter_map(|(k, &r)| (k != i && k != j).then_some(r));
-            let eight: [[i64; 9]; 8] = std::array::from_fn(|_| survivors.next().unwrap());
-            assert_eq!(rank_mod_101(eight), 8, "without views {i} and {j}");
-        }
+    for kept in phase_margin::survivors() {
+        assert_eq!(rank_mod_101(kept.map(|i| rows[i])), 8, "{kept:?}");
     }
 
     // The distinct rays (1,1,0) and (1,2,0) agree on the original seven.
@@ -1132,18 +1128,7 @@ fn fixed_angle_views_compare_noise_at_equal_bit_budget() {
     type Point = [f64; 6];
     let dot = |a: Point, b: Point| a.into_iter().zip(b).map(|(x, y)| x * y).sum::<f64>();
     let unit = |a: Point| a.map(|v| v / dot(a, a).sqrt());
-    let eight = EIGHT_FORMS.map(|c| {
-        [
-            unit(std::array::from_fn(|j| {
-                let (a, b) = c[j / 2];
-                (if j % 2 == 0 { a } else { -b }) as f64
-            })),
-            unit(std::array::from_fn(|j| {
-                let (a, b) = c[j / 2];
-                (if j % 2 == 0 { b } else { a }) as f64
-            })),
-        ]
-    });
+    let eight = EIGHT_FORMS.map(phase_margin::calibrated);
     let nine: [[Point; 2]; 9] = std::array::from_fn(|i| {
         let s = (i as f64 - 4.) / 4.;
         let a = unit(std::array::from_fn(|j| s.powi(j as i32)));
