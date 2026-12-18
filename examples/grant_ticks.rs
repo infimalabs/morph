@@ -2,6 +2,9 @@
 //! The CLI queries the first owner on a frozen, one-unit-per-tick clock.
 //! `cargo run --example grant_ticks -- 0,1,2,3 8@1:3 4@0:1 2@1:0`
 
+#[path = "grant_ticks/receipts.rs"]
+mod receipts;
+
 use morph::credit::{Credit, Share};
 use morph::partition::Partition;
 use std::error::Error;
@@ -136,17 +139,25 @@ impl Clock<'_> {
     }
 }
 
+fn command(input: &str) -> Result<(u64, [u64; 2]), Box<dyn Error>> {
+    let (ticks, weights) = input.split_once('@').ok_or("expected TICKS@A:B")?;
+    let (a, b) = weights.split_once(':').ok_or("expected weights A:B")?;
+    Ok((ticks.parse()?, [a.parse()?, b.parse()?]))
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
     let mut args = std::env::args().skip(1);
     let queries = args
         .next()
         .ok_or("usage: grant_ticks GRANT[,GRANT...] [TICKS@A:B ...]")?;
+    if queries == "--receipts" {
+        return receipts::run(args);
+    }
     let mut history = History::new(args.len());
     for arg in args {
-        let (ticks, weights) = arg.split_once('@').ok_or("expected TICKS@A:B")?;
-        let (a, b) = weights.split_once(':').ok_or("expected weights A:B")?;
-        let share = Share::of(a.parse()?, b.parse()?).ok_or("two zero weights have no share")?;
-        history.push(ticks.parse()?, share)?;
+        let (ticks, [a, b]) = command(&arg)?;
+        let share = Share::of(a, b).ok_or("two zero weights have no share")?;
+        history.push(ticks, share)?;
     }
     let [clock, _] = history.clocks();
     println!(

@@ -247,6 +247,7 @@ required-features = ["experimental-grants"]
 [[example]]
 name = "grant_ticks"
 path = "../examples/grant_ticks.rs"
+test = true
 
 [[example]]
 name = "grant_words"
