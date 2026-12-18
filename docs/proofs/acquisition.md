@@ -1238,6 +1238,57 @@ $$\frac{2m(q+1)}{2^q}+\sum_{r=1}^q\frac{\max(r-1,1)}{2^r}
 Thus a single rank remains. This argument buys no free motion on
 the sliding instrument.
 
+#### Does the mark fall in the reject zone?
+
+**One pause is as good as full feedback for a contiguous zone.**
+With free jumps of a half-window and up to $t$ false replies, the
+sharp worst costs on $2m$ bins are:
+
+| Zone | Fixed | One pause or full feedback |
+|---|---:|---:|
+| Empty or full | 0 | 0 |
+| Exactly half | $2t+1$ | $2t+1$ |
+| Every other cyclic interval | $4t+2$ | $3t+2$ |
+
+For half, repeat the question for majority. With only $2t$ reads,
+pick one bin on each side and alternate whose truthful answer to
+give. Both remain possible. This covers every nonconstant decision
+on two bins.
+
+Otherwise take the shorter side, complementing the decision if
+necessary. For this nonempty arc $[a,b)$ ask at $a$ and $b+m$
+modulo $2m$. The intersection of these halves is exactly the arc,
+so only `11` is inside. The [fixed rule](#what-if-several-bins-share-a-destination)
+needs both separators at full multiplicity.
+
+**Pause after $2t+1$ reads:** ask the first question $t+1$ times
+and the second $t$ times. More than $t$ negatives rule out `11`.
+Otherwise `00` is impossible, and exactly one of `01` and `10`
+fits: their words are complementary on this odd list. Complete the
+question on which that rival differs from `11` to $2t+1$ copies,
+adding at most $t+1$ reads. Its majority decides, even if the last
+reply is false. With full feedback one can instead settle one bit at
+a time: stop at $t+1$ agreeing votes, then deduct the $j$ opposing
+votes from the remaining fault allowance. If a second bit is needed,
+the two cost at most $(t+1+j)+(2(t-j)+1)\le3t+2$.
+
+**Why not fewer?** Fix one mark inside the short arc. Together with
+the two immediately exterior neighbors the span is at most $m$ steps,
+even for a singleton or a wrapping zone. A scan cannot separate the
+mark from both neighbors: the intervening gaps contain at most one
+of its antipodal boundaries. Answer truthfully for the mark for
+$2t+1$ reads. One neighbor disagrees at most $t$ times. For the next
+$t$ reads answer truthfully for that neighbor. Both explanations
+still fit, so even a fully adaptive reader needs another read. An
+earlier stop would fail on the same prefix.
+
+The [replay](../../examples/paid_read/zone.rs) tries all cuts through
+twelve bins and all lie placements through $t=2$. An independent strategy
+search tries even nonboundary scans through six bins, up to rotation.
+On eight bins the same five-read trace rejects both 7 and 0 for the
+zone $[7,1)$ with one possible lie. It cannot locate the mark.
+Run `cargo test --locked --offline --features experimental --example paid_read ring_inspections_zone`.
+
 #### How much does one pause save with jumping halves?
 
 **On 128 ranks, 35 reads instead of 192 fixed.** Free-width arcs
