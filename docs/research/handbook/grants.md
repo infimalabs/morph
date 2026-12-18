@@ -400,6 +400,67 @@ preserve that packing. This changes the removal tie, not the price.
 [Replay](../../../tests/credit/resize.rs):
 `cargo test --locked --offline --no-default-features --features experimental-grants --test credit_handbook resize::`.
 
+**Can the rare openings set the price of the whole record?**
+
+**Yes, even when dropping all of them costs vanishing relative error.**
+Start two owners of capacity $C$ at $(x,C-x)$, with zero floors. Issue
+$C-K$ units and retire as many, installing each repair, $0\le K\le C$.
+The first count rises to $\min(C,x+C-K)$ and returns to $f(x)=\min(x,K)$.
+Two sites distance $d>0$ apart record the opening; a third records the
+return. Let $\Delta$ be the half-perimeter of their convex hull. This
+prices a tensor, not a message, an instrument or an owner transfer.
+
+For **any** deterministic return, group the opening bases at both sites
+by $f$, and the last basis by its own label. A block of size
+$s_y=|f^{-1}(y)|>0$ shares one index between the first two sites with
+a fixed factor at the third. By [OpenAI, *Arithmetic tensor geometry*,
+Theorem 1.1](https://raw.githubusercontent.com/openai/math/0a7d702ba75db81ba09de7600adeefcd637588c1/preprints/Arithmetic-tensor-geometry-December-11-2026/paper.pdf),
+its value is $d\log_2 s_y$. Every compatible planar functional adds
+**before** the logarithm on these disjoint local blocks. Hence all agree:
+
+$$T=\sum_{x=0}^C e_x\otimes e_x\otimes e_{f(x)},\qquad
+P(T)=\Delta\log_2\sum_y s_y^{d/\Delta}.$$
+
+Between the opening readers the third site adds nothing: $\Delta=d$.
+Off the segment, strict concavity makes equal blocks most expensive
+for a fixed number of labels when equal sizes are possible. For ten
+openings, clipping at one gives sizes $(1,9)$ versus $(5,5)$ for parity.
+Both have cut ranks $(10,10,2)$ by disjoint nonempty row supports.
+At $d=2,\Delta=4$ the sums under the log square to 16 and 20.
+
+For the clip the sum is $K+M^{d/\Delta}$ with $M=C+1-K$.
+Take $K=\lfloor C^\gamma\rfloor$, $0<\gamma<1$. As $M\sim C$, the
+larger summand sets the coefficient of $\log_2 C$, **$\max(\gamma\Delta,d)$**;
+the price differs from its larger block-group price by at most $\Delta$.
+For opening readers at $(\pm1,0)$ move the third to $(0,h)$:
+$\Delta=1+\sqrt{1+h^2}$. With $\gamma=1/2$ the coefficient stays two
+through $\Delta=4$, then rises. The finite comparison is $K^\Delta$
+versus $M^2$; at four they tie exactly when $C=K^2+K-1$.
+
+**How accurate must an approximation be?** Deleting the $K$ terms
+with $x<K$ leaves just the wire of price $d\log_2 M$. The relative
+Frobenius error is $\sqrt{K/(C+1)}$: each omitted opening loses its
+entire entry. For a smaller error in the little-o sense, even a large
+divisible correction cannot save any leading coefficient.
+
+Indeed write $T=Z+G+L$ with $2^b Z,2^{-q}G$ integral entrywise for
+integers $b\ge0,q\ge1$, $b/q\to0$. Project **all three terms** onto
+the coordinates below $K$ at every site, or onto the remaining
+coordinates at both opening sites and label $K$ at the last. Only then
+renumber. These selectors preserve the arithmetic conditions, cannot
+increase $\|L\|_F$, and cannot increase $P(Z)$. The selected targets
+are diagonals of sizes $K$ (three sites) and $M$ (two sites).
+For size $n$ the norm is $\sqrt n$ and there are at most $n^3$ entries.
+Thus when $\|L\|_F=o(\sqrt n)$ the finite bound (1.1) applies:
+$\log_2(1+3\|L\|_F/\sqrt n)+b/(b+q)=o(1)$, so the loss in the lower
+bound is $o(\log n)$ at fixed placement. Vanishing relative error on
+$T$ alone protects $d\log_2 M-o(\log C)$; $\|L\|_F=o(\sqrt K)$ also
+protects $\Delta\log_2 K-o(\log C)$. Take the maximum, not the sum.
+Neither bound guarantees an exact restart on any specified opening.
+
+[Replay the installed counts and integer comparisons](../../../tests/credit/resize.rs):
+`cargo test --locked --offline --no-default-features --features experimental-grants --test credit_handbook clipped_reader_price`.
+
 **Resize a crew while jobs are still running.**
 `cargo run --locked --offline --features experimental-grants --example branch_capacity -- --resize`
 replays two crews with two slots each at most, starting at `(0,2)` in

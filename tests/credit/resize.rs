@@ -4,6 +4,66 @@ use morph::experimental::grants::{Group, Owner, repair};
 #[path = "quota.rs"]
 mod quota;
 
+// A slice at the return reader selects these diagonal positions at BOTH
+// opening readers. Each set bit is one squared unit of Frobenius mass.
+fn return_slices(c: u64, k: u64, slices: &mut [u64]) {
+    slices.fill(0);
+    for x in 0..=c {
+        let mut owners = pair([x, c - x], c);
+        install(&mut owners, 2 * c - k);
+        let [y, other] = install(&mut owners, c);
+        assert_eq!(y + other, c);
+        slices[y as usize] |= 1 << x;
+    }
+}
+
+#[test]
+fn clipped_reader_price() {
+    // Keep every opening in one bit mask. Check the coordinate selectors
+    // independently of the two repairs, including both constant and identity.
+    let mut masks = [0; u64::BITS as usize];
+    for c in 0..u64::from(u64::BITS) {
+        let all = u64::MAX >> (u64::from(u64::BITS) - 1 - c);
+        for k in 0..=c {
+            let slices = &mut masks[..=k as usize];
+            return_slices(c, k, slices);
+            let (large, singles) = slices.split_last().unwrap();
+            for (y, &mask) in singles.iter().enumerate() {
+                assert_eq!(mask, 1 << y);
+            }
+            assert_eq!(*large, all & (u64::MAX << k));
+            let m = u64::from(large.count_ones());
+            let removed = (all ^ large).count_ones();
+            assert_eq!(u64::from(removed), k);
+            assert_eq!(k + m, c + 1); // collinear: exponent one
+
+            if k >= 3 && k == c.isqrt() {
+                // d=2. Compare k with m^(2/Delta) without rounding.
+                assert!(k.pow(3) < m.pow(2));
+                assert_eq!(k.pow(4).cmp(&m.pow(2)), (k * k + k - 1).cmp(&c));
+                assert!(k.pow(5) > m.pow(2));
+            }
+        }
+    }
+
+    // Same three cut ranks (10,10,2), different prices at Delta=4.
+    let mut parity = [0_u64; 2];
+    for x in 0..10 {
+        parity[x % 2] |= 1 << x;
+    }
+    let squared_sum = |slices: &[u64]| {
+        let a = slices[0].count_ones();
+        let b = slices[1].count_ones();
+        let root = (a * b).isqrt();
+        assert_eq!(root * root, a * b);
+        a + b + 2 * root
+    };
+    let mut clipped = [0; 2];
+    return_slices(9, 1, &mut clipped);
+    assert_eq!(squared_sum(&clipped), 16);
+    assert_eq!(squared_sum(&parity), 20);
+}
+
 fn install<const N: usize>(owners: &mut [Owner; N], total: u64) -> [u64; N] {
     let mut counts = [0; N];
     // A feasible opening can absorb the entire change by issues or retirements.
