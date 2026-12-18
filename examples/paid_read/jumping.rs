@@ -6,6 +6,8 @@ use std::collections::HashMap;
 mod destinations;
 #[path = "routes.rs"]
 mod routes;
+#[path = "zone.rs"]
+mod zone;
 
 // Two masks per half let the existing inspection update cover up to 256 ranks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
