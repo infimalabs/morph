@@ -68,6 +68,11 @@ pub(super) fn run(text: &str, cap: u64, out: &mut impl Write) -> Result<(), Box<
 }
 
 pub(crate) fn cli(args: &[String]) -> Result<(), Box<dyn Error>> {
+    if let [mode, rest @ ..] = args
+        && mode == "tune"
+    {
+        return super::tune::cli(rest);
+    }
     let mut out = io::stdout().lock();
     match args {
         [] => run(DEMO, CAP, &mut out),
@@ -79,6 +84,6 @@ pub(crate) fn cli(args: &[String]) -> Result<(), Box<dyn Error>> {
             };
             run(&text, cap.parse()?, &mut out)
         }
-        _ => Err("expected --paired-audit [CAP FILE|-]".into()),
+        _ => Err("expected --paired-audit [CAP FILE|-] or tune [FILE|-]".into()),
     }
 }
