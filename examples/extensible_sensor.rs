@@ -300,8 +300,15 @@ fn main() -> Result<(), &'static str> {
         (None, None) => archive(),
         (Some("--carriage"), None) => carriage::demo(),
         (Some("--refinement-audit"), None) => staged::audit::run(),
+        (Some("--schedule"), Some(mode)) if args.next().is_none() => {
+            carriage::schedule::run(&mode)?
+        }
         (Some("--tune-archive"), None) => archive_tune::run(),
-        _ => return Err("usage: extensible_sensor [--carriage|--refinement-audit|--tune-archive]"),
+        _ => {
+            return Err(
+                "usage: extensible_sensor [--carriage|--refinement-audit|--schedule safe|empirical|--tune-archive]",
+            );
+        }
     }
     Ok(())
 }
