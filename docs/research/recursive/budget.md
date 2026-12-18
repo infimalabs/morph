@@ -16,6 +16,32 @@ The [experiment](../../../examples/budget.rs) runs six rules on the same tasks, 
 - **Fairness in turns is not fairness in spending.** On eight even shares, a rule can give each task one turn per round and still hand most of the budget to the task whose turns always cost 64.
 - **The size of a turn matters.** One turn of 640 units puts its task seven eighths of that ahead under every ordered rule. It is still just one turn: the bound concerns bytes or tokens, not turn counts.
 
+## Who pays for escaping binary data?
+
+Run `cargo run --locked --offline --example budget -- serial`. The
+[link](../../../examples/budget/serial.rs) sends up to four payload bytes
+per frame. Stream 0 sends only delimiters and escapes; stream 1 starts
+with NUL and `ff` (hex). Each frame carries a stream byte, a two-byte
+little-endian payload offset and the data. Replace each `7e` or `7d`
+with `7d` followed by the byte XOR `20`, then append `7e`.
+
+Both runs require room for 14 bytes before picking: the ID and terminator
+take one each, everything else may double. The first two frames carry
+four bytes each but cost 12 and 8. **Stream 1 gets the third turn when
+paying by transmitted bytes; stream 0 gets it when paying by turns.**
+Both reconstruct both inputs under the same 82-byte allowance. An
+exhausted stream stops earning and keeps its balance.
+
+Appending to the local link spends the bytes. Only a complete in-order
+decode acknowledges the next offset. Until then the sender blocks, even
+though it has settled the bill. Pause after acknowledgment with both
+endpoints intact: retain the inputs, offsets, balances, remaining allowance
+and received prefixes. This is not crash recovery. It assumes a reliable
+ordered link and trusted receipts, not detection of arbitrary byte changes.
+
+`cargo test --locked --offline --example budget serial::` checks the
+balances, byte counts, interruption and refusal cases.
+
 ## The setting and what is counted
 
 There are $n$ tasks. Before each turn every task has a whole-number share $w_i$ of one fixed total $W$; shares may be zero and may change before any turn. The rule picks a task. The task takes its turn and only then reports the cost $c$, a whole number of spent units with $0\le c\le C$.
