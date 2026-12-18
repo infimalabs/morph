@@ -16,6 +16,8 @@ mod migration;
 mod mt19937;
 #[path = "credit/nested.rs"]
 mod nested;
+#[path = "credit/phase_rank.rs"]
+mod phase_rank;
 #[path = "credit/queued.rs"]
 mod queued;
 #[path = "credit/reports.rs"]

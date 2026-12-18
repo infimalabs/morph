@@ -334,6 +334,86 @@ Replay the prefix groups with
 
 For the integer third, $-3P\equiv1$. Group the cuts $-jP$ by $j\bmod3$. For $0\le N<D$ they form three sorted runs with starts $0,P+1,2P+1$ and lengths $\lfloor N/3\rfloor+1,\lfloor(N+1)/3\rfloor,\lfloor(N+2)/3\rfloor$. Skip empty runs. Count their entries through $b$ and subtract one to encode; subtract whole run lengths and add the remaining index to its run start to decode. Use wide counts. A million payments need 20 bits without a million-entry table. The [checkpoint replay](../../../tests/credit/checkpoint.rs) shows failure on payment 1,000,001. The ordinary eight-byte word has no deadline or menu restriction.
 
+### What if the next share depends on the phase?
+
+**Alternating thirds need one bit or all 64.** On $D=2^{64}=3P+1$,
+`Share::of(1, 2)` gives numerator $P$. Follow it with its exact
+complement, constructed from integer weights $(D-P,P)$. Every pair
+returns the opening $b$. It pays `BA` below $D-P$ and `AB` from that
+cut on. One bit suffices for every repetition, given the phase.
+
+Round the second share independently with `Share::of(2, 1)` instead.
+Its numerator is $2P$, one step smaller. After $j$ pairs, $1\le j<D$,
+A has received
+
+$$\left\lfloor\frac{b+j(D-1)}D\right\rfloor=j-1+[b\ge j].$$
+
+Every adjacent pair of words separates. Even 0 and 1, once in the
+same cell, now pay `BB` and `BA` on the first pair. Changing the
+promise after saving the bit cannot recover the word.
+
+**Count the cells.** Let a finite strongly connected graph specify the
+legal one-unit offers. The caller knows the current vertex (phase)
+and chooses an outgoing edge $i\to j$ with represented numerator
+$0\le w\le D$. Choose a root and let $a_i$ be the weight of any one
+path from it to $i$, reduced modulo $D$, with root potential zero. Set
+
+$$g=\gcd(D,\{a_i+w-a_j:\text{edges }i\to j\}),\qquad
+K=|\{-a_j\bmod g:\text{vertices }j\}|.$$
+
+At **each** phase exactly $N=K(D/g)$ credit states are necessary and
+sufficient for all ordered winners from arbitrary openings. Save
+$\lceil\log_2 N\rceil$ bits, apart from the phase, graph and shared
+tables. A single vertex with all offers as loops gives the unrestricted
+menu calculation above.
+
+Indeed, closed walks at a vertex give a subgroup modulo $D$:
+concatenation adds, and repetition supplies inverses. Their weights
+are multiples of $g$ by telescoping. Conversely, append a common return
+to the two root paths of weights $a_i+w$ and $a_j$ modulo $D$.
+Subtracting gives the edge discrepancy. At any other vertex, insert
+those walks into a trip to the root and back and subtract again. Thus
+the subgroup is exactly the multiples of $g$. Paths from $i$ to $j$
+fill $a_j-a_i+g\mathbb Z$ modulo $D$: telescope for inclusion and
+prepend a closed walk for the reverse.
+
+A prefix of weight $S$ pays A $\lfloor(b+S)/D\rfloor$ in total.
+Its only possible internal jump is at $-S\bmod D$. Including the empty
+prefix, the cuts at $i$ are therefore the $K$ progressions
+$a_i-a_j\bmod g$, each repeated $D/g$ times. Every internal cut has
+a witnessing prefix. Between cuts all prefix totals agree, hence so
+do their differences, the individual payments.
+
+**Run the counter.** Sort just the $K$ distinct residues $-a_j\bmod g$.
+Repeat this list every $g$ in both directions, numbering zero as cut
+zero. Let $F(x)$ index the last cut at or below $x$. Start with
+$K\lfloor x/g\rfloor$ and add the zero-based predecessor index of
+$x\bmod g$ in the list. The rank and the increment for an edge are
+
+$$r_i(b)=F(b-a_i)-F(-a_i),\qquad h=r_j(w).$$
+
+Since $F(x+g)=F(x)+K$ and $a_i+w-a_j$ is a multiple of $g$,
+$r_j(b+w)-r_i(b)$ is constant in $b$; evaluate at zero to get $h$.
+Also $r_j(x+D)=r_j(x)+N$. Divide $r_i(b)+h$ by $N$: its quotient
+is the actual payment to A and its remainder the next rank. This
+includes exact ties and $h=0,N$ for $w=0,D$. Store one potential
+per vertex and optionally one increment per edge, not a table over
+the word space. Use wide arithmetic: $N$ itself can be $2^{64}$.
+
+Without a return path, cells can merge. On fourths, let edges of
+weights 1 and 2 lead to separate sinks with only zero loops. The
+fork needs cuts 0, 2, 3; each sink needs only zero. And with a known
+root opening but an unknown past walk to a known phase in the strongly
+connected case, only one coset of $D/g$ words is reachable, all
+distinguishable since every cell has width at most $g$. Saving a rank
+neither [identifies an unknown opening](#how-many-honest-payments-find-an-unknown-opening)
+nor certifies settlement.
+
+Compare the [counter](../../../tests/credit/phase_rank.rs) with full
+winner and successor tables on small grids and replay both thirds
+on the native word:
+`cargo test --locked --offline --test credit_handbook phase_rank`.
+
 ### When do returning policies need the whole credit word?
 
 **Two returning policies can still require all 64 bits.** On a dyadic
