@@ -42,6 +42,40 @@ ordered link and trusted receipts, not detection of arbitrary byte changes.
 `cargo test --locked --offline --example budget serial::` checks the
 balances, byte counts, interruption and refusal cases.
 
+## Does a shorter vibration report arrive sooner?
+
+Run `cargo run --locked --offline --example budget -- alarm`. The
+[replay](../../../examples/budget/alarm.rs) seals two 16-pair blocks and
+a 64-byte binary transfer before service starts. The nonzero counts
+are $a_{15}=2$ and $b_{18}=-3$ (indices from zero). Each block alone
+scores zero. Together they score six: the decisive lag product crosses
+the packet boundary. The alarm requires a strictly positive score.
+
+Send either the [ordered summaries](plastic-selector.md#can-a-receiver-score-a-window-cut-into-packets)
+or the original signed pairs with the same epoch, serial, tick and count
+headers. Epoch 7 starts at sample tick 40. Both arms use the same
+byte-charged link above, with 16-byte chunks. Each service tick adds
+64 or 512 bytes to a bank initially empty. Reserve 38 before each
+frame and refund unused bytes immediately. The host supplies the window
+address, count, encoding, threshold and deadline independently.
+
+At 64 bytes per tick the summary answers by tick four; the literal
+samples miss. At 512 both answer in tick one despite different lengths.
+`wire` counts transmitted bytes per stream including escapes. `current`
+is the answer available at the deadline; `None` is not a negative.
+`outstanding` gives unacknowledged payload bytes at that cut. Keep
+sending, count the extra wire bytes through `drain`, and compare the
+recovered file byte for byte. The final score checks against a direct
+scan, never as an input to the receiver.
+
+Append `PAIRS FILE` for two signed 16-bit integers per text line and
+an arbitrary binary file. Each encoded stream must fit 65,535 bytes.
+This measures service after collection, not sampling latency, CPU
+time or a network with loss. `cargo test --locked --offline --example
+budget alarm_` checks escaping, exact and one-short reservations, late
+delivery, interruption, duplicate refusal and resume at an acknowledged
+prefix with the same budget and balances.
+
 ## The setting and what is counted
 
 There are $n$ tasks. Before each turn every task has a whole-number share $w_i$ of one fixed total $W$; shares may be zero and may change before any turn. The rule picks a task. The task takes its turn and only then reports the cost $c$, a whole number of spent units with $0\le c\le C$.

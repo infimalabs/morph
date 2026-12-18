@@ -1,6 +1,9 @@
 //! One local byte stream, two sources. The return path carries trusted receipts.
 use super::{Rule, Sharing, Zero};
 
+#[path = "alarm.rs"]
+pub(super) mod alarm;
+
 const END: u8 = 0x7e;
 const ESC: u8 = 0x7d;
 const MASK: u8 = 0x20;
