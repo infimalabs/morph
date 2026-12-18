@@ -6,6 +6,7 @@ const TAGGED: usize = HEADER + 1;
 const SHORT: usize = TAGGED + 8;
 const WIDE: usize = TAGGED + 16;
 const LIMIT_PER_SLOT: i128 = 4;
+const EPOCH_SLOTS: usize = u16::MAX as usize + 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Address {
@@ -281,7 +282,7 @@ pub(super) fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
                 print_bill(epoch, &counts);
             }
         }
-        [file] => print_bill(0, &super::read_counts(file)?),
+        [file] => print_bill(0, &super::read_counts_up_to(file, EPOCH_SLOTS)?),
         _ => return Err("usage: session --meter [FILE] (one i64 count or ? per slot)".into()),
     }
     Ok(())

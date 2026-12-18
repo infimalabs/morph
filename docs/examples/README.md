@@ -669,7 +669,8 @@ On the switch-and-return control, the bank took eight ticks to recover each time
 
 **Paired meter counts and a fine-slot alarm.** Run
 `cargo run --locked --offline --features experimental --example session -- --meter`
-or append a file with one signed count or `?` per line. The sender reports
+or append a file with one signed count or `?` per line, up to 65,536
+slots in one epoch. Longer inputs are rejected before replay. The sender reports
 the exact sum of each aligned pair. The pair alarm asks whether that sum
 exceeds 8; the fine alarm asks whether a selected slot exceeds 4. The
 built-in tape switches from `1,5` to `3,3` and back. Both pairs total 6,

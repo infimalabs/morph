@@ -158,12 +158,13 @@ fn read_sample(
     input: &mut impl BufRead,
     line: &mut String,
     slots: usize,
+    limit: usize,
 ) -> Result<Option<Option<i64>>, Box<dyn Error>> {
-    if slots == LIMIT {
+    if slots == limit {
         if input.fill_buf()?.is_empty() {
             return Ok(None);
         }
-        return Err("more than 512 slots".into());
+        return Err(format!("more than {limit} slots").into());
     }
     line.clear();
     let bytes = input.take(32).read_line(line)?;
@@ -180,10 +181,14 @@ fn read_sample(
 }
 
 fn read_counts(file: &str) -> Result<Vec<Option<i64>>, Box<dyn Error>> {
+    read_counts_up_to(file, LIMIT)
+}
+
+fn read_counts_up_to(file: &str, limit: usize) -> Result<Vec<Option<i64>>, Box<dyn Error>> {
     let mut input = BufReader::new(File::open(file)?);
     let mut line = String::new();
     let mut data = Vec::new();
-    while let Some(value) = read_sample(&mut input, &mut line, data.len())? {
+    while let Some(value) = read_sample(&mut input, &mut line, data.len(), limit)? {
         data.push(value);
     }
     Ok(data)
@@ -251,7 +256,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         )?;
         loop {
             if s.next == LIMIT {
-                let _ = read_sample(&mut input, &mut line, s.next)?;
+                let _ = read_sample(&mut input, &mut line, s.next, LIMIT)?;
                 break;
             }
             // Announce the next forecast even to a producer that has not sent
@@ -270,7 +275,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             )?;
             out.flush()?;
             old = Some(f.model);
-            let Some(value) = read_sample(&mut input, &mut line, s.next)? else {
+            let Some(value) = read_sample(&mut input, &mut line, s.next, LIMIT)? else {
                 break;
             };
             writeln!(
