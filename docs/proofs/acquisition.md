@@ -168,6 +168,48 @@ compares the plan against literal enumeration of contingent policies.
 One-step quotations are valid at the last purchase, not a sound pruning
 rule for a first read that changes which second purchase pays.
 
+### What does a paired audit actually identify?
+
+An age timeout rules out two timely replies on that request. It says
+nothing about whether a priority request **would** have worked. To
+measure both rates on the same snapshots the desk can authorize a pair:
+issue age at the epoch and priority one tick later, even after a timeout.
+Age must be fresh by that second issue; priority may arrive exactly at
+the final deadline. Sending both at the opening instead can improve
+today's decision but does not measure priority at the later issue time.
+
+Run `cargo run --locked --offline --features experimental --example paid_read -- --paired-audit`
+or append `CAP FILE` (`-` for standard input). Use the joint format above
+without training, with wait at least two and `-` for the unused direct
+port. Each desk starts a new allowance. Rows are independent sealed
+snapshots numbered in order; the ID column now specifies the permitted
+plan: `skip`, `age`, `ask` (priority only after fresh age), `pair` or
+`early` (both at opening).
+
+```text
+desk sample 20 3 1 1 -
+run age 1 2 - 16:urgent 20:normal
+run pair - 2 - 16:normal 20:urgent
+run ask 1 2 - 16:urgent 20:normal
+```
+
+The [meter](https://github.com/infimalabs/morph/blob/HEAD/examples/paid_read/paired.rs)
+grants half of three attempt slots per row with carried even credit.
+Unused slots accumulate, subject to the separate hard cap. Reserve the
+whole order or skip it; refund only an unissued second attempt. A stale,
+late or missing reply still costs its fee. The desk reviews only matching
+nonempty positions, choosing no review when it lacks that evidence. An
+independent scan charges eight for a mistake. The printed lower and upper
+counts give known successes and successes still possible, not a forecast.
+A pair is possible unless at least one relevant slot is known to have
+failed; it is certain only after both succeed.
+
+On the uniform two-job control, age-only logs coincide for synchronized
+and disjoint half-rate ports. The contingent order costs 28 versus 44
+over the respective eight snapshots; skipping costs 32 on either.
+Check the two streams, reservations and restart with
+`cargo test --locked --offline --features experimental --example paid_read paired_`.
+
 ### When can requests share one field read?
 
 **Add the savings of separate decisions, not of claims on the same
