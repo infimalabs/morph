@@ -1327,6 +1327,81 @@ On eight bins the same five-read trace rejects both 7 and 0 for the
 zone $[7,1)$ with one possible lie. It cannot locate the mark.
 Run `cargo test --locked --offline --features experimental --example paid_read ring_inspections_zone`.
 
+#### How late can the operator choose the chute?
+
+**On four bins with one false reply, three reads after the choice need
+no advance reads. Two need two; one needs four; none needs five.** Keep
+one stationary parcel on $2m$ bins. Each paid read tests a half-window
+that may jump to any gap. After at most $k$ reads, the operator names
+any one half-window as the routing map. The reader has at most $s$ more
+reads to decide membership. Up to $t$ replies can be false across both
+stages, including the last. The prefix does not know the map. Counts
+are read slots, not transmitted bits or head travel.
+
+For $m\ge2$ and $t\ge1$, write $h=\lceil\log_2(2m)\rceil$.
+The exact adaptive prefix costs at $s=2t+1,2t,2t-1$ are $0,h,h+2$.
+For a fixed prefix followed by the same adaptive suffix, the exact
+cost at every $s$ is $m\max(0,2t+1-s)$.
+
+**Lower bounds.** Two adjacent bins differ only on the half-window
+starting at their separating gap or its antipode, which complements
+the answer. If two bins fit the same prefix, with mismatch counts
+$e_1,e_2\le t$, a map separating them still cannot be decided in
+$s\le 2t-e_1-e_2$ slots. On a separating question, answer truthfully
+for one bin, spending one of the other's remaining lies; on any other
+question give their common reply. Both explanations survive.
+
+For $s\le 2t$, this forces distinct leaves for the $2m$ truthful
+paths. At $s=2t-1$, along the truthful path of any bin, each adjacent
+separator must have been visited at least twice; otherwise the
+neighbor has at most one mismatch. The two separator classes are
+distinct for $m\ge2$. A repeated visit to a class cannot branch the
+truthful tree: all remaining truthful bins already agree on its
+answer. Suppress such nonbranching nodes. Every path loses at least
+two reads, so $2m\le 2^{k-2}$.
+
+For a fixed prefix, let $c$ be the number of visits to an adjacent
+separator class. If $c<2t+1-s$, give a common prefix transcript to the
+two neighbors by splitting its $c$ mismatches between them, at most
+$t$ each. The same suffix obstruction applies. The $m$ separator
+classes are disjoint, so these required visits add.
+
+**Attain the bounds.** With $s\ge 2t+1$, simply repeat the disclosed
+half until it has $2t+1$ votes. For $s=2t$, bisect the clean interval as
+if each reply were honest. The first read halves the ring; after that
+a half-window starting at the midpoint cuts the remaining interval
+into its two parts. In at most $h$ reads at most one clean bin remains.
+Any pair on opposite sides now has total prefix mismatch at least
+one. Repeating the disclosed half $2t$ times excludes one of them.
+
+At $s=2t-1$ also revisit the two adjacent separators of the clean
+candidate. Both were used to isolate it. Every other bin differs
+on at least one: the two halves oriented to contain the candidate
+intersect in that bin alone. Thus every opposite-side pair has
+total prefix mismatch at least two, even if a recheck empties the
+clean set. Repeating the disclosed half $2t-1$ times suffices.
+For the fixed prefix, visit each class $\max(0,2t+1-s)$ times.
+Any pair of distinct bins differs on at least one class. Adding $s$
+copies of the target separates each opposite-side pair by at least
+$2t+1$ replies; keep all bins with at most $t$ mismatches.
+
+On two bins there is only one separator: both prefix costs are
+$\max(0,2t+1-s)$. With honest replies one suffix read suffices;
+with no suffix the adaptive minimum is $h$ and the fixed minimum $m$.
+For any fault budget, zero suffix requires full localization, since
+some map separates every pair. On four bins with one fault, four reads
+cannot locate the parcel ($4(4+1)>2^4$). Read each of the two
+independent half bits twice and break a disagreement with one more
+read. Only one pair can disagree.
+
+The [replay](../../examples/paid_read/late_chute.rs) tries every map
+and all placements of up to two false replies through twelve bins
+for the stated strategies. A separate tiny tree search tries every
+physical question on either side of disclosure and checks the four-bin
+contour, including the zero-suffix control. The last reply can send the
+wrong bit without changing the certified chute.
+Run `cargo test --locked --offline --features experimental --example paid_read ring_inspections_late_chute`.
+
 #### How much does one pause save with jumping halves?
 
 **On 128 ranks, 35 reads instead of 192 fixed.** Free-width arcs

@@ -4,6 +4,8 @@ use std::collections::HashMap;
 
 #[path = "destinations.rs"]
 mod destinations;
+#[path = "late_chute.rs"]
+mod late_chute;
 #[path = "routes.rs"]
 mod routes;
 #[path = "zone.rs"]
