@@ -468,7 +468,11 @@ fn meter_disclosure_posterior_caching_passes_but_refresh_does_not() {
 
 // Weight each private coin path, not each distinct trace: a forced label
 // has both paths. The denominator cancels within one public history.
-fn peak_after_two(left: [u64; 4], scale: u64) -> (u64, u64) {
+fn peak_after<const N: usize>(
+    left: [u64; 4],
+    scale: u64,
+    include: impl Fn(&[Trace; N]) -> bool,
+) -> (u64, u64) {
     let mut peak = (0, 1);
     for q in QUESTIONS {
         let mut histories = BTreeMap::new();
@@ -482,13 +486,15 @@ fn peak_after_two(left: [u64; 4], scale: u64) -> (u64, u64) {
                 };
                 (refresh(id, coin, q), count)
             });
-            for (first, a) in paths {
-                for (second, b) in paths {
-                    if a * b != 0 {
-                        histories
-                            .entry([first, second])
-                            .or_insert([0; ANSWERS.len()])[id] += a * b;
-                    }
+            for word in 0..1 << N {
+                let mut mass = 1;
+                let trace = std::array::from_fn(|i| {
+                    let (trace, weight) = paths[(word >> i) & 1];
+                    mass *= weight;
+                    trace
+                });
+                if mass != 0 && include(&trace) {
+                    histories.entry(trace).or_insert([0; ANSWERS.len()])[id] += mass;
                 }
             }
         }
@@ -505,16 +511,16 @@ fn peak_after_two(left: [u64; 4], scale: u64) -> (u64, u64) {
 
 #[test]
 fn meter_disclosure_tuning_cannot_save_the_second_draw() {
-    let (high, total) = peak_after_two([1; 4], 2);
+    let (high, total) = peak_after::<2>([1; 4], 2, |_| true);
     assert_eq!(3 * high, 2 * total);
     // Opposite deterministic corners balance x=0 but expose a singleton at y.
-    let (high, total) = peak_after_two([0, 2, 1, 1], 2);
+    let (high, total) = peak_after::<2>([0, 2, 1, 1], 2, |_| true);
     assert_eq!(high, total);
     for (p, q, below_crossing) in [(33_u64, 25_u64, true), (4, 3, false)] {
         let scale = p * (p + q);
         let a = q * q;
         let c = p * q;
-        let (high, total) = peak_after_two([a, scale - a, c, scale - c], scale);
+        let (high, total) = peak_after::<2>([a, scale - a, c, scale - c], scale, |_| true);
         // Below the crossing the forced extra dominates. Above it the
         // worst transcript instead has two core weights in ratio r².
         let extra = scale * scale;
@@ -527,4 +533,30 @@ fn meter_disclosure_tuning_cannot_save_the_second_draw() {
             assert_eq!(high * (p * p + q * q), total * p * p);
         }
     }
+}
+
+#[test]
+fn meter_disclosure_mixed_word_binds_at_four_not_three() {
+    // r=7/5: the pure-word tuning is above the n=3 crossing and
+    // attains r^3/(1+r^3) against every word, not just pure words.
+    let (high, total) = peak_after::<3>([25, 59, 35, 49], 84, |_| true);
+    assert_eq!(high * (343 + 125), total * 343);
+
+    // r=3/2 at n=4: use the old s=4/15 and the same c=2/5.
+    let old = [4, 11, 6, 9];
+    let (high, total) = peak_after::<4>(old, 15, |word| {
+        word.iter().all(|event| event.0 == word[0].0)
+    });
+    assert_eq!(high * 97, total * 81);
+    let mixed = [Label::Left, Label::Left, Label::Left, Label::Right];
+    for labels in [mixed, [mixed[3], mixed[2], mixed[1], mixed[0]]] {
+        let (high, total) = peak_after::<4>(old, 15, |word| {
+            word.map(|event| event.0) == labels && word[0].1 == Question::X && !word[0].2.answer
+        });
+        assert_eq!(high * 137, total * 121);
+    }
+
+    // s=4/13 with c=2/5 fits the same cap on all four-draw words.
+    let (high, total) = peak_after::<4>([20, 45, 26, 39], 65, |_| true);
+    assert_eq!(high * 97, total * 81);
 }
