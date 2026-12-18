@@ -341,6 +341,63 @@ gauged sign choices for the six-ray menu:
 cargo test --locked --offline --test research_witnesses closure_phase
 ```
 
+### Which phase survives a faulty source?
+
+**Delete any $2t$ sources. The remaining loop vectors must still
+generate the requested vector by integer combinations.** Test every
+deletion of *at most* $2t$ sources, not $2t$ individual loops. The
+whole lattice need not survive. For instance, an unknown sign on
+$125$ does not prevent reporting its square in the six-ray example.
+
+Fix one epoch and a bank of exact unit phases. First discard reports
+not delivered by the decision cutoff. The loops, their orientations
+and [source stamps](../research/handbook/scales.md#can-another-source-still-authorize-a-timely-tariff)
+are known and immutable. Up to $t$ sources may each replace any or
+all of their delivered values. Two explanations of one transcript
+agree off the union of their faulty sets. If the test passes, multiplying
+the remaining phases to the indicated integer powers gives the same
+target in both explanations.
+
+Conversely, suppose a deletion fails. The [integer ambiguity](#which-loop-measurements-determine-the-phases-between-rays)
+gives two phase assignments agreeing on every survivor but differing
+on the target. They are legal Grams under the same strict row bound
+as above. Split the deleted sources into two sets of size at most $t$.
+Report the first assignment on one set, the second on the other, and
+their common values elsewhere. Either assignment explains the result.
+This necessity need not hold under extra rank constraints.
+
+To decode, try omitting each set of at most $t$ sources, including
+none. Reduce the remaining integer rows to Smith form, applying the
+same row operations to the payloads by products and inverses. Reject
+a system if a zero row has phase other than one. This suffices for
+consistency in the independent-phase model: every nonzero diagonal
+equation has a unit root of the required order. Express the target
+in the retained rows and evaluate that product. Under the guarantee
+at least one system fits and all fitting systems return the same
+phase. Without the guarantee, a **particular** transcript can still
+settle the question: each fitting system must generate the target
+and all answers must agree. No fitting system means the data violate
+the model, not that a default phase is safe.
+
+For a concrete purchase, ask for $126$. The ten triangles above
+cannot distinguish its two signs, however often repeated. Add $125$
+to each copy: writing $P$ for oriented loop phase,
+$P_{126}=P_{125}P_{156}/P_{256}$. With one faulty source, three
+independently stamped copies suffice. Two agreeing copies also settle
+this transcript, but a split on $125$ admits either sign if the third
+diagnostic arrives late. Routing one source three ways buys no such
+protection. This prices the specified copies, not an optimal bank.
+
+The fault boundary matters even on the square. Reverse the sign of
+one **raw** edge before computing any products. Every downstream
+copy now correctly reports the opposite phase for a different legal
+Gram. Protect the raw acquisition itself or count all reports exposed
+to that common fault together; authenticating the routes alone cannot
+restore the original sign. The [signed replay](../../tests/research_witnesses/closure_phase.rs)
+tries every binary replacement word at each of three sources against
+both six-ray witnesses and checks the square upstream of delivery:
+`cargo test --locked --offline --test research_witnesses closure_phase`.
+
 ### How much can one binary port distinguish?
 
 For a qubit input with Bloch vector $r$, the probability of one specified
