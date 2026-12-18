@@ -2,6 +2,9 @@
 use super::*;
 
 #[cfg(test)]
+#[path = "phase_pipeline_tests.rs"]
+mod phase_pipeline;
+#[cfg(test)]
 #[path = "phase_purchase_tests.rs"]
 mod phase_purchase;
 #[cfg(test)]

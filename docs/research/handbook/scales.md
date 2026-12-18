@@ -456,6 +456,67 @@ assumed serial link with enough time to carry them.
 cargo test --locked --offline --features experimental --example atlas phase_purchase
 ```
 
+#### How much backup does a pipelined product need?
+
+**One reserved backup can verify a whole source, not just one sign.**
+Let \(d\ge1\) independent stationary signs be sold once each by A, B
+and C. At most one source can change payloads; source and coordinate
+stamps are fixed. C can sell at most \(c\) receipts per run. Issue at
+most one per slot; a receipt from slot \(s\) can guide slot
+\(s+w+1\). Measure the worst last issue \(T\), then allow \(w\) more
+slots to decode, just as for [delayed coordinate reads](../../math/recurrences/repair.md#can-a-pending-reply-redirect-the-last-read).
+
+No policy works for \(c=0\). For \(1\le c\le d\), the minimum \(T\) is
+the least of the following candidates:
+
+| Honest-path doubles \(r\) | Last issue |
+| --- | --- |
+| \(r=0\), available only at \(c=d\) | \(3d\) |
+| \(\max(1,d-c)\le r\le d\) | \(\max(3d-r,\,2r+w+1)\) |
+
+For the lower bound, follow honest replies at an opening where every
+one-sign flip changes the target. Every sign needs two distinct
+sources: otherwise a flipped sign can hide behind its sole reporter.
+If \(r\) signs have just two, the rest buy C and cost three apiece.
+The latest second issue among the \(r\) doubles is at or after slot
+\(2r\), even with idles. Flip that reply. Until it is visible the
+orders are unchanged. With no third acquisition of that sign, either
+value fits the split by blaming a different source, which need not
+change any of its other payloads. So a third issue needs at least
+slot \(2r+w+1\).
+
+To attain the bound, issue A and B on the \(r\) pairs first. Buy
+triples for the rest, except reserve the final C issue. If the
+returned pairs agree, complete the last triple (or send nothing if
+\(r=d\)); use majority on triples. If a pair disagrees, order C
+there instead. One of A and B is faulty, so C is honest. Use the
+**entire** vector from the source matching C, including the sign
+whose C was diverted. This uses at most \(\max(1,d-r)\) C issues.
+If a payload is not a sign, it cannot outvote two signs or match
+an honest C. If C is just a copy of one opening source, the argument
+fails: two matching payloads may have only one stamp. If a source
+changes two signs, fixing the first split and trusting that source
+for the second can give the wrong product.
+
+A preset needs \(3d\) issues and \(c=d\): any fixed two-source sign
+admits the same split. With a full wait before one optional second
+wave, the optimal genuine two-wave schedule uses \(2d+w+1\) slots:
+buy all A/B pairs, then buy one C if needed. Any such policy has a
+path with at least \(2d+1\) issues by the lower bound without lag; a
+longest path issues the second wave and pays the wait. A policy
+allowed to choose preset instead takes the better available bound.
+For \(d=3,w=4\), raising \(c\) from one to two moves the issue limit
+from nine to eight with the same fault allowance. Both reach the
+product after the same four-slot drain; the best genuine two-wave
+schedule issues through eleven, while preset needs nine and three
+C rights. The [stamped replay](../../../examples/atlas/report_bank/phase_pipeline_tests.rs)
+checks actual issues and deliveries, including multiple replacements
+from one stamp and the receipt that just meets the cutoff.
+
+```sh
+cargo test --locked --offline --features experimental --example atlas phase_purchase
+```
+
 #### When does adaptive reading lower the worst fee?
 
 **For \(n\ge1\) independently varying cells, unit-fee singleton
