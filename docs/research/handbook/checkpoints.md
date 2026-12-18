@@ -49,6 +49,78 @@ bits now costs $2(1)=2$. This prices the tensor, not network traffic.
 [Replay the grants and both table conversions](../../../tests/credit/checkpoint.rs)
 with `cargo test --locked --offline --test credit_handbook two_auditors`.
 
+### What does a wrap preserve after the offer advances the credit?
+
+**The same three cut ranks can describe different laws.** Write $N=2^w$
+for the cell count and use the thresholds just above with $D=N$.
+A native opening has bits $b\,2^{64-w}+\ell$. A legal unit offer has
+$0\le h<N$ and share $(N-h)/N$. It pays A iff $b\ge h$ and moves to
+$b-h\bmod N$, leaving $\ell$ unchanged. The zero-share offer $h=N$
+is allowed as padding, not included as a table index.
+
+The held double-win table has the two threshold differences above,
+with either threshold $N$ padded by zero. The successive double-win
+table is $S(b,h,k)=[b\ge h+k]$. Difference along the opening instead:
+$S(b,h,k)-S(b-1,h,k)=[b=h+k]$, with $S(-1,h,k)=0$. Prefix sums
+over openings invert this map; the held conversion uses two suffix
+sums instead. The successive difference is the coefficient table for
+multiplication in $R[x]/(x^N)$, including zero beyond the last cell.
+The three flattenings of each table have rank $N$: use pairs of
+equal indices for the diagonal, and pair each index with the other
+input zero for multiplication. Nevertheless the tables are not
+site-locally equivalent over $\mathbb C$ when $N\ge2$. The
+multiplication slices for inputs $0,1$ are the identity and a nonzero
+nilpotent shift. For the shared diagonal all slices are diagonal, and
+normalizing by any invertible slice keeps them diagonalizable.
+Under invertible maps on all three sites, the slice space is changed
+by left and right factors, so normalized slices change only by
+similarity. Equal ranks force invertibility for these dimensions.
+
+**Keep the residue and the wrap count.** Insert a formal weight $z$
+per wrap, not a new share. The coefficient of $x^b$ in
+$x^h x^k$ modulo $x^N-z$ is $z^{\lfloor(h+k)/N\rfloor}$ at
+$b=(h+k)\bmod N$, zero elsewhere. For a finite sequence, let its
+threshold sum be $H=qN+r$. The product is $x^r z^q$. Combining two
+records $(r_1,q_1),(r_2,q_2)$ reduces $r_1+r_2$ modulo $N$ and adds
+$q_1+q_2+\lfloor(r_1+r_2)/N\rfloor$ in the exponent. Associativity
+is Euclidean division of the sum, not a choice of order or batching.
+
+Actual payments give a different count: if the opening is $b$,
+closing cell is $c$ and $L$ unit grants paid B, telescoping the
+updates gives $c=b-H+NL$. Thus $r=(b-c)\bmod N$ and
+$q=L-[c>b]$. The correction is the terminal borrow, not another
+grant. Keeping only the total cannot recover the ordered payments:
+on four cells from opening 2, thresholds 1 then 3 pay A,B; reversing
+them pays B,A with the same close. This conversion uses sealed
+opening, closing and deficit data or a known offer tape. It cannot
+certify an unrecorded intermediate payment or authorize replaying
+a live one.
+
+On a dyadic grid the two-input coefficient table contracts one
+two-state carry per bit. Start carry at zero; for bits $h_i,k_i$
+and carry $c_i$, require output bit $(h_i+k_i+c_i)\bmod2$ and pass
+$c_{i+1}=\lfloor(h_i+k_i+c_i)/2\rfloor$. Close with $z^{c_w}$.
+Only one carry path contributes for fixed inputs. Independent
+bit products erase even $1+1$: on four cells they give zero
+instead of two, and on two cells they drop the wrap weight.
+
+For complex $z\ne0$, the $N$ roots of $x^N=z$ are distinct.
+Evaluation there (an invertible Vandermonde map) makes the product
+pointwise and therefore the tensor a shared index. In
+[Arithmetic tensor geometry, §1 and Theorem 1.1](https://raw.githubusercontent.com/openai/math/0a7d702ba75db81ba09de7600adeefcd637588c1/preprints/Arithmetic-tensor-geometry-December-11-2026/paper.pdf),
+that index has planar value $\Delta\log_2 N$, where $\Delta$ is the
+hull's half-perimeter. At $z=0$ the roots coalesce; this gives no
+value for the singular law. Over $\mathbb F_2$ with dyadic $N$,
+$(1+x)^N=x^N+1$, so substituting $1+x$ sends the truncated
+generator to a generator of the cyclic law $z=1$. The basis of its
+powers is unit triangular. Neither complex diagonalization nor
+equal cut ranks imply an integral inverse or a wire bill.
+
+[Replay](../../../tests/credit/carry_tensor.rs) with
+`cargo test --locked --offline --test credit_handbook carry_tensor`.
+It checks native transitions with nonzero low bits, both difference
+inverses, multiple wraps and the exact characteristic-two substitution.
+
 ### Can equal ranks replace a shared index?
 
 **No for $d\ge3$, even before pricing.** On the unit triangle compare
