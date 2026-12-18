@@ -119,7 +119,7 @@ conceal: --cache --fetch --untimed
 corpus: list path sync
 cost_cut: find table
 day_ahead: --soaked
-demand_split: --activity
+demand_split: --activity --censored
 dimension_dial: --six-ranges
 extensible_sensor: --carriage
 feedback_population: --revision --state
