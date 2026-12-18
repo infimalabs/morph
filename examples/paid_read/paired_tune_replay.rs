@@ -66,6 +66,8 @@ pub(super) fn fixture(tape: Tape) -> String {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct Bill {
     pub(super) attempts: u64,
+    pub(super) canceled_surveys: u64,
+    pub(super) withheld: u64,
     pub(super) fees: u128,
     pub(super) mistakes: u64,
     pub(super) reviews: u128,
@@ -138,9 +140,9 @@ pub(super) fn mature(
         settled += usize::from(fresh);
         writeln!(
             out,
-            "audit at row {due}: order {} slots {:?} {}",
+            "audit at row {due}: order {} {:?} {}",
             label.id,
-            label.timely,
+            label.signal,
             if fresh { "settled" } else { "ignored" }
         )?;
     }
@@ -172,8 +174,10 @@ pub(super) fn play(
     let clock = case.desk.clock;
     let fees = [case.desk.fees[0].unwrap(), case.desk.fees[1].unwrap()];
     let quote_fees = fees.map(i64::from);
-    let initial =
-        matches!(rule, Rule::Trained | Rule::Patrol | Rule::Causal) && trained(case, quote_fees);
+    let initial = matches!(
+        rule,
+        Rule::Trained | Rule::Patrol | Rule::Causal | Rule::Matched | Rule::Reuse
+    ) && trained(case, quote_fees);
     let mut tuner = Tuner::new(cap, clock.epoch, initial);
     let mut arrivals = BTreeMap::<usize, Vec<Audit>>::new();
     let mut bill = Bill::default();
@@ -188,10 +192,11 @@ pub(super) fn play(
         }
         let before = tuner.active;
         let want = tuner.choose(rule, jobs.jobs.len(), quote_fees);
-        tuner.meter.open(want);
+        tuner.open(want, rule);
         issue(&mut tuner, case, jobs, fees);
         let (order, audit) = tuner.close();
         if let Some(audit) = audit {
+            bill.canceled_surveys += u64::from(order.slots[1].is_none());
             let lag = if audit.id.is_multiple_of(2) { 1 } else { 3 };
             let due = audit.id + lag;
             arrivals.entry(due).or_default().push(audit);
@@ -224,6 +229,7 @@ pub(super) fn play(
     }
     assert!(tuner.owed.is_empty());
     bill.attempts = cap - tuner.meter.remaining;
+    bill.withheld = tuner.withheld;
     bill.fees = tuner.meter.fees;
     bill.reviews = tuner.reviews;
     bill.switches = tuner.switches;
@@ -231,8 +237,46 @@ pub(super) fn play(
     Ok(bill)
 }
 
+fn compare(case: &Case, cap: u64, out: &mut impl Write) -> io::Result<()> {
+    // Report differences to the scorer only. The tuner cannot see another
+    // arm's choices, its training labels or its priority arrivals.
+    let mut baseline = Vec::with_capacity(case.trials.len());
+    for rule in RULES {
+        let mut first = [None; 3];
+        play(case, cap, rule, out, |_, order| {
+            let actions = [
+                order.slots[1].is_some(),
+                order.plan != Plan::Skip,
+                order.review(),
+            ];
+            match rule {
+                Rule::Causal => baseline.push(actions),
+                Rule::Matched | Rule::Reuse => {
+                    for (i, action) in actions.into_iter().enumerate() {
+                        if action != baseline[order.id - 1][i] {
+                            first[i].get_or_insert(order.id);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        })?;
+        if matches!(rule, Rule::Matched | Rule::Reuse) {
+            writeln!(
+                out,
+                "{rule:?} first change vs Causal [priority issue, admission, review]: {first:?}"
+            )?;
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn cli(args: &[String]) -> Result<(), Box<dyn Error>> {
     let mut out = io::stdout().lock();
+    let (cap, args) = match args {
+        [cap, file] => (cap.parse()?, std::slice::from_ref(file)),
+        _ => (CAP, args),
+    };
     let texts = match args {
         [] => vec![
             fixture(Tape::Change),
@@ -241,7 +285,7 @@ pub(crate) fn cli(args: &[String]) -> Result<(), Box<dyn Error>> {
         ],
         [file] if file == "-" => vec![io::read_to_string(io::stdin())?],
         [file] => vec![std::fs::read_to_string(file)?],
-        _ => return Err("expected --paired-audit tune [FILE|-]".into()),
+        _ => return Err("expected --paired-audit tune [[CAP] FILE|-]".into()),
     };
     for text in &texts {
         for case in input::read(text)? {
@@ -254,9 +298,7 @@ pub(crate) fn cli(args: &[String]) -> Result<(), Box<dyn Error>> {
             {
                 return Err("paired tuning needs a two-tick window and no direct port".into());
             }
-            for rule in RULES {
-                play(&case, CAP, rule, &mut out, |_, _| {})?;
-            }
+            compare(&case, cap, &mut out)?;
         }
     }
     Ok(())

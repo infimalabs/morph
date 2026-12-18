@@ -267,7 +267,8 @@ Check the two streams, reservations and restart with
 #### Can settled pairs change the next order?
 
 Run `cargo run --locked --offline --features experimental --example paid_read -- --paired-audit tune`.
-For caller input append `FILE` or `-`; use the same joint format with
+For caller input append `FILE` or `-`, optionally preceded by an attempt
+cap (default 132); use the same joint format with
 a two-tick deadline, both inspection fees and no direct port. `train`
 rows are already acquired paired receipts from a separate prefix;
 `run` IDs name held snapshots and do not select policies. The priced
@@ -309,6 +310,51 @@ audits leave a bill of 406 versus 403. No read wins at 384. On the
 unchanged profile, the trained order wins at 339 versus 358 for
 retuning. Lower read count is not lower cost. Check the independent
 issue and job ledger with `cargo test --locked --offline --features experimental --example paid_read paired_tune`.
+
+#### Must the survey pay for both readings?
+
+**No, if the question stays age first.** Replace a scheduled pair by
+the contingent order, still reserving both slots. Publish two facts at
+the original audit time: did age identify a job by its cutoff, and did
+both identify jobs by theirs? If age times out, the second fact is
+already false. The unissued priority outcome is **unknown**, not late.
+Otherwise both orders issue priority at the same tick and see the same
+reply. This uses held snapshots with no effect of reading on the next
+job, and the two-job placement assumptions above.
+
+In `--paired-audit tune`, `Matched` returns each unissued slot but
+withholds that allowance from later orders. Subtracting the withheld
+count from both the bank and remaining cap leaves exactly the compulsory
+`Causal` balances. By induction, each next reservation succeeds or
+fails identically. The same audit IDs settle at the same times with
+the same first and joint counts, so quotes, switches and review verdicts
+match. The entire saving is one priority fee per canceled **survey**.
+`Reuse` makes the refund spendable instead. Its first changed admission
+can change the later history, not just the bill. The replay reports the
+first changed priority attempt, admission and verdict separately.
+
+For a tight example, pass `3 -` after `tune` and supply:
+
+```text
+desk tight 20 2 1 1 -
+run a - 1 - 16:normal 20:urgent
+run b 1 1 - 16:normal 20:urgent
+```
+
+Neither snapshot needs review: the old job is not the urgent one.
+On `a`, canceling saves one fee. Spending that slot on `b` together
+with the next grant buys two reads and another audit to process.
+Through drain the bills are 3 compulsory, 2 matched, 5 with reuse
+and 0 without reading. This is an admission example, not an estimate
+of the joint rate.
+
+There is no such guarantee for learning priority availability alone.
+A missing age reply can hide either a timely or a missing priority
+reply. The two contingent logs coincide even though an unconditional
+priority purchase would distinguish the desks. This comparison does
+not learn a new priority-first price from censored observations.
+
+Run `cargo test --locked --offline --features experimental --example paid_read paired_tune`.
 
 ### When can requests share one field read?
 

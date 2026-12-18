@@ -1,4 +1,4 @@
-//! Retune an inspection order from separately purchased, settled pairs.
+//! Retune from settled first and joint outcomes on held snapshots.
 use super::*;
 use crate::joint::margins::Margins;
 use std::collections::{BTreeMap, BTreeSet};
@@ -15,25 +15,35 @@ enum Rule {
     Trained,
     Patrol,
     Causal,
+    Matched,
+    Reuse,
     Marginals,
     Independent,
 }
 
-const RULES: [Rule; 7] = [
+const RULES: [Rule; 9] = [
     Rule::Hold,
     Rule::Single,
     Rule::Trained,
     Rule::Patrol,
     Rule::Causal,
+    Rule::Matched,
+    Rule::Reuse,
     Rule::Marginals,
     Rule::Independent,
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Signal {
+    first: bool,
+    both: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Audit {
     id: usize,
     epoch: Tick,
-    timely: [bool; 2],
+    signal: Signal,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -41,7 +51,9 @@ struct Tuner {
     meter: Meter,
     epoch: Tick,
     owed: BTreeSet<usize>,
-    labels: BTreeMap<usize, [bool; 2]>,
+    labels: BTreeMap<usize, Signal>,
+    survey: Option<Rule>,
+    withheld: u64,
     reviews: u128,
     switches: u128,
     active: bool,
@@ -65,6 +77,8 @@ impl Tuner {
             owed: BTreeSet::new(),
             labels: BTreeMap::new(),
             reviews: 0,
+            survey: None,
+            withheld: 0,
             switches: 0,
             active: trained,
         }
@@ -73,9 +87,9 @@ impl Tuner {
     fn consider(&self, fees: [i64; 2]) -> bool {
         let mut first = 0;
         let mut both = 0;
-        for &[a, b] in self.labels.values() {
-            first += i64::from(a);
-            both += i64::from(a && b);
+        for label in self.labels.values() {
+            first += i64::from(label.first);
+            both += i64::from(label.both);
         }
         profitable(self.labels.len() as i64, first, both, fees)
     }
@@ -84,7 +98,7 @@ impl Tuner {
         if audit.epoch != self.epoch || !self.owed.remove(&audit.id) {
             return false;
         }
-        self.labels.insert(audit.id, audit.timely);
+        self.labels.insert(audit.id, audit.signal);
         if self.labels.len() > HISTORY {
             self.labels.pop_first();
         }
@@ -109,7 +123,7 @@ impl Tuner {
                     yes(self.active)
                 }
             }
-            Rule::Marginals | Rule::Independent | Rule::Causal => {
+            Rule::Marginals | Rule::Independent | Rule::Causal | Rule::Matched | Rule::Reuse => {
                 let [low, high] = Margins {
                     total: 4,
                     first: 2,
@@ -118,7 +132,7 @@ impl Tuner {
                 .bounds(fees);
                 let wants = match rule {
                     Rule::Independent => profitable(4, 2, 1, fees),
-                    Rule::Causal if low <= 0 && high > 0 => {
+                    Rule::Causal | Rule::Matched | Rule::Reuse if low <= 0 && high > 0 => {
                         if survey {
                             return Plan::Pair;
                         }
@@ -139,20 +153,35 @@ impl Tuner {
         }
     }
 
+    fn open(&mut self, want: Plan, rule: Rule) -> Plan {
+        let contingent = want == Plan::Pair && matches!(rule, Rule::Matched | Rule::Reuse);
+        let plan = self
+            .meter
+            .open_with(if contingent { Plan::Ask } else { want }, self.withheld);
+        self.survey = (want == Plan::Pair && plan != Plan::Skip).then_some(rule);
+        plan
+    }
+
     fn close(&mut self) -> (Order, Option<Audit>) {
         let order = self.meter.close();
-        let audit = (order.plan == Plan::Pair).then(|| {
-            let timely = order.slots.map(|slot| {
+        let audit = self.survey.take().map(|rule| {
+            if rule == Rule::Matched && order.slots[1].is_none() {
+                self.withheld += 1;
+            }
+            let [first, second] = order.slots.map(|slot| {
                 matches!(
-                    slot.unwrap().result,
-                    ResultAtCut::Fresh(Mark::Slot(Some(_)))
+                    slot.map(|r| r.result),
+                    Some(ResultAtCut::Fresh(Mark::Slot(Some(_))))
                 )
             });
             self.owed.insert(order.id);
             Audit {
                 id: order.id,
                 epoch: self.epoch,
-                timely,
+                signal: Signal {
+                    first,
+                    both: first && second,
+                },
             }
         });
         (order, audit)
