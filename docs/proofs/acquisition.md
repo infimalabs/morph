@@ -1299,6 +1299,85 @@ separate paid acquisition right. The small partition check is for
 this public menu and support, not arbitrary unknown histories.
 Check the literal decoder enumeration with `cargo test --locked --offline --features experimental --example paid_read carousel_menu`.
 
+#### Can two ordered probes handle a remaining false reply?
+
+**A failure has a witness of at most eight histories**, even with a
+mix of spent and still possible false replies. Here the stationary
+openings are ordered on a line, not a ring. Each permits a closed
+interval of final actions. Fixed threshold sites may be sparse and
+may be read twice. Pay a constant fee per probe plus distance moved
+from the known head; the final action is free. Keep the same budget,
+site menu and residual allowance of zero or one per history when
+removing histories from a witness.
+
+Only pairs with disjoint action intervals matter: at a leaf,
+pairwise overlap gives a common action. Two such histories that
+can both still lie defeat any two probes. On the first differing
+probe, give one history's true reply; on the next difference give the
+other's. Both remain possible. For a spent/unspent pair with disjoint
+intervals, the first probe **must** separate them. Otherwise the
+unspent history can use its lie to match the last reply. On the
+spent history's first reply, both are now possible with no lie left,
+so the second probe must separate the pair again. A spent/spent pair
+needs a second separation only if the first sent both to the same
+branch. These conditions suffice: they exclude every disjoint pair
+from every final leaf, including after a false final reply.
+
+Intersect the first-cut gaps required by mixed pairs. Two extremal
+pairs pin the intersection, and any mixed pair also requires time
+for two fees. Intersect with sites the head can afford as a first
+probe (including those two fees when required; not yet the second
+move). The resulting first sites are consecutive in menu order.
+With no mixed conflict only one fee is required in this filter.
+Each reply now has its own intersection of separating gaps for the
+second probe. Choose any reachable site in it, or act immediately if
+there is no pair obligation. A failed suffix is certified by the two
+pairs pinning its extreme gaps.
+
+A failed left suffix at a viable first cut rules out **every site to
+its right** on its retained witness. Mixed pairs alone could always
+repeat that first cut at no extra travel, so at least one pinning
+pair is spent/spent and wholly left. It forces the second site to
+stay strictly left of the original first site. At a later first
+site, either a retained mixed pair is no longer separated, which
+already loses, or the same retained second-cut constraints apply.
+Travel to any permitted left second cut cannot decrease when the
+first cut moves farther right: $|a-g|+g-s$ is nondecreasing in the
+first cut $g$ for a fixed left second cut $s$. The right case is the
+mirror. The argument also applies when there are no mixed conflicts:
+unspent histories then overlap every interval and do not obstruct
+any common action of the spent histories.
+
+If the first losing left suffix has a predecessor in the viable
+sites, keep its witness and the losing right suffix at the
+predecessor. Their tails cover the whole menu, even outside the
+filter; there are no skipped sites between the two adjacent viable
+ones. At an extreme keep one suffix witness and the at-most-four
+histories pinning the first filter. An empty filter needs only
+those pins, or any disjoint pair if even one probe is unaffordable.
+Each case uses at most eight histories. For sharpness with slack
+travel and all lies spent, take four successive pairs of intervals
+$[i-1,i], [i+1,i+2]$ for $i=1,\ldots,4$. All four internal gaps
+must be cut, but two probes allow only four leaf blocks. Remove
+either member of any pair and the other three internal cuts suffice:
+the neighboring ends and the surviving interval share a point in
+the merged block.
+
+On two singleton actions, a checkpoint with both lies spent can
+route after one comparison. Keep the exact same ranks and allow one
+of them to lie: the other history's reply now forces a repeat.
+Forbid repeats or subtract one tick from a budget that just pays
+for the trip and both probes, and the repair fails. This is not a
+greater-depth rule: with more probes a misleading but geometrically
+redundant observation can spend a lie and change the remaining
+policy. State-dependent travel is likewise outside the tail proof.
+
+The [replay](../../examples/paid_read/residual_interval_tests.rs)
+checks the policy and reduced failures against literal reply trees
+and enumerated terminal actions. It replays no fault and each
+permitted fault slot, including the last.
+Run `cargo test --locked --offline --features experimental --example paid_read residual_interval`.
+
 ### What if a half-window can jump?
 
 **Eleven reads suffice at 128 ranks, against 67 sliding.** Keep the

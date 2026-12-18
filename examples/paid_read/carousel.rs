@@ -8,6 +8,9 @@ mod handoff;
 #[path = "carousel_menu.rs"]
 mod menu;
 #[cfg(test)]
+#[path = "residual_interval_tests.rs"]
+mod residual_interval_tests;
+#[cfg(test)]
 #[path = "carousel_tests.rs"]
 mod tests;
 #[path = "carousel_two.rs"]
