@@ -827,6 +827,51 @@ intersection rank and its neighbor excluded only there fit, each
 with its lie spent. The remaining $m-1$ moves are forced straight
 home; none reads that separator again. Thus $2m$ cannot suffice.
 
+#### Can the next shift route the parcel?
+
+Save the **physical gap and the remaining chance of a false reply for
+each possible bin**. A single survivor list can understate the time
+needed. On four bins, three yes replies at gap zero leave 0 and 1 clean.
+Yes, no, yes at that same gap leaves the same bins, but each explanation
+has spent the lie. One read at gap one now separates them. With the
+clean pair even two reads cannot guarantee the answer: each bin needs
+three transcripts (neither, first or second reply wrong) but only four
+transcripts exist in total.
+
+Try the [carousel](../../examples/paid_read/carousel.rs) with the six-bin
+head conflict above. No parcel location or damage index is an input.
+
+```sh
+cargo run --locked --offline --features experimental --example paid_read -- --carousel 7 ABCDEF slide 3 0+ 0+ 1+ 1+
+cargo test --locked --offline --features experimental --example paid_read carousel
+```
+
+The epoch names a job with a public chute letter or digit per bin
+(2, 4, 6 or 8 bins). Give the motion right, remaining reads (0–8),
+then 1–32 gap/reply pairs from gap zero; `+` means inside. Change the
+last three pairs to `1+ 1+ 0+` and the first command changes from 2
+to 5. `jump` permits any gap. `home` slides but requires a finish at
+zero: three reads can no longer guarantee a route. Use `ABBCDE` with
+`slide` instead and both histories route to B **without another read**.
+
+At each legal gap try both replies. Ignore impossible branches; every
+other branch must finish. Minimize worst remaining reads, breaking ties
+by smaller gap. A hold declines the job, not a stationary read. Empty
+support instead flags inconsistent evidence. The small search is not
+used for the 128-bin sweep.
+
+The [handoff](../../examples/paid_read/carousel_frame.rs) assumes a
+trusted sender and intact transport. Five bytes carry format, epoch,
+gap, ticks left and prefix length. One byte per observation beats two
+one-byte masks after one read, ties after two and loses thereafter.
+Fresh restart forgets bins, retaining only whether a lie is still
+possible in the format tag. It does not reset time or move the head.
+The referee counts one continuation per compatible bin and damage tick
+through the deadline, plus no damage if compatible. Damage scheduled
+after early routing has no effect. Totals count suffix moves, stationary
+reads, routes and misses across those cases, not expected costs. Only
+the receiver's first such run is traced.
+
 ### What if a half-window can jump?
 
 **Eleven reads suffice at 128 ranks, against 67 sliding.** Keep the

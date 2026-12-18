@@ -4,6 +4,8 @@ mod audit;
 mod audit_cadence;
 #[path = "paid_read/calibration.rs"]
 mod calibration;
+#[path = "paid_read/carousel.rs"]
+mod carousel;
 #[path = "paid_read/dispatch.rs"]
 mod dispatch;
 #[path = "paid_read/headroom.rs"]
@@ -112,6 +114,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         [mode] if mode == "--audit" => audit::demo(),
         [mode] if mode == "--audit-cadence" => audit_cadence::run(),
         [mode] if mode == "--calibration" => calibration::demo(),
+        [mode, rest @ ..] if mode == "--carousel" => carousel::cli(rest)?,
         [mode] if mode == "--dispatch" => dispatch::demo(),
         [mode] if mode == "--drift" => calibration::drift::demo(),
         [mode] if mode == "--headroom" => headroom::demo(),
@@ -127,7 +130,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             return Err(concat!(
                 "usage: paid_read [--queue [FILE|-] | --joint-queue [FILE|-]",
                 " | --dispatch | --shared-queue | --effort [TAPE] | --audit | --audit-cadence",
-                " | --calibration | --drift | --headroom | --stamped]"
+                " | --calibration | --drift | --headroom | --stamped",
+                " | --carousel EPOCH CHUTES jump|slide|home TICKS GAP+|- ...]"
             )
             .into());
         }
@@ -199,18 +203,7 @@ mod starts;
 mod tests {
     use super::price_read;
 
-    pub(super) type Support = (u128, u128); // Live ranks, then those still clean.
-
-    pub(super) fn update((live, clean): Support, matching: u128) -> Support {
-        ((live & matching) | clean, clean & matching)
-    }
-
-    fn arc_mask(n: u32, first: u32, len: u32) -> u128 {
-        assert!(first < n && (1..n).contains(&len));
-        let mask = (u128::MAX >> (128 - len)) << first;
-        let wrap = (first + len).saturating_sub(n);
-        mask | ((1 << wrap) - 1)
-    }
+    use super::carousel::{Support, arc_mask, update};
 
     fn inspect(n: u32, state: Support, (first, len): (u32, u32), rank: u32, lie: bool) -> Support {
         let answer = ((rank + n - first) % n < len) ^ lie;
