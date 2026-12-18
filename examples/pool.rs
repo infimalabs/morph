@@ -141,6 +141,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             delay_windows: 1,
         },
     );
+    plant::sensor::report();
     Ok(())
 }
 
@@ -186,14 +187,14 @@ mod tests {
 
     #[test]
     fn steady_two_tick_plant_and_cold_start() {
-        let calls: Vec<_> = (0..1024)
+        let calls: Vec<_> = (0..2048)
             .map(|i| Call {
                 released: i / 8,
                 cost: 8,
                 duration: 2,
             })
             .collect();
-        for t in [12, 31, 128] {
+        for t in [12, 31, 128, 256] {
             let rates = vec![32; t];
             let load = Load {
                 calls: &calls,
@@ -211,6 +212,7 @@ mod tests {
                 assert_eq!((r.completed, r.busy, r.bank), (4 * t - 16, 8, 128));
                 assert_eq!((r.waste, r.waits), (0, 20 + (h - 8) * t));
                 assert_eq!(r.worker_ticks, h * t);
+                assert_eq!(r.spent, (4 * t - 16) as u64 * 8);
             }
         }
     }

@@ -10,13 +10,13 @@ The [throttle](throttle.md) controls admission; this [Rust example](../../../exa
 
 ## What a worker and an allowance mean
 
-All trials start with an empty bank and a hard limit of 24. The policy comparison starts with four ready workers; the hindsight comparator tries every starting size from one through 24 and holds it fixed. In tick order:
+All trials start with an empty bank and a hard limit of 24. In the six-arm comparison the policy starts with four ready workers; the hindsight comparator tries every starting size from one through 24 and holds it fixed. In tick order:
 
 1. Complete the calls finishing now. Each releases its reservation and charges its **actual** cost. Finish any warm-ups.
 2. Move toward the controller's target. A new worker warms for three ticks. Only ready or warming workers can be removed. A busy worker keeps its slot until its call finishes, even if the target is now smaller.
 3. Add this tick's allowance, discarding what does not fit in the bank. A ready worker with a released FIFO call may start only if there is enough **unreserved** allowance for the largest permitted call. Hold that amount until completion. Another worker may start in the same tick; none can use another's reservation.
 
-The simulator knows each call's release tick, duration and eventual cost. The controller sees none of these, nor queue length, available balance, actual spending, or the changing incoming rate. It knows its own commands, constants and the clock. It receives just two sums per eight-tick window: **waste** (discarded allowance) and **waiting** (ready worker-ticks denied funds with work queued). A ready worker with nothing queued is *not* waiting by this definition. Extra delay of three windows means that the first window, ticks 0–7, is acted on at tick 32 rather than tick 8. No arm sees a partial or future window.
+The simulator knows each call's release tick, duration and eventual cost. The six controllers see none of these, nor queue length, available balance, actual spending, or the changing incoming rate. They know their own commands, constants and the clock. They receive just two sums per eight-tick window: **waste** (discarded allowance) and **waiting** (ready worker-ticks denied funds with work queued). A ready worker with nothing queued is *not* waiting by this definition. Extra delay of three windows means that the first window, ticks 0–7, is acted on at tick 32 rather than tick 8. No arm sees a partial or future window.
 
 **Six arms, one actuator.** Fixed keeps its starting size. AddHalve halves the target (round down) on any waiting, otherwise adds one on any waste. AddOne subtracts just one instead of halving. GatedHalve holds the initial target until it sees its first overflow, then follows AddHalve. All three ignore size of waste and give waiting priority in a mixed window.
 
@@ -102,3 +102,31 @@ On the steady run AddOne reverses most often in the last half (15 times); Fixed 
 **Where tuning buys nothing.** In bursts AddOne, Proportional and Paced all match the best fixed pool's completions and its unavoidable waste. But they occupy more worker-ticks than the smallest equally good fixed pool's $6\times256=1536$, Proportional and Paced more than twice as many. Two governors reach 24 workers although the bank can reserve at most eight. Delay makes an observation about an old size look like evidence about the current one.
 
 **Variable costs.** The generated field-record run gives the bank 512 bytes a tick and reserves the longest line for each call. Waiting on the initial refill is a credit constraint, not evidence of too many workers. The reservation maximum $\lfloor K/C\rfloor$ is a concurrency ceiling, not an optimal fixed pool size.
+
+## Would one more worker help?
+
+**A spill of two and zero waits can mean either add or hold.** In the
+short replay at the end of `pool`, AddOne first requests a second worker
+at tick 24. Both histories have one busy worker and one queued job.
+With two free allowance units the new worker can start the job at 25
+and finish by 26. With nothing free it must wait for the refill at 26,
+when the original worker can already do the work.
+
+The host permits one sample after tick 23, delivered by the tick-24
+decision, of any subset of four flags: released work still queued,
+room for one reservation, a ready worker, a warming worker. Each flag
+costs one read. **Queue and funds together** are the cheapest sufficient
+choice across the short traces with a three-tick leading call or no
+leading call. Neither flag alone suffices. This is a comparison of
+information, not permission to read in the six-arm trial.
+
+The scorer alone tries both targets for ticks 24–26, then returns to
+one worker at 27. One live worker-tick costs one, each job unfinished
+after tick 26 costs eight, and starts and releases are free. By the end
+of tick 27 all calls have settled under both choices. If the leading
+call can instead finish at 24, **even all four flags leave the decision
+open**: the original worker can start the queued job in time. No future
+completion is a sensor reading.
+
+Replay the [sensor and event ledger](../../../examples/pool/sensor.rs)
+with `cargo test --locked --offline --example pool bottleneck`.

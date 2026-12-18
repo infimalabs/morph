@@ -1,6 +1,9 @@
 use super::control::{Arm, Control, MAX, Signal, WINDOW};
 use std::collections::VecDeque;
 
+#[path = "sensor.rs"]
+pub(super) mod sensor;
+
 #[derive(Clone, Copy)]
 pub struct Call {
     pub released: usize,
@@ -25,7 +28,7 @@ pub struct Load<'a> {
     pub delay_windows: usize,
 }
 
-#[derive(Default, Debug)]
+#[derive(Clone, Default, Debug, PartialEq, Eq)]
 pub struct ResultRow {
     pub waste: u64,
     pub waits: usize,
@@ -42,31 +45,72 @@ pub struct ResultRow {
 }
 
 pub fn replay(load: &Load, arm: Arm, start: usize) -> ResultRow {
-    let mut workers = [Worker::Off; MAX];
-    workers[..start].fill(Worker::Ready);
-    let mut control = Control::new(arm, start);
-    let mut past = VecDeque::with_capacity(load.delay_windows + 1);
-    let mut window = Signal::default();
-    let (mut bank, mut reserved, mut issued, mut arrived) = (0_u64, 0_u64, 0, 0_u64);
-    let (mut last, mut direction) = (start, 0_i8);
-    let mut row = ResultRow {
-        low: start,
-        high: start,
-        early_low: start,
-        ..ResultRow::default()
-    };
-    for (t, &rate) in load.rates.iter().enumerate() {
-        if t % WINDOW == 0 && t != 0 {
-            past.push_back(std::mem::take(&mut window));
-            if past.len() > load.delay_windows {
-                control.observe(past.pop_front().unwrap());
+    let mut pool = Pool::new(arm, start);
+    for _ in load.rates {
+        pool.tick(load, None);
+    }
+    pool.row
+}
+
+// At the boundary before `now`, including the observations still in transit.
+#[derive(Clone)]
+struct Pool {
+    now: usize,
+    workers: [Worker; MAX],
+    control: Control,
+    past: VecDeque<Signal>,
+    window: Signal,
+    reserved: u64,
+    issued: usize,
+    arrived: u64,
+    live: usize,
+    direction: i8,
+    row: ResultRow,
+}
+
+impl Pool {
+    fn new(arm: Arm, start: usize) -> Self {
+        let mut workers = [Worker::Off; MAX];
+        workers[..start].fill(Worker::Ready);
+        Self {
+            now: 0,
+            workers,
+            control: Control::new(arm, start),
+            past: VecDeque::new(),
+            window: Signal::default(),
+            reserved: 0,
+            issued: 0,
+            arrived: 0,
+            live: start,
+            direction: 0,
+            row: ResultRow {
+                low: start,
+                high: start,
+                early_low: start,
+                ..ResultRow::default()
+            },
+        }
+    }
+
+    // The scorer can substitute a target without changing the control's clock.
+    fn tick(&mut self, load: &Load, trial: Option<usize>) -> (Option<Signal>, usize) {
+        let t = self.now;
+        let rate = load.rates[t];
+        let row = &mut self.row;
+        let mut delivered = None;
+        if t != 0 && t.is_multiple_of(WINDOW) {
+            self.past.push_back(std::mem::take(&mut self.window));
+            if self.past.len() > load.delay_windows {
+                let signal = self.past.pop_front().unwrap();
+                self.control.observe(signal);
+                delivered = Some(signal);
             }
         }
-        for worker in &mut workers {
+        for worker in &mut self.workers {
             match *worker {
                 Worker::Busy { end, cost } if end == t => {
-                    reserved -= load.largest;
-                    bank -= cost;
+                    self.reserved -= load.largest;
+                    row.bank -= cost;
                     row.spent += cost;
                     row.completed += 1;
                     *worker = Worker::Ready;
@@ -75,9 +119,9 @@ pub fn replay(load: &Load, arm: Arm, start: usize) -> ResultRow {
                 _ => {}
             }
         }
-        let target = control.target();
-        let mut live = last;
-        for worker in &mut workers {
+        let target = trial.unwrap_or(self.control.target());
+        let mut live = self.live;
+        for worker in &mut self.workers {
             if live > target && matches!(worker, Worker::Ready | Worker::Warming(_)) {
                 *worker = Worker::Off;
                 live -= 1;
@@ -90,29 +134,29 @@ pub fn replay(load: &Load, arm: Arm, start: usize) -> ResultRow {
                 live += 1;
             }
         }
-        if live != last {
-            let sign = if live > last { 1 } else { -1 };
+        if live != self.live {
+            let sign = if live > self.live { 1 } else { -1 };
             if t >= load.rates.len() / 2 {
-                row.tail_reversals += usize::from(direction == -sign);
-                direction = sign;
+                row.tail_reversals += usize::from(self.direction == -sign);
+                self.direction = sign;
             }
             row.changes += 1;
             row.high = row.high.max(live);
             row.low = row.low.min(live);
-            last = live;
+            self.live = live;
         }
         row.worker_ticks += live;
         if t < 32 {
             row.early_low = row.early_low.min(live);
         }
-        arrived += rate;
-        let added = rate.min(load.burst - bank);
-        bank += added;
+        self.arrived += rate;
+        let added = rate.min(load.burst - row.bank);
+        row.bank += added;
         let waste = rate - added;
-        window.waste += waste;
+        self.window.waste += waste;
         row.waste += waste;
-        for worker in &mut workers {
-            let Some(call) = load.calls.get(issued) else {
+        for worker in &mut self.workers {
+            let Some(call) = load.calls.get(self.issued) else {
                 break;
             };
             if call.released > t {
@@ -121,36 +165,42 @@ pub fn replay(load: &Load, arm: Arm, start: usize) -> ResultRow {
             if !matches!(worker, Worker::Ready) {
                 continue;
             }
-            if bank - reserved < load.largest {
-                window.waits += 1;
+            if row.bank - self.reserved < load.largest {
+                self.window.waits += 1;
                 row.waits += 1;
                 continue;
             }
             // Admission sees only the declared maximum. The actual cost is
             // carried by the simulator until the call completes.
             assert!(call.cost <= load.largest && call.duration > 0);
-            reserved += load.largest;
-            issued += 1;
+            self.reserved += load.largest;
+            self.issued += 1;
             *worker = Worker::Busy {
                 end: t + call.duration,
                 cost: call.cost,
             };
         }
-        assert!(reserved <= bank && bank <= load.burst);
-        assert_eq!(arrived, row.spent + bank + row.waste);
-        assert_eq!(issued - row.completed, (reserved / load.largest) as usize);
+        row.busy = self.issued - row.completed;
+        assert!(self.reserved <= row.bank && row.bank <= load.burst);
+        assert_eq!(self.arrived, row.spent + row.bank + row.waste);
+        assert_eq!(row.busy, (self.reserved / load.largest) as usize);
         #[cfg(test)]
         {
-            let busy = workers.iter().filter(|w| matches!(w, Worker::Busy { .. }));
-            assert_eq!(busy.count(), issued - row.completed, "busy worker lost");
+            let busy = self
+                .workers
+                .iter()
+                .filter(|w| matches!(w, Worker::Busy { .. }));
+            assert_eq!(busy.count(), row.busy, "busy worker lost");
             assert_eq!(
                 live,
-                workers.iter().filter(|w| !matches!(w, Worker::Off)).count()
+                self.workers
+                    .iter()
+                    .filter(|w| !matches!(w, Worker::Off))
+                    .count()
             );
             assert!((1..=MAX).contains(&live));
         }
+        self.now += 1;
+        (delivered, target)
     }
-    row.busy = issued - row.completed;
-    row.bank = bank;
-    row
 }
