@@ -563,6 +563,48 @@ between zero and one, so forwarding and exiting have different scores.
 Site zero alone reaches every phase by the orbit calculation. With
 just one exit even its label is constant.
 
+**Can a later deadline need a smaller checkpoint?** Yes. Keep this
+ring of $n$ sites, all reduced openings possible. Repeatedly inject one
+unit at site zero, drain it before the next, and charge one tick per
+send, including the exit. Read whether one fixed site paid and whether
+the trip took at most $h$ ticks. The same $h$ applies to every trip.
+For two quarter-share sites:
+
+| Deadline $h$ | 0 | 1 | 2 | 4 | 6 | 8 |
+|---|---:|---:|---:|---:|---:|---:|
+| Restart states | 7 | 10 | 12 | 10 | 8 | 7 |
+
+Group openings in chains $r^*,r^*+p,r^*+2p,\ldots$ without wrapping,
+where $r^*$ is the reduced state after undoing all possible laps.
+Starting one step lower forces one full forwarding lap to reach the
+next opening. All members therefore pay at the same site and leave
+identical words after the first trip, but each step up saves $n$ ticks.
+Different bottoms are already distinguished by the exit stream. Thus
+keeping the **first duration** as well would require all $\prod_i d_i$
+states. A single deadline adds just one state per chain whose bottom
+is late and top is on time.
+
+Count visits $v_i$ to site $i$ in the first $h$ sends if all forwarded.
+The trip is late exactly when $r_i+v_i p_i<d_i$ at every site. This
+leaves a box of widths $c_i=\max(0,d_i-v_i p_i)$. Inside it, nonbottoms
+have every $r_i\ge p_i$, and nontops have every $r_i<q_i$. Subtract
+late tops from late bottoms; the box volumes cancel. The exact count is
+
+$$
+M + \prod_i\min(c_i,q_i) - \prod_i\max(c_i-p_i,0).
+$$
+
+For the quarter pair, `(1,1)`, `(2,2)` and `(3,3)` take five, three
+and one ticks. Changing $h$ from two to four separates the first pair
+but merges the last. Retaining **both** flags refines either record
+(15 states). Moving a threshold replaces an observation; waiting longer
+for an unchanged sealed report can only add availability. Neither rule
+stops service at the deadline.
+
+[Replay](../../../tests/credit/ring.rs) every opening against literal
+queue transitions on small rings:
+`cargo test --locked --offline --test credit_handbook feedback_ring_deadline`.
+
 ### Which credits survive a branch?
 
 **Two exits can require every acyclic state, even when their fractional
