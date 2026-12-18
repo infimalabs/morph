@@ -7,6 +7,8 @@ mod interrupted;
 
 #[path = "plastic_selector/movement.rs"]
 mod movement;
+#[path = "plastic_selector/packets.rs"]
+mod packets;
 
 const READS: usize = 128;
 const SEED: u64 = 0x5eed_2d63_656c_6c73;
@@ -464,6 +466,13 @@ impl Detection {
 }
 
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("--packets") {
+        if let Err(error) = packets::run(&std::env::args().skip(2).collect::<Vec<_>>()) {
+            eprintln!("unknown: {error}");
+            std::process::exit(1);
+        }
+        return;
+    }
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--drifting")) {
         movement::run();
         return;

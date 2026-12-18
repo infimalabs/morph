@@ -146,7 +146,7 @@ oriented_shells: --handoff --order then
 paid_read: --calibration --effort --queue
 phase_read: --episodes --trace
 pisot_neighbors: --collisions --handoff --handoff-fibers --links --recorded --sliding
-plastic_selector: --drifting
+plastic_selector: --drifting --packets read send
 pool: bursts
 progressive_palette: --held-out --recorded
 pump_entry: --alias-cost --battery --calibration --closure --composite-laws --coupled-clocks --encounter --family --golden-clock --histories --leaf-weight --locks --memory --mirror --octonion --probes --rank-budget --return-gain --springs --switching
