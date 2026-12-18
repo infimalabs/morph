@@ -2,6 +2,8 @@
 
 #[path = "research_witnesses/cyclic_placement.rs"]
 mod cyclic_placement;
+#[path = "research_witnesses/ordered_trip.rs"]
+mod ordered_trip;
 #[path = "research_witnesses/recoupling.rs"]
 mod recoupling;
 
