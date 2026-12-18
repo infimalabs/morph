@@ -10,6 +10,8 @@ mod cyclic_placement;
 mod ordered_convex;
 #[path = "research_witnesses/ordered_trip.rs"]
 mod ordered_trip;
+#[path = "research_witnesses/planar_trip.rs"]
+mod planar_trip;
 #[path = "research_witnesses/probe_tariff.rs"]
 mod probe_tariff;
 #[path = "research_witnesses/recoupling.rs"]

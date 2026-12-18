@@ -165,6 +165,79 @@ argument. For disks it checks centers and pairwise circle intersections,
 not the exhibited deletion points. Run
 `cargo test --locked --offline --test research_witnesses ordered_convex`.
 
+### Can the final move defeat every small failure witness?
+
+**Yes, even with one truthful probe and a constant toll.** Keep the
+ordered sites and starting head on a line, but put the legal terminal
+actions in a plane and charge Euclidean distance to the action.
+Unlike [terminal motion on a line](#how-many-histories-rule-out-every-search)
+or planar actions with a free final move, the witness size at an exact
+budget is unbounded.
+
+For $n\ge1$, start at $(0,0)$ and post sites $(i,0)$ for $1\le i\le n$.
+Site $i$ separates ranks below $i$ from the rest. Set $B=4n+4$ and
+total budget $B+t$ for constant toll $t\ge0$. Rank $0$ permits only
+the origin, rank $j$ for $1\le j\le n$ permits $x+By\le2j-1$, and
+rank $n+1$ permits $y\ge1$.
+
+Rank $0$ and rank $n+1$ rule out direct action. After querying $i$,
+its upper reply includes $i$ and $n+1$, so $y\ge1$ and
+$x\le2i-1-B$. The final displacement has horizontal magnitude at
+least $B-i+1$ and nonzero vertical magnitude. The entire trip
+therefore costs strictly more than $B+t+1$, even along the best route.
+
+* Delete rank $0$: go straight to $(1-B,1)$. It serves every
+  remaining rank and lies within distance $B$.
+* Delete rank $n+1$: act at the origin.
+* Delete rank $i$ in $1,\ldots,n$: query site $i$. Return to the
+  origin on the lower reply, at total cost $2i+t\le B+t$. On the upper
+  reply go to $(2i+1-B,1)$. This serves all surviving upper ranks and
+  the last leg has length $\sqrt{(B-i-1)^2+1}\le B-i$.
+
+The menu and budget never change. All $n+2$ histories are necessary.
+With no terminal charge the full set wins at site 1, serving the
+lower reply at the origin and the upper reply at $(1-B,1)$.
+
+**At nonzero relative slack, nearby sites share witnesses.** Let
+$T>0$ be the total budget, $0<\varepsilon<1$, and let each history
+permit a convex terminal set in $\mathbb R^m$. Assume the full support
+fails even at $(1+\varepsilon)T$. Keep the fixed truthful sites
+ordered by their line coordinates, so lower supports grow and upper
+supports shrink along the line. Cover the sites affordable to visit at
+$T$ by consecutive groups of diameter at most $\varepsilon T/2$.
+They lie within distance $T$ of the start, so at most
+$\lceil4/\varepsilon\rceil$ groups suffice.
+
+In each group find the first site with a losing lower reply at the
+enlarged budget. Its lower branch contains a witness of at most $m+1$
+histories by Helly, applied to the terminal constraints and the
+remaining travel ball. That witness still goes lower at every
+later site in the group. A winning action there at $T$ would also
+have fit at the witness site with slack: shifting the probe by
+distance $s$ adds at most $s$ to each travel leg and leaves the toll
+unchanged. This contradicts the witness. The preceding site, if any,
+has a winning lower reply and hence a losing upper reply. Its
+upper witness rules out every earlier site by the same argument.
+If there is no losing lower reply, use only the upper witness at
+the last site. Keep one more Helly witness for direct action, using
+the ball at the start. Their union rules out the full unchanged
+menu at $T$ with at most $(m+1)(1+2\lceil4/\varepsilon\rceil)$
+histories. Sites unaffordable to visit at $T$ cannot become cheaper
+when histories are removed.
+
+For the planar family at zero toll, take $\varepsilon=1/B$. The
+enlarged budget still fails and $n+2$ is of order $1/\varepsilon$.
+This matches the dependence on slack, not a claim of sharp dependence
+on dimension. The argument does not cover nonmonotone site order
+or more than one probe.
+
+The [exact replay](../../../tests/research_witnesses/planar_trip.rs)
+enumerates all first sites and both replies, comparing squared
+Euclidean distances to the terminal regions. It checks both budgets
+on the full support, all single deletions, an inclusive deadline, and
+the extracted subset with the original menu and budget. Run
+`cargo test --locked --offline --test research_witnesses planar_trip`.
+
 ## How many fences earn their reads?
 
 Run `cargo run --locked --offline --release --example ordered_lookup -- --adaptive-fences`. After each 256-query block, use its served ranks to choose whether to keep the fences, drop one or add one beside a rank quartile, including the extremes. Start empty; keep at most 15 fences, fetch one new key per review, and favor fewer fences on ties. Score the next block without seeing it first.
