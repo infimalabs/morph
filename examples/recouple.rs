@@ -14,6 +14,8 @@ use std::error::Error;
 mod check;
 #[path = "recouple/plastic.rs"]
 mod plastic;
+#[path = "recouple/refinement.rs"]
+mod refinement;
 
 type Four = [i64; 4];
 type Details = [i64; 3]; // indexed by the boundary between consecutive original cells
@@ -127,6 +129,13 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut args = std::env::args().skip(1).peekable();
     if args.next_if(|arg| arg == "--plastic").is_some() {
         return plastic::run(args);
+    }
+    if args.next_if(|arg| arg == "--refine").is_some() {
+        if args.next().is_some() {
+            return Err("expected no arguments after --refine".into());
+        }
+        refinement::report();
+        return Ok(());
     }
     if args.peek().is_some() {
         for level in &mut levels {

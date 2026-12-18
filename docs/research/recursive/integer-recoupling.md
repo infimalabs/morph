@@ -98,6 +98,44 @@ Iterate $m$ times: $m u=P(t+m(u+v),a,m)-P(t,a,m)=a(u+v)$, so $u/a=v/b$. The shif
 
 Continue to `(A((BC)D))`. For every integer $S$, the leaf sums $(S,0,0,0)$ and $(S+7,5,2,2)$ agree in detail through the first move: the three blocks shift by $(7,5,4)$ and the $CD$ prediction rises by $\lfloor 4\cdot10/16\rfloor=2$. But the new $B|C$ detail is zero versus $5-\lfloor 7\cdot20/30\rfloor=1$. This separates the two residues modulo 32 inside **each** class modulo 16. Since $64/2=32$ labels suffice for every tree, five bits are exact for this path.
 
+### Read the extra phase at the new split
+
+The sensor splitting $CD$ can send the missing bit without seeing the whole
+total. Keep the coarse chart at $S_0=S\bmod 16$ and replay it to get $U_0$,
+the moment of $CD$ at that representative. The actual $CD$ moment has the
+form $U=U_0+4k$. The sensor sends whether $10U\bmod16$ is at least 8,
+alongside its usual rounded $C|D$ detail. For the signed moments
+`(-1,0,0,0)` and `(6,5,2,2)`, the coarse label is 15 and the child detail
+is zero in both cases. The local labels are 0 and 1, giving fine phase 31
+and 15 respectively and yielding different $B|C$ details (0 and 1).
+
+```sh
+cargo run --quiet --locked --offline --example recouple -- --refine
+```
+
+In general, let $g_0$ be the old leaf gcd and split mass $m$ into $a,m-a$.
+Write $g_1=\gcd(g_0,a)$, $q=g_0/g_1$ and $L=m/q$. The old representative
+determines $U$ up to $U=U_0+k\,m/g_0$. The remainder $aU\bmod m$ changes
+by $k(a/g_1)L$ modulo $m$. Its low part modulo $L$ is already known.
+Send just the bucket $\lfloor(aU\bmod m)/L\rfloor$; subtract the bucket
+at $U_0$ and divide by the unit $a/g_1$ modulo $q$. The result is the
+residue of $k$ modulo $q$. A sensor with $q=1$ sends only the rounded detail.
+
+All $q$ possibilities occur with the same coarse chart and any fixed
+rounded child detail: shift the old blocks by $k$ times their primitive
+mass vector, then choose the new left moment by adding that detail to
+its prediction. Their fine total residues differ, so any code recovering
+the fine phase on unrestricted integer moments needs at least $q$ labels
+on this family. This is not a lower bound for one chosen query.
+
+Simultaneous splits on the same stamped snapshot constrain the **same**
+$k$. Their compatible residues determine it modulo the lcm of their orders.
+On `(12,12,12)`, left masses 6 and 4 give orders 2 and 3; together they
+give six phases. Two left masses 6 give the same order 2, not four phases.
+Rebuild the refined chart at the resulting representative and regroup
+there. The chart still does not reveal the absolute total or the common
+level, and receipts from different snapshots cannot be combined.
+
 ### What if only the new root matters?
 
 At masses $(1,2,2)$ the sender can label the total with **two bits

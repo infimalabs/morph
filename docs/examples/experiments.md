@@ -152,7 +152,7 @@ pump_entry: --alias-cost --battery --calibration --closure --composite-laws --co
 quantity_return: --centered --future
 readiness: --blocks --echo --first --gap-boundaries --hold-echo --hold-panel --hold-warned --records --scales --warned doze-slack-cross doze-slack-ladder doze-slack-law golden plastic reset
 realign: --adaptive --adaptive-grants --charges --law --len --order --seeds --specialized
-recouple: --plastic
+recouple: --plastic --refine
 refine: --locate --patterns --priced --raw
 relay: --decode --encode golden plastic
 restraint: --directional --picked --soaked --soaked-pairs --time-sizing
