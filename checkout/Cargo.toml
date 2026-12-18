@@ -540,6 +540,11 @@ path = "../examples/scale_cards.rs"
 required-features = ["std"]
 
 [[example]]
+name = "scale_tote"
+path = "../examples/scale_tote.rs"
+test = true
+
+[[example]]
 name = "scratch_layout"
 path = "../examples/scratch_layout.rs"
 
