@@ -8,6 +8,10 @@ mod paired;
 pub(super) fn guarded() -> Result<(), &'static str> {
     paired::guarded()
 }
+
+pub(super) fn rejoin() {
+    paired::rejoin_demo();
+}
 #[path = "dispatch_replay.rs"]
 mod replay;
 #[cfg(test)]

@@ -589,6 +589,44 @@ and prevents three missed deadlines. Cap 27 allows for a different
 tape where the first read only changes credit and the fallback
 misses the next two deadlines.
 
+#### Can one matching send also restore the ordinary credit?
+
+Run `cargo run --locked --offline --features experimental --example paid_read -- --dispatch-rejoin`.
+First buy the side read when its reported head is the ordinary winner.
+The forced endpoint share sends the same bytes but keeps its credit;
+the ordinary one-unit half share toggles between the two credit words
+`0` and `2^63`. Starting from one of these words, any further common
+half or endpoint shares preserve the difference between the words.
+
+At a later ordinary tie, the baseline sends A from `2^63` or B from `0`.
+An authorized endpoint share can send that same head without changing
+the live credit. This aligns the credit exactly when the live word is
+the baseline's successor. Require the same FIFO descriptors and matching
+flights and pending receipts in every compatible comparator, and consensus
+on the packet and successor. A lone eligible head does not toggle the
+baseline. A similar next packet with a different queue or flight does
+not prove rejoin. The host saves the instruction with the sender's
+credit and in-flight express packet before executing it after restart.
+
+The replay starts from the paid fork, not a claim that it would have
+been safe to buy that first read under this cap. With cap 7, paying 1
+each for override and comparison permits a later side read. The later
+trial's worst projected prefix excess is 7 including both reads and
+both comparisons. Without override the quoted trial needs 17, so it
+is refused. On the A-tight tape with a missing reply the unrepaired
+fallback actually peaks at 14; the repaired run stays at 7.
+The charges stay on the ledger. On the B-tight tape, rejoin saves
+5 relative to ordinary dispatch, but the fixed last-phase trial
+from the ordinary opening saves 10. Denied, one-head and expensive controls
+preserve the distinction between a possible repair and a permitted,
+affordable one. No direct phase refresh is authorized in this fixture.
+These are prices of the finite replay and a binary, single-unit credit
+test, not a guarantee for arbitrary shares, rights or arrival models.
+
+`cargo test --locked --offline --features experimental --example paid_read dispatch_rejoin`
+compares the actual paired sender and receiver with a literal FIFO and
+bit toggle, including the next ordinary tie and its deliveries.
+
 ### Compare the quote with a direct calculation
 
 Suppose an occupied queue is equally likely to be young or old. Review
