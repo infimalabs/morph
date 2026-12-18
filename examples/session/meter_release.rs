@@ -8,6 +8,9 @@ mod disclosure_tests;
 #[path = "meter_release_labels.rs"]
 mod labels;
 #[cfg(test)]
+#[path = "meter_release_late.rs"]
+mod late;
+#[cfg(test)]
 #[path = "meter_release_removals.rs"]
 mod removals;
 #[path = "meter_release_replay.rs"]
