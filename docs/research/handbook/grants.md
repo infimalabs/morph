@@ -292,6 +292,47 @@ is at zero. Its second would require a supply of $2^{64}$, so `rank(1)`
 returns `None` on the `u64` grid. The replay descends 63 forks without
 building the tree.
 
+**Does restoring supply restore the owners?** Not if you install each
+plan. Give A and B room for two each, no floors, and start at `(0,2)`.
+With A first, `repair` at supply one retires a B unit. Install `(0,1)`,
+then return to two: A gets the new unit, leaving `(1,1)`. Neither step
+transfers an old unit. Requiring `(1,1)` directly at unchanged supply
+would cost one transfer. Counts don't say which B unit retired.
+Going to three and back instead returns `(0,2)`, as does querying the
+original `SupplyPath` at two without installing anything.
+
+Start feasible. Keep the unit, order and individual bounds fixed, with
+no group quotas. In each prefix let $X$ count units above the effective
+floors $\max(\mathrm{min},\mathrm{locked})$ and let $C$ be the sum of
+ceilings minus those floors. At a feasible supply change $s$, `repair`
+adds or removes in input order, so the prefix absorbs as much of the
+change as fits:
+
+$$X'=\operatorname{clamp}(X+s,0,C).$$
+
+Adjacent prefix differences recover the owner counts above their floors.
+For a sequence of changes keep the net shift $S$ and the images $l,h$
+of $0,C$. The result is $\operatorname{clamp}(X+S,l,h)$: translating
+and clipping once more adds to $S$ and clips the two translated endpoints.
+Use widened signed arithmetic before clipping. A closed supply sequence
+therefore projects each prefix onto an interval. **A second lap leaves
+the first lap's final counts unchanged.** Order still matters: with
+capacity one each, `1 → 2 → 0 → 1` ends at `(1,0)` and
+`1 → 0 → 2 → 1` at `(0,1)`, regardless of the opening.
+
+A smaller reversal can preserve a peak even on the first lap. Rise by
+$a$, drop by $b\le a$, then regain $b$. Each peak prefix holds at least
+$\min(C,b)$, so the drop and regain restore it, even if $C<b$.
+Apply the same argument to $C-X$ for a trough.
+
+If the host can **fill from the left and drain from the right** and
+starts packed that way, supply alone suffices. At supply $N$ with total
+floor $L$, each prefix holds $\min(C,N-L)$ excess units: both moves
+preserve that packing. This changes the removal tie, not the price.
+
+[Replay](../../../tests/credit/resize.rs):
+`cargo test --locked --offline --no-default-features --features experimental-grants --test credit_handbook resize::`.
+
 **What if the quota moves instead?** Raise a single floor or ceiling
 by one. At a fixed supply feasible both ways, either nothing moves or
 one unit enters that subtree from outside. Follow the edited branch
