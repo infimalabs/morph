@@ -971,6 +971,69 @@ intersection rank and its neighbor excluded only there fit, each
 with its lie spent. The remaining $m-1$ moves are forced straight
 home; none reads that separator again. Thus $2m$ cannot suffice.
 
+#### What if several bins share a destination?
+
+**With a fixed list and free jumps, buy $d=2t+1$ reads per distinct
+destination boundary modulo $m$**, for up to $t$ false replies anywhere.
+A boundary is the gap before a bin whose destination differs from its
+predecessor's, including the wrap. Its opposite gap buys the complementary
+bit. A constant destination needs no read, even with a return requirement.
+
+Two unlike destinations need true words at distance at least $d$:
+otherwise split the differences into two lists of at most $t$ lies.
+Adjacent unlike bins force the stated multiplicity at their separator.
+Conversely, the shorter arc between any unlike bins crosses a boundary
+and cannot also cross its opposite, even on a half-lap. Each copy of
+that separator distinguishes the pair. This works for repeated,
+disconnected labels and for either parity of the boundary count.
+
+**With sliding, charge for travel but use return reads as copies.**
+Start with the read at physical zero. Sort the required nonzero
+residues in $1,\ldots,m-1$. Cut the list anywhere, including either
+end. Reach the prefix clockwise and the suffix counterclockwise, each
+from zero up to its farthest required gap. An empty arm has length zero.
+For each cut:
+
+1. Count zero once and each outward step once. Add holds to bring
+   every required separator to $d$ visits.
+2. Retracing an arm repeats each gap from just inside its tip through
+   zero. Charge one per repeat, **less one saved hold** at each required
+   repeated gap if $t>0$. Even if both arms repeat zero, $d\ge3$ then
+   supplies enough holds. With no faults charge all repeats.
+3. Retrace the cheaper arm first and finish on the other arm, or
+   retrace both to come home. Pick the cheapest cut. Place remaining
+   holds at the first visit to their separator.
+
+This takes linear time in bins plus emitted reads: arm lengths come
+from the two stops beside the cut, and each nonempty retrace repeats
+all required stops on its arm except the tip, plus zero if required.
+
+To see optimality, lift the walk from zero to integer gaps. On a span
+shorter than $m$ all residues are distinct. Keep only the straight
+paths from zero to the first extreme reached, then the other, then
+back to zero if required. These occur as a subsequence. Deleting any
+read can cost at most one replacement hold provided its separator is
+still covered. Trim unused tips to the last required stop on each side.
+The remaining arms give one of the cuts above.
+
+For a wider span, stop at the first span of $m-1$ steps: all residues
+are covered. For a closed walk ending at lifted zero retain also a
+straight return from that point, again a subsequence. If it ends at
+a **nonzero** multiple of $2m$, a full physical lap already occurred.
+Its visits dominate those of $0,\ldots,m-1,\ldots,0$ residue by
+residue. Replace the lap and fill deficits with holds as before.
+Ending at the complementary gap $m$ would not be a physical return.
+
+With one lie, `AAAABBBB` needs three reads under all three rights.
+`BBAAAABB` has the same two transitions, but needs three jumping,
+five sliding and seven sliding home. `BAAAAAAA` also has two transitions
+but they are not opposite: six in each case. Alternating `ABABABAB`
+costs twelve, just like eight distinct labels. These are fixed routes,
+not lower bounds against feedback. The [replay](../../examples/paid_read/destinations.rs)
+checks physical words, including last-read lies, and searches ordered
+routes independently for binary labels through six bins:
+`cargo test --locked --offline --features experimental --example paid_read ring_inspections_destination -- --nocapture`.
+
 #### Can the next shift route the parcel?
 
 Save the **physical gap and the remaining chance of a false reply for
