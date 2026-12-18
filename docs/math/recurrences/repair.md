@@ -553,6 +553,68 @@ The [replay](../../../src/polynomial/affine_feedback_tests.rs) compares
 literal traces, kernel sizes and legal feedback trees:
 `cargo test --locked --offline -p morph --lib affine_feedback`.
 
+### How much can one late parity read replace?
+
+**Even a nonlinear checkpoint needs \(d-r\) bits** on the full
+\(\mathbb F_2^d\) cube. The sender writes a deterministic label before
+the request and surviving probe menu are named. The receiver has the
+label, the public request and menu, and at most one truthful read of a
+permitted linear bit. There is no privacy constraint or private side
+information. Here \(r\) is the largest dimension of a subspace \(H\)
+such that, for each permitted request row \(t\) and menu, \(t|_H\)
+is zero or equals \(p|_H\) for some surviving probe row \(p\).
+
+For any nonempty label cell \(S\), let \(H=\operatorname{span}(S-S)\).
+On that label the decoder can return a constant, or read a fixed
+probe \(p\) and apply a Boolean function of its reply. The only
+nonconstant functions of one bit are identity and negation. Therefore
+\(t\), or \(t-p\) in the probe case, is constant on \(S\), hence
+vanishes on \(H\). This applies to every permitted request and menu,
+so \(S\) lies in a translate of an admissible \(H\) and contains at
+most \(2^r\) points. There must be at least \(2^{d-r}\) labels even
+for arbitrary partitions. Conversely, label by coset of any maximizing
+\(H\). From a known coset representative \(a\), return \(t(a)\) in
+the zero case, or \(p(x)+(t-p)(a)\) after the chosen read. Thus this
+many labels suffice.
+
+**All parities and up to \(f\) announced coordinate outages:** it is
+possible to leave \(r\) dimensions unrecorded exactly when
+\(d\ge(f+1)(2^r-1)\). Every linear functional on \(H\) extends to a
+request row on the cube. Consequently each of the \(2^r-1\) nonzero
+functionals must be the restriction of at least \(f+1\) coordinates:
+otherwise those coordinates may all be lost. Conversely, embed
+\(\mathbb F_2^r\) in the opening cube by assigning \(f+1\) coordinates
+to each nonzero functional, with leftover coordinates set to zero
+on \(H\). The functionals separate its points and at least one copy
+of each survives. For \(r=0\) no probes are needed; if the menu can
+disappear altogether, all \(d\) bits must be retained. If one of two
+coordinates can fail *after* the receiver selects its only read,
+the missing reply can occur on the whole label cell. For all requests
+that forces two stored bits, versus one with an announced outage.
+
+On the modulo-four clock at Q, retain \(x\) and the sealed opening
+parity \(y+z\bmod 2\). The reply to a later A needs this parity after
+an odd number of Bs, or \(y\bmod 2\) after an even number. For the latter
+one authorized same-opening view of either \(y\) or \(z\) suffices.
+If neither is available, openings \((1,0,0)\), \((1,1,1)\) still
+share that checkpoint and both replies on `BB`; the now-legal A reads
+1 versus 3. The missing result is the next command, not a difference
+in that observed prefix. A separately authorized sealed bit is one
+read and makes no state change. A live A observes the current parity
+by executing the command; it cannot be counted as a free preview.
+An authorized `AABB` from Q recovers that current parity and restores
+the expanded continuation record in four live ticks, not necessarily
+the raw state. These costs do not grant diagnostic permission.
+
+The one-read proof cannot be applied to two reads: on the cell
+\(c=ab\) over three binary coordinates, reading \(a,b\) and taking
+AND answers \(c\), but even both reads fail on the whole affine hull,
+\(\mathbb F_2^3\). This is a failure of the cell argument, not an
+alphabet gap. The [replay](../../../src/polynomial/parity_record_tests.rs)
+checks arbitrary partitions and literal Boolean read policies on small
+cubes, then uses the clock's actual modulo-four transitions.
+Run `cargo test --locked --offline -p morph --lib parity_record`.
+
 ### Which commands can run on a partial repair?
 
 **At Q, an opening \(x\) and one sealed parity bit for \(y\) can

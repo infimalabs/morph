@@ -8,6 +8,8 @@ use std::{vec, vec::Vec};
 mod adaptive;
 #[path = "affine_feedback_tests.rs"]
 mod affine_feedback;
+#[path = "parity_record_tests.rs"]
+mod parity_record;
 
 const RECORD: [Command; 6] = [A, A, B, A, A, B];
 const RAW: [Command; 8] = [A, A, B, A, A, B, B, B];
