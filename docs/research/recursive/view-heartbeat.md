@@ -362,6 +362,42 @@ without relying on a floating-point rank or on rounding at the endpoint.
 Replay:
 `cargo test --locked --offline --test research_witnesses fixed_angle_views`.
 
+### When should a phase reader change the view rather than the width?
+
+Run `cargo run --locked --offline --example phase_read -- --view-action`.
+Keep the opening word and change the job: instead of deciding whether
+the third coordinate is zero, decide whether the first exceeds the
+second. The directions along $(2,1,0)$ and $(1,2,0)$ agree at the
+opening view and need opposite new answers. That view gives its first
+two coefficients the same value, so the two *disks*, not just the
+two words, agree. No precision increase can separate them there.
+
+The tilted view instead gives slopes $49/96$ and $50/96$. Both are
+below the original $\pi/4$ cut; a finer bin boundary of slope
+$33/64$ separates them. The alternate view gives raw coordinates
+$(6,4)$ and $(3,8)$, so one phase bit is enough at the original
+$\pi/4$ cut. After unit-direction and form normalization, the nearer
+disk center has squared distance $2/125$ from that ray. The squared
+error $1/2048^2$ is strictly smaller. At error squared $2/125$ the
+first disk touches the included ray at raw $(5,5)$ and the two
+possible words overlap. Words are half-open sectors; only the
+sector on the increasing-angle side owns the boundary.
+
+The receiver intersects compatible directions using the stamped
+words and the declared disk radius, not the hidden direction. The
+alternate costs 2 for the read and 1 for setup, against loss 7 for
+holding; the steady decision costs nothing beyond the retained
+word. A denied read sends nothing, darkness is not a phase word,
+and a late word is billed without changing the verdict. The
+direct-vector control sends three exact coordinate counts under
+the same issue and deadline. Payload bits and actual stamped
+packet bytes are reported separately. These are finite-catalog
+guarantees for a synthetic calibrated instrument, not a general
+inverse, an error bound for hardware, or fault correction.
+
+`cargo test --locked --offline --example phase_read view_action`
+checks the sectors by independently forming the normalized disks.
+
 ## Angular resolution as dimension grows
 
 Tilt the $xy$ plane about its $x$ axis by $\tau$. The two disk readings differ by $0.8|\sin\tau|$. Suppose the Euclidean error in each reported disk is bounded by $\eta=0.1$ independently of orientation. The two closed error disks are disjoint exactly when $0.8|\sin\tau|>0.2$. Between $0°$ and $90°$ the tilt must exceed $14.477512°$. At equality the disks touch. The same planned $xz$ view works after padding both points with arbitrarily many zeros.
