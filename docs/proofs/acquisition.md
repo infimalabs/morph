@@ -168,6 +168,60 @@ compares the plan against literal enumeration of contingent policies.
 One-step quotations are valid at the last purchase, not a sound pruning
 rule for a first read that changes which second purchase pays.
 
+#### Can separate delivery counts justify buying?
+
+**Sometimes, without knowing which replies arrived together.** In the
+[two-port replay](../../examples/paid_read/joint_margins.rs), take the
+four uniform placements above, no direct port, and delivery independent
+of placement. A timely reply takes one tick; otherwise the deadline
+expires. For a fixed order let $r,s$ be the on-time fractions at the
+first issue tick and the planned second issue tick, on the same held
+jobs. Write $j$ for the fraction timely at both. Relative to stopping,
+the best policy **starting with that purchase** saves
+
+$$
+\max(0,4j-r f_2)-f_1,\qquad
+\max(0,r+s-1)\le j\le\min(r,s).
+$$
+
+The first reply alone leaves expected loss four. On a timely first
+reply the second purchase avoids that loss only on joint delivery;
+charge its fee even on timeout. Skip it when it cannot pay. The four
+cell fractions $j,r-j,s-j,1-r-s+j$ realize every allowed overlap
+on the count grid. Thus the two endpoints give tight price bounds.
+A positive lower bound justifies buying both in sequence, a nonpositive
+upper bound keeps stop (including ties), otherwise the counts do not
+settle it. With unit fees and $r=s=1/2$, the range is $[-1,1/2]$;
+buy only above $j=3/8$ if the overlap becomes known. Compare legal
+orders at **their own** lags: if priority opens at 21 and closing is
+22, age at 20 can precede priority, not vice versa.
+
+**Even a paired arrival count can fail when delivery selects the jobs.**
+Let each port answer on exactly two of the four placements, chosen
+arbitrarily but deterministically. If age answers only for old slot
+zero and priority only for urgent slot zero, the overlap is one in
+four. After a timely first reply, the second reply *or its absence*
+identifies the other slot. Expected bill: $1+1/2+2=7/2$. Instead let
+age answer exactly on matches. The overlap is unchanged, but the first
+attempt alone now settles the gamble for one. Neither timeout supplies
+a certified field value.
+
+These are sharp extremes **given the table**. Unless each port selects
+by its own slot, some port's two delivered placements give different
+slots, so its answer identifies the placement when timely. Even guessing
+on timeout costs at most three in expectation with the fee. Yet **before**
+knowing which of the 36 tables holds, stopping at four is minimax.
+A uniform mixture of the tables has independent deliveries with
+$j=1/4$ independent of the jobs, so every first purchase loses at least
+half a unit on average, hence on some table. To price that gamble log
+both ports at the intended times, including failed attempts, linked to
+the same exposure and settled review truth. A skipped read is not a
+timeout. These are finite cohort statements, not forecasts.
+
+The [literal check](../../examples/paid_read/joint_margin_tests.rs)
+enumerates both orders and every contingent guess, includes a separately
+authorized direct scan, and runs with the `joint::` filter above.
+
 ### What does a paired audit actually identify?
 
 An age timeout rules out two timely replies on that request. It says
