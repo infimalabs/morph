@@ -108,6 +108,12 @@ alternating, then steady again, with late and missing counts in each
 phase. The choice is between the previous on-time count and a point
 from the existing stepped-law bank.
 
+Choose the fixed schedule after 32 training slots and the four-slot
+drain. Compare errors only on counts received by their own target
+deadlines, plus all forecast, review, switch and retention charges
+through drain. A late receipt can guide later reviews within training,
+but cannot add a target to that common set.
+
 At issue the desk freezes both candidates for the same target. An
 on-time count can both settle the pair and extend the next forecast's
 history. A late count can settle only its retained pair; it does not
