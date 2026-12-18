@@ -7,19 +7,23 @@ enum Question {
 }
 
 const QUESTIONS: [Question; 2] = [Question::X, Question::Y];
-const ANSWERS: [[bool; 2]; 5] = [
+// The single-use example uses the first five IDs; refresh adds a second 01.
+const ANSWERS: [[bool; 2]; 6] = [
     [false, false],
     [false, true],
     [true, false],
     [true, true],
     [false, false],
+    [false, true],
 ];
 const BITS: [bool; 2] = [false, true];
 const FIRST: usize = 0;
-const LAST: usize = ANSWERS.len() - 1;
+const EXTRA_00: usize = 4;
+const EXTRA_01: usize = 5;
 const FLOOR: u32 = 2;
 type Ids = u8;
-const ALL: Ids = (1 << ANSWERS.len()) - 1;
+const FIVE: Ids = (1 << EXTRA_01) - 1;
+const SIX: Ids = (1 << ANSWERS.len()) - 1;
 
 fn ids(set: Ids) -> impl Iterator<Item = usize> {
     (0..ANSWERS.len()).filter(move |&id| set & (1 << id) != 0)
@@ -28,12 +32,11 @@ fn ids(set: Ids) -> impl Iterator<Item = usize> {
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 enum Probe {
     Y,
-    XExceptFirst,
-    XExceptLast,
+    XExcept(usize),
     NativeX,
 }
 
-const MENU: &[Probe] = &[Probe::Y, Probe::XExceptFirst, Probe::XExceptLast];
+const MENU: &[Probe] = &[Probe::Y, Probe::XExcept(FIRST), Probe::XExcept(EXTRA_00)];
 const NATIVE_MENU: &[Probe] = &[Probe::Y, Probe::NativeX];
 
 impl Probe {
@@ -41,8 +44,7 @@ impl Probe {
         let [x, y] = ANSWERS[id];
         match self {
             Self::Y => y,
-            Self::XExceptFirst => x ^ (id == FIRST),
-            Self::XExceptLast => x ^ (id == LAST),
+            Self::XExcept(exception) => x ^ (id == exception),
             Self::NativeX => x,
         }
     }
@@ -171,7 +173,7 @@ fn has_mapping(unassigned: Ids, groups: &mut [Ids], admitted: &[bool]) -> bool {
     false
 }
 
-fn admitted_supports(menu: &[Probe], secret: Secret) -> [bool; ALL as usize + 1] {
+fn admitted_supports<const N: usize>(menu: &[Probe], secret: Secret) -> [bool; N] {
     std::array::from_fn(|set| {
         let set = set as Ids;
         set == 0
@@ -204,8 +206,8 @@ enum Label {
 impl Label {
     const fn support(self) -> Ids {
         match self {
-            Self::Left => ALL ^ (1 << LAST),
-            Self::Right => ALL ^ (1 << FIRST),
+            Self::Left => FIVE ^ (1 << EXTRA_00),
+            Self::Right => FIVE ^ (1 << FIRST),
         }
     }
 }
@@ -213,26 +215,26 @@ impl Label {
 #[test]
 fn meter_disclosure_cover_beats_every_sender_mapping() {
     for secret in SECRETS {
-        let admitted = admitted_supports(MENU, secret);
-        for opening in 1..=ALL {
+        let admitted = admitted_supports::<{ FIVE as usize + 1 }>(MENU, secret);
+        for opening in 1..=FIVE {
             let covered = (1..=opening)
                 .filter(|&set| set & opening == set && admitted[usize::from(set)])
                 .fold(0, |union, set| union | set)
                 == opening;
             let partition = has_mapping(opening, &mut [0; ANSWERS.len()], &admitted);
-            if opening == ALL {
+            if opening == FIVE {
                 assert!(covered && !partition);
             } else {
                 assert_eq!(covered, partition, "smaller opening {opening:05b}");
             }
         }
-        assert!(!admitted[usize::from(ALL)]);
+        assert!(!admitted[usize::from(FIVE)]);
         for label in [Label::Left, Label::Right] {
             assert!(admitted[usize::from(label.support())]);
         }
-        let native = admitted_supports(NATIVE_MENU, secret);
-        assert!(native[usize::from(ALL)]);
-        assert!(has_mapping(ALL, &mut [0; ANSWERS.len()], &native));
+        let native = admitted_supports::<{ FIVE as usize + 1 }>(NATIVE_MENU, secret);
+        assert!(native[usize::from(FIVE)]);
+        assert!(has_mapping(FIVE, &mut [0; ANSWERS.len()], &native));
     }
 }
 
@@ -241,7 +243,7 @@ fn meter_disclosure_cover_beats_every_sender_mapping() {
 fn emit(id: usize, coin: Label) -> Label {
     match id {
         FIRST => Label::Left,
-        LAST => Label::Right,
+        EXTRA_00 => Label::Right,
         _ => coin,
     }
 }
@@ -263,7 +265,7 @@ fn compatible<T: Eq>(paths: impl IntoIterator<Item = (usize, T)>, observed: T) -
 const COINS: [Label; 2] = [Label::Left, Label::Right];
 
 fn histories() -> impl Iterator<Item = (usize, Label)> {
-    ids(ALL).flat_map(|id| COINS.map(|coin| (id, coin)))
+    ids(FIVE).flat_map(|id| COINS.map(|coin| (id, coin)))
 }
 
 #[test]
@@ -277,8 +279,8 @@ fn meter_disclosure_public_seed_and_second_reply_change_support() {
                 assert_eq!(trace.2.answer, ANSWERS[id][question as usize]);
                 assert_eq!(secret.distinct(compatible(hidden(), trace)), FLOOR);
             }
-            let minority = once(LAST, Label::Left);
-            assert_eq!(compatible(public(), (Label::Left, minority)), 1 << LAST);
+            let minority = once(EXTRA_00, Label::Left);
+            assert_eq!(compatible(public(), (Label::Left, minority)), 1 << EXTRA_00);
         }
         let first = |id, coin| reply(id, emit(id, coin), Question::X, secret);
         let again = || histories().map(|(id, coin)| (id, [first(id, coin); 2]));
@@ -292,8 +294,8 @@ fn meter_disclosure_public_seed_and_second_reply_change_support() {
         };
         let answer_01 = 1;
         let joint = COINS.map(|coin| first(answer_01, coin));
-        assert_eq!(joint[0].2.read, Some((Probe::XExceptLast, false)));
-        assert_eq!(joint[1].2.read, Some((Probe::XExceptFirst, false)));
+        assert_eq!(joint[0].2.read, Some((Probe::XExcept(EXTRA_00), false)));
+        assert_eq!(joint[1].2.read, Some((Probe::XExcept(FIRST), false)));
         assert_eq!(compatible(fresh(), joint), 1 << answer_01);
         let two_questions = || {
             histories().map(|(id, coin)| {
@@ -307,5 +309,81 @@ fn meter_disclosure_public_seed_and_second_reply_change_support() {
         for (id, trace) in two_questions() {
             assert_eq!(compatible(two_questions(), trace), 1 << id);
         }
+    }
+}
+
+fn refresh(id: usize, coin: Label, question: Question) -> Trace {
+    let label = match id {
+        EXTRA_00 => Label::Right,
+        EXTRA_01 => Label::Left,
+        _ => coin,
+    };
+    let probe = match (question, label) {
+        (Question::Y, _) => Probe::Y,
+        (Question::X, Label::Left) => Probe::XExcept(EXTRA_00),
+        (Question::X, Label::Right) => Probe::XExcept(EXTRA_01),
+    };
+    (label, question, Action::Read(probe, BITS).settle(id))
+}
+
+#[test]
+fn meter_disclosure_refresh_keeps_each_fixed_question_ambiguous() {
+    let menu = [Probe::Y, Probe::XExcept(EXTRA_00), Probe::XExcept(EXTRA_01)];
+    let admitted = admitted_supports::<{ SIX as usize + 1 }>(&menu, Secret::Id);
+    assert!(!has_mapping(SIX, &mut [0; ANSWERS.len()], &admitted));
+
+    for question in QUESTIONS {
+        // Each additional publication repeats one of these two label paths.
+        // Both orders and both constant words exhaust their intersections.
+        let paths = || {
+            ids(SIX).flat_map(|id| {
+                COINS.into_iter().flat_map(move |a| {
+                    COINS.map(move |b| (id, [a, b].map(|coin| refresh(id, coin, question))))
+                })
+            })
+        };
+        for (id, trace) in paths() {
+            for (_, _, output) in trace {
+                assert_eq!(output.answer, ANSWERS[id][question as usize]);
+            }
+            let survivors = compatible(paths(), trace);
+            assert!(survivors.count_ones() >= FLOOR);
+            if trace[0].0 != trace[1].0 {
+                assert_eq!(survivors.count_ones(), FLOOR);
+                assert_eq!(survivors & ((1 << EXTRA_00) | (1 << EXTRA_01)), 0);
+            } else {
+                let cached = ids(SIX)
+                    .flat_map(|i| COINS.map(move |coin| (i, [refresh(i, coin, question); 2])));
+                assert_eq!(compatible(cached, trace), survivors);
+            }
+        }
+        let leaked = ids(SIX).map(|id| (id, refresh(id, Label::Right, question)));
+        let left = refresh(EXTRA_01, Label::Right, question);
+        assert_eq!(compatible(leaked, left), 1 << EXTRA_01);
+    }
+}
+
+#[test]
+fn meter_disclosure_refresh_does_not_protect_changed_questions_or_odds() {
+    let changed = |id, a, b| [refresh(id, a, Question::X), refresh(id, b, Question::Y)];
+    let paths = ids(SIX).flat_map(|id| {
+        COINS
+            .into_iter()
+            .flat_map(move |a| COINS.map(move |b| (id, changed(id, a, b))))
+    });
+    let trace = changed(1, Label::Left, Label::Right);
+    assert_eq!(compatible(paths, trace), 1 << 1);
+
+    // Count compatible fair-coin strings under a uniform ID prior.
+    let seen = refresh(EXTRA_01, Label::Left, Question::X);
+    let mut ways = [1u64; ANSWERS.len()];
+    for n in 1..=32 {
+        for id in ids(SIX) {
+            ways[id] *= COINS
+                .iter()
+                .filter(|&&coin| refresh(id, coin, Question::X) == seen)
+                .count() as u64;
+        }
+        assert_eq!(ways, [1, 1, 0, 0, 0, 1 << n]);
     }
 }
