@@ -257,12 +257,13 @@ including drain costs after the last arrival.
 
 For identical single-byte requests without deadlines, an offline batch
 never needs to issue after its last arrival: that only adds wait. The
-exact scorer tries all contiguous arrival groups. Before the constant
-transit charge, one request costs 5 issued at arrival, versus 9 at the
-break-even timer. With a second request one tick later, waiting for it
+exact scorer tries all contiguous arrival groups. Counting only reads and
+pre-issue wait, one request costs 5 issued at arrival versus 9 at the
+break-even timer. The timer also pays for five comparisons, including
+the one at arrival. With a second request one tick later, waiting for it
 costs 6 versus 10 for immediate separate issues. The first observed
 prefix is identical. For two overlapping reads with no excess bytes,
-waiting is worthwhile only if the avoided read fee exceeds the added
+waiting is worthwhile only if the savings on operations and bytes exceed the added
 waiting, comparison and switch charges. For scattered or isolated work
 with no source savings, positive delay or tuning cost cannot beat
 immediate issue. This is a logical cost model, not an OS latency claim.
