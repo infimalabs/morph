@@ -249,13 +249,7 @@ Distinct $v$ values prevent unintended packet sharing.
 * **Sparse, five labels.** Number totals $0,\dots,4$ for coding. Use
   $i+2j\bmod 5$ on $(i,j)$. Conflicting pairs differ in each coordinate
   by $0$ or $\pm1$ modulo 5, not both zero, and therefore get distinct
-  labels. For the lower bound, a label class has at most two points per
-  row, and two in a row must be nonneighbors on the cycle. Their closed
-  neighborhoods cover all five columns, so both adjacent rows must be
-  empty. With no double row the class has at most five points; with
-  one double row it has at most four. Two double rows must be
-  nonadjacent and together force all other rows empty. Thus 25 pairs
-  need at least five labels.
+  labels. The all-length lower bound below gives five at length two.
 * **Dense, eight labels.** Each label class projects to an independent
   set in the cycle on each axis. Each row needs at least three labels,
   and a label meets at most two rows, giving at least
@@ -275,6 +269,52 @@ record arbitrarily. With totals restricted to $1,\dots,5$, a joint
 index for the 25 admitted phase pairs costs five bits. Allow all six
 residues modulo six in each record and the 36 pairs need six bits.
 This counts payload bits, not framing, lookup cost or byte savings.
+
+**Longer batches.** Let $M_r$ be the fewest labels for $r$ records.
+The sparse bank has $M_r^{1/r}\to\sqrt5$; the dense bank has
+$M_r^{1/r}\to5/2$. Even the exponential rates differ. Sending totals
+directly takes $5^r$ labels, and separate one-record codes take $3^r$.
+
+Treat $H,G$ as zero-one matrices. The conflict matrix is
+
+$$H^{\otimes r}-(H-G)^{\otimes r}.$$
+
+The first product admits a shared packet everywhere; subtract the cases
+where none can change a root. Test a pair of words without building the
+matrix: reject conflict on the first missing $H$, otherwise remember
+whether any $G$ occurred. Using $G$ alone misses the dense conflict of
+$(1,1)$ with $(3,2)$: the first coordinate is neutral, the second
+changes the answer. This is a coloring problem, not tensor rank, a
+spatial price or a running-time estimate.
+
+* **Sparse (strong power).** Apply the
+  [Lovász pentagon argument](https://doi.org/10.1109/TIT.1979.1055985).
+  Here is an exact certificate without trigonometric rounding. Put
+  $t=(\sqrt5-1)/2$. Let $K$ have the five cyclic shifts of
+  $(2t,1-t,-1,-1,1-t)$ as rows. Using $t^2=1-t$ gives
+  $KK^\mathsf{T}=5tK$. Thus the five vectors
+  $(1,K_i/\sqrt{5t})$ have squared length $1+2t=\sqrt5$ and are
+  orthogonal for nonneighbors. Normalize and take tensor products
+  along a word. Distinct words in one label class have a nonneighbor
+  somewhere, so their vectors are orthonormal. Each has squared
+  projection $5^{-r/2}$ on the tensor of first axes. Bessel's
+  inequality limits the class to $5^{r/2}$ words, hence at least
+  $5^{r/2}$ labels. Repeat the two-record code on disjoint pairs:
+  equality for even $r$, at most $3\cdot5^{(r-1)/2}$ for odd $r$.
+* **Dense (OR power).** Every projection of a label class is independent,
+  hence of size at most two. Each class covers at most $2^r$ words,
+  requiring at least $(5/2)^r$ labels. Conversely every translate of
+  $\{0,2\}^r$ modulo five is a legal class. Each word belongs to $2^r$
+  translates. Among the $5^r$ translates some cover at least $(2/5)^r$
+  of whatever remains. Repeatedly take the best, labeling only new
+  words. After $m$ labels at most $5^r\exp(-m(2/5)^r)$ words remain,
+  less than one for $m>(5/2)^r r\log 5$ with natural log.
+
+The [batch replay](../../../tests/research_witnesses/recoupling.rs)
+joins two old packets directly, checks the five inner products in
+integer arithmetic, repeats the pair code on four records and covers
+three-record words by translates. The bounds above cover arbitrary
+lengths; the finite checks do not establish the limits.
 
 **When the old packet admits an interval of totals.** At fixed details
 and fixed positive masses, increase the total by one. At a split whose
