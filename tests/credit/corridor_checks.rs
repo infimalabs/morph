@@ -1,5 +1,8 @@
 use super::*;
 
+#[path = "preview.rs"]
+mod preview;
+
 // Recompute the root entitlement, then round its cumulative total only.
 #[derive(Clone, Copy, Default)]
 struct Ledger {
