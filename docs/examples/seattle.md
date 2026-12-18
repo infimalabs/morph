@@ -16,3 +16,38 @@ Place each timestamp in its local calendar hour, rejecting duplicates or dates o
 Use `corpus sync ROOT seattle` to prepare `2024-01.txt`, `2024-04.txt`, `2024-07.txt` and `2024-10.txt` in the verified cache, or normalize the source as above.
 Pass those files explicitly to the [session replay](session.md#what-does-a-gap-reset).
 Each window starts with empty history. The replay never fetches data.
+
+## Can a receiver shift rush hour after publication?
+
+`session --crossings` answers local hours `[4,12)` and then `[6,14)`
+from the same report. Subtract the measured sums **and** the numbers
+of covered hours. If coverage falls short, only the measured subtotal
+and missing-hour count are known. An absent endpoint gives no answer,
+not a missing-hour count. Times are offsets from the first local hour.
+
+```sh
+cargo run --locked --offline --features experimental --example session -- --crossings
+seattle=$(cargo run --quiet --locked --offline --example corpus -- sync "$PWD/target/replay" seattle) &&
+cargo run --locked --offline --features experimental --example session -- --crossings 202401 "$seattle/2024-01.txt"
+```
+
+The first run generates a day with count equal to the hour except
+measured zeros at 6 and 7 and no reading at 9. The second uses the
+City of Seattle data above. Supply 24–512 lines of `u32` counts or
+`?` and assign a fresh `u32` epoch per source, origin and revision;
+the stamp checks identity, not authenticity.
+
+Each archive publishes once, before seeing requests. Frames carry
+a kind byte, epoch, two-byte window length and two-byte address.
+Even boundaries including zero carry an eight-byte cumulative sum
+and two-byte coverage; raw hours carry four bytes or no payload for
+`?`. The archive uses `Partition` on local frame ends. Each workload
+starts with an empty receiver cache; one fetch returns one frame,
+reused on overlap. Published and fetched bytes count the two transfers
+separately, excluding local indexes and requests, not network latency.
+
+On the generated day the four aligned overlapping queries fetch four
+prefix frames (76 bytes) against ten raw frames (126 bytes). The
+extra `[7,11)` query costs the raw reader nothing more but the prefix
+reader must refuse it. Cold `[6,8)` favors raw, 26 versus 38 bytes.
+The scorer alone scans the original hours to check each reply.

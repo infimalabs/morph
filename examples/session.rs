@@ -1,4 +1,6 @@
 //! A marked integer stream, one causal forecast at a time. Checkout instrument only.
+#[path = "session/crossings.rs"]
+mod crossings;
 #[path = "session/feedback.rs"]
 mod feedback;
 #[path = "session/meter_wire.rs"]
@@ -213,6 +215,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         recovery::run(price);
         return Ok(());
     }
+    if args[0] == "--crossings" {
+        return crossings::run(&args[1..]);
+    }
     if args[0] == "--seattle" {
         if args.len() == 1 {
             return Err("usage: session --seattle FILE ...".into());
@@ -239,7 +244,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     };
     let [unit, cadence, files @ ..] = args else {
         return Err(
-            "usage: session --seattle FILE ... | --feedback | --meter [FILE] | --reconnect [FILE [SLOT]] | --recovery [WORD_PRICE_IN_SIXTEENTHS] | --review | [--score] UNIT CADENCE FILE ... (one i64 count or ? per slot)".into(),
+            "usage: session --crossings [EPOCH FILE] | --seattle FILE ... | --feedback | --meter [FILE] | --reconnect [FILE [SLOT]] | --recovery [WORD_PRICE_IN_SIXTEENTHS] | --review | [--score] UNIT CADENCE FILE ... (one i64 count or ? per slot)".into(),
         );
     };
     if files.is_empty() {
