@@ -3,6 +3,8 @@ use std::collections::HashMap;
 
 #[path = "carousel_frame.rs"]
 mod frame;
+#[path = "carousel_menu.rs"]
+mod menu;
 #[cfg(test)]
 #[path = "carousel_tests.rs"]
 mod tests;
@@ -123,6 +125,11 @@ impl Desk<'_> {
 }
 
 pub(super) fn cli(args: &[String]) -> Result<(), &'static str> {
+    if let [mode, rest @ ..] = args
+        && mode == "menu"
+    {
+        return menu::run(rest);
+    }
     let [epoch, map, motion, ticks, observations @ ..] = args else {
         return Err("expected EPOCH CHUTES jump|slide|home TICKS GAP+|- ...");
     };
