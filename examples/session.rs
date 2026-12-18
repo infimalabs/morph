@@ -1,6 +1,8 @@
 //! A marked integer stream, one causal forecast at a time. Checkout instrument only.
 #[path = "session/crossings.rs"]
 mod crossings;
+#[path = "session/energy.rs"]
+mod energy;
 #[path = "session/feedback.rs"]
 mod feedback;
 #[path = "session/meter_wire.rs"]
@@ -235,16 +237,24 @@ fn main() -> Result<(), Box<dyn Error>> {
     if args[0] == "--meter" {
         return meter_wire::run(&args[1..]);
     }
+    if args == ["--energy-bill"] {
+        energy::run();
+        return Ok(());
+    }
     if args[0] == "--reconnect" {
         return reconnect::run(&args[1..]);
     }
+    read_stream(&args)
+}
+
+fn read_stream(args: &[String]) -> Result<(), Box<dyn Error>> {
     let (score, args) = match args.split_first() {
         Some((flag, rest)) if flag == "--score" => (true, rest),
-        _ => (false, args.as_slice()),
+        _ => (false, args),
     };
     let [unit, cadence, files @ ..] = args else {
         return Err(
-            "usage: session --crossings [revise | EPOCH FILE] | --seattle FILE ... | --feedback | --meter [FILE] | --reconnect [FILE [SLOT]] | --recovery [WORD_PRICE_IN_SIXTEENTHS] | --review | [--score] UNIT CADENCE FILE ... (one i64 count or ? per slot)".into(),
+            "usage: session --crossings [revise | EPOCH FILE] | --energy-bill | --seattle FILE ... | --feedback | --meter [FILE] | --reconnect [FILE [SLOT]] | --recovery [WORD_PRICE_IN_SIXTEENTHS] | --review | [--score] UNIT CADENCE FILE ... (one i64 count or ? per slot)".into(),
         );
     };
     if files.is_empty() {
