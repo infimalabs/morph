@@ -364,7 +364,7 @@ fn meter_disclosure_refresh_keeps_each_fixed_question_ambiguous() {
 }
 
 #[test]
-fn meter_disclosure_refresh_does_not_protect_changed_questions_or_odds() {
+fn meter_disclosure_refresh_does_not_protect_changed_questions() {
     let changed = |id, a, b| [refresh(id, a, Question::X), refresh(id, b, Question::Y)];
     let paths = ids(SIX).flat_map(|id| {
         COINS
@@ -373,17 +373,95 @@ fn meter_disclosure_refresh_does_not_protect_changed_questions_or_odds() {
     });
     let trace = changed(1, Label::Left, Label::Right);
     assert_eq!(compatible(paths, trace), 1 << 1);
+}
 
-    // Count compatible fair-coin strings under a uniform ID prior.
-    let seen = refresh(EXTRA_01, Label::Left, Question::X);
-    let mut ways = [1u64; ANSWERS.len()];
-    for n in 1..=32 {
-        for id in ids(SIX) {
-            ways[id] *= COINS
+// Count equally likely private draws for each ID and multiply by its
+// prior weight. The common denominator cancels in posterior comparisons.
+fn posterior_mass<const N: usize, const M: usize, T: Eq>(
+    prior: [u64; N],
+    draws: &[[T; M]; N],
+    seen: &[T],
+    cached: bool,
+) -> [u64; N] {
+    std::array::from_fn(|id| {
+        let choices = &draws[id];
+        let ways = if cached {
+            choices
                 .iter()
-                .filter(|&&coin| refresh(id, coin, Question::X) == seen)
-                .count() as u64;
-        }
-        assert_eq!(ways, [1, 1, 0, 0, 0, 1 << n]);
+                .filter(|&x| seen.iter().all(|y| x == y))
+                .count() as u64
+        } else {
+            seen.iter()
+                .map(|x| choices.iter().filter(|&y| x == y).count() as u64)
+                .product()
+        };
+        prior[id] * ways
+    })
+}
+
+fn exceeds(mass: &[u64], numerator: u64, denominator: u64) -> bool {
+    let total = mass.iter().sum::<u64>();
+    mass.iter().any(|&w| w * denominator > total * numerator)
+}
+
+#[test]
+fn meter_disclosure_posterior_nonuniform_prior_and_finite_violation() {
+    let prior = [2, 1, 2];
+    let draws = [[0, 0, 0, 1], [0, 0, 0, 1], [0, 1, 1, 1]];
+    for symbol in [0, 1] {
+        let once = posterior_mass(prior, &draws, &[symbol], false);
+        assert!(!exceeds(&once, 2, 3));
     }
+    assert_eq!(posterior_mass(prior, &draws, &[1], false), [2, 1, 6]);
+    let twice = posterior_mass(prior, &draws, &[1, 1], false);
+    assert_eq!(twice, [2, 1, 18]);
+    assert!(exceeds(&twice, 2, 3));
+
+    // An impossible symbol for the rival law eliminates it in one draw.
+    // The remaining full-law class has prior weights 2:1, exactly at 2/3.
+    let disjoint = [[0], [0], [1]];
+    let separated = posterior_mass(prior, &disjoint, &[0], false);
+    assert_eq!(separated, [2, 1, 0]);
+    assert!(!exceeds(&separated, 2, 3));
+    assert!(exceeds(&separated, 3, 5));
+}
+
+#[test]
+fn meter_disclosure_posterior_caching_passes_but_refresh_does_not() {
+    let prior = [1; ANSWERS.len()];
+    for q in QUESTIONS {
+        let draws: [[Trace; 2]; ANSWERS.len()] =
+            std::array::from_fn(|id| COINS.map(|coin| refresh(id, coin, q)));
+        for trace in draws.iter().flatten().copied() {
+            // With a cached draw, a feasible trace word is constant, so
+            // this exhausts the posterior classes at every positive length.
+            let cached = posterior_mass(prior, &draws, &[trace; 3], true);
+            assert!(!exceeds(&cached, 1, 2));
+            assert_eq!(cached, posterior_mass(prior, &draws, &[trace], false));
+        }
+        let seen = refresh(EXTRA_01, Label::Left, q);
+        let fresh = posterior_mass(prior, &draws, &[seen; 2], false);
+        assert_eq!(fresh[EXTRA_01], 4);
+        assert_eq!(fresh.iter().sum::<u64>(), 6);
+        assert!(exceeds(&fresh, 1, 2));
+
+        let public_seed = std::array::from_fn(|id| [refresh(id, Label::Right, q)]);
+        let revealed = posterior_mass(prior, &public_seed, &[seen], true);
+        assert_eq!(revealed[EXTRA_01], 1);
+        assert_eq!(revealed.iter().sum::<u64>(), 1);
+    }
+
+    // Keep the same seed across two different questions, rather than
+    // feeding their traces into the stationary fixed-question model.
+    let changed = std::array::from_fn(|id| {
+        COINS.map(|coin| {
+            [
+                refresh(id, coin, Question::X),
+                refresh(id, coin, Question::Y),
+            ]
+        })
+    });
+    let core = QUESTIONS.map(|q| refresh(0, Label::Left, q));
+    let mass = posterior_mass(prior, &changed, &[core], true);
+    assert_eq!(mass, [1, 0, 0, 0, 0, 0]);
 }
