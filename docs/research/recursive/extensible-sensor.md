@@ -240,6 +240,34 @@ the same half read rules out every in-window path.
 Check the finite motion and deadline controls with
 `cargo test --locked --offline --example extensible_sensor carriage::`.
 
+## Can the belt still issue the diversion?
+
+At tick 1 a half reading can settle the direction and still leave no
+time to divert the load. Run
+`cargo run --locked --offline --example extensible_sensor -- --route-carriage`.
+The [belt](../../../examples/extensible_sensor/route.rs) starts at 2047.
+Two steps of −2 or +2 would leave it at 2043 or 2051. To reach
+`[2047,2048)` at tick 2 it must issue +4 or −4 at tick 1. The command
+takes one tick; the displacement changes the sampled endpoint.
+
+An order placed at tick 0 samples the half at tick 1 and normally answers
+before issue. A new tick-1 scan returns the same bit immediately. On a
+separate channel either works; on a shared channel the new scan occupies
+the only command slot. A tick-2 reply, a lost reply and a stale tick-0
+sample all leave the load undiverted. The direct instrument grants both
+position and velocity at tick 1, but even it cannot promise a route if
+the belt may reverse on the next step. The controller issues only a
+move that works for every remaining path.
+
+Each trial starts neutral. The example charges 1 per half read even on
+failure, 2 for the direct instrument, 1 per command plus 1 to switch
+from neutral, 4 for abstaining and 16 for an incorrect committed route.
+Thus prepaid costs 3 on either steady moving run, versus 5 for the shared
+last-slot read and 4 for no read. `dx=Some(0)` means no movement is needed,
+not abstention (`None`): on a known stationary belt the no-read arm pays
+nothing. Check the literal movement referee with
+`cargo test --locked --offline --example extensible_sensor route_`.
+
 ## When can the next scan wait?
 
 Run `cargo run --locked --offline --example extensible_sensor -- --schedule safe`
