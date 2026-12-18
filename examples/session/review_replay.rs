@@ -198,7 +198,7 @@ pub(super) fn trained(tape: Tape, price: u64) -> Policy {
 
 pub(super) fn demo() {
     println!(
-        "Per point {POINT}; per retained pair-slot {CARRY}; per switch {SWITCH}. Oracle loss includes late and missing counts hidden from the policies."
+        "Per point {POINT}; per retained pair-slot {CARRY}; per switch {SWITCH}. Oracle loss also scores counts not delivered by the target deadline."
     );
     for (tape, price) in [
         (Tape::Quiet, LOW_PRICE),
