@@ -1,6 +1,9 @@
 //! A supply query keeps its opening. An installed plan becomes the next opening.
 use morph::experimental::grants::{Group, Owner, repair};
 
+#[path = "quota.rs"]
+mod quota;
+
 fn install<const N: usize>(owners: &mut [Owner; N], total: u64) -> [u64; N] {
     let mut counts = [0; N];
     // A feasible opening can absorb the entire change by issues or retirements.

@@ -400,6 +400,62 @@ preserve that packing. This changes the removal tie, not the price.
 [Replay](../../../tests/credit/resize.rs):
 `cargo test --locked --offline --no-default-features --features experimental-grants --test credit_handbook resize::`.
 
+**How long can a nested quota remember a resize?** At depth $d\ge1$
+(forks on the longest path), install every step of the same feasible
+supply cycle. By $\lfloor d/2\rfloor+1$ completed laps, the entire
+vector of counts repeats at that point of the cycle. This is sharp.
+Keep the quotas and tie order fixed and rebuild the groups from the
+installed leaves before each `split`. The claim is about counts, not
+unit identities, changed limits or an optimal plan over time.
+
+Even return to a previous peak can fail. Give A, B and C room for two
+each, but cap their left group AB at two. From `(0,2,0)`, supplies
+`3 → 2 → 3` give `(0,2,1) → (0,1,1) → (1,1,1)`. The first rise
+bypasses AB; the fall does not. Each change still costs zero transfers.
+
+At a fork let $S=L+R$ and let $[l,u]$ be the left child's feasible
+interval. At a feasible opening each child can keep its old count, so
+the split above gives
+
+$$L'=\operatorname{clamp}(L+S'-S,l,u),\qquad
+R'=\operatorname{clamp}(R,S'-u,S'-l).$$
+
+Mark one global low $a$ and high $b$ per period of the parent. Starting
+at the low, the next high has $R_b=\max(R_a,b-u)$, even on a winding
+path. No intervening upper bound is below $R_a$, no lower bound exceeds
+$b-u$, and the final lower bound is $b-u$. Similarly the next low has
+$R'_a=\min(R_b,a-l)$. Another high therefore gives exactly $R_b$.
+Starting high interchanges the argument. Both children repeat from
+the second mark because all subsequent steps are deterministic.
+
+In that repeating part, if $b-u\le a-l$, the right count stays in
+the common intersection and never moves. Otherwise it travels between
+$a-l$ and $b-u$ and the left reaches both its bounds. Either way both
+children attain their own extrema at the same marks. This includes
+constant children; ties need no extra marks. Starting at whichever mark
+comes first, each level costs at most one more mark. Mark $d+1$ falls
+within the stated lap bound. Constant root supply changes nothing.
+
+**A family attaining the bound.** Give the left spine at levels
+$j=0,\ldots,d$ counts $2(d-j)+x_j$ with $0\le x_j\le2$. Right leaves
+hold $2+x_{j-1}-x_j$ in $[0,4]$. Start $x_0=1$; below it set odd
+levels to zero and even levels to two. Drive the root by repeated
+$F=(1,-2,1)$. Each child on the spine clips its parent's increments
+against its own remaining room.
+
+Write $A=(0,-1,1)$, $B=(0,-2,1)$ and $Z=(0,0,0)$. Level one emits
+$(1,-1,1)$ then repeated $F$, so level two emits $A,B,F,F,\ldots$.
+Every further pair of levels prepends one $Z$: the child starting at
+zero turns $A,B,F,\ldots$ into $(0,0,1),A,F,\ldots$ and the next,
+starting at two, turns that into $Z,A,B,F,\ldots$. Leading zero laps
+pass unchanged. Thus level $2k$ first changes its lap-end count on
+lap $k+1$ for $k\ge1$, forcing a leaf change. Depth one changes on
+lap one. Use representable totals throughout.
+
+Compare every step against a one-unit leaf scan checking all ancestor
+quotas in the [tree replay](../../../tests/credit/quota.rs):
+`cargo test --locked --offline --no-default-features --features experimental-grants --test credit_handbook resize::quota`.
+
 **What if the quota moves instead?** Raise a single floor or ceiling
 by one. At a fixed supply feasible both ways, either nothing moves or
 one unit enters that subtree from outside. Follow the edited branch
