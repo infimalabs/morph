@@ -5,6 +5,8 @@ mod archive;
 mod carry_tensor;
 #[path = "credit/checkpoint.rs"]
 mod checkpoint;
+#[path = "credit/credit_mirror.rs"]
+mod credit_mirror;
 #[cfg(feature = "experimental-grants")]
 #[path = "credit/exchange.rs"]
 mod exchange;

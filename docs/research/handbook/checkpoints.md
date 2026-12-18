@@ -19,6 +19,64 @@ Group positions $0,\ldots,L$ on a known tape by $S\bmod D$. Let $q$ count groups
 
 At fixed unit numerator $P$ the period is $M=D/\gcd(D,P)$ since $D\mid jP$ iff $M\mid j$. Count completed periods: $m=1+\lfloor L/M\rfloor$. For $L=D-1$, $q=M,m=D/M$: the two **separate** prices sum to 64 bits. Halves cost one for payments, 63 extra for position. At `Share::of(1, 2)` they cost 64 and zero: $3P=D-1$ gives [position](../../../tests/credit/checkpoint.rs) $3(b_0-b')\bmod D$ from opening $b_0$.
 
+## Can two credits rejoin without changing a payment?
+
+**Use the closest authorized offer to exact reunion. Stop before the first
+grant it cannot match.** Suppose both openings $a,b$ are known, both recipients
+are eligible, and each turn offers one unit. The comparator reveals share
+numerator $w$ and the host permits live numerators in $[l,u]$, with
+$0\le l\le w\le u\le D$. Only the offer may change, never a stored credit
+or an earned payment.
+
+Write $e=a-b$ and $b+w=Dq+c$ with $0\le c<D$. Live share $x$ matches
+comparator payment $q$ exactly when $0\le c+e+x-w<D$; then $e+x-w$
+is the next discrepancy. Choose $x$ by clamping $w-e$ to $[l,u]$:
+lower the offer by at most $w-l$ if $e>0$, or raise it by at most
+$u-w$ if $e<0$. Equality at the upper edge $D$ does not match: it
+changes the winner.
+
+Starting from nonzero $e_0$, sum the directional slack $s_i=w_i-l_i$
+for $e_0>0$, or $s_i=u_i-w_i$ for $e_0<0$. On each matching prefix,
+the chosen discrepancy is
+$\operatorname{sgn}(e_0)\max(0,|e_0|-\sum_i s_i)$.
+No other matching prefix can move farther toward zero before the sum
+reaches $|e_0|$: subtracting the common grants leaves only the sum of
+the share differences, each bounded by its slack. In particular, before
+reunion every other discrepancy is on the same side of zero and at least
+as large in magnitude. If the chosen successor falls outside $[0,D)$,
+every other matching prefix would fail on that turn as well. Otherwise the
+first prefix with enough slack gives exact reunion; after that, leave
+offers unchanged. Equal openings need no repair.
+
+On four cells, live opening 2 and comparator opening 0, two offers
+$w=1$ with menu $[0,1]$ pay B twice when live uses 0 both times. They
+rejoin at 2. Neither offer can do it alone; waiting for a single complete
+correction changes the second payment if it keeps the ordinary share.
+With eight cells the same ordinary tape pays B twice without any
+repair; if there is no later use for equal credit, leave it alone.
+Conversely, from $(a,b)=(7,0)$ on eight cells, $w=2$ with menu $[1,2]$
+already fails: even the smallest live offer pays A. More slack on a
+later turn cannot repair a missed payment.
+
+Reunion requires total absolute share deviation at least $|e_0|$;
+the choices above attain it, in grid units, by moving only toward zero.
+That is not the number of changed offers. In the eight-cell example,
+if the second $w$ and upper bound are both 2, waiting repairs on the
+same turn with one changed offer instead of two, at the same total
+deviation. Use the cheaper rule if only the paid prefix matters or the
+host has a cheaper authorized correction. Equal shares alone translate
+both words by the same amount modulo $D$, so they cannot rejoin unequal
+openings. In the opposite-half example the menu $[0,D]$ allows an
+override with nothing or all, matching the comparator's half payment
+and exact successor. That changes entitlement, so permission and price
+are separate from the grant equality.
+
+[Replay](../../../tests/credit/credit_mirror.rs) with
+`cargo test --locked --offline --test credit_handbook credit_mirror`.
+The test enumerates legal offer strings on small grids, exercises
+both real 64-bit boundary crossings and checks the next grant after
+restoring the matched checkpoint.
+
 ## Predicting payments from partial information
 
 ### Can two auditors decide from one bit each?
