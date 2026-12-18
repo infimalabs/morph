@@ -65,6 +65,41 @@ For $[a,b)$ set $d(a)=0$; $d(t)$ is the minimum of $1+d(t-w)$ over available $w\
 
 Dyadic wins the tested worst cases, but $[0,3)$ needs 2 / 1 / 1 pieces. The [independent interior-cut enumeration](../../../examples/atlas/interval_cover.rs) checks the optimum at stops 7, 11 and 13. Run `cargo test --locked --offline --features experimental --example atlas aligned_interval_covers_at_unknown_stop -- --nocapture`.
 
+#### When is an enclosing report worth reading?
+
+**At stop 8, a signed retrieval of the dyadic interval $[1,7)$
+costs $\min(4,c+2)$**, where $c$ is the fee for the full $[0,8)$
+report and every other read costs one. Both arms have the same bank:
+widths and acquisition work do not change. The disjoint cover uses
+four reports of widths 1, 2, 2 and 1. Alternatively, read $[0,8)$,
+then subtract the sealed units $[0,1)$ and $[7,8)$.
+
+View a sealed total as an edge from its earlier to its later prefix
+boundary. A reverse traversal subtracts the report. The sum along
+any path telescopes; minimum nonnegative retrieval fee is a shortest
+path, breaking fee ties here by fewer reads. Without the wide edge,
+the halves meet only at boundary 4 and each target endpoint is two
+edges from it. With the wide edge, at least one read at each target
+endpoint is still needed. At $c=2$ three signed reads tie the fee
+of four disjoint reads; above it the four-piece control wins.
+
+At stop 7, the wide report and far-right unit are not sealed. The
+same four disjoint reports still answer the query. At stop 8, a host
+forbidding reports outside the query also forces the four-report
+answer. Filter time and permission **before** path selection;
+arithmetic gives no authority to fetch a report. These are additive
+model fees and retrieval counts, not acquisition, storage or latency.
+
+The [signed-tape replay](../../../examples/atlas/signed_retrieval.rs)
+checks direct cell sums and exhaustively enumerates simple walks for
+every query on the generated bank, varying stop, deadline, fee and
+authorization. Raw cells are only an acquisition input and a
+referee, not a fallback report.
+
+```sh
+cargo test --locked --offline --features experimental --example atlas signed_retrieval -- --nocapture
+```
+
 #### Can several reports share one failure?
 
 **Count sources across a separating cut, not reports along separate

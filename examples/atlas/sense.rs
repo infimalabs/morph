@@ -14,6 +14,10 @@ mod interval_cover;
 mod report_compatibility;
 
 #[cfg(test)]
+#[path = "signed_retrieval.rs"]
+mod signed_retrieval;
+
+#[cfg(test)]
 #[path = "source_faults.rs"]
 mod source_faults;
 
