@@ -95,7 +95,8 @@ impl Pool {
     // The scorer can substitute a target without changing the control's clock.
     fn tick(&mut self, load: &Load, trial: Option<usize>) -> (Option<Signal>, usize) {
         let t = self.now;
-        let rate = load.rates[t];
+        // A drain past the common horizon gets no more allowance.
+        let rate = load.rates.get(t).copied().unwrap_or(0);
         let row = &mut self.row;
         let mut delivered = None;
         if t != 0 && t.is_multiple_of(WINDOW) {

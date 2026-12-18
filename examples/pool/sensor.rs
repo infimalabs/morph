@@ -1,6 +1,9 @@
 //! What, if anything, can distinguish the profitable one-worker trials?
 use super::{Arm, Call, Load, Pool, WINDOW, Worker};
 
+#[path = "tune.rs"]
+pub(crate) mod tune;
+
 const ISSUE: usize = 3 * WINDOW;
 const DEADLINE: usize = ISSUE + 2;
 const END: usize = DEADLINE + 2;

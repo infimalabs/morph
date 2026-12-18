@@ -146,7 +146,7 @@ paid_read: --calibration --queue
 phase_read: --episodes --trace
 pisot_neighbors: --collisions --handoff --handoff-fibers --links --recorded --sliding
 plastic_selector: --drifting
-pool: bursts
+pool: --tune bursts
 progressive_palette: --held-out --recorded
 pump_entry: --alias-cost --battery --calibration --closure --composite-laws --coupled-clocks --encounter --family --golden-clock --histories --leaf-weight --locks --memory --mirror --octonion --probes --rank-budget --return-gain --springs --switching
 quantity_return: --centered --future
