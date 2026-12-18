@@ -44,11 +44,11 @@ struct Bill {
     bytes_written: u64,
 }
 
-fn invalid(message: &'static str) -> io::Error {
+pub(super) fn invalid(message: &'static str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, message)
 }
 
-fn number(text: &str) -> io::Result<u64> {
+pub(super) fn number(text: &str) -> io::Result<u64> {
     text.parse()
         .map_err(|_| invalid("expected an unsigned byte count"))
 }

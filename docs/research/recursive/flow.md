@@ -174,6 +174,40 @@ read. The [range replay](../../../examples/flow/range_tests.rs)
 compares complete bytes and the next address against a concatenated
 slice: `cargo test --locked --offline --example flow file_range`.
 
+## Resume the same bytes after repacking
+
+`flow --repack [CUT [FILE]]` writes two actual layouts of a short binary
+log in a scratch directory. It consumes the old prefix through `CUT`,
+retires the old chunks but keeps their manifest, then emits only the
+verified suffix on stdout. With no arguments it cuts inside a four-byte
+UTF-8 sequence in a ten-byte fixture that also contains NUL and `ff`.
+`FILE` supplies any binary payload up to one MiB, including an empty
+file. Both layouts keep empty chunks and use different boundaries.
+
+A chunk-local cursor pins the stream's SHA-256 and the source layout
+revision. It uses `Partition::rank` on that manifest, then
+`Partition::locate` on the new manifest. EOF is a separate cursor case,
+not an offset inside the final chunk. A stale revision or a lost source
+manifest cannot recover a local byte address. The manifest must be the
+trusted record for that revision; the fixture does not authenticate
+the publisher or pin concurrent writers. A same-length rewrite with
+the old digest is refused by checking the ordered chunk contents.
+
+The absolute cursor pins the same stream digest and just the next
+logical offset. It avoids both address mappings and the old manifest
+read. At the default cut the local cursor reads 53 cursor bytes and two
+manifests (152 bytes), the absolute cursor 40 cursor bytes and one
+manifest (80 bytes). Both verify all ten bytes of the target, open
+five chunks, seek zero times and return seven payload bytes from the
+validated buffer. Neither scheme makes the full identity check free.
+Prefer an absolute cursor when nobody needs the local address; keep
+the source manifest when that is the address the producer publishes.
+These are format bytes and file operations, not device timings.
+
+`cargo test --locked --offline --example flow repack` compares every
+prefix-plus-suffix with the independent literal byte slice, including
+empty input, EOF, chunk boundaries and an equal-length rewrite.
+
 ## Fetch overlapping byte ranges once
 
 `flow --batch-range FIXED PER_BYTE LIMIT REQUESTS PERMITTED OUT_DIR FILE...`

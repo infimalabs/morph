@@ -8,6 +8,8 @@ mod bytes;
 mod pulses;
 #[path = "flow/range.rs"]
 mod range;
+#[path = "flow/repack.rs"]
+mod repack;
 #[path = "support/snapshot.rs"]
 pub mod snapshot;
 #[path = "flow/topology.rs"]
@@ -111,6 +113,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     if file == "--flush-range" {
         return Ok(range::batch::run_flush(args)?);
+    }
+    if file == "--repack" {
+        return Ok(repack::run(args)?);
     }
     if args.next().is_some() {
         return Err("usage: flow [FILE]".into());
