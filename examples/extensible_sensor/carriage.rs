@@ -3,6 +3,8 @@ use morph::paid_read::price_read;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
+#[path = "route.rs"]
+pub(super) mod route;
 #[path = "schedule.rs"]
 pub(super) mod schedule;
 
