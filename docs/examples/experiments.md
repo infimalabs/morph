@@ -142,7 +142,7 @@ occupancy: --audit --audit-receipts --fetch
 ordered_lookup: --adaptive-fences --endpoints held trained
 ordered_readers: --residual
 oriented_shells: --handoff --order then
-paid_read: --calibration --queue
+paid_read: --calibration --effort --queue
 phase_read: --episodes --trace
 pisot_neighbors: --collisions --handoff --handoff-fibers --links --recorded --sliding
 plastic_selector: --drifting
