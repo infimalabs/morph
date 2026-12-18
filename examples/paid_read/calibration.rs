@@ -1,5 +1,8 @@
 use morph::paid_read::{ReadValue, price_read};
 
+#[path = "drift.rs"]
+pub(super) mod drift;
+
 type Point = [i32; 2];
 const DEADLINE: u64 = 4;
 const PILOT_DOMAIN: u64 = 1;

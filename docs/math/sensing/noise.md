@@ -64,3 +64,39 @@ decision in place. This price is for the stated joint reply table, not
 a gain estimate or a device result.
 
 Run `cargo run --locked --offline --features experimental --example paid_read -- --calibration`.
+
+### When is it worth changing the pilot schedule?
+
+Run `cargo run --locked --offline --features experimental --example paid_read -- --drift`.
+The [replay](../../../examples/paid_read/drift.rs) keeps the same received
+scene while reflecting the chart and reversing the physical turn together.
+The scene alone cannot reveal either change. The exposure number pairs
+marks, not regimes. Only a matching bundle by tick 4 certifies this frame.
+Without a purchase the host risks its last certified turn, initially
+counterclockwise. A late purchase instead tells it to hold.
+
+The host quotes both signs equally, with three timely replies per late
+one for either sign. Expected saving before fees is 1½, so an attempt
+at price 1 clears that test. This is a planning assumption, not a
+conditional frequency for a particular schedule. Frame numbers start
+at zero. The instrument closes on frame 4 of every eight; an attempt
+on frame 2 of every four arrives one tick late. Each run permits nine
+attempts in all. A change of period, including starting from off, costs 1.
+One unit of credit input per frame at share $1/p$ requests a bundle every
+$p$ frames from opening bits zero. Carry the remainder across changes;
+a request denied by the instrument or cap lapses, without a fee or refund.
+
+Compare keeping the initial guess, a fixed period trained on a separate
+16 ordinary frames, and the same period shortened to one after a settled
+wrong turn. Two settled correct purchases clear the alarm. Independent
+truth for even and odd actions arrives three and one frames later,
+respectively, before that frame's decision. Bill the original action once,
+even when the answer arrives after the last frame. Restart needs the
+outstanding actions, cached guess, alarm, schedule, remaining permissions
+and credit, not just the count of marks.
+
+On a steady chart keeping the guess costs nothing. On the reflection
+and return, the fixed schedule waits seven wrong turns at each change;
+the alarm cuts that to two. It also pays for two expired purchases.
+This compares schedules for the same deadlines and prices, not a guarantee
+that a change will persist until the next receipt.
