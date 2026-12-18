@@ -136,9 +136,6 @@ fn main() -> Result<(), Box<dyn Error>> {
     if args.next_if(|arg| arg == "--voltage").is_some() {
         return voltage::run(args);
     }
-    if args.next_if(|arg| arg == "--voltage-link").is_some() {
-        return voltage::link::run(args);
-    }
     if args.next_if(|arg| arg == "--plastic").is_some() {
         return plastic::run(args);
     }

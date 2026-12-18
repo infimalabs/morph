@@ -178,3 +178,35 @@ that miss the deadline do not improve the result.
 Run `cargo test --locked --offline --example refine crop` for tight tiny
 bounds, the equal-summary patch witness, and stale, wrong-address and
 late refinement controls.
+
+### When can a paid tile answer another crop?
+
+`refine --crop series` sends the common summary before any crop is released.
+The receiver may reuse a validated tile of the same capture for eight turns
+from its arrival, excluding the expiry turn. Reuse never extends that clock
+and still requires the later query's tile permission. A reply arriving after
+one cutoff still costs bytes; it may answer a later permitted crop before
+expiry. A stale reply, denied release, or tile the source never retained
+cannot. The retaining and forgetful arms have the same expiry; the latter
+also drops access across query IDs.
+
+The replay compares those arms to prepublishing the explicitly authorized
+tile bank and to requesting each raw row-major crop. All use the same
+half-duplex link: 64 stuffed bytes per turn, each frame starting on a fresh
+turn. The bill includes addresses, stamps, escapes and frame terminators,
+and counts late traffic through drain. The tiny four-tile witness has a
+two-read hindsight certificate that the widest-first rule finds in three;
+the first wide reading is truthful but cannot decide the threshold. For a
+single one-pixel crop the direct request and reply are cheaper than the
+summary alone.
+
+```sh
+cargo run --locked --offline --example refine -- --crop series
+cargo run --locked --offline --example refine -- --crop series queries.txt < image.gray
+```
+
+Each `queries.txt` row is `ID RELEASE X Y WIDTH HEIGHT LIMIT DEADLINE RIGHTS`.
+Windows must be ordered and disjoint except for shared endpoints. In caller
+mode the producer retains and preauthorizes the whole capture; the per-row
+mask still limits what evidence can be used for that crop. The built-in tape
+has a smaller prepublication grant.

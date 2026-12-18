@@ -2,9 +2,6 @@
 use morph::credit::{Credit, Share};
 use std::collections::VecDeque;
 
-#[cfg(test)]
-#[path = "dispatch_paired.rs"]
-mod paired;
 #[path = "dispatch_replay.rs"]
 mod replay;
 #[cfg(test)]
@@ -145,22 +142,12 @@ impl Desk {
         self.lanes[usize::from(a == 0)].pop_front()
     }
 
-    fn receive(&mut self, now: usize) -> Option<Job> {
-        let (_, job) = self.receiver[now % ACK]?;
-        self.accept(now, job.id)
-    }
-
-    fn send(&mut self, now: usize, urgent_b: Option<bool>) -> Option<Job> {
-        let job = self.grant(urgent_b);
-        self.receiver[now % ACK] = job.map(|job| (now + ACK, job));
-        job
-    }
-
     fn step(&mut self, now: usize, arrivals: &[Job], cancel: Option<usize>) -> Events {
-        let mut events = Events {
-            accepted: self.receive(now),
-            ..Events::default()
-        };
+        let mut events = Events::default();
+        let slot = now % ACK;
+        if let Some((_, job)) = self.receiver[slot] {
+            events.accepted = self.accept(now, job.id);
+        }
         for &job in arrivals {
             self.lanes[job.lane].push_back(job);
         }
@@ -187,7 +174,8 @@ impl Desk {
                 }
             }
         }
-        events.sent = self.send(now, usable.map(|reply| reply.b_first));
+        events.sent = self.grant(usable.map(|reply| reply.b_first));
+        self.receiver[slot] = events.sent.map(|job| (now + ACK, job));
         events
     }
 }

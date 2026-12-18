@@ -123,14 +123,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         [mode, path] if mode == "--queue" => queue::cli(Some(path))?,
         [mode] if mode == "--joint-queue" => joint::cli(None)?,
         [mode, path] if mode == "--joint-queue" => joint::cli(Some(path))?,
-        [mode, rest @ ..] if mode == "--paired-audit" => joint::paired::cli(rest)?,
         [mode] if mode == "--shared-queue" => shared::run(),
         [mode] if mode == "--effort" => queue::effort::run(None)?,
         [mode, tape] if mode == "--effort" => queue::effort::run(Some(tape))?,
         _ => {
             return Err(concat!(
                 "usage: paid_read [--queue [FILE|-] | --joint-queue [FILE|-]",
-                " | --paired-audit [CAP FILE|-]",
                 " | --dispatch | --shared-queue | --effort [TAPE] | --audit | --audit-cadence",
                 " | --calibration | --drift | --headroom | --stamped",
                 " | --carousel EPOCH CHUTES jump|slide|home TICKS GAP+|- ...]"

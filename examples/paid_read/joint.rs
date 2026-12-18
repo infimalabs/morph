@@ -12,10 +12,6 @@ use std::{
 
 #[path = "joint_input.rs"]
 mod input;
-#[path = "joint_margins.rs"]
-mod margins;
-#[path = "paired.rs"]
-pub(super) mod paired;
 #[cfg(test)]
 #[path = "joint_tests.rs"]
 mod tests;
@@ -330,11 +326,7 @@ fn run(text: &str, out: &mut impl Write) -> Result<u128, Box<dyn Error>> {
 pub(super) fn cli(path: Option<&str>) -> Result<(), Box<dyn Error>> {
     let mut out = io::stdout().lock();
     match path {
-        None => {
-            input::demo(&mut out)?;
-            margins::demo(&mut out)?;
-            Ok(())
-        }
+        None => input::demo(&mut out),
         Some("-") => run(&io::read_to_string(io::stdin())?, &mut out).map(|_| ()),
         Some(file) => run(&std::fs::read_to_string(file)?, &mut out).map(|_| ()),
     }

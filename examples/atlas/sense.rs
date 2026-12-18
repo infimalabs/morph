@@ -14,10 +14,6 @@ mod interval_cover;
 mod report_compatibility;
 
 #[cfg(test)]
-#[path = "report_adaptive.rs"]
-mod report_adaptive;
-
-#[cfg(test)]
 #[path = "report_faults.rs"]
 mod report_faults;
 

@@ -134,41 +134,6 @@ Adding one count to **every** sample gives identical relative bytes but
 raises each absolute mean by one count. `cargo test --locked --offline
 --example recouple voltage::` checks all phases against direct row sums.
 
-### When should the receiver request an absolute level?
-
-Run `cargo run --locked --offline --example recouple -- --voltage-link`.
-For the [recorded slice above](#compare-two-voltage-windows-after-the-sender-closes),
-append `8 -2500 "$dir/Grid_volt_3ph_2025-10-08.csv"`.
-The [replay](../../../examples/recouple/voltage_link.rs) commits a packet
-before learning whether an absolute query will follow. The opening and
-return compare each contrast numerator with −300, inclusively. At tick
-100 the receiver can also be asked whether each B sum is at least 110.
-All three comparisons use the same denominator $20\cdot100000$ in volts.
-Generated V1 meets both thresholds exactly. Subtracting one count from
-every reading reverses the absolute answer without changing any relative
-byte.
-
-The link serves one encoded byte per tick, starting behind a two-byte
-background payload of escape and end markers. It uses the budget
-example's [framing](../../../examples/budget/framing.rs), one FIFO frame
-per packet, not competing scheduling policies. Both directions share the
-link. Each frame adds an ID, two offset bytes and a terminator, plus
-stuffing. The generated epoch 126 itself needs escaping. `late` counts
-wire bytes served past each packet's first deadline, `after_return` those
-past tick 200, and `drained` includes idle ticks. A missing verdict means
-no timely evidence, not a negative answer.
-
-With contrast alone the 60-byte opening beats 69 bytes of moments.
-Keeping a separate 33-byte addressed B packet at the source preserves
-an option, not an absolute reading at the receiver. Exercising it adds
-a 21-byte stamped request and that reply before framing. On the generated
-input this succeeds by tick 190 but not 135; upfront moments meet both
-deadlines for fewer transmitted bytes once the request is needed. Raw
-samples are still draining at the return. The model assumes immutable
-windows and trusted stamps, not a fault detector or a calibrated link rate.
-Check permission, stale addresses, duplicates, equality and the last
-usable byte with `cargo test --locked --offline --example recouple voltage_link`.
-
 ## How much of the total must travel?
 
 For three or more leaves with **unrestricted integer sums**, keep $S\bmod (W/g)$, where $W$ is the total mass and $g$ the gcd of the leaf masses $w_i$. These $W/g$ labels are necessary and sufficient to recover the details in every ordered regrouping. The label depends only on the total; the receiver knows the masses, starting tree and exact details. This is not a bound on codes chosen *after* inspecting the details. One or two leaves admit no rotation, so need no label. Recovering absolute sums still requires the full total.

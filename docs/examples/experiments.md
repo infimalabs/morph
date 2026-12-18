@@ -171,7 +171,7 @@ occupancy: --audit --audit-receipts --fetch
 ordered_lookup: --adaptive-fences --endpoints held trained
 ordered_readers: --residual
 oriented_shells: --handoff --order then
-paid_read: --audit --audit-cadence --calibration --carousel --dispatch --drift --effort --headroom --joint-queue --paired-audit --queue --shared-queue --stamped
+paid_read: --audit --audit-cadence --calibration --carousel --dispatch --drift --effort --headroom --joint-queue --queue --shared-queue --stamped
 phase_read: --episodes --trace
 pisot_neighbors: --collisions --handoff --handoff-fibers --links --recorded --sliding
 plastic_selector: --drifting --packets read send
@@ -181,8 +181,8 @@ pump_entry: --alias-cost --battery --calibration --closure --composite-laws --co
 quantity_return: --centered --future
 readiness: --blocks --echo --first --gap-boundaries --hold-echo --hold-panel --hold-warned --records --scales --warned doze-slack-cross doze-slack-ladder doze-slack-law golden plastic reset
 realign: --adaptive --adaptive-grants --charges --law --len --order --seeds --specialized
-recouple: --guard --phase-cover --plastic --refine --staged-phase --voltage --voltage-link contrast first mean moments read relative samples send
-refine: --crop --locate --patterns --priced --raw all ask demo encode tile
+recouple: --guard --phase-cover --plastic --refine --staged-phase --voltage contrast first mean moments read relative samples send
+refine: --crop --locate --patterns --priced --raw all ask demo encode series tile
 relay: --decode --encode golden plastic
 restraint: --directional --picked --soaked --soaked-pairs --time-sizing
 salem_exchange: --closure --folds --kept-warp --mediant --native-write --planar-return --reply --schottky --screw --shares
