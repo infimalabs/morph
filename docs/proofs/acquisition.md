@@ -61,6 +61,54 @@ desk from its retained journal without inspecting the queue again.
 The last 16 audits for the same coarse report and tap are a calibration
 window, not proof that unobserved outcomes cannot occur.
 
+### When does a first read buy access to a useful second read?
+
+Run `cargo run --quiet --locked --offline --features experimental --example paid_read -- --joint-queue`.
+The desk sees the number of queued jobs. An age port can return the
+position of the old job, and the priority port the position of the urgent
+job, or either can report an empty field. Review iff a job is both.
+On the four equally weighted two-job snapshots with one of each, stopping
+or taking the best single-read policy costs **4** in expectation at mistake
+loss 8. A single position does not change those odds. Two unit-fee reads
+cost **2** and settle the action. On a branch where the age field is
+empty the desk skips the second purchase; if the full plan ties the
+cost of stopping, it holds. If the host permits the direct question, the
+desk can pay for the eligible-job scan instead.
+
+The second request starts only after the first reply, on the same
+deadline. An attempt is billed even if nothing usable arrives. The
+example holds each port's on-time rate at one half but changes whether
+they arrive together or on disjoint snapshots. Buying is cheaper when
+they arrive together (expected bill 3½), but not when knowing one arrived
+means the other cannot. A short deadline can rule out both joint plans.
+Old-epoch receipts do not contribute field values. The replay reports
+the best-priced action separately from whether the fresh evidence
+settles it; uncertainty is not itself a no-review recommendation.
+A receipt outside the calibrated reply support leaves no priced action;
+the demo bills that withheld decision at the mistake loss.
+
+Pass `--joint-queue FILE` or `--joint-queue -` to supply snapshots:
+
+```text
+desk NAME EPOCH WAIT AGE_FEE PRIORITY_FEE DIRECT_FEE|-
+train MASS AGE_LAG PRIORITY_LAG DIRECT_LAG SUBMITTED:urgent|normal ...
+run ID AGE_LAG PRIORITY_LAG DIRECT_LAG SUBMITTED:urgent|normal ...
+```
+
+List training snapshots before that desk's runs. A lag is a positive
+delay after issue, `-` for missing, or `DELAY@SAMPLED_EPOCH` for an
+explicit stamp. With no explicit stamp the port describes the desk
+epoch. List jobs in stable position order, at most one old and one urgent.
+The support for a quote includes only training snapshots with the same
+public count, weighted by their integer masses. This is a held snapshot
+replay, not a claim that real delivery outcomes are independent or that
+the calibration remains valid after the queue changes.
+
+`cargo test --locked --offline --features experimental --example paid_read joint::`
+compares the plan against literal enumeration of contingent policies.
+One-step quotations are valid at the last purchase, not a sound pruning
+rule for a first read that changes which second purchase pays.
+
 ### When should the desk inspect more often?
 
 **A quarter-rate patrol can discover a burst that a silent desk cannot.**
