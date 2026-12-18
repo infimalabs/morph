@@ -2,6 +2,9 @@
 use super::{EPOCH, MENU, SOURCE, bins, readings};
 
 #[cfg(test)]
+#[path = "meter_release_certificate.rs"]
+mod certificate;
+#[cfg(test)]
 #[path = "meter_disclosure_tests.rs"]
 mod disclosure_tests;
 #[cfg(test)]

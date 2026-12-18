@@ -608,6 +608,58 @@ threshold transcripts over small ordered supports:
 cargo test --locked --offline --features experimental --example session meter_release_late
 ```
 
+#### Can a timely private bit replace a membership table?
+
+**After an acknowledged high reply to `sum ≥ z`, the second
+cut `sum ≥ z+1` is safe exactly when \(z\) is absent.** Keep two
+unchanged sentinels on each exterior flank. On high, the second cut
+separates the singleton \(\{z\}\), if present, from the upper flank.
+On an acknowledged low reply the answer to the second cut is
+already “no”; there is no need to send it or read membership. In
+particular, \(\{0,1,3,4\}\) and \(\{0,1,2,3,4\}\) have the same two
+outer totals on each side. Actual sum 3 gives the same first high
+reply at \(z=2\), but the former permits the second cut and the latter
+does not. An exact issuer must learn which case holds, not ask if
+the hidden actual sum equals \(z\).
+
+The [private service tape](../../examples/session/meter_release_certificate.rs)
+books membership unconditionally, even when the issuer already knows a
+first result it has not acknowledged publicly. The observer sees service
+traffic and its timing, but not the reply payload. No second action
+depends on the first result before public acknowledgment. The service
+reports a property of the entire support; every allowed actual sum
+under that fixed support and public schedule receives the same private
+answer. This protects ambiguity of the **actual sum**, not secrecy
+of which sums belong to the support.
+
+At the last issue, a complete matching reply counts, including one
+arriving at that tick. Silence, truncation, a different cut or query,
+and late delivery do not certify absence. A publicly certified
+retraction can invalidate a reply even when the requested bit did
+not change: its support revision no longer matches. In the replay
+the retraction happens first when it shares a tick with source
+sealing. The original stale reply is charged, not used. A fresh
+reply on the new support can still authorize the second cut.
+
+The first result is public on turn 4 and the last issue is turn 5.
+The request at turn 1 can return at turn 5; the same four-turn
+service requested at public acknowledgment returns at turn 8 and
+changes nothing. Retaining membership takes four messages through the
+issued second answer, versus six for the staged bit and two for hold.
+A prebooked low branch uses four messages and does not issue a second
+query. With the same early booking rights, a service authorized to
+decide admission on **hypothetical high** can send that decision
+directly for the same two private messages as membership. The staged
+bit does not beat that service or the retained table on message
+cost; it permits release without the table where the narrower
+membership service is available. These are message counts from a
+fixed schedule, including unused or late traffic. There is no new
+wire format or restart behavior in the replay.
+
+```sh
+cargo test --locked --offline --features experimental --example session meter_release_certificate
+```
+
 ## Can a warm checkpoint accept a newly legal command?
 
 **The old checkpoint cannot supply information it omitted.** In the
