@@ -140,6 +140,65 @@ prefix. Both fit: either the tail is full or the prefix sum is two.
 These are reachable banks with the same opening reading, proving the
 bound even when later probes depend on earlier replies.
 
+## Does raising the dial raise service?
+
+**A fitted line can point the wrong way.** At 64 active slots, service
+70 calls for fewer slots under $70+(N-64)$ and more under $70-(N-64)$.
+Neither the service error nor the last command distinguishes them.
+
+```sh
+cargo run --locked --offline --example governor -- --polarity 70:1:14 70:-1:24 70:1:22
+cargo test --locked --offline --example governor polarity::
+```
+
+Give one `service-at-64:gain:ticks` per comparison window. The host
+announces a new epoch, not what changed. Only the simulator sees the
+stationary affine plant in each window. Use centers 64–80, gains
+−1, 0 or 1 (center at least 66 for −1), and 1–240 ticks. The meter
+adds one at tick 1 modulo 6, subtracts one at 4 and otherwise reports
+true service. The controller knows a bound of one, not the disturbance.
+
+For the [signed rule](../../../examples/governor/polarity.rs), put each
+service band at the **rounded active total**, not the dial address.
+`through_bands` checks that a line fits. At one total disjoint bands
+exclude a function even if a vertical line fits. Otherwise a horizontal
+line fits exactly when all bands intersect. If it does, abstain. If
+not, every feasible line has the same strict slope sign: the feasible
+set of slopes and intercepts is convex. This certifies a direction
+under the model, not a gain magnitude or a reason for a change.
+Unmarked changes of load or response can imitate either sign.
+
+Allow one trial per epoch outside the dead zone: up a notch, or down
+from the cap. An order after tick $t$ first affects service at $t+1$;
+the one-tick meter delivers that reading at $t+2$. Compare the reading
+that prompted the last move with the newest timely post-effect reading.
+If inconclusive, wait. Otherwise feed the existing notched rule the log
+error for a positive slope and its negative for a negative one. At ticks
+0 and 2 of this example both plants would have given 70 at the original
+setting. Instead the trial buys a reading at 67 slots: 73 or 67. The
+bands separate, so at tick 3 the two commands go opposite ways.
+
+All arms share a priced commissioning run: exact readings at addresses
+`0 -1 -2 -1 0` with center 70 and gain one, drained before tick zero.
+The fixed rule walks toward the best measured address. Hold stays at
+zero. Neither needs later reads. Compare also the original wait-for-effect
+rule and the same trial with the sign of the raw difference instead of
+the band test. No arm may move more than one notch per tick. Count one
+per unserved or excess unit, one per requested reading and two per
+move, including trials. Useful service stops at 64 per tick. Recovery
+is the first offset of a suffix of at least three ticks within three
+units of goal. The last tick drains the meter without issuing orders.
+
+On the three windows above, certification beats holding **during the
+reversal** (126 versus 144), not across the tape. The raw difference
+recovers in six ticks there, the certified rule in ten. Including setup,
+the fixed rule costs 343, raw differences 360, holding 392, certification
+450 and waiting with the wrong sign 1,140. Directional evidence alone
+does not pay for delayed corrections.
+
+Try `64:1:12` and `70:0:12`: holding avoids the read bill on the quiet
+plant and the trial bill when the dial has no effect.
+
 ## Which feedback earned its keep?
 
 Target: 64 units of useful service per tick. Before tick 40 each active slot serves one unit; afterward each serves 0.60. Each controller sees only $e_t=\log(64/\mathrm{service}_t)+\eta_t$ after the stated delay, with the same reproducible disturbance $\eta_t=0.025\sin(0.71t)+0.012\sin(1.77t)$. It does not see the efficiency change or future measurements. All arms start at 64 slots, stay in [16,128], share the same branch map, and may change the requested level by at most a factor $2^{1/16}$ or its reciprocal per tick.

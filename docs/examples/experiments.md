@@ -128,7 +128,7 @@ flux: --adaptive-reserves --adjacent-menus --allowance --allowance-fixtures --be
 follow: --fixed --soaked
 forget: --adaptive
 frame_rulers: --block-identity --checkpoint --connector --coupling --cover --demix --diffraction --e6 --e8 --electrode --impulse-structure --interval --phase-ports --port-error --prefix-counts --recover --spacing --split-clock --three-ports parent plastic salem
-governor: --relays
+governor: --polarity --relays
 grant_ticks: --receipts
 harmonic_read: --tone-prism
 intersect_views: --late
