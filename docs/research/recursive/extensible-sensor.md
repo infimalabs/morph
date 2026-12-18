@@ -122,6 +122,43 @@ These are example inputs and wire bytes, not estimates of a deployed sensor.
 checks the fee boundary against all contingent action maps and checks
 timely, late, expired and mismatched receipts against the held sample.
 
+## When should the archive retain the offset?
+
+Run `cargo run --locked --offline --example extensible_sensor -- --tune-archive`.
+The [replay](../../../examples/extensible_sensor/archive_tune.rs) decides
+how much of the **next** position to retain. Each capture writes a four-byte
+header (two-byte source slot, format epoch, depth) and either a five-bit band
+address or that address plus an eight-bit offset. The payload rounds to one
+or two bytes respectively. An ambiguous current alarm can ask for the
+held sample's offset: the three-byte request names its slot and epoch;
+the four-byte reply adds its offset. Later archive requests have no
+permission to reopen the source.
+
+The same capture and delivery schedule drives all policies. A new window
+alarm and exact archive requests arrive without warning, then the original
+band query returns. Each archive lookup reads the row captured two ticks
+earlier at the retained and authorized depth; a format change neither
+rewrites it nor invalidates a pending reply for its original slot and
+epoch. A stale or late reply cannot settle the current alarm; silence is
+not a zero offset. The independent literal scorer charges both unavailable
+and wrong answers. Late bytes and probe fees stay with the phase that
+issued the request even when they settle during the next phase or drain.
+
+Compare held band depth, fixed depth selected on a disjoint training
+tape, and a one-request depth step. Two other policies use the same
+bounded pressure from delivered archive requests and misses. One
+uses a review period selected on the training tape; the other shortens
+the period after a depth switch and lengthens it on an unchanged review.
+No future request or unbought reply goes into either policy. The
+phase-constant hindsight arm sees the phase boundaries and is not an
+online competitor. The replay prints byte, probe, review, switch and
+decision-loss bills per phase. With these prices, changing the review
+clock saves 35 overall on the changed tape (663 versus 698) but costs
+36 more in the transition (390 versus 354). Trained fixed fine depth
+costs 468 on that tape and beats every causal tuning arm. On the quiet
+tape, holding costs 360 versus 384 for the adaptive clock, with no
+missed answers under either policy.
+
 [Development criterion](../../program.md#when-to-keep-a-primitive) · [Regroup stored integer readings without reopening the sensors](integer-recoupling.md) · [When a second physical observation is necessary](coupling.md#can-two-averages-replace-the-contrast)
 
 ## Buy a reading about where the carriage will be
