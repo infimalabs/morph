@@ -16,6 +16,7 @@ mod harm;
 mod host;
 mod kernel;
 mod local;
+mod report_bank;
 mod sense;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -450,13 +451,18 @@ fn main() -> Result<(), String> {
     let Some(arg) = args.next() else {
         return check();
     };
+    if arg == "--report-bank" && args.len() == 0 {
+        report_bank::demo();
+        return Ok(());
+    }
     let id = if arg == "--card" {
-        args.next().ok_or("usage: atlas [--card] ID")?
+        args.next()
+            .ok_or("usage: atlas [[--card] ID | --report-bank]")?
     } else {
         arg
     };
     if args.next().is_some() {
-        return Err("usage: atlas [--card] ID".into());
+        return Err("usage: atlas [[--card] ID | --report-bank]".into());
     }
     standalone(&id)
 }

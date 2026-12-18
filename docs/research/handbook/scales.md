@@ -149,6 +149,45 @@ referee, not a fallback report.
 cargo test --locked --offline --features experimental --example atlas signed_retrieval -- --nocapture
 ```
 
+#### What is the cheapest bank that can correct one replacement?
+
+**Buy three edge-disjoint signed paths together**, not the three cheapest
+paths in succession. This is for a fixed simultaneous purchase with additive
+fees, known seal and delivery times, independently replaceable acquisitions,
+and unrestricted unknown integer cells. Filter by permission, seal, epoch
+and deadline before optimizing. Contract fixed cells, subtract their known
+contribution from each receipt, and restore it on the answer. A fixed-cell
+loop gives no information about the remaining query.
+
+Every separating cut needs three acquisitions, by the
+[replacement bound](#how-many-independent-reports-correct-a-damaged-interval).
+The unit-capacity min-cost flow sends three units from one query boundary to
+the other. Give each acquisition two opposite directed arcs, each priced
+$(\text{fee},1)$ in lexicographic order. Using both directions of one receipt
+cancels one unit at each endpoint, preserving conservation and delivered flow
+while strictly reducing the packet count at equal or lower fee. The same
+argument removes cycles. Thus an integral optimum decomposes into three paths
+sharing no acquisition. Conversely, any feasible bank has three such paths
+by the unit-capacity cut bound; buying just those paths costs no more than the
+bank. Residual cancellation lets a later augmentation undo an earlier choice.
+At most one of the three signed path sums is wrong, so the middle value
+recovers the query. A refetched receipt is still one position; grouped source
+failures need the [distinct-source bound](#can-several-reports-share-one-failure)
+instead.
+
+The [Atlas replay](../../../examples/atlas/report_bank.rs) buys five packets
+for fee 10; freezing each shortest path before the next costs the same fee
+but six packets. Denying one receipt raises the optimum to fee 11. Denying
+the trusted direct read leaves no cheaper trusted fallback: when allowed it
+answers for fee 8 and one packet, and when fewer than three independent paths
+remain the buyer holds. The tests enumerate subsets and cuts on the original
+boundaries, and check corrected totals against literal cell sums.
+
+```sh
+cargo run --locked --offline --features experimental --example atlas -- --report-bank
+cargo test --locked --offline --features experimental --example atlas report_bank
+```
+
 #### Can several reports share one failure?
 
 **Count sources across a separating cut, not reports along separate
