@@ -65,6 +65,10 @@ fn report(label: &str, load: &Load) {
 
 fn main() -> Result<(), Box<dyn Error>> {
     let mut paths: Vec<_> = std::env::args_os().skip(1).collect();
+    if paths.as_slice() == ["--coupled"] {
+        plant::coupled::demo();
+        return Ok(());
+    }
     if paths.first().is_some_and(|arg| arg == "--tune") {
         return plant::sensor::tune::cli::run(&paths[1..]);
     }

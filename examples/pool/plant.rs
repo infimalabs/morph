@@ -1,6 +1,8 @@
 use super::control::{Arm, Control, MAX, Signal, WINDOW};
 use std::collections::VecDeque;
 
+#[path = "coupled.rs"]
+pub(super) mod coupled;
 #[path = "sensor.rs"]
 pub(super) mod sensor;
 
@@ -94,6 +96,14 @@ impl Pool {
 
     // The scorer can substitute a target without changing the control's clock.
     fn tick(&mut self, load: &Load, trial: Option<usize>) -> (Option<Signal>, usize) {
+        let result = self.prepare(load, trial);
+        self.dispatch(load, load.calls[self.issued..].iter().copied());
+        result
+    }
+
+    // Settle before clipping the live set. Dispatch sees exactly the
+    // remaining ready workers and the post-refill bank.
+    fn prepare(&mut self, load: &Load, trial: Option<usize>) -> (Option<Signal>, usize) {
         let t = self.now;
         // A drain past the common horizon gets no more allowance.
         let rate = load.rates.get(t).copied().unwrap_or(0);
@@ -156,8 +166,15 @@ impl Pool {
         let waste = rate - added;
         self.window.waste += waste;
         row.waste += waste;
+        (delivered, target)
+    }
+
+    fn dispatch(&mut self, load: &Load, calls: impl Iterator<Item = Call>) {
+        let mut calls = calls.peekable();
+        let row = &mut self.row;
+        let t = self.now;
         for worker in &mut self.workers {
-            let Some(call) = load.calls.get(self.issued) else {
+            let Some(call) = calls.peek() else {
                 break;
             };
             if call.released > t {
@@ -180,6 +197,7 @@ impl Pool {
                 end: t + call.duration,
                 cost: call.cost,
             };
+            calls.next();
         }
         row.busy = self.issued - row.completed;
         assert!(self.reserved <= row.bank && row.bank <= load.burst);
@@ -193,15 +211,14 @@ impl Pool {
                 .filter(|w| matches!(w, Worker::Busy { .. }));
             assert_eq!(busy.count(), row.busy, "busy worker lost");
             assert_eq!(
-                live,
+                self.live,
                 self.workers
                     .iter()
                     .filter(|w| !matches!(w, Worker::Off))
                     .count()
             );
-            assert!((1..=MAX).contains(&live));
+            assert!((1..=MAX).contains(&self.live));
         }
         self.now += 1;
-        (delivered, target)
     }
 }

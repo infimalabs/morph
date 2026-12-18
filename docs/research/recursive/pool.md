@@ -198,3 +198,49 @@ zero marginal capacity.
 
 Replay the restarts and bills with
 `cargo test --locked --offline --example pool worker_tune`.
+
+## Can both controls spend the same slot?
+
+Run `cargo run --locked --offline --example pool -- --coupled` and
+`cargo test --locked --offline --example pool coupled::`. The
+[dispatcher](../../../examples/pool/coupled.rs) sizes one pool, then
+splits **ready, funded starts**, never the requested worker count.
+It starts with two workers, caps at four, warms for two ticks and holds
+two allowance units per active call against a bank of eight. Completion
+returns the hold and charges actual cost before refill. A busy slot
+cannot be withdrawn. Refused jobs never enter the two FIFO queues.
+
+The host chooses both review clocks. At tick $t$ the reading is from
+$t-2$ only, not the backlog or the price of a running job. Every four
+ticks, Size uses AddOne on that tick's spill and funding waits. Every
+two ticks, Split weights each branch by one plus its admissions in the
+reading. Those admissions are lower bounds on demand. With two branches
+and at least two starts, reserve one for each; divide the rest by the
+integer weighted boundary, ties to even. An empty branch can strand its
+share while the other waits. A lone configured branch gets all starts.
+
+Fixed uses two workers and equal weights. Both changes the controls
+independently. Gated gives sizing priority and waits for a delivered
+report of installation without warm-up, or of an admission under a new
+split, before another change. Neither proves that the change helped.
+Reactive grows on full nonempty service without funding waits and
+shrinks otherwise, giving the busier branch double weight on a strict
+lead. It receives no earlier readings. The offset run puts split
+reviews on odd ticks instead of even ones.
+
+The synthetic reversal moves releases from A to B and back in eight-tick
+legs. Quiet, stopped refill and one-branch controls use the same clocks.
+After cutoff, freeze headcount, stop refills and give starts to the oldest
+eligible heads until only permanently unfunded jobs remain. Count those
+as misses too; worst wait is for jobs that started. Reject runs without a
+timely finish on **each** eligible branch, regardless of average cost.
+The [ledger](../../../examples/pool/coupled_score.rs) charges one per
+review, weight change, live tick, busy tick, funding wait and release
+(including final release), three per worker start, actual spending and
+32 per missed deadline. Deadlines include the sixth tick after release.
+
+The interaction is the change in loss from adding Split with Size minus
+that change without Size. It is a paired diagnostic, not permission to
+deploy an unsafe arm. On the quiet tape there is no deadline gain to buy:
+even a correct review adds cost. These finite replays establish neither
+stability nor a universal choice of clocks.
