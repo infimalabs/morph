@@ -4,6 +4,9 @@
 mod family;
 #[path = "branch_capacity/fill.rs"]
 mod fill;
+#[cfg(feature = "experimental-grants")]
+#[path = "branch_capacity/resize.rs"]
+mod resize;
 use fill::fill;
 use morph::partition::Partition;
 use std::array;
@@ -94,9 +97,21 @@ fn show(
     }
 }
 
-fn main() -> Result<(), &'static str> {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
     let arg = args.next();
+    if arg.as_deref() == Some("--resize") {
+        let file = args.next();
+        if args.next().is_some() {
+            return Err("expected at most one resize trace file".into());
+        }
+        #[cfg(feature = "experimental-grants")]
+        return resize::run(file.as_deref().map(std::path::Path::new)).map_err(Into::into);
+        #[cfg(not(feature = "experimental-grants"))]
+        let _ = file;
+        #[cfg(not(feature = "experimental-grants"))]
+        return Err("--resize requires --features experimental-grants".into());
+    }
     if arg.as_deref() == Some("--families") && args.next().is_none() {
         family::run();
         return Ok(());
@@ -107,7 +122,7 @@ fn main() -> Result<(), &'static str> {
         .parse()
         .map_err(|_| "expected integer capacity")?;
     if args.next().is_some() {
-        return Err("expected at most one capacity for the second snapshot");
+        return Err("expected at most one capacity for the second snapshot".into());
     }
     let prior = [8, 8, 4];
     let first = show(
