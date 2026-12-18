@@ -1,0 +1,230 @@
+use super::{replay::*, *};
+
+fn read_case(text: &str) -> Case {
+    input::read(text).unwrap().pop().unwrap()
+}
+
+fn literal_ports(case: &Case, jobs: &Snapshot, order: Order, bill: &mut Bill) -> (u64, [bool; 2]) {
+    let clock = case.desk.clock;
+    let mut used = 0;
+    let mut delivered = [false; 2];
+    for (p, receipt) in order.slots.into_iter().enumerate() {
+        let tried = if p == 0 {
+            order.plan != Plan::Skip
+        } else {
+            order.plan == Plan::Pair || (order.plan == Plan::Ask && delivered[0])
+        };
+        assert_eq!(receipt.is_some(), tried);
+        let Some(receipt) = receipt else { continue };
+        used += 1;
+        let issued = clock.epoch + p as Tick;
+        let raw = jobs.ports[p].map(|(lag, stamp)| (issued + lag, stamp));
+        let due = if p == 0 {
+            clock.epoch + 1
+        } else {
+            clock.deadline
+        };
+        delivered[p] = raw.is_some_and(|(at, stamp)| at <= due && stamp == clock.epoch);
+        let answer = if p == 0 {
+            jobs.jobs
+                .iter()
+                .position(|job| clock.epoch - job.submitted >= 4)
+        } else {
+            jobs.jobs.iter().position(|job| job.urgent)
+        };
+        let expected = match raw {
+            None => ResultAtCut::Missing,
+            Some((at, _)) if at > due => ResultAtCut::Late,
+            Some((_, stamp)) if stamp != clock.epoch => ResultAtCut::Stale,
+            Some(_) => ResultAtCut::Fresh(Mark::Slot(answer)),
+        };
+        assert_eq!(
+            receipt,
+            Receipt {
+                id: order.id,
+                tap: [Tap::Age, Tap::Priority][p],
+                issue: issued,
+                arrival: raw.map(|(at, _)| at),
+                result: expected
+            }
+        );
+        bill.arrivals += usize::from(raw.is_some());
+        bill.late += usize::from(matches!(expected, ResultAtCut::Late));
+        bill.fees += u128::from(case.desk.fees[p].unwrap());
+    }
+    (used, delivered)
+}
+
+fn literal(case: &Case, attempts: &[(Plan, Order)], cap: u64, rule: Rule) -> Bill {
+    let mut balance = 0;
+    let mut left = cap;
+    let mut bill = Bill::default();
+    let mut label_ticks = BTreeMap::new();
+    let mut window = BTreeMap::new();
+    let mut ask = matches!(rule, Rule::Trained | Rule::Patrol | Rule::Causal);
+    let clock = case.desk.clock;
+    for (index, ((_, jobs), &(want, actual))) in case.trials.iter().zip(attempts).enumerate() {
+        let id = index + 1;
+        if let Some(labels) = label_ticks.remove(&id) {
+            for (key, slots) in labels {
+                window.insert(key, slots);
+                bill.reviews += 1;
+            }
+        }
+        let reserved = match want {
+            Plan::Skip => 0,
+            Plan::Age => 1,
+            _ => 2,
+        };
+        let block = (index / 8) % 4;
+        let polling = [block * 2, block * 2 + 1].contains(&(index % 8));
+        if rule == Rule::Causal && !polling && jobs.jobs.len() == 2 {
+            if window.len() >= 4 {
+                let value: i32 = window
+                    .values()
+                    .rev()
+                    .take(4)
+                    .map(|&(a, b)| 4 * i32::from(a && b) - i32::from(a))
+                    .sum();
+                let next = value > 4;
+                bill.switches += u128::from(next != ask);
+                ask = next;
+            }
+            assert_eq!(want, if ask { Plan::Ask } else { Plan::Skip });
+        }
+        balance += if index.is_multiple_of(2) { 2 } else { 1 };
+        let plan = if (jobs.jobs.len() == 2) && reserved <= left.min(balance) {
+            want
+        } else {
+            Plan::Skip
+        };
+        assert_eq!((actual.id, actual.plan), (id, plan));
+        let (used, delivered) = literal_ports(case, jobs, actual, &mut bill);
+        balance -= used;
+        left -= used;
+        bill.attempts += used;
+        let good = jobs
+            .jobs
+            .iter()
+            .any(|j| j.urgent && clock.epoch - j.submitted >= 4);
+        let action = delivered[0] && delivered[1] && good;
+        assert_eq!(actual.review(), action);
+        bill.mistakes += u64::from(action != good);
+        if plan == Plan::Pair {
+            let due = id + if index.is_multiple_of(2) { 3 } else { 1 };
+            label_ticks
+                .entry(due)
+                .or_insert_with(Vec::new)
+                .push((id, (delivered[0], delivered[1])));
+        }
+    }
+    bill.drain_audits = label_ticks.values().map(Vec::len).sum();
+    bill.reviews += bill.drain_audits as u128;
+    bill
+}
+
+#[test]
+fn paired_tune_uses_only_settled_issued_pairs_through_drain() -> Result<(), Box<dyn Error>> {
+    for tape in [Tape::Change, Tape::Quiet, Tape::Shuffled] {
+        let case = read_case(&fixture(tape));
+        let mut costs = Vec::new();
+        for rule in RULES {
+            let mut ledger = Vec::new();
+            let bill = play(&case, CAP, rule, &mut io::sink(), |want, order| {
+                ledger.push((want, order))
+            })?;
+            assert_eq!(
+                bill,
+                literal(&case, &ledger, CAP, rule),
+                "{tape:?} {rule:?}"
+            );
+            if matches!(tape, Tape::Change) && rule == Rule::Causal {
+                let plan = |range: std::ops::Range<usize>, expected| {
+                    ledger[range].iter().any(|&(want, _)| want == expected)
+                };
+                assert!(plan(0..32, Plan::Ask));
+                assert!(plan(48..64, Plan::Skip));
+                assert!(plan(80..96, Plan::Ask));
+                assert!(bill.switches >= 2);
+                assert_eq!(bill.drain_audits, 2);
+            }
+            costs.push(bill.total());
+        }
+        if matches!(tape, Tape::Quiet) {
+            assert!(costs[Rule::Trained as usize] < costs[Rule::Causal as usize]);
+        }
+        if matches!(tape, Tape::Change | Tape::Shuffled) {
+            assert!(costs[Rule::Hold as usize] < costs[Rule::Causal as usize]);
+        }
+        println!("{tape:?} totals {costs:?}");
+    }
+    Ok(())
+}
+
+#[test]
+fn paired_tune_restarts_mid_issue_and_accepts_each_late_label_once() {
+    let case = read_case(&fixture(Tape::Change));
+    let clock = case.desk.clock;
+    let mut live = Tuner::new(5, clock.epoch, true);
+    assert_eq!(live.meter.open(Plan::Pair), Plan::Pair);
+    let jobs = &case.trials[0].1;
+    let age = read(jobs, clock, 1, Tap::Age, clock.epoch);
+    let priority = read(jobs, clock, 1, Tap::Priority, clock.epoch + 1);
+    live.meter.accept(age, 1);
+    let mut resumed = live.clone();
+    resumed.meter.accept(age, 1);
+    live.meter.accept(priority, 1);
+    resumed.meter.accept(priority, 1);
+    let closed = live.close();
+    assert_eq!(closed, resumed.close());
+    let older = closed.1.unwrap();
+    for desk in [&mut live, &mut resumed] {
+        assert_eq!(desk.meter.open(Plan::Skip), Plan::Skip);
+        assert_eq!(desk.close().1, None);
+        assert_eq!(desk.meter.open(Plan::Pair), Plan::Pair);
+        issue(desk, &case, &case.trials[1].1, [1, 1]);
+        let (_, later) = desk.close();
+        let later = later.unwrap();
+        assert!(!desk.settle(Audit {
+            epoch: clock.epoch - 1,
+            ..later
+        }));
+        assert!(desk.settle(later));
+        assert!(desk.settle(older));
+        assert!(!desk.settle(later));
+        assert!(!desk.settle(Audit { id: 2, ..older }));
+    }
+    assert_eq!(live, resumed);
+    assert_eq!((live.meter.fees, live.reviews), (4, 2));
+    assert_eq!(live.choose(Rule::Causal, 1, [1, 1]), Plan::Skip);
+    assert_eq!(resumed.choose(Rule::Causal, 2, [1, 1]), Plan::Ask);
+    assert_eq!(resumed.meter.open(Plan::Ask), Plan::Skip); // one funded slot remains
+}
+
+#[test]
+fn paired_tune_charges_equality_and_abstains_outside_count() -> Result<(), Box<dyn Error>> {
+    assert!(!profitable(8, 4, 3, [1, 1]));
+    assert!(profitable(8, 4, 4, [1, 1]));
+    assert!(!profitable(8, 4, 4, [1, 2]));
+    let outside = read_case("desk test 20 2 1 1 -\nrun unlike 1 1 - 16:urgent");
+    let bill = play(
+        &outside,
+        CAP,
+        Rule::Causal,
+        &mut io::sink(),
+        |want, order| {
+            assert_eq!(
+                (want, order.plan, order.slots),
+                (Plan::Skip, Plan::Skip, [None; 2])
+            );
+        },
+    )?;
+    assert_eq!(
+        bill,
+        Bill {
+            mistakes: 1,
+            ..Bill::default()
+        }
+    );
+    Ok(())
+}

@@ -264,6 +264,52 @@ over the respective eight snapshots; skipping costs 32 on either.
 Check the two streams, reservations and restart with
 `cargo test --locked --offline --features experimental --example paid_read paired_`.
 
+#### Can settled pairs change the next order?
+
+Run `cargo run --locked --offline --features experimental --example paid_read -- --paired-audit tune`.
+For caller input append `FILE` or `-`; use the same joint format with
+a two-tick deadline, both inspection fees and no direct port. `train`
+rows are already acquired paired receipts from a separate prefix;
+`run` IDs name held snapshots and do not select policies. The priced
+family has two jobs, exactly one old and one urgent, uniform
+placements, known half-rate marginals at the specified issue times,
+and no relation between job placement and timely delivery. The desk
+refuses a different public count; it cannot certify the other family
+conditions from unopened fields.
+
+One port finishing on time half the time does not make a second
+purchase valuable. With unit fees the same marginals support a gain
+of half a unit at joint rate \(1/2\) and a loss of one at rate zero.
+Above joint rate \(3/8\), contingency beats stopping under this
+model. An independence plug-in prices rate \(1/4\), so it skips a
+profitable synchronized pair. The learner instead uses the last four
+**settled pairs, ordered by issue**, not the last four requests.
+It buys two scheduled audit opportunities per eight requests only
+while the marginal quote by itself is undecided. Those attempts
+reserve both slots and remain paid even if one times out. An
+unissued priority inspection produces no label.
+
+The replay compares no read, age alone, the prefix-trained order,
+fixed patrol, and causal retuning, with marginal-only and independence
+controls. The test profiles keep or change the hidden pairing and
+permute the same exposures to separate ordering from marginals.
+Read fees, a processing charge per accepted audit, a fee per changed
+order, and literal missed decisions all count. Outstanding probe
+arrivals and audit redeliveries are accounted for, but cannot change a
+closed verdict. Carried credit, the hard attempt cap, reserved
+second slots and pending audit IDs survive a restart. This is a
+priced comparison on held jobs, not a bound on future gain. If rates
+stay stable, paying to refresh a good fixed order can lose; an
+observed reversal does not make the next one predictable.
+
+At the example's cap of 132 attempts over 96 snapshots, the
+hold/change/return replay spends 100 attempts with retuning rather than
+131 with the trained order, but its four switches and 22 processed
+audits leave a bill of 406 versus 403. No read wins at 384. On the
+unchanged profile, the trained order wins at 339 versus 358 for
+retuning. Lower read count is not lower cost. Check the independent
+issue and job ledger with `cargo test --locked --offline --features experimental --example paid_read paired_tune`.
+
 ### When can requests share one field read?
 
 **Add the savings of separate decisions, not of claims on the same

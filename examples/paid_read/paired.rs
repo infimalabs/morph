@@ -204,3 +204,5 @@ pub(crate) use replay::cli;
 #[cfg(test)]
 #[path = "paired_tests.rs"]
 mod tests;
+#[path = "paired_tune.rs"]
+mod tune;
