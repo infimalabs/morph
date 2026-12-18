@@ -2,6 +2,9 @@
 
 use std::ops::RangeInclusive;
 
+#[path = "probe_price_levels.rs"]
+mod probe_price_levels;
+
 type Row = (i32, RangeInclusive<i32>);
 type Site = (i32, u32);
 
