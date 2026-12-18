@@ -10,6 +10,8 @@ mod menu;
 #[cfg(test)]
 #[path = "carousel_tests.rs"]
 mod tests;
+#[path = "carousel_two.rs"]
+mod two_scan;
 
 pub(super) type Support = (u128, u128); // Live ranks, then those still clean.
 
@@ -131,6 +133,7 @@ pub(super) fn cli(args: &[String]) -> Result<(), &'static str> {
         match mode.as_str() {
             "menu" => return menu::run(rest),
             "late-half" => return handoff::cli(rest),
+            "two-scan" => return two_scan::cli(rest),
             _ => {}
         }
     }

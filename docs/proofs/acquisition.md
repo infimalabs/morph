@@ -1547,6 +1547,92 @@ At ten per byte they are 198 versus 200. The full rank record needs
 eleven reads **before** handoff; the other needs nine before and at
 most one after. The cheaper arm is useful only if its slots are legal.
 
+#### When do five opening histories block a two-scan route?
+
+With two half-window scans left, a stationary rank on an even ring,
+and at most one remaining false reply per opening, **five opening
+histories can be necessary and always suffice to certify failure in
+the mixed case below.** The target is chute A or B, and the terminal
+command for that chute is legal at every head. All remaining openings
+that can lie require A; at least one such opening and one spent B are
+present. A spent opening has no lie left. This compares one common
+causal policy, not a separate policy for each pair of openings.
+
+If an unspent A and a spent B have the same truthful first reply,
+the A can copy the B's last reply. The first half must therefore
+separate every such pair. Orient its two replies so the half contains
+the B openings and excludes the unspent A openings. The A-side reply
+is decisive. On the B-side, an unspent A could have lied and must now
+reply truthfully. Orient the second half in the same way. Both halves
+must contain every B and every antipode of an unspent A; their
+intersection must exclude every spent A. These conditions are also
+sufficient. Actual starts and physical reply polarities remain part of
+the command and of the host's legal second-start menu.
+
+To bound a certificate, first require the B-oriented starting half
+to cover the common cluster of B ranks and unspent A antipodes. If
+there is no such start, fix one B rank and order the half starts that
+cover it. Each other point keeps a prefix or suffix of that interval;
+at most two more points force emptiness. Retain an unspent A as well
+if none was used. If a half does cover the cluster, unwrap the cluster
+in that half. Its two extremes fix exactly the admissible starts:
+any half containing both must traverse the short arc between them.
+Preserve one opening of a missing role if needed; at most three
+openings retain the full admissible interval and both roles.
+
+For a spent A, at least one of the two selected starts must exclude
+it. This requires that the smaller start lie in a prefix or the
+larger in a suffix of the same interval. An empty exclusion already
+certifies failure. Otherwise keep just the tightest prefix and
+tightest suffix. At most two more openings then preserve precisely
+the allowed pairs. This proves the five bound even for fixed
+start-dependent motion and acquisition rights on the two probes:
+removing the other openings must not change those rights. Two
+opposite unspent openings need only a pair to prove failure: they
+can match a two-reply transcript with one lie each. With all faults
+spent the first reply may require a different follow-up on each
+branch; that case is not the mixed-case five theorem.
+
+On 12 ranks, take B at 0 and 2, unspent A at 7, spent A at 3 and 11.
+The B-oriented starts must be in 9, 10, 11, 0 in that circular order,
+and excluding both spent A openings forces 9 and 0. Forbidding this
+pair of lift classes makes the full support fail; every single deletion
+works. With the head at 2, the unrestricted physical route 3 then 0
+needs four motion edges, and each single deletion needs at most
+three. Restrict to the B-oriented physical starts and four no longer
+suffice. Require a return to 2 and the route needs at least six motion
+edges: any closed walk through the two lift classes covers their
+separation of three twice. Chute identification alone is not a license
+to route from the wrong head.
+
+With both physical lifts legal, no terminal travel, and one fixed
+toll per scan, price on the quotient ring of half the size. For a fixed
+order, let the first chart start lie in the low band and the second
+in the high band, or exchange the two. At any first start \(s\), choose
+the closest point in the second band, comparing the two circular
+directions. The objective is distance from the head to \(s\) plus
+distance from \(s\) to that band. As \(s\) moves in the first band,
+either distance may switch to the wrap path. Away from the head and
+the ends of the second band, each distance has only downward slope
+breaks (on the integer sites, nonincreasing first differences).
+Their sum takes its minimum at one of those split points or at a
+first-band endpoint. Both physical lifts have identical information,
+so choose a closest physical lift at each step; that attains the
+quotient price. This shortcut cannot delete a missing physical lift,
+an answer-dependent permission, or the travel to an actuator.
+
+```sh
+cargo run --locked --offline --features experimental --example paid_read -- --carousel two-scan
+cargo test --locked --offline --features experimental --example paid_read two_scan
+```
+
+The replay prints a physical route and terminal actions. Its literal
+policy-tree referee walks half-windows and spends lies on actual
+replies; it neither constructs the oriented chart nor uses the
+endpoint price rule. The finite sweep checks those implementations,
+not the certificate proof. A next question is how the obstruction
+changes when the useful actuator moves with the head.
+
 #### How much does one pause save with jumping halves?
 
 **On 128 ranks, 35 reads instead of 192 fixed.** Free-width arcs
