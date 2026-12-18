@@ -80,6 +80,60 @@ Here $u,x$ are the translated sums of $AB,A$. All other details, including desce
 
 For example, `(((AB)C)D)` reaches `(A(B(CD)))` in two rotations through `((AB)(CD))` or in three through `((A(BC))D)` and `(A((BC)D))`.
 
+## Compare two voltage windows after the sender closes
+
+Send one frame of simultaneous V1, V2, V3 readings at 10 µs intervals.
+The [sender](../../../examples/recouple/voltage.rs) groups each channel
+into consecutive blocks A, B, C, D of 28, 20, 10, 6 rows. The receiver
+asks for **mean B minus mean C**, not an absolute voltage or a fault
+classification. If B and C denote sums in counts, the answer in volts
+is $(B-2C)/(20\cdot100000)$.
+
+```sh
+cargo build --locked --offline --example recouple
+v=target/debug/examples/recouple
+for kind in relative moments samples; do
+  "$v" --voltage send "$kind" 7 -32 > target/window.bin
+  for query in contrast mean first; do
+    "$v" --voltage read "$query" 7 -32 < target/window.bin
+  done
+done
+```
+
+Without a file, row $i$ is generated from $t=i-32$ as
+$(t,3-t^2,7(t\mathbin{\%}5)+2t)$ counts, using signed remainder.
+For a measured slice use [Pierre Haessig's grid voltages](https://github.com/pierre-haessig/grid-voltage)
+([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), converted
+to 100,000 counts/V and summed by window. Set `dir` with the
+[verified Rennes recipe](../../../README.md#recorded-inputs). Pick a
+fresh epoch, here 8. Tick −2500 is −0.02500 seconds.
+
+```sh
+"$v" --voltage send relative 8 -2500 "$dir/Grid_volt_3ph_2025-10-08.csv" > target/window.bin
+"$v" --voltage read contrast 8 -2500 < target/window.bin
+```
+
+| Packet | Bytes | Contrast | Absolute B mean | First sample |
+|---|---:|---|---|---|
+| Three details and one phase byte per channel | 60 | yes | no | no |
+| Four sums per channel | 69 | yes | yes | no |
+| All 64 samples per channel | 789 | yes | yes | yes |
+
+All include the eight bytes `V1,V2,V3`, eight-byte epoch, four-byte
+first tick and one-byte format. Values other than phase are signed
+32-bit words; multibyte fields are little-endian. Use an arm only when
+its transmitted values fit. These are fixed layouts, not a measured
+compression rate. The host binds epoch and tick to the same immutable
+window; the reader rejects a mismatched address or incomplete frame.
+
+Rotate `((AB)(CD))` to `(A(B(CD)))` then `(A((BC)D))`. At the
+representative total $S\bmod32$ recover the BC sum and its left child
+B; compute $3B-2(BC)$, not just the rounded detail. Adding 32 to the
+total translates B by 10 and C by 5, leaving the numerator unchanged.
+Adding one count to **every** sample gives identical relative bytes but
+raises each absolute mean by one count. `cargo test --locked --offline
+--example recouple voltage::` checks all phases against direct row sums.
+
 ## How much of the total must travel?
 
 For three or more leaves with **unrestricted integer sums**, keep $S\bmod (W/g)$, where $W$ is the total mass and $g$ the gcd of the leaf masses $w_i$. These $W/g$ labels are necessary and sufficient to recover the details in every ordered regrouping. The label depends only on the total; the receiver knows the masses, starting tree and exact details. This is not a bound on codes chosen *after* inspecting the details. One or two leaves admit no rotation, so need no label. Recovering absolute sums still requires the full total.
