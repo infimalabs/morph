@@ -456,6 +456,94 @@ assumed serial link with enough time to carry them.
 cargo test --locked --offline --features experimental --example atlas phase_purchase
 ```
 
+#### Which first wave spends the fault budget best?
+
+**For two signs, staggered orders match the fully sequential
+minimum \(3t+2\) in two waves.** At \(t=3\), four complete vectors
+can need 12 receipts, but a staggered opening guarantees 11.
+These counts use \(2t+1\) distinct sources supplying each of \(d\)
+independent signs once, with up to \(t\) sources free to change any
+of their own replies. For \(d\ge1\), preset orders need \((2t+1)d\);
+fully sequential orders need \((t+1)d+t\).
+
+The preset lower bound flips one coordinate and splices its replies
+across two possible sets of \(t\) bad sources; every other coordinate
+can remain truthful. Sequentially, keep the remaining fault budget
+\(r\). Read a coordinate until a sign occurs \(r+1\) times among distinct
+not-yet-excluded sources. Its value is then certain. Exclude each
+disagreeing source and subtract it once from \(r\).
+If a coordinate excludes \(b\) sources it costs \(r+1+b\), with \(r\)
+measured before those exclusions. Summing gives the claimed upper
+bound. For the lower bound, a clean terminal trace needs at least
+\(t+1\) receipts per coordinate: otherwise the changed sign can hide
+in at most \(t\) domains. Stop on the clean trace just before the last
+coordinate gets its \((t+1)\)st receipt. At least \((t+1)d-1\) orders
+have already been placed. Give that coordinate the opposite sign on its
+next \(t\) receipts and leave all other replies truthful. Both values
+remain possible: one blames the old \(t\) sources, the other the new
+ones. More orders of other coordinates cannot settle this collision.
+The next receipt of the disputed coordinate brings the total to at
+least \((t+1)d+t\). For \(t=1\), two waves already suffice for all
+\(d\): buy two complete vectors. If their products agree, act; otherwise
+read one coordinate they differ on from the third source, which
+must be honest, and use the vector it confirms.
+
+With \(t+1\) complete vectors in the first wave, only vectors seen
+in that wave can still be true. For a candidate \(i\) seen \(c_i\)
+times, the other \(t+1-c_i\) sources are already implicated and
+\(c_i-1\) further sources could be faulty. For each pair \(i,j\)
+with different products, the second order must separate their
+vectors at \(c_i+c_j-1\) distinct fresh sources. A source separates
+the pair if bought on any differing coordinate. Fewer separating
+sources can split their replies between the two remaining budgets;
+enough to exceed the sum must falsify one candidate.
+
+Partial openings change which domains count as fresh. Let \(B_i\)
+contain the sources that already contradict \(i\). For each feasible
+pair of opposite products, count only second-wave separating sources
+**outside** \(B_i\cup B_j\) and require more than
+\((t-|B_i|)+(t-|B_j|)\). In the union a source can reply honestly for
+the candidate that has not yet blamed it. Outside the union, any
+separating source must contradict at least one candidate. Splitting
+those sources between the budgets constructs one common reply when
+the inequality fails, so the check is both necessary and sufficient.
+
+For two coordinates, buy \(x\) from \(t+1\) sources and \(y\) from
+the other \(t\). Let \(v,u\) count the minority \(x,y\) replies.
+If \(v>u\), reversing the \(y\) majority would contradict at least
+\(t-u+v>t\) sources, so \(y\) is settled. Buy \(t-2u\) copies
+of \(x\) from sources that reported the \(y\) majority. Both possible
+\(x\) values together implicate all \(t+1\) initial \(x\) sources
+and twice the \(u\) minority \(y\) sources in their fault budgets,
+leaving a combined budget \(t-1-2u\).
+If \(v\le u\), reversing the \(x\) majority would contradict at least
+\(t+1-v+u>t\) sources. Buy \(t+1-2v\) copies of \(y\) from
+sources that reported the \(x\) majority, exceeding the combined
+remaining budget \(t-2v\). In each case the chosen sources are
+fresh for the disputed sign and outside both forced-bad sets.
+There are enough agreeing sources for the order, and its size
+is at most \(t+1\).
+
+With two coordinates every pair of opposite products differs in
+one coordinate. The [checker](../../../examples/atlas/report_bank/phase_rounds_tests.rs)
+therefore minimizes each second-wave coordinate order separately.
+It enumerates first orders up to source permutation, every feasible
+first reply, and actual subsets of still-eligible sources.
+At \(t=3\) the optimum over 120 shapes is 11. The complete-vector
+opener loses at `00, 00, 10, 01`: each single flip of `00` needs
+two fresh observations on its coordinate, hence four more receipts.
+At \(t=2\) both opening policies guarantee eight; the complete-vector
+reply `00, 10, 01` needs two more receipts. A separate referee
+enumerates literal faulty subsets and delivered suffixes, including
+every staggered first reply for \(0\le t\le3\).
+
+The replay uses the same seven-byte stamp and separate issue turn as
+the five-receipt experiment. A clean staggered path can still need
+its full order; a disputed product can be known through drain but too late to issue
+if a necessary reply misses the cutoff. Identical counts of zeros and
+ones on each coordinate do not determine the product: swapping the
+two \(y\) replies between A and B can change the only legal action.
+
 #### When does adaptive reading lower the worst fee?
 
 **For \(n\ge1\) independently varying cells, unit-fee singleton

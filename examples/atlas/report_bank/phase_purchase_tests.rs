@@ -2,6 +2,9 @@
 use super::*;
 use std::collections::BTreeMap;
 
+#[path = "phase_rounds_tests.rs"]
+mod rounds;
+
 // IDs in source order: xA xB xC yA yB yC. A set bit orders that receipt.
 const X_PAIR: u8 = 0b000011;
 const X_C: u8 = 0b000100;
@@ -134,7 +137,7 @@ impl Run {
             .filter_map(move |r| r.release.filter(|&turn| turn <= by).map(|_| &r.frame))
     }
 
-    fn product(&self, by: u8) -> Option<u8> {
+    fn product(&self, by: u8, faults: u32) -> Option<u8> {
         let mut answers = 0;
         for [x, y] in SIGNS {
             let mut bad = 0_u8;
@@ -146,13 +149,21 @@ impl Run {
                 if frame[6] != [x, y][usize::from(frame[4])] {
                     bad |= 1 << source;
                 }
-                bad.count_ones() <= 1
+                bad.count_ones() <= faults
             });
             if fits {
                 answers |= 1_u8 << (x ^ y);
             }
         }
         (answers.count_ones() == 1).then(|| answers.trailing_zeros() as u8)
+    }
+
+    fn issue_at(&mut self, turn: u8, faults: u32) {
+        self.issued = if turn <= CLOSE {
+            self.product(turn - 1, faults).map(|value| (turn, value))
+        } else {
+            None
+        };
     }
 }
 
@@ -219,11 +230,7 @@ fn purchase(
         Purchase::Trusted => order(&mut run, 1 << PRODUCT, ISSUE),
         Purchase::Hold => {}
     }
-    if output_turn <= CLOSE {
-        run.issued = run
-            .product(output_turn - 1)
-            .map(|value| (output_turn, value));
-    }
+    run.issue_at(output_turn, 1);
     run
 }
 
@@ -264,11 +271,11 @@ fn phase_purchase_preserves_the_output_turn() {
     assert_eq!(erased.issued, None);
     assert_eq!(erased.bill(), (5, 35, 77));
     let missed = purchase(policy, signs, dispute, None, CLOSE + 1);
-    assert_eq!(missed.product(DEADLINE), Some(0));
+    assert_eq!(missed.product(DEADLINE, 1), Some(0));
     assert_eq!(missed.issued, None);
     let drained = purchase(policy, signs, dispute, Some((3, Some(CLOSE + 1))), CLOSE);
     assert_eq!(drained.issued, None);
-    assert_eq!(drained.product(CLOSE + 1), Some(0));
+    assert_eq!(drained.product(CLOSE + 1, 1), Some(0));
     assert_eq!(drained.bill(), erased.bill());
     assert_eq!(
         purchase(Purchase::Hold, signs, dispute, None, CLOSE).bill(),
