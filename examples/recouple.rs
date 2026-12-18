@@ -12,6 +12,8 @@ use std::error::Error;
 
 #[path = "recouple/check.rs"]
 mod check;
+#[path = "recouple/guard.rs"]
+mod guard;
 #[path = "recouple/plastic.rs"]
 mod plastic;
 #[path = "recouple/refinement.rs"]
@@ -144,6 +146,13 @@ fn main() -> Result<(), Box<dyn Error>> {
             return Err("expected no arguments after --staged-phase".into());
         }
         staged_phase::report();
+        return Ok(());
+    }
+    if args.next_if(|arg| arg == "--guard").is_some() {
+        if args.next().is_some() {
+            return Err("expected no arguments after --guard".into());
+        }
+        guard::report();
         return Ok(());
     }
     if args.peek().is_some() {

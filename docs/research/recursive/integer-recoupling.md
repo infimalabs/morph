@@ -219,6 +219,36 @@ first reply gives root 0 in both, while the second gives inner 0 or 1.
 `cargo test --locked --offline --example recouple staged_phase` compares
 all signed phase representatives with direct leaf sums.
 
+### Can a separate receipt repair a damaged detail?
+
+**Two trusted bits correct one replaced detail on a binary support.**
+At total zero with four unit masses, let the old tree be `((AB)(CD))`
+and write its three details in order $(AB|CD,A|B,C|D)=(u,v,w)$.
+Authorize only the eight binary words: the moments
+$(v,u-v,w-u,-w)$ realize them all. Independently keep
+$(u\mathbin{\mathrm{xor}}v,\;u\mathbin{\mathrm{xor}}w)$ with the same
+epoch, masses and tree. Each receipt admits two complementary words.
+They differ in all three coordinates, so at most one is within one
+replacement of the received word, even if the replacement is not
+binary. Regroup that word as usual.
+
+The four words with $u=0$ have distinct regrouped details, and every
+pair can yield a common damaged word by replacing one coordinate in
+each. They need four receipt labels. A trusted copy of the complete
+word instead costs three payload bits and needs no old details.
+Knowing the total alone does not suffice: for three unit masses,
+moments $(0,0,0)$ and $(1,-1,0)$ have total zero and can both deliver
+old details $(AB|C,A|B)=(0,0)$ after one replacement, but their new
+root details are zero and one.
+
+If both records share a failure domain, replacing the received word
+`000` by `010` and the receipt `00` by `10` returns a valid **wrong**
+regrouping. Matching metadata does not provide independent trust.
+Run `cargo run --locked --offline --example recouple -- --guard` for
+both decodes, or `cargo test --locked --offline --example recouple guard`
+to compare all eight words and the replacement classes against direct
+leaf sums. The bit counts exclude stamps and framing.
+
 ### Does one reply tell us how to code a batch?
 
 **No. The same one-record conflicts can cost five or eight labels for
