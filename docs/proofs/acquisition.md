@@ -7,6 +7,30 @@ loss? Neither answer implies the other.
 
 [`morph::paid_read::price_read`](../../src/paid_read.rs) needs no feature. It quotes a read from joint losses **before** acquisition; it neither grants permission nor establishes which replies are possible. The [queue replay](https://github.com/infimalabs/morph/blob/HEAD/examples/paid_read.rs) also uses the experimental support-set reader: run `cargo run --locked --offline --features experimental --example paid_read`. It checks 240 outcomes against all eight reply-to-action maps.
 
+### Is a reference worth more than a copy?
+
+Run `cargo run --locked --offline --features experimental --example paid_read -- --stamped`.
+The primary reads $x+b=1$ for a binary signal $x$ and binary offset $b$.
+Repeating that sum does not decide $x$. A reference reading of $b$
+from the same calibration does; a separate meter can read $x$ directly.
+Match the requested channel, sample, epoch, source and deadline before
+using a reply. A failed attempt still costs its fee.
+
+For this quote only, assign $x=0,1$ weights 2 and 1, each with three
+timely deliveries per timeout. The two possible worlds alone do **not**
+supply those weights. A wrong answer costs 18 and abstaining costs 4.
+Without a read, even guessing zero costs 6 on average. With a reference
+or direct reading, expected loss before fees drops from 4 to 1. Stop
+at a fee of 3; below that, prefer the cheaper available instrument.
+
+That price assumes honest delivery. If a single source can replace any
+of its values, discard each possible bad source in turn and take the
+union of the surviving worlds. The primary, copy and reference share a
+source. They can agree and still leave the signal open. Two independent
+meters agreeing on the bit settle it even then. An empty union signals
+incompatible reports, not permission to act. Replay the support and
+fee checks with `cargo test --locked --offline --features experimental --example paid_read stamped::`.
+
 ### Replay a queue review from job stamps
 
 ```sh

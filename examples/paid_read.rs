@@ -4,6 +4,8 @@ mod calibration;
 mod joint;
 #[path = "paid_read/queue.rs"]
 mod queue;
+#[path = "paid_read/stamped.rs"]
+mod stamped;
 
 use morph::{
     experimental::evidence::{Verdict, decide},
@@ -99,6 +101,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         [] => previews(),
         [mode] if mode == "--calibration" => calibration::demo(),
         [mode] if mode == "--drift" => calibration::drift::demo(),
+        [mode] if mode == "--stamped" => stamped::demo(),
         [mode] if mode == "--queue" => queue::cli(None)?,
         [mode, path] if mode == "--queue" => queue::cli(Some(path))?,
         [mode] if mode == "--joint-queue" => joint::cli(None)?,
@@ -108,7 +111,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         _ => {
             return Err(concat!(
                 "usage: paid_read [--queue [FILE|-] | --joint-queue [FILE|-]",
-                " | --effort [TAPE] | --calibration | --drift]"
+                " | --effort [TAPE] | --calibration | --drift | --stamped]"
             )
             .into());
         }
