@@ -4,6 +4,8 @@
 mod clock_correction;
 #[path = "research_witnesses/cyclic_placement.rs"]
 mod cyclic_placement;
+#[path = "research_witnesses/ordered_convex.rs"]
+mod ordered_convex;
 #[path = "research_witnesses/ordered_trip.rs"]
 mod ordered_trip;
 #[path = "research_witnesses/probe_tariff.rs"]

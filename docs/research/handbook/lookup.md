@@ -89,6 +89,82 @@ each returned policy on every key and tries sites and terminal positions
 independently on each failed subset. Run
 `cargo test --locked --offline --test research_witnesses ordered_trip`.
 
+### When do safe terminal actions need more than pairs?
+
+**With $q$ truthful ordered probes and convex legal actions in
+$\mathbb{R}^m$, failure can require $(m+1)2^q$ histories.** That is also
+an upper bound. Every final branch needs one action in the intersection
+of its histories' sets. Helly's theorem bounds a witness to an empty
+intersection by $m+1$ histories. A complex correction with its conjugate
+forced has two real coordinates, so triples, not pairs, are the general
+bound for one branch. These are continuous actions, not a lattice or a
+nonconvex menu.
+
+With freely chosen cuts, take longest compatible prefixes. If the next
+history makes an intersection empty, at most $m+1$ histories certify
+the need for a cut in their rank span. Those spans are disjoint across
+failed extensions. A policy of depth $q$ has at most $2^q$ terminal
+blocks, and any partition into that many consecutive compatible blocks
+can be implemented by a balanced tree of cuts. If even the greedy
+partition needs more, keep the first $2^q$ certified spans. This
+argument starts with nonempty action sets; an empty set alone witnesses
+failure.
+
+The bound also holds with sparse fixed sites, common line travel and a
+constant nonnegative probe toll, **without terminal travel**. Stop if
+one action works. Otherwise apply the leaf bound at depth zero or if
+there are no affordable first sites. At greater depth scan affordable
+first sites in order using the same left-then-right test as above. A
+failed left child at $g$ supplies at most $(m+1)2^{q-1}$ histories.
+They all still go left at any later first site $h$, and no direct
+action works on them. A winning continuation there would therefore
+have a first informative cut $u\le g$. Prune the forced replies before
+$u$ and shortcut to it from $g$. The inequality above bounds travel,
+and pruning never increases the toll or read count. Thus the child
+witness excludes every later first site. Right witnesses exclude the
+opposite tail. The two adjacent failed tails cover the affordable
+sites; if one failure is at an end, one tail suffices. A subset
+cannot make an unaffordable first site cheaper. No reachable terminal
+region has been added to the convex intersection in this argument.
+
+**Sharpness in every dimension.** For $k=2^q$, order $k$ blocks of
+$m+1$ halfspaces in coordinates $(x,y)$, where $y$ has $m-1$ entries.
+Block $i$ starts with $x\le mi$, followed by the $m$ constraints
+$x+L_j(y)\ge mi+1$ for the forms
+$(L_1,\ldots,L_m)=(y_1,\ldots,y_{m-1},-\sum_j y_j)$.
+Their sum forces $x\ge mi+1$, so every intact block forces its own
+internal cut. The $k$ cuts cannot fit into $k$ leaf blocks.
+Delete one member of block $i$ and cut after the leading halfspace of
+each other block. A normal block between cuts can take $x=mj+1$,
+$y=0$ for the lower constraints of block $j$ and the next cap.
+The merged block around the deletion can take $x=mi+1$, $y=0$ if its
+cap was removed. If a lower constraint was removed, take $x=mi$ and
+assign its missing form $-(m-1)$ and the others $1$. Those values sum
+to zero and are realized by the given forms. The preceding block's
+lower constraints and next cap still hold when present. Thus every
+one-history deletion succeeds at the original depth; for motion,
+post those cuts and allow enough budget for every run of that depth.
+
+The planar family can use **equal-radius disks**. Scale $y$ by
+$3/4$, giving unit inward normals $(-1,0)$ and $(3/5,\pm4/5)$.
+Relax the three bounds by $1/10$ in unit-normal coordinates. An
+intact block still requires $x\le2i+1/10$ and $x\ge2i+5/6$.
+For each relaxed halfspace $n\cdot p\ge b$, place its disk center at
+$(b+R)n$. It stays inside the relaxed halfspace, and contains a
+strict feasible point $p$ whenever
+
+$$R\ge\frac{\|p-bn\|^2}{2(n\cdot p-b)}.$$
+
+Choose one radius above the maximum over the finitely many
+point/constraint pairs used in the deletion argument. Each intact
+triple stays impossible and the same deletion plans still work.
+
+The [referee](../../../tests/research_witnesses/ordered_convex.rs)
+tries affordable sites and both truthful replies without the tail
+argument. For disks it checks centers and pairwise circle intersections,
+not the exhibited deletion points. Run
+`cargo test --locked --offline --test research_witnesses ordered_convex`.
+
 ## How many fences earn their reads?
 
 Run `cargo run --locked --offline --release --example ordered_lookup -- --adaptive-fences`. After each 256-query block, use its served ranks to choose whether to keep the fences, drop one or add one beside a rank quartile, including the extremes. Start empty; keep at most 15 fences, fetch one new key per review, and favor fewer fences on ties. Score the next block without seeing it first.
