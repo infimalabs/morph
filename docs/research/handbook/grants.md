@@ -647,6 +647,36 @@ time with a resize pending in trace events, and completed work units;
 it lists busy and waiting jobs separately. Frozen queries do not issue
 instructions. The trace is a host model, not measured crew throughput.
 
+**Undo ownership without evicting a job.**
+`cargo run --locked --offline --features experimental-grants --example branch_capacity -- --resize --undo`
+saves a named `(0,2)` allocation, shrinks and regrows to `(1,1)`,
+then asks for the saved allocation. Each arm receives the same job
+releases and durations; a completion is due from the actual start in
+that arm. A restart preserves starts and work in flight, but acknowledgments
+must use the new epoch. The example injects an old reply and a duplicate.
+
+At each decision, the busy counts are the effective floors. If either
+saved count is below its floor, wait for a release. Otherwise, for a
+target `(a,b)`, increasing B requires supply `max_A + b`; decreasing B
+requires `locked_A + b`. At the first arrival of B at `b`, A must be
+full or at its floor, respectively. Hold B there and go to total `a+b`
+to finish. If B already has `b`, only `a+b` is needed. The opening,
+intermediate turn if any, and target total must all fit the allowed band.
+These tests are necessary and sufficient **while the locks stay fixed**.
+Recompute before the next command; even a legal start on a borrowed
+slot can pin it and prevent the second leg.
+
+In the replay borrowing needs a peak of four; a cap of three cannot
+replace that peak. Draining before the undo delays admissions without
+altering the source releases. With explicit transfer authority the
+saved owners can be restored at supply two for one transfer, once A's
+job really releases. Reversing `(0,2)` to `(1,1)` at zero locks needs a
+trough of one. The bill separates issues, retirements and transfers
+during undo, ticks at temporary supply, job waits, completed IDs and
+residual work. Equal owners recover neither retired slots nor work
+already performed. The prices and elapsed ticks are replay inputs,
+not estimates for a live crew.
+
 **How long can a nested quota remember a resize?** At depth $d\ge1$
 (forks on the longest path), install every step of the same feasible
 supply cycle. By $\lfloor d/2\rfloor+1$ completed laps, the entire
