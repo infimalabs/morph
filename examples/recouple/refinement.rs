@@ -9,6 +9,13 @@ fn gcd(mut a: i64, mut b: i64) -> i64 {
     a
 }
 
+fn split_order(scale: i64, left: i64) -> i64 {
+    scale / gcd(scale, left)
+}
+
+#[path = "phase_cover.rs"]
+pub(crate) mod phase_cover;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct Coarse {
     stamp: u64,
@@ -58,15 +65,11 @@ impl Coarse {
                 return None;
             }
             *slot = Some(receipt);
-            let common = gcd(scale, a);
-            let order = scale / common;
+            let order = split_order(scale, a);
             needed = needed / gcd(needed, order) * order;
             if let Some(bucket) = receipt.bucket {
-                let width = m / order;
-                let base = (a * coarse[receipt.block]).rem_euclid(m) / width;
-                let k =
-                    (0..order).find(|k| (base + k * (a / common)).rem_euclid(order) == bucket)?;
-                phase = phase.merge(Residue { k, order })?;
+                phase =
+                    phase.merge(receipt.decode_bucket(scale, coarse[receipt.block], bucket)?)?;
             }
         }
         if phase.order != needed {
@@ -116,7 +119,7 @@ impl Split {
         let [a, b] = masses;
         let m = a + b;
         let u = left + right;
-        let order = scale / gcd(scale, a);
+        let order = split_order(scale, a);
         Self {
             stamp,
             block,
@@ -124,6 +127,17 @@ impl Split {
             detail: left - predict(u, a, m),
             bucket: (order > 1).then(|| (a * u).rem_euclid(m) / (m / order)),
         }
+    }
+
+    fn decode_bucket(self, scale: i64, moment: i64, bucket: i64) -> Option<Residue> {
+        let [a, b] = self.masses;
+        let m = a + b;
+        let order = split_order(scale, a);
+        let width = m / order;
+        let base = (a * moment).rem_euclid(m) / width;
+        let step = a / gcd(scale, a);
+        let k = (0..order).find(|k| (base + k * step).rem_euclid(order) == bucket)?;
+        Some(Residue { k, order })
     }
 }
 

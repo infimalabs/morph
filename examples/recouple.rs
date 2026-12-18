@@ -146,6 +146,13 @@ fn main() -> Result<(), Box<dyn Error>> {
         refinement::report();
         return Ok(());
     }
+    if args.next_if(|arg| arg == "--phase-cover").is_some() {
+        if args.next().is_some() {
+            return Err("expected no arguments after --phase-cover".into());
+        }
+        refinement::phase_cover::run();
+        return Ok(());
+    }
     if args.next_if(|arg| arg == "--staged-phase").is_some() {
         if args.next().is_some() {
             return Err("expected no arguments after --staged-phase".into());
