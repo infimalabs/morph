@@ -239,9 +239,11 @@ Distinct $v$ values prevent unintended packet sharing.
 The single cycle needs three labels (it is odd and three suffice), so
 separate optimal coding uses nine label pairs. Packed as a fixed-width
 joint index, five and eight labels both cost three bits versus four
-for nine. Sending both phases identifies all 25 admitted total pairs
-in five bits and is not tied to this support or root query. This counts
-payload bits, not framing, lookup cost or byte savings.
+for nine. Sending both phases instead lets the receiver regroup either
+record arbitrarily. With totals restricted to $1,\dots,5$, a joint
+index for the 25 admitted phase pairs costs five bits. Allow all six
+residues modulo six in each record and the 36 pairs need six bits.
+This counts payload bits, not framing, lookup cost or byte savings.
 
 **When the old packet admits an interval of totals.** At fixed details
 and fixed positive masses, increase the total by one. At a split whose
