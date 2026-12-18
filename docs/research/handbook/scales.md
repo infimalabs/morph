@@ -107,6 +107,68 @@ cycle even after the current split becomes `0 + 2`. Reject the mixed
 epoch before testing any cycles. Arithmetic cannot recover a stamp.
 Run `cargo test --locked --offline --features experimental --example atlas source_faults`.
 
+#### Which cube sums keep small report errors small?
+
+**One corner value and a tree of edge sums recover a binary $d$-cube
+with worst-cell error $d+1$ for unit report errors.** The same $2^d$
+reports in an anchored box bank can amplify those errors by $2^d$.
+Here each delivered sum may have its own bounded additive error. No
+distribution, cancellation in expectation, or independence of physical
+noise sources is assumed.
+
+Index vertices by their sets of one-bits. The anchored bank takes
+$y_S=\sum_{v\subseteq S}x_v$, the tensor product of the one-axis
+map $(x_0,x_1)\mapsto(x_0,x_0+x_1)$. Subtract along each axis to invert
+it. The inverse at $v$ has $2^{|v|}$ entries with signs
+$(-1)^{|v|-|S|}$. For the tree, read $r_0=x_0$ and
+$r_v=x_v+x_{p(v)}$, where $p(v)$ clears one set bit. Read back
+$x_v=r_v-x_{p(v)}$ in increasing vertex order. Its inverse row
+alternates signs on $|v|+1$ reports along the path to the root.
+Both inverses use subtraction without division, so they recover every
+integer or wrapping word exactly in the absence of error.
+
+Adding $(-1)^{|S|}$ to each anchored report and $(-1)^{|v|}$ to each
+tree report attains both row bounds everywhere. Take the all-ones cell
+for the worst case. The banks tie at $d=1$. Any tree of cube edges from
+zero to all ones must have at least $d$ edges, since each changes only
+one bit. Direct cell reads give gain one when every singleton is allowed.
+The anchored bank requires all its specified boxes and touches $3^d$
+cells counted with multiplicity; the tree requires just the corner and
+chosen edges and touches $2^{d+1}-1$; direct reads touch $2^d$. These
+counts are not prices or latency bounds.
+
+If only the zero-corner singleton is allowed, **even extra box reports
+cannot improve $d+1$**. Set $\delta_v=(-1)^{|v|}(1+|v|)$. On the
+allowed singleton the sum is $1$; on every edge it is $\pm1$; on
+boxes with at least two free axes the alternating sum of this affine
+weight is zero. Both $\delta$ and $-\delta$ can produce an all-zero
+received bank with unit report errors, even with exact larger boxes.
+They differ by $2(d+1)$ at all ones. If no singleton is allowed, the
+simpler field $(-1)^{|v|}$ is invisible to every nonsingleton box even
+without error.
+
+Exact invertibility and error gain are separate from whether a report
+word is possible. For example, put unknowns $a,b,c$ at $(0,0),(1,2),(2,1)$
+of a zero-filled $3\times3$ grid. Three rectangles spanning the pairs
+give $(a+b,b+c,c+a)$. Every real report triple has a unique real
+preimage, but an integer preimage requires an even total of the reports:
+each cell is half the sum of its two incident reports minus the third.
+In an even wrapping modulus, adding half the modulus to all three cells
+instead leaves every report unchanged. Neither obstruction applies to
+the two complete cube banks.
+
+The [direct-sum replay](../../../examples/atlas/cube_reports.rs) scans
+cell membership independently of the inverse, checks all monotone parent
+banks through dimension three on basis vectors, and tests signed and
+wrapping cases through dimension five. Run
+`cargo test --locked --offline --features experimental --example atlas cube_reports`.
+[AlphaEvolve](https://arxiv.org/abs/2506.13131) §3.1 provides a comparison:
+it searches for matrix multiplication decompositions and rounds candidate
+coefficients to integers or half-integers to test exactness, rather than
+accepting small numerical reconstruction error. The cube replay uses no
+model; the finite enumeration checks the implementations and the inverse
+and two-field arguments establish the general bounds.
+
 ### Move, divide, or observe
 
 A factor $m$ can move a quantity, $x\mapsto mx$, or specify odds for dividing a fixed budget. With odds 2:1, twelve hours split into eight and four; doubling both amounts preserves odds but doubles the budget. [Scale and undo](../../proofs/ratio.md) compose moves in log coordinates; [split](../../proofs/split.md#proof) normalizes positive odds. Demand, grant and actual spend remain different inputs.
