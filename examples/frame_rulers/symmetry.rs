@@ -691,6 +691,40 @@ fn plastic_chords_cross_the_volume_level() {
     }
 }
 
+#[test]
+fn plastic_sign_is_not_in_the_finite_distances() {
+    // Divide oriented area by Im λ. The three basis wedges in order
+    // (1,λ), (1,λ²), (λ,λ²) are 1, -ρ, 1/ρ. The norm preserves sign
+    // at the real place because the other two factors are conjugates.
+    let turn = |Plastic([a, b, c]), Plastic([d, e, f])| {
+        let last = b * f - c * e;
+        Plastic([a * e - b * d - last, c * d - a * f, last])
+            .norm()
+            .unwrap()
+            .signum()
+    };
+    let one = Plastic([1, 0, 0]);
+    let cube = RHO2.checked_mul(RHO).unwrap();
+    let mut scale = one;
+    for _ in 0..=12 {
+        for (last, signs) in [(RHO2, [1, 1, 1]), (cube, [1, -1, -1])] {
+            let [x, y, z] = [one, RHO, last].map(|p| scale.checked_mul(p).unwrap());
+            let points = [Plastic([0; 3]), x, y, z];
+            for (i, p) in points.iter().enumerate() {
+                for q in &points[..i] {
+                    let gap = Plastic(std::array::from_fn(|j| p.0[j] - q.0[j]));
+                    assert_eq!(gap.norm().unwrap().abs(), 1);
+                }
+            }
+            // Nonzero wedges exclude opposing pairs. Equal signs put
+            // the origin inside the triangle; mixed signs leave it out.
+            assert_eq!([turn(x, y), turn(y, z), turn(z, x)], signs);
+        }
+        scale = scale.checked_mul(RHO).unwrap();
+    }
+    assert_eq!(Plastic([1, 0, 1]).norm(), Some(5));
+}
+
 /// a + bλ + cλ² at λ = re + i·im, as (re, im).
 fn at(Plastic([a, b, c]): Plastic, (re, im): (f64, f64)) -> (f64, f64) {
     let (a, b, c) = (a as f64, b as f64, c as f64);
