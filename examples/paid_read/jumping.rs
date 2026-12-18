@@ -2,6 +2,8 @@
 use super::carousel::{Support, update};
 use std::collections::HashMap;
 
+#[path = "destinations.rs"]
+mod destinations;
 #[path = "routes.rs"]
 mod routes;
 
