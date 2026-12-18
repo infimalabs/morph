@@ -480,6 +480,7 @@ required-features = ["experimental"]
 name = "recouple"
 path = "../examples/recouple.rs"
 required-features = ["std"]
+test = true
 
 [[example]]
 name = "redivide"
