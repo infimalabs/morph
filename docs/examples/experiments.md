@@ -181,7 +181,7 @@ receiver against literal masses and carriage endpoints.
 atlas: --card --report-bank
 blind: --batch --cases --fickle --recommend
 branch_capacity: --families --loan --resize --undo
-budget: alarm files frame-tune serial
+budget: alarm files frame-tune reservations serial
 cell_work: bent flat golden sphere
 check_catalog: --filters --list --locked --no-deps --offline
 classes: --adaptive

@@ -5,6 +5,8 @@ use super::{Rule, Sharing, Zero};
 pub(super) mod alarm;
 #[path = "frame_tune.rs"]
 pub(super) mod frame_tune;
+#[path = "reservations.rs"]
+pub(super) mod reservations;
 
 #[path = "framing.rs"]
 mod framing;

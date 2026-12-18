@@ -534,9 +534,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         Some((mode, [])) if mode == "serial" => return serial::run().map_err(Into::into),
         Some((mode, args)) if mode == "alarm" => return serial::alarm::run(args),
         Some((mode, args)) if mode == "frame-tune" => return serial::frame_tune::run(args),
+        Some((mode, args)) if mode == "reservations" => return serial::reservations::run(args),
         Some(_) => {
             return Err(
-                "usage: budget [serial | files FOLDER... | alarm [PAIRS FILE] | frame-tune [FILE [HISTORY]]]".into(),
+                "usage: budget [serial | files FOLDER... | alarm [PAIRS FILE] | frame-tune [FILE [HISTORY]] | reservations [FILE|-]]".into(),
             );
         }
         None => {}
