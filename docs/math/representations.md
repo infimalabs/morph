@@ -953,93 +953,12 @@ prime-field banks, and checks the modular image by the integer minors
 of the two-read matrix augmented with $25 I$. Run
 `cargo test --locked --offline -p morph --lib native_phase_count`.
 
-#### What does one new legal clock command cost the restart record?
+#### Can a restart record survive a command-menu change?
 
-**In the modulo-four shear, allowing one more edge raises the restart
-record from three to four bits at phase P, and from two to four bits
-at phase Q.** The full snapshot costs six bits at either known phase.
-
-For a finite graph of known phases, let each legal edge \(e:p\to q\)
-apply a total linear map \(M_e\) over \(\mathbb Z/m\) and then read rows
-\(C_e\). Legality must depend only on phase. Start with zero row modules
-at every phase and repeatedly add the spans of \(C_e M_e\) and \(L_q M_e\)
-to \(L_p\). Each round includes the observation rows of one more command
-in a legal continuation, so the finite closure is exactly the span of
-all those rows. Two openings at phase \(p\) have equal future replies
-exactly when their difference is in the annihilator of \(L_p\). Otherwise
-some actual observation row distinguishes them: agreement on all actual
-rows would imply agreement on their span. The pullback condition maps
-the annihilator into the successor annihilator, so a read and a successor
-label are both well-defined without recovering a full state.
-
-For a matrix of integer lifts of generators of \(L_p\), nonzero Smith
-factors \(d_i\) give \(\prod_i m/\gcd(m,d_i)\) distinct image words, hence
-that many continuation classes. The ceiling of the binary logarithm
-is the least fixed-width payload: an exact record cannot merge a
-distinguished pair, and one label per image word suffices. Field rank
-alone does not count residues of a nonunit coefficient.
-
-Here A adds \(2y\) to \(x\), B adds \(z\) to \(y\), and both read the
-updated \(x\). A loops at P; B enters or stays at Q. Before Q admits A,
-the row generators at P are \(x,2y\) and at Q just \(x\). After Q
-admits A to P, both banks generate \(x,2y,2z\): A exposes \(2y\),
-and B followed by A exposes \(2(y+z)\). Those rows are closed under both
-pullbacks. Store \(x\) and the corresponding parity bits, dropping
-unneeded bits on a phase change. The class counts are 8 and 4 before
-admission, 16 at each phase after.
-
-At P, openings \((0,0,0)\) and \((0,0,1)\) shared a label but now give
-`[0,0]` and `[0,2]` on B then A. At Q, \((0,0,0)\) and \((0,1,0)\)
-likewise split on A. No function of the old labels alone can recover
-the new ones. These are permission changes, not arithmetic refusals:
-every permitted update is total. The graph phase is known separately.
-Pairwise distinguishing continuations need not be one legal diagnostic
-policy: if two first choices leave a branching phase permanently and
-read different coordinates, each pair may be separable even though one
-run can read only one coordinate. The payload bound prices neither
-that acquisition nor the cost of executing a command.
-
-The [replay](../../src/polynomial/legal_record_tests.rs) refines literal
-transition tables on all 64 openings per phase and compares the resulting
-partitions and labelled transitions with row closure and packed updates.
-Run `cargo test --locked --offline -p morph --lib legal_record`.
-
-#### Can live diagnosis put the clock back?
-
-**Six fixed ticks recover and restore the current continuation record;
-eight recover it and restore the raw state.** Start at Q with only the
-old \(x\) label, permission to use the expanded A/B menu, and no retained
-parity report. `AAB AAB` and `AAB AABBB` (spaces are not commands) both
-finish at Q. The first A of each pair reports \(x+2y\) and \(x+2(y+z)\)
-respectively, modulo four. Their differences from the opening \(x\)
-give both missing parities. Each AA pair restores \(x\).
-
-For a fixed word, let \(b\) count the preceding Bs at an A. The increment
-read at that A is \(2(y+bz)\); B itself repeats the current \(x\).
-Both even and odd \(b\) must occur to distinguish the parities. Write
-\(a_e,a_o\) for the counts of those As. Universal restoration of \(x\)
-requires \(a_o\) and \(a_e+a_o\) even, so each kind must occur at least
-twice. With \(k\) total Bs, the final \(y\) is \(y+kz\). Restoring its
-parity needs \(k\) positive and even; restoring raw \(y\) needs a
-positive multiple of four. At least four As and two or four Bs are
-therefore necessary, respectively. The words meet those bounds and
-finish with B. This does not bound an adaptive diagnostic policy.
-
-With odd \(z\), the six-tick run leaves \(y\) shifted by two: the next A
-or B gives the same read and successor label, but a later admitted
-direct read of \(y\) distinguishes it. The eight-tick run leaves even
-that read unchanged. Both runs still execute and settle every command
-and receipt; matching an endpoint does not undo external effects. In
-the comparison, a separately authorized same-opening seal ready by the
-deadline costs two fixture units, versus one per live tick. It is
-cheaper when available and does not move the clock. If the full chosen
-tape cannot run legally by the deadline, hold rather than execute a
-non-restoring prefix. The seal is old evidence, not a fresh probe.
-
-The [replay](../../src/polynomial/diagnostic_return_tests.rs) compares
-every fixed word through length eight against literal ticks on all 64
-openings and checks the next commands, direct read and receipt charges.
-Run `cargo test --locked --offline -p morph --lib clock_diagnostic_return`.
+On the [modulo-four clock](recurrences/repair.md#what-does-one-new-legal-clock-command-cost-the-restart-record),
+allowing one more command can split openings the old record merged. A
+partial repair can still run a safe prefix. A live diagnostic that
+restores the new record need not restore the raw state.
 
 ### Does the mounting of one driven component change its neighbor?
 
