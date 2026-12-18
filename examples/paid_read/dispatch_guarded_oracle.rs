@@ -1,0 +1,116 @@
+//! Enumeration control. It prices executable policies, not oracle actions on hidden jobs.
+use super::*;
+
+fn advance(
+    book: &Book,
+    mut h: History,
+    phase: usize,
+    trial: Trial,
+    cap: i64,
+) -> Option<(History, &Window)> {
+    let tape = h.tape[phase];
+    let live = book.get(tape, trial, h.treatment);
+    let baseline = book.get(tape, Trial::Never, h.baseline);
+    for t in 0..END {
+        let spent = live.ticks[t].bill.cost() - baseline.ticks[t].bill.cost();
+        if h.excess + spent > cap {
+            return None;
+        }
+    }
+    h.excess += live.cost() - baseline.cost();
+    h.treatment = live.credit;
+    h.baseline = baseline.credit;
+    Some((h, live))
+}
+
+pub(super) fn best_fixed(book: &Book, rights: [Option<Trial>; PHASES], cap: i64) -> (usize, i64) {
+    let tapes = histories();
+    (0..1 << PHASES)
+        .filter_map(|mask| {
+            let mut objective = 0;
+            for &start in &tapes {
+                let mut h = start;
+                for (i, right) in rights.into_iter().enumerate() {
+                    let trial = if mask & (1 << i) == 0 {
+                        Trial::Never
+                    } else {
+                        right?
+                    };
+                    h = advance(book, h, i, trial, cap)?.0;
+                }
+                objective += h.excess;
+            }
+            Some((objective, mask))
+        })
+        .min()
+        .map(|(cost, mask)| (mask, cost))
+        .expect("hold is always feasible at a nonnegative cap")
+}
+
+fn same_reply(a: &Window, b: &Window) -> bool {
+    (0..END).all(|t| a.ticks[t].observed == b.ticks[t].observed)
+}
+
+fn after_ingress(
+    book: &Book,
+    rights: &[Option<Trial>; PHASES],
+    cap: i64,
+    worlds: &[History],
+    phase: usize,
+) -> Option<i64> {
+    // All worlds in this group have the same visible history and ingress.
+    // Try every legal choice once for the whole group. Distinct observations
+    // permit different next choices, never different choices in this group.
+    [Some(Trial::Never), rights[phase]]
+        .into_iter()
+        .flatten()
+        .filter_map(|trial| {
+            let mut branches: Vec<(&Window, Vec<History>)> = Vec::new();
+            for &start in worlds {
+                let (next, wire) = advance(book, start, phase, trial, cap)?;
+                if let Some((_, branch)) =
+                    branches.iter_mut().find(|(seen, _)| same_reply(seen, wire))
+                {
+                    branch.push(next);
+                } else {
+                    branches.push((wire, vec![next]));
+                }
+            }
+            branches
+                .iter()
+                .map(|(_, next)| before_ingress(book, rights, cap, next, phase + 1))
+                .sum()
+        })
+        .min()
+}
+
+fn before_ingress(
+    book: &Book,
+    rights: &[Option<Trial>; PHASES],
+    cap: i64,
+    worlds: &[History],
+    phase: usize,
+) -> Option<i64> {
+    if phase == PHASES {
+        return Some(worlds.iter().map(|h| h.excess).sum());
+    }
+    [1, 3]
+        .into_iter()
+        .map(|n| {
+            let bucket: Vec<_> = worlds
+                .iter()
+                .copied()
+                .filter(|h| released(h.tape[phase]) == n)
+                .collect();
+            if bucket.is_empty() {
+                Some(0)
+            } else {
+                after_ingress(book, rights, cap, &bucket, phase)
+            }
+        })
+        .sum()
+}
+
+pub(super) fn best_policy(book: &Book, rights: [Option<Trial>; PHASES], cap: i64) -> Option<i64> {
+    before_ingress(book, &rights, cap, &histories(), 0)
+}

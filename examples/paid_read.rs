@@ -116,6 +116,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         [mode] if mode == "--calibration" => calibration::demo(),
         [mode, rest @ ..] if mode == "--carousel" => carousel::cli(rest)?,
         [mode] if mode == "--dispatch" => dispatch::demo(),
+        [mode] if mode == "--guarded-dispatch" => dispatch::guarded()?,
         [mode] if mode == "--drift" => calibration::drift::demo(),
         [mode] if mode == "--headroom" => headroom::demo(),
         [mode] if mode == "--stamped" => stamped::demo(),
@@ -132,6 +133,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "usage: paid_read [--queue [FILE|-] | --joint-queue [FILE|-]",
                 " | --paired-audit [CAP FILE|-]",
                 " | --dispatch | --shared-queue | --effort [TAPE] | --audit | --audit-cadence",
+                " | --guarded-dispatch",
                 " | --calibration | --drift | --headroom | --stamped",
                 " | --carousel EPOCH CHUTES jump|slide|home TICKS GAP+|- ...]"
             )

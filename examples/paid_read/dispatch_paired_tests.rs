@@ -81,10 +81,13 @@ fn wire_receipts(tape: Tape, trial: Trial, wire: &[(usize, Job)], now: usize) ->
 }
 
 fn reference(tape: Tape, trial: Trial) -> [Tick; END] {
+    reference_from(tape, trial, A).0
+}
+
+pub(super) fn reference_from(tape: Tape, trial: Trial, mut favored: usize) -> ([Tick; END], usize) {
     let opening = burst(0, tape.urgent_b);
     let mut waiting = Vec::new();
     let mut wire: Vec<(usize, Job)> = Vec::new();
-    let mut favored = A;
     let ticks = std::array::from_fn(|now| {
         let arrivals = tape.releases(now, &opening);
         waiting.extend_from_slice(arrivals);
@@ -132,7 +135,7 @@ fn reference(tape: Tape, trial: Trial) -> [Tick; END] {
         wire.len(),
         ticks.iter().filter(|t| t.delivered.is_some()).count()
     );
-    ticks
+    (ticks, favored)
 }
 
 fn tapes(single: bool, urgent_b: bool, tail: bool) -> impl Iterator<Item = Tape> {

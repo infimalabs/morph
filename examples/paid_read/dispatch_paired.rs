@@ -2,6 +2,11 @@
 use super::{A, ACK, Credit, Desk, FEE, Job, MISS, Rule, burst};
 use std::collections::VecDeque;
 
+#[path = "dispatch_guarded.rs"]
+mod guarded_dispatch;
+pub(super) use guarded_dispatch::demo as guarded;
+
+#[cfg(test)]
 #[path = "dispatch_paired_tests.rs"]
 mod tests;
 
@@ -245,11 +250,13 @@ impl Run {
     }
 }
 
+#[cfg(test)]
 struct Pair {
     observed: [Observation; END],
     excess: [i64; END],
 }
 
+#[cfg(test)]
 impl Pair {
     fn run(tape: Tape, trial: Trial) -> Self {
         let (mut treatment, mut comparator) = (Run::new(), Run::new());
@@ -265,12 +272,14 @@ impl Pair {
     }
 }
 
+#[cfg(test)]
 #[derive(Clone)]
 struct Evidence {
     compatible: Vec<usize>,
     next: usize,
 }
 
+#[cfg(test)]
 impl Evidence {
     fn new(worlds: &[Pair]) -> Self {
         Self {
