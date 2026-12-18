@@ -98,6 +98,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     match args.as_slice() {
         [] => previews(),
         [mode] if mode == "--calibration" => calibration::demo(),
+        [mode] if mode == "--drift" => calibration::drift::demo(),
         [mode] if mode == "--queue" => queue::cli(None)?,
         [mode, path] if mode == "--queue" => queue::cli(Some(path))?,
         [mode] if mode == "--joint-queue" => joint::cli(None)?,
@@ -107,7 +108,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         _ => {
             return Err(concat!(
                 "usage: paid_read [--queue [FILE|-] | --joint-queue [FILE|-]",
-                " | --effort [TAPE] | --calibration]"
+                " | --effort [TAPE] | --calibration | --drift]"
             )
             .into());
         }
