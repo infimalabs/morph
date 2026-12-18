@@ -1,3 +1,5 @@
+#[path = "legal_record_tests.rs"]
+mod legal_record_tests;
 #[path = "paid_tap_tests.rs"]
 mod paid_tap_tests;
 #[path = "phase_count_tests.rs"]
