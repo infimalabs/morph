@@ -112,6 +112,64 @@ amount and pending shares, not just the two credit words. These are
 represented shares and **issued** units, not a measurement of delivery,
 a right to spend, or a claim that a deferred change was accepted.
 
+#### How far behind can either child fall?
+
+**Less than $5/4$ turns, even with arbitrary retuning, if both children
+can accept old debt.** This requires changing who gets the next turn.
+The error meter above can detect starvation but cannot prevent it.
+
+Start the parent at `Credit::EVEN`. Let $Y,Z$ be cumulative nominal
+entitlements from the root, increasing by $mpq,mp(1-q)$ respectively,
+including on releases when neither child gets a turn. The actual
+parent total is $P=\lfloor Y+Z+1/2\rfloor$. Assign all new turns
+irrevocably. Pay A as many as possible without exceeding $Y+3/4$:
+
+$$
+A'=\min(A+\Delta P,\lfloor Y+3/4\rfloor),\qquad B'=P-A'.
+$$
+
+Here $A$ is the previous grant total and $Y,Z,P$ include this release.
+Neither count decreases: the cap on A never falls, and A takes at most
+the increase in $P$. If A takes all new turns, B stays under its old
+cap and hence under $Z+3/4$. Otherwise $A'>Y-1/4$, so
+$B'<Z+3/4$ since $P\le Y+Z+1/2$. Thus the chosen integer is also
+above or on the required lower bound $P-Z-3/4$. Each child is at most
+$3/4$ ahead. Their combined debt is less than $1/2$, so neither can
+be $5/4$ behind.
+
+**Sharp on each grid.** If parent increments are multiples of $1/D$,
+with $D$ a power of two at least four, combined debt is at most
+$1/2-1/D$. Hence the worst absolute error is at most $5/4-1/D$.
+Give the parent half a turn, divided equally: one whole turn arrives.
+Whichever child loses, direct the next $1-1/D$ entirely to it.
+No further turn arrives, leaving that child exactly $5/4-1/D$ behind.
+This defeats every causal split, including one that knows the horizon
+is two. Thus $5/4$ is the supremum across grids; for represented
+64-bit parent shares the sharp bound subtracts $2^{-64}$.
+
+**Permission matters.** With the alternating full shares above, only
+B has positive weight whenever a turn arrives. If zero weight forbids
+service, every legal rule pays B every time and A falls arbitrarily far
+behind. Exclude ineligible recipients, not just their new entitlements;
+if nobody can accept a mandatory turn the contract is infeasible. Do
+not apply this guarantee to that host. For fixed child share $q$,
+ordinary nested `EVEN` grants already have error at most $(1+q)/2$
+for A and $(2-q)/2$ for B. At a full parent turn and quarter A, the
+local rule pays B (error $1/4$); the cap rule pays A (error $3/4$).
+
+**Restart.** Keep parent credit and just one signed balance $Y-A$.
+Add $mpq$ before testing the cap, then subtract the new A grant.
+Two quarter-parent offers demonstrate why: if the first names A or
+B exclusively, both deliver nothing and leave identical parent and
+local credits. A second quarter naming B delivers one turn, which
+goes to **A** only in the first history. The [replay](../../../tests/credit/nested_fairness.rs)
+uses sixteenth shares, so the carried balance fits in `i16` in units
+of $1/256$. It refuses unrepresentable `i64` offers or scaled
+intermediates before installation. Full precision would need the
+product grid, not a second rounded share. Test every two-offer
+unit prefix on this grid and a separate two-release minimax game:
+`cargo test --locked --offline --test credit_handbook nested_grant`.
+
 #### What do I need to restart?
 
 Keep the unit, ordered identities, exact credit, request position and

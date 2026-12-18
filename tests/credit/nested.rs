@@ -1,5 +1,8 @@
 use morph::credit::{Credit, Share};
 
+#[path = "nested_fairness.rs"]
+mod fairness;
+
 // The replay uses quarter shares, at most three stages, eight turns and
 // eight units per turn. A leaf total in 4^N ticks is at most 8 * 8 * 64.
 fn weights<const N: usize>(shares: [u64; N]) -> [i64; N] {
