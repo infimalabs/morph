@@ -210,3 +210,34 @@ Windows must be ordered and disjoint except for shared endpoints. In caller
 mode the producer retains and preauthorizes the whole capture; the per-row
 mask still limits what evidence can be used for that crop. The built-in tape
 has a smaller prepublication grant.
+
+### Can a tile survive a new capture?
+
+**Equal sums do not authorize reuse.** Swap the pixel at `(8,7)` with
+the one at `(8,0)`. The tile sum stays fixed, but a point crop can cross
+its limit. The [two-capture replay](../../../examples/refine/crop_series/change.rs)
+lets the trusted camera compare all 4,096 pixel pairs. It publishes one
+equality bit per tile, with its source and both capture stamps. These are
+trusted statements, not authentication. Producing the map requires the
+old plane at the camera; the client carries only admitted, unexpired tile
+payloads and their original leases.
+
+```sh
+cargo run --locked --offline --example refine -- --crop series --change
+cargo run --locked --offline --example refine -- --crop series --change old.gray new.gray 10 queries.txt
+```
+
+Use two 64 by 64 row-major grayscale byte files and the query format
+above. The number is the change turn. Include queries on both sides:
+an old window must close by that turn, and a release on it uses the new
+capture. Both planes allow fresh reads subject to the query mask. The
+certifying arm waits for the new summary and the separately authorized
+map; neither extends pixel expiry or overrides a denial. An old reply
+still in flight at the change consumes link time but cannot cross over.
+
+On the wide crop the unchanged boundary tile is usable at turn 14;
+dropping it and buying it again takes until 16. The sparse point query
+instead needs a changed tile. Direct pixels win and the extra map pushes
+the new tile past the cutoff. Compare the printed wire totals, occupied
+turns, final arrival and client pixel bytes separately from the camera's
+comparison work. No exchange rate between them is assumed.

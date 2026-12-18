@@ -4,6 +4,7 @@ use std::collections::VecDeque;
 #[derive(Clone, Copy)]
 pub(super) struct Source<'a> {
     pub(super) image: &'a [u8; N],
+    pub(super) stamp: u64,
     pub(super) grant: u64,
     pub(super) retained: u64,
     pub(super) stale: u64,
@@ -13,9 +14,9 @@ pub(super) const STAMP: u64 = 17;
 const TTL: u64 = 8;
 const ADDRESS: usize = HEADER + 4;
 
-fn ticket(kind: u8, rect: Rect) -> [u8; ADDRESS] {
+fn ticket(kind: u8, stamp: u64, rect: Rect) -> [u8; ADDRESS] {
     let mut request = [0; ADDRESS];
-    header(kind, STAMP, &mut request);
+    header(kind, stamp, &mut request);
     request[HEADER..].copy_from_slice(&[rect.x as u8, rect.y as u8, rect.w as u8, rect.h as u8]);
     request
 }
@@ -23,7 +24,7 @@ fn ticket(kind: u8, rect: Rect) -> [u8; ADDRESS] {
 impl Source<'_> {
     pub(super) fn tile(self, i: usize) -> Vec<u8> {
         debug_assert!((self.grant & self.retained) & (1 << i) != 0);
-        let epoch = STAMP - u64::from(self.stale & (1 << i) != 0);
+        let epoch = self.stamp - u64::from(self.stale & (1 << i) != 0);
         tile_frame(self.image, epoch, i)
     }
 
@@ -39,14 +40,14 @@ impl Source<'_> {
         if link.free.max(release) >= query.deadline {
             return plain(None, query.deadline, Stop::LinkBusy);
         }
-        let request = ticket(b'R', query.rect);
+        let request = ticket(b'R', self.stamp, query.rect);
         let frame = link.send(release, Kind::Request, &request);
         let at = frame.arrival;
         let decoded = frame.read()?;
         if decoded != request {
             return Err("invalid crop request".into());
         }
-        let epoch = STAMP - u64::from(intersect & self.stale != 0);
+        let epoch = self.stamp - u64::from(intersect & self.stale != 0);
         let reply = link.send(
             at,
             Kind::Reply,
@@ -58,7 +59,7 @@ impl Source<'_> {
             return plain(None, query.deadline, Stop::InFlight);
         }
         if bytes.len() != ADDRESS + query.rect.w * query.rect.h
-            || bytes[..ADDRESS] != ticket(b'C', query.rect)
+            || bytes[..ADDRESS] != ticket(b'C', self.stamp, query.rect)
         {
             return plain(None, at, Stop::Rejected);
         }
@@ -80,6 +81,19 @@ struct Cached {
     owner: Option<usize>,
 }
 
+// A capture boundary retires the old archive and pending requests. Only
+// admitted pixels and their original leases can cross it.
+pub(super) struct Snapshot {
+    pub(super) stamp: u64,
+    cache: [Option<Cached>; TILES],
+}
+
+impl Snapshot {
+    pub(super) fn payload_bytes(&self) -> usize {
+        self.cache.iter().flatten().count() * AREA
+    }
+}
+
 pub(super) struct View<'a> {
     pub(super) summary_at: u64,
     archive: Archive,
@@ -90,10 +104,10 @@ pub(super) struct View<'a> {
 
 impl<'a> View<'a> {
     pub(super) fn new(source: Source<'a>, arm: Arm, link: &mut Link) -> Fallible<Self> {
-        let frame = link.send(0, Kind::Summary, &summary(source.image, STAMP));
+        let frame = link.send(0, Kind::Summary, &summary(source.image, source.stamp));
         let mut view = Self {
             summary_at: frame.arrival,
-            archive: Archive::read(&frame.read()?, STAMP)?,
+            archive: Archive::read(&frame.read()?, source.stamp)?,
             source,
             flights: VecDeque::new(),
             cache: [None; TILES],
@@ -104,6 +118,34 @@ impl<'a> View<'a> {
             }
         }
         Ok(view)
+    }
+
+    pub(super) fn close(mut self, at: u64) -> Fallible<Snapshot> {
+        self.receive(at, false)?;
+        for slot in &mut self.cache {
+            if slot.is_some_and(|item| item.expires <= at) {
+                *slot = None;
+            }
+        }
+        Ok(Snapshot {
+            stamp: self.archive.stamp,
+            cache: self.cache,
+        })
+    }
+
+    pub(super) fn lift(&mut self, old: Snapshot, certified: u64, arrival: u64) -> usize {
+        // The certified arm waits for both publications, even on refusal.
+        self.summary_at = self.summary_at.max(arrival);
+        let mut reused = 0;
+        for i in tiles(certified & self.source.grant) {
+            if let Some(item) = old.cache[i]
+                && self.summary_at < item.expires
+            {
+                self.cache[i] = Some(item);
+                reused += 1;
+            }
+        }
+        reused
     }
 
     fn send(&mut self, tile: usize, owner: Option<usize>, at: u64, link: &mut Link) {
@@ -119,7 +161,7 @@ impl<'a> View<'a> {
         link: &mut Link,
     ) -> Fallible<u64> {
         let mut query = [0; REQUEST];
-        header(b'Q', STAMP, &mut query);
+        header(b'Q', self.archive.stamp, &mut query);
         query[HEADER] = tile as u8;
         let sent = link.send(at, Kind::Request, &query);
         let at = sent.arrival;
