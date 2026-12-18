@@ -7,6 +7,8 @@ use std::{io, path::Path};
 mod tests;
 #[path = "resize_trace.rs"]
 mod trace;
+#[path = "resize_undo.rs"]
+mod undo;
 
 const OPENING: [u64; 2] = [0, 2];
 const CEILING: u64 = 2;
@@ -151,15 +153,20 @@ impl Desk {
         }
         let old = self.saved.installed;
         let mut next = old;
-        self.saved.totals.moved +=
-            repair(&owners(old, self.busy), total, u64::MAX, Some(&mut next))
-                .expect("checked capacity and live commitments");
+        let moved = repair(&owners(old, self.busy), total, 0, Some(&mut next))
+            .expect("checked capacity and live commitments");
+        self.set_installed(next, moved, note);
+        self.saved.target = None;
+    }
+
+    fn set_installed(&mut self, next: [u64; 2], moved: u64, note: &mut impl FnMut(Note)) {
+        let old = self.saved.installed;
+        self.saved.totals.moved += moved;
         for (a, b) in old.into_iter().zip(next) {
             self.saved.totals.added += b.saturating_sub(a);
             self.saved.totals.retired += a.saturating_sub(b);
         }
         self.saved.installed = next;
-        self.saved.target = None;
         note(Note::Installed(next));
     }
 
@@ -247,12 +254,28 @@ impl Desk {
         units: u32,
         note: &mut impl FnMut(Note),
     ) {
+        if self.queue(now, id, crew, units, note) {
+            self.admit(now, note);
+            if self.saved.jobs.last().unwrap().work == Work::Waiting {
+                note(Note::Deferred(id));
+            }
+        }
+    }
+
+    fn queue(
+        &mut self,
+        now: usize,
+        id: u64,
+        crew: Crew,
+        units: u32,
+        note: &mut impl FnMut(Note),
+    ) -> bool {
         if units == 0 || self.saved.jobs.last().is_some_and(|last| last.id >= id) {
             note(Note::Rejected(
                 Event::Job(id, crew, units),
                 "nonpositive work or unordered job ID",
             ));
-            return;
+            return false;
         }
         self.saved.jobs.push(Job {
             id,
@@ -261,13 +284,14 @@ impl Desk {
             release: now,
             work: Work::Waiting,
         });
-        self.admit(now, note);
-        if self.saved.jobs.last().unwrap().work == Work::Waiting {
-            note(Note::Deferred(id));
-        }
+        true
     }
 }
 
 pub(super) fn run(path: Option<&Path>) -> io::Result<()> {
+    if path == Some(Path::new("--undo")) {
+        undo::run();
+        return Ok(());
+    }
     trace::run(path)
 }
