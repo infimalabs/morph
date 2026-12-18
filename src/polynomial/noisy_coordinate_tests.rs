@@ -1,5 +1,8 @@
 use std::{collections::BTreeMap, vec, vec::Vec};
 
+#[path = "pipelined_coordinate_tests.rs"]
+mod pipeline;
+
 type Support = u16;
 type Journal = Vec<Receipt>;
 const REPLIES: [bool; 2] = [false, true];
