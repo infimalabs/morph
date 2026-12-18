@@ -4,6 +4,7 @@
 //!
 //! ```sh
 //! cargo run --offline --release --example budget
+//! cargo run --offline --example budget -- serial
 //! cargo run --offline --release --example budget -- files examples/support/snapshot docs/proofs
 //! ```
 
@@ -18,6 +19,8 @@ mod departure;
 mod lines;
 #[path = "budget/rules.rs"]
 mod rules;
+#[path = "budget/serial.rs"]
+mod serial;
 #[path = "support/snapshot.rs"]
 pub mod snapshot;
 #[cfg(test)]
@@ -528,7 +531,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.split_first() {
         Some((mode, folders)) if mode == "files" && !folders.is_empty() => return files(folders),
-        Some(_) => return Err("usage: budget [files FOLDER...]".into()),
+        Some((mode, [])) if mode == "serial" => return serial::run().map_err(Into::into),
+        Some(_) => return Err("usage: budget [serial | files FOLDER...]".into()),
         None => {}
     }
     made_up().ok_or("a made-up run was refused")?;
