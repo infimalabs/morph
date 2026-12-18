@@ -109,6 +109,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     if file == "--batch-range" {
         return Ok(range::batch::run(args)?);
     }
+    if file == "--flush-range" {
+        return Ok(range::batch::run_flush(args)?);
+    }
     if args.next().is_some() {
         return Err("usage: flow [FILE]".into());
     }

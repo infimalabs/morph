@@ -219,3 +219,52 @@ still owns the frozen-file and authorization promises; the example does
 not authenticate manifests or resume a partially delivered batch.
 `cargo test --locked --offline --example flow batch` checks the segmentation
 against literal byte partitions and the separate sinks against direct slices.
+
+## Wait for another byte request, or flush now?
+
+Run `cargo run --locked --offline --example flow -- --flush-range` for a
+generated clustered → scattered → clustered stream, followed by sparse
+requests and a source switch. Append `REQUESTS SOURCES OUT_DIR` to run on
+your own files. Request rows are `ARRIVAL ID VERSION OFFSET LENGTH DUE`,
+in nondecreasing arrival order. Each source row is `VERSION FILE PERMITTED`;
+paths are relative to the source manifest, and permission rows are the
+same half-open `START END` pairs as for `--batch-range`. Each policy writes
+binary replies by request ID in its own output directory. Use fresh reply
+paths. The host guarantees frozen versions; a version number does not
+authenticate a file. The replay bounds arrival ticks and request count
+to 4096 and total reply payload to 1 MiB per policy.
+
+Settle replies, admit the current tick's arrivals, then decide. A source
+change flushes the preceding pending batch, and a deadline requiring
+issue now overrides every waiting rule. Issue captures the bytes; receipt
+comes two logical ticks later, including for an empty reply. Later
+arrivals cannot join issued batches. Timers keep running in silence.
+The checkpoint is the logical tick, pending requests, in-flight replies
+and their due dates, and the policy and its settled evidence, with the
+same host-owned version and permission table on resumption.
+
+The replay uses one fee per requested operation of 4, plus 1 per byte, an
+eight-byte read cap, 1 per request per tick from arrival through receipt,
+and 8 per miss. A policy comparison costs 1 and a change of wait setting
+costs 2; common validation and planner work are not priced as comparisons.
+All live rules issue promptly through the first five ticks. The fixed
+rule scores candidate waits 0–3 on those prefix rows only; the break-even
+rule compares accrued pre-issue wait with the setup fee. The learned
+rule adjusts its timer within 1–3 using the sum of the last three settled
+direct-read savings less pre-issue wait fees. These are not estimates
+of an unbought future request. Bills are booked at issue or settlement,
+including drain costs after the last arrival.
+
+For identical single-byte requests without deadlines, an offline batch
+never needs to issue after its last arrival: that only adds wait. The
+exact scorer tries all contiguous arrival groups. Before the constant
+transit charge, one request costs 5 issued at arrival, versus 9 at the
+break-even timer. With a second request one tick later, waiting for it
+costs 6 versus 10 for immediate separate issues. The first observed
+prefix is identical. For two overlapping reads with no excess bytes,
+waiting is worthwhile only if the avoided read fee exceeds the added
+waiting, comparison and switch charges. For scattered or isolated work
+with no source savings, positive delay or tuning cost cannot beat
+immediate issue. This is a logical cost model, not an OS latency claim.
+`cargo test --locked --offline --example flow flush` checks literal schedules,
+binary payloads, permission boundaries and a restart with two pending effects.

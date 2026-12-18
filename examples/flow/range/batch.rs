@@ -15,6 +15,10 @@ const USAGE: &str =
 const CHUNK: usize = 8192;
 type Span = Range<u64>;
 
+#[path = "batch/flush.rs"]
+mod flush;
+pub(crate) use flush::run as run_flush;
+
 #[derive(Clone, Copy)]
 struct Tariff {
     fixed: u32,
@@ -351,13 +355,7 @@ fn parse_requests(input: &str) -> io::Result<(Vec<&str>, Vec<Span>)> {
     for line in input.lines().filter(|line| !line.trim().is_empty()) {
         let mut fields = line.split_whitespace();
         let id = fields.next().unwrap();
-        if !id
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
-            || !used.insert(id)
-        {
-            return Err(invalid("request IDs must be safe and unique"));
-        }
+        request_id(id, &mut used)?;
         let (start, len) = pair(fields)?;
         let end = start
             .checked_add(len)
@@ -366,6 +364,18 @@ fn parse_requests(input: &str) -> io::Result<(Vec<&str>, Vec<Span>)> {
         requests.push(start..end);
     }
     Ok((ids, requests))
+}
+
+fn request_id<'a>(id: &'a str, used: &mut BTreeSet<&'a str>) -> io::Result<&'a str> {
+    if id.is_empty()
+        || !id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+        || !used.insert(id)
+    {
+        return Err(invalid("request IDs must be safe and unique"));
+    }
+    Ok(id)
 }
 
 fn parse_permissions(input: &str) -> io::Result<Vec<Span>> {
