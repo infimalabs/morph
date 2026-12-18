@@ -130,3 +130,71 @@ completion is a sensor reading.
 
 Replay the [sensor and event ledger](../../../examples/pool/sensor.rs)
 with `cargo test --locked --offline --example pool bottleneck`.
+
+## Did the new worker serve a call in time?
+
+```sh
+cargo run --locked --offline --example pool -- --tune
+printf '4 3 2\n0 1 4\n' | cargo run --locked --offline --example pool -- --tune -
+```
+
+Each line is a tick: refill, then zero or more `duration cost` pairs released
+in that order. Use a file instead of `-` to replay it. Allow 1–512 ticks,
+0–64 refill per tick, at most 512 calls, durations 1–64 and costs 0–4.
+The second command admits the first call and holds four units. At cutoff
+one call is running and one queued. The first finishes at tick 3 for two
+units; the second can never reserve four. Its smaller or larger actual
+cost cannot enter the admission decision.
+
+All arms start with one ready worker, an empty bank of capacity 16, a
+four-unit reservation, three ticks of warm-up and a limit of four workers.
+They share the delayed eight-tick totals above (one extra window), start
+and completion receipts and permission to buy status after admissions.
+The first review at tick 16 can change the request for tick 17. No arm
+sees the duration or price of a running job.
+
+* **Hold** stays at one. **Prefix** fits once at the first review. Take
+  only finished calls, shift their measured service intervals back to
+  release time and keep their peak overlap, bounded to 1–4. Slow jobs
+  absent from the receipts can bias this estimate.
+* **AddOne** adjusts on each delivered window. **Fresh** takes the same
+  proposal but buys queue, funds and idle-ready flags before a move.
+  Grow only with a funded queue and no idle worker; shrink only with
+  an idle worker and no free reservation. Missing or refused evidence
+  does not authorize a move.
+* **Gated** also waits for the first completion on each newly started
+  worker, identified by slot and start tick. Keep the increase on service
+  by the call's release tick plus eight; reverse on a late finish or
+  after two review windows without a finish. A lower target cannot cancel
+  a busy call. This tests actual service, not whether another worker
+  would have finished the same job.
+
+The host sets these rights, delays and cutoffs, and the following prices.
+Each review evaluated and each status bit requested costs one; routine
+delivery of totals and receipts is free. A new start costs three, a release
+one (including terminal releases), a warming or idle tick one, a busy tick
+two and a denied ready tick one extra. Add completed spending and 32 per
+late or permanently blocked call. At cutoff freeze the target and stop
+refills. Drain until all calls finish or none can reserve, then release
+the pool. The [event tally](../../../examples/pool/tune_score.rs) checks
+the bill against the plant totals. `needless` counts new starts with no
+timely finish, not a claim about optimal capacity.
+
+The generated runs compare quiet demand, a sustained increase, a refill
+cut and restoration, a surge and return, and the same surge with tick
+bundles permuted. No change marker goes to the controller. `first` gives
+the first request differing from hold. In the middle and final thirds,
+`recover` counts ticks until a complete nonempty eight-tick release
+window and all its timely finishes have been observed within that third,
+or `None`. The quiet run needs no tuning: one worker already meets every
+deadline. Compare losses per run, not a pooled score.
+
+On `load`, AddOne grows at tick 17, **before** demand increases. It
+meets all 72 deadlines. Fresh and Gated wait for a queue until tick 41.
+Fresh meets 41 deadlines; Gated meets only 11. A new worker serving an
+already late FIFO head can fail the trial even when keeping that worker
+would help the queue. Do not interpret a missed deadline as evidence of
+zero marginal capacity.
+
+Replay the restarts and bills with
+`cargo test --locked --offline --example pool worker_tune`.
