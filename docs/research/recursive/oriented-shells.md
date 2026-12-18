@@ -139,7 +139,37 @@ Apply $h f_g h^{-1}$ in the image and adjacent chart changes cancel.
 Thus every intermediate read agrees, not just the final one. The midpoint
 and cross-ratio survive; raw lengths and uniform screen density need not.
 For $g=0$ the physical step has no inverse even with a perfect camera.
-[Camera check](../../../viz/src/camera.rs):
+
+### What if I saved only one endpoint depth?
+
+**For a non-end-on straight edge, one positive eye-depth stamp suffices.**
+Keep the two calibrated image rays and the projected physical midpoint.
+Write $r_A=(u_A,v_A,1)$ and $r_B=(u_B,v_B,1)$ in the same camera frame.
+The endpoints are $z_A r_A,z_B r_B$. Perspective divides the midpoint by
+its depth, so its projected position is
+$(z_A r_A+z_B r_B)/(z_A+z_B)$. On either varying screen axis its
+fraction from $A$ toward $B$ is therefore $q=z_B/(z_A+z_B)$.
+Recover $z_B=z_A q/(1-q)$, then project both reconstructed endpoints
+through the orthographic lens. The camera calibration and the identity
+of the marked physical midpoint must still be known.
+
+Scaling the edge about the eye leaves all three image marks unchanged
+but can change the orthographic length, so the marks alone do not fix
+the scale. In an end-on image the endpoint rays coincide; even knowing
+$z_A$ leaves $z_B$ free. If the caller only needs to tell which side of
+the midpoint a mark is on, the [image-only comparison](#which-end-leads-if-i-only-have-pixels)
+already answers that question without the stamp.
+
+With exact $z_A$ and an admitted interval for $q$, intersect that
+interval with $(0,1)$ and map its surviving endpoints. The depth map has
+derivative $z_A/(1-q)^2>0$. A band reaching $q=0$ has infimum zero,
+not a zero-depth point; a band reaching $q=1$ gives no finite upper
+depth. A band disjoint from $(0,1)$ is inconsistent. This treats
+uncertainty in the fraction, not independent pixel error or a
+misidentified midpoint.
+
+The [camera check](../../../viz/src/camera.rs) compares recovered edges
+and depth limits with direct projection:
 `cargo test --locked --offline -p morph-viz --lib camera::tests::changing_lenses`.
 
 ## Which end leads if I only have pixels?
