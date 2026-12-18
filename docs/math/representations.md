@@ -903,6 +903,56 @@ losses against every literal terminal action. These are ordered
 retrievals of already sealed, same-epoch reports, not fresh clock
 ticks or a measurement of real latency.
 
+#### How many native phases repair a blind stride?
+
+**One phase reads $\lceil d/r\rceil$ independent combinations; exactly
+$\min(d,r)$ phases suffice for the whole opening.** Here the word is
+$f\in\mathbb F_p[u]/(u^d)$, a native tick multiplies by $T=1+u$, the
+tap is $[u^{d-1}]$, and a stride $k>0$ has $r=p^{v_p(k)}$.
+Count phases as separate streams $t,t+k,t+2k,\ldots$, not repeats
+of the same observation at one time.
+
+The bilinear pairing $[u^{d-1}]\,(fg)$ is nondegenerate: the monomials
+pair with their reversed order. Thus the rank of a bank is the dimension
+of its multiplier span. Write $k=rh$, with $p\nmid h$. In characteristic
+$p$, $T^k=(1+u^r)^h$; the difference $V=T^k-1$ has leading term
+$hu^r$. Its powers with $rj<d$ form a triangular basis of the
+multiples-of-$r$ band in the multiplier space, and higher powers vanish.
+Binomial differencing exchanges stride powers for powers of $V$.
+A phase $t$ multiplies the span by the unit $T^t$ without changing its
+dimension. At phase zero the read therefore determines precisely the
+opening band $d-1\bmod r$.
+
+For consecutive phases $0\le t<\min(d,r)$, binomial differencing across
+phases gives $u^t V^j$. The leading degrees $t+rj<d$ cover every degree
+once, so triangular solution recovers the entire opening. Conversely
+restrict openings to the top $\min(d,r)$ coefficients. The stride
+acts as identity there, so each phase gives at most one direction,
+even with arbitrarily many repeats. Over $\mathbb F_2$ with $d=7$ and
+$k=4$, one phase gives rank two, every three-phase bank fails, and
+four consecutive phases give rank seven.
+
+Over $\mathbb Z/p^w$, a separate formula holds for $d\le p$. The
+truncated $z=\log(1+u)$ has unit linear term and uses only denominators
+prime to $p$; $(1+u)^k=\exp(kz)$ in the truncated ring. For $0\le j<d$,
+the powers of $\exp(kz)-1$ and the powers of $kz$ are related by a unit
+triangular change of generators. The pairing remains invertible, so
+the stride bank has diagonal factors $k^j$ in suitable bases, with
+clipped valuations $\min(w,jv_p(k))$. Its number of continuations is
+$p^{\sum_{j=0}^{d-1}(w-\min(w,jv_p(k)))}$.
+
+Modulo 25 at stride 5 this gives 125 classes for $d=4$ and $d=5$.
+At $d=6$ the $u^5$ coefficient of $(1+u)^5$ is a unit, so the first
+stride read recovers a full second residue alongside tick zero: 625
+classes, not 125. The stride difference squares to zero in this fixture
+(the lower coefficients are multiples of five, and products involving
+$u^5$ truncate). That makes the first two reads sufficient even over
+unlimited repeats. The [replay](../../src/polynomial/phase_count_tests.rs)
+advances basis openings one native tick at a time, row-reduces the
+prime-field banks, and checks the modular image by the integer minors
+of the two-read matrix augmented with $25 I$. Run
+`cargo test --locked --offline -p morph --lib native_phase_count`.
+
 ### Does the mounting of one driven component change its neighbor?
 
 A golden sender $G(x,y)=(y,x+y)$ drives a unity-shear receiver through one

@@ -1,5 +1,7 @@
 #[path = "paid_tap_tests.rs"]
 mod paid_tap_tests;
+#[path = "phase_count_tests.rs"]
+mod phase_count_tests;
 
 use crate::polynomial::{Error, alias, cadence, div_rem};
 use std::collections::BTreeSet;
