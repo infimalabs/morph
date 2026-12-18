@@ -10,6 +10,10 @@ mod cube_reports;
 mod interval_cover;
 
 #[cfg(test)]
+#[path = "report_compatibility.rs"]
+mod report_compatibility;
+
+#[cfg(test)]
 #[path = "source_faults.rs"]
 mod source_faults;
 

@@ -107,6 +107,43 @@ cycle even after the current split becomes `0 + 2`. Reject the mixed
 epoch before testing any cycles. Arithmetic cannot recover a stamp.
 Run `cargo test --locked --offline --features experimental --example atlas source_faults`.
 
+#### When do tight interval bounds certify a compatible total?
+
+**Contiguous integer cell ranges and exact interval sums admit tight
+bounds from shortest paths.** Let $P_i$ be the sum before boundary $i$.
+A cell range puts upper and lower bounds on $P_{i+1}-P_i$; an exact
+interval total sets both bounds to its reported value. Write each bound
+$P_b-P_a\le u$ as an edge $a\to b$ of weight $u$. A negative cycle
+rules out every assignment. Otherwise the tight bounds on the sum
+from $a$ to $b$ are $-d(b,a)$ and $d(a,b)$: the shortest-distance
+potentials from $b$ and $a$, respectively, attain them and are integral.
+The finite cell bounds connect both ways, so these distances are finite.
+
+For four binary cells, totals of one on $[0,2)$, $[1,3)$ and $[2,4)$
+force the total to two but leave the first cell undecided. Changing just
+the middle total from zero to one when both outer totals are zero is
+inconsistent. The [replay](../../../examples/atlas/report_compatibility.rs)
+compares all three-report tuples and query intervals against all 16
+cell assignments.
+
+This argument needs contiguous support, not just bounds. For cells in
+$\{0,2\}$ and $\{0,1\}$ the total determines both cells: its high and
+low bits are their respective choices. One read still needs four
+distinguishable words. Relaxing the first cell to $[0,2]$ invents a
+second fit for total one.
+
+Rectangles can instead require a lattice-image test. Put unknowns
+$a,b,c$ at $(0,0),(1,2),(2,1)$ of a zero-filled $3\times3$ grid. Three
+rectangles spanning the pairs give $(a+b,b+c,c+a)$. Every real triple
+has a unique preimage, but the reports must sum to an even number for
+an integer preimage: each cell is half the difference between the sum
+of its two incident reports and the third. The replay uses `IntegerImage`
+to reject $(1,1,1)$ although it fits three halves. Over an even wrapping
+modulus, adding half the modulus to each cell leaves every report
+unchanged; that collision is not a source fault. Neither arithmetic
+check can tell whether separately acquired reports share an epoch.
+Run `cargo test --locked --offline --features experimental --example atlas report_compatibility`.
+
 #### Which cube sums keep small report errors small?
 
 **One corner value and a tree of edge sums recover a binary $d$-cube
@@ -147,15 +184,9 @@ They differ by $2(d+1)$ at all ones. If no singleton is allowed, the
 simpler field $(-1)^{|v|}$ is invisible to every nonsingleton box even
 without error.
 
-Exact invertibility and error gain are separate from whether a report
-word is possible. For example, put unknowns $a,b,c$ at $(0,0),(1,2),(2,1)$
-of a zero-filled $3\times3$ grid. Three rectangles spanning the pairs
-give $(a+b,b+c,c+a)$. Every real report triple has a unique real
-preimage, but an integer preimage requires an even total of the reports:
-each cell is half the sum of its two incident reports minus the third.
-In an even wrapping modulus, adding half the modulus to all three cells
-instead leaves every report unchanged. Neither obstruction applies to
-the two complete cube banks.
+Unlike the [three rectangle-pair sums](#when-do-tight-interval-bounds-certify-a-compatible-total),
+both complete banks fit every integer report word and recover every
+wrapping word. That exact invertibility does not predict their error gains.
 
 The [direct-sum replay](../../../examples/atlas/cube_reports.rs) scans
 cell membership independently of the inverse, checks all monotone parent
