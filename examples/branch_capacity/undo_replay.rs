@@ -40,7 +40,7 @@ impl Bill {
     }
 }
 
-fn receipt(desk: &mut Desk, epoch: u64, id: u64) -> Note {
+pub(super) fn receipt(desk: &mut Desk, epoch: u64, id: u64) -> Note {
     desk.complete(epoch, id).unwrap_or(Note::Rejected(
         Event::Done(epoch, id),
         "stale epoch or job not busy",
@@ -70,7 +70,7 @@ fn admit(desk: &mut Desk, due: &mut Due, tick: usize, emit: &mut impl FnMut(Note
     });
 }
 
-fn paid(totals: &Totals) -> [u64; 3] {
+pub(super) fn paid(totals: &Totals) -> [u64; 3] {
     // A transfer changes one installed seat at each crew without changing supply.
     [
         totals.added - totals.moved,
@@ -145,7 +145,12 @@ fn before_attempt(mut desk: Desk, due: &mut Due, tick: usize, mut emit: impl FnM
     }
 }
 
-fn apply(desk: &mut Desk, decision: Decision, saved: [u64; 2], mut emit: impl FnMut(Note)) {
+pub(super) fn apply(
+    desk: &mut Desk,
+    decision: Decision,
+    saved: [u64; 2],
+    mut emit: impl FnMut(Note),
+) {
     match decision {
         Decision::Supply(total) => {
             desk.saved.target = Some(total);

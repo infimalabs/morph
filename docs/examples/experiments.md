@@ -180,7 +180,7 @@ receiver against literal masses and carriage endpoints.
 ```text
 atlas: --card --report-bank
 blind: --batch --cases --fickle --recommend
-branch_capacity: --families --resize --undo
+branch_capacity: --families --loan --resize --undo
 budget: alarm files frame-tune serial
 cell_work: bent flat golden sphere
 check_catalog: --filters --list --locked --no-deps --offline

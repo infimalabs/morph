@@ -171,6 +171,15 @@ impl Desk {
     }
 
     fn admit(&mut self, now: usize, note: &mut impl FnMut(Note)) {
+        self.admit_if(now, |_| true, note);
+    }
+
+    fn admit_if(
+        &mut self,
+        now: usize,
+        mut allow: impl FnMut(&Job) -> bool,
+        note: &mut impl FnMut(Note),
+    ) {
         let next = self.next();
         let mut room = std::array::from_fn::<_, 2, _>(|i| {
             if next[i] {
@@ -185,6 +194,10 @@ impl Desk {
         for job in &mut self.saved.jobs {
             let i = job.crew as usize;
             if job.work != Work::Waiting || room[i] == 0 {
+                continue;
+            }
+            if !allow(job) {
+                room[i] = 0; // No bypass within this crew.
                 continue;
             }
             job.work = Work::Busy;
@@ -288,10 +301,22 @@ impl Desk {
     }
 }
 
-pub(super) fn run(path: Option<&Path>) -> io::Result<()> {
-    if path == Some(Path::new("--undo")) {
-        undo::run();
-        return Ok(());
+pub(super) fn run(mut args: impl Iterator<Item = String>) -> io::Result<()> {
+    let first = args.next();
+    let second = args.next();
+    match (first.as_deref(), second.as_deref()) {
+        (Some("--undo"), Some("--loan")) => {
+            let path = args.next();
+            if args.next().is_some() {
+                return Err(io::Error::other("expected --resize --undo --loan [FILE|-]"));
+            }
+            undo::loan::run(path.as_deref())
+        }
+        (Some("--undo"), None) => {
+            undo::run();
+            Ok(())
+        }
+        (path, None) => trace::run(path.map(Path::new)),
+        _ => Err(io::Error::other("expected at most one resize trace file")),
     }
-    trace::run(path)
 }
