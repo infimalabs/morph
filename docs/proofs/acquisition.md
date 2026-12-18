@@ -1486,6 +1486,67 @@ contour, including the zero-suffix control. The last reply can send the
 wrong bit without changing the certified chute.
 Run `cargo test --locked --offline --features experimental --example paid_read ring_inspections_late_chute`.
 
+#### What has to cross the belt after nine inspections?
+
+**129 symbols suffice for 128 bins with one possible lie, nine reads
+before handoff and one after.** Use the nine-read prefix above:
+seven bisections followed by the two border rechecks. Send the rank if
+it is the sole survivor, even if it has spent the lie. When several
+survive, none is clean: the lie is already spent. Send one common
+sentinel then ask the disclosed half-window once and trust that reply.
+An impossible prefix sends no routing code. A rank code needs no fresh
+reply; a sentinel without a fresh slot holds. The sender knows neither
+the late map nor whether that slot will open.
+
+**No smaller alphabet works.** On a truthful prefix each rank can
+still lie on the final read. If two distinct truthful ranks share a
+code, choose a map that separates them. The receiver gets the same
+code and can be given the same final answer, whichever legal read it
+chooses. Thus truthful ranks need 128 distinct codes. A history with
+two surviving ranks cannot share any of them: choose a possible rank
+different from the truthful rank and a map separating those two.
+The truthful rank can imitate that possible rank's final reply even
+if the latter has spent its lie. This uses only the transmitted code;
+there is no side channel in handoff length or timing.
+
+An ambiguous history must exist with nine **or ten** prefix reads.
+Even adaptive questions give $q+1$ distinct transcripts per rank for
+no lie or one lie at one of $q$ positions: the first different lie
+position gives a different answer to the same question. Pad early
+stops to $q$ slots. Since $128(q+1)>2^q$ at both budgets, the rank
+transcript sets overlap. Eleven jumping reads [locate the rank](#what-if-a-half-window-can-jump)
+and permit the smaller alphabet with no fresh slot.
+
+The [handoff replay](../../examples/paid_read/carousel_handoff.rs)
+takes nine editable binary replies, or eleven for the full rank
+reader, and then a late half-window start. The ninth-read sender can
+instead transmit a nine-bit journal: it reveals enough support to
+skip the final read when all survivors share the requested chute,
+but costs a wider payload. With no record, one fresh bit with one
+possible lie cannot certify the chute.
+
+```sh
+cargo run --locked --offline --features experimental --example paid_read -- --carousel late-half
+cargo run --locked --offline --features experimental --example paid_read -- --carousel late-half 7 3 000000010 1 -
+cargo test --locked --offline --features experimental --example paid_read half_handoff
+```
+
+Arguments after `late-half` are epoch, window, reply bits, requested
+start and final reply (`0`, `1`, or `-` for no slot). Independent
+literal half scans check every map and lie position, including a false
+last reply when the code already identifies the rank. The frame is
+an example encoding: its stamp is checked, not a proof of sender
+authenticity. The guarantee assumes at most one false **sensor** reply.
+
+Separately framed, a rank and a sentinel-capable code each use one
+payload byte. Pack eight in a common context and the rank payload
+falls to seven bytes versus eight; both have the same four-byte
+header. At one per scan and one per byte the worst-case batch prices
+are 99 for full location versus 92 for the sentinel-capable code.
+At ten per byte they are 198 versus 200. The full rank record needs
+eleven reads **before** handoff; the other needs nine before and at
+most one after. The cheaper arm is useful only if its slots are legal.
+
 #### How much does one pause save with jumping halves?
 
 **On 128 ranks, 35 reads instead of 192 fixed.** Free-width arcs

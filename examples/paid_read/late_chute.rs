@@ -1,5 +1,6 @@
 //! Pay for half-window reads before the routing map is known.
 use super::physical;
+use crate::inspection_half::{bisect, recheck};
 use std::cell::Cell;
 use std::collections::HashMap;
 
@@ -46,10 +47,9 @@ impl Budget {
                 }
             }
         } else {
-            let rank = binary_search(2 * self.m, read);
+            let rank = bisect(2 * self.m, read);
             if repeats == 2 {
-                read(rank);
-                read((rank + 1 + self.m) % (2 * self.m));
+                recheck(self.m, rank, read);
             }
         }
     }
@@ -86,21 +86,6 @@ impl Budget {
             _ => panic!("unsettled chute: {self:?}, {misses:?}, goal={goal}"),
         }
     }
-}
-
-// After the first read the clean interval is at most m long. The scan
-// starting at its midpoint contains the upper part and not the lower.
-fn binary_search(n: u32, read: &mut impl FnMut(u32) -> bool) -> u32 {
-    let (mut lo, mut hi) = (0, n);
-    while hi - lo > 1 {
-        let mid = lo + (hi - lo) / 2;
-        if read(mid) {
-            lo = mid;
-        } else {
-            hi = mid;
-        }
-    }
-    lo
 }
 
 // Independent instrument: list the occupied bins, not the model's modular
