@@ -244,7 +244,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     };
     let [unit, cadence, files @ ..] = args else {
         return Err(
-            "usage: session --crossings [EPOCH FILE] | --seattle FILE ... | --feedback | --meter [FILE] | --reconnect [FILE [SLOT]] | --recovery [WORD_PRICE_IN_SIXTEENTHS] | --review | [--score] UNIT CADENCE FILE ... (one i64 count or ? per slot)".into(),
+            "usage: session --crossings [revise | EPOCH FILE] | --seattle FILE ... | --feedback | --meter [FILE] | --reconnect [FILE [SLOT]] | --recovery [WORD_PRICE_IN_SIXTEENTHS] | --review | [--score] UNIT CADENCE FILE ... (one i64 count or ? per slot)".into(),
         );
     };
     if files.is_empty() {

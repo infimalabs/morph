@@ -51,3 +51,30 @@ prefix frames (76 bytes) against ten raw frames (126 bytes). The
 extra `[7,11)` query costs the raw reader nothing more but the prefix
 reader must refuse it. Cold `[6,8)` favors raw, 26 versus 38 bytes.
 The scorer alone scans the original hours to check each reply.
+
+## Can a late reading change one published answer?
+
+```sh
+cargo run --locked --offline --features experimental --example session -- --crossings revise
+```
+
+This generates one day, initially counting each local hour's index.
+It withdraws the reading at hour 6, then compares that sparse case
+with withdrawing all 24. These are not Seattle revision events.
+The original prefix report stays sealed. For a requested revision,
+scan its changes inside `[6,14)` and add **new minus old** to each
+of crossings and coverage. Withdrawing zero changes coverage only.
+
+Each 33-byte correction names the base epoch, length and hour,
+two successive `u16` revisions, a `u32` event and two `i64` readings
+(`-1` means absent). The publisher checks the old value against its
+own hours. The receiver checks the address and revision chain,
+ignores identical retransmissions and refuses gaps or forks. It
+cannot authenticate the publisher or verify a single original hour
+from two-hour sums.
+
+After the common 247-byte base, one correction costs 33 bytes and
+one entry to scan. All 24 cost 792 bytes. Rebuilding scans 24 hours
+and sends 247 prefix bytes or, when all readings are absent, 216 raw
+bytes. Those replacement snapshots buy only the latest version;
+the journal can also answer intermediate revisions.

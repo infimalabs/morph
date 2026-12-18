@@ -2,6 +2,9 @@
 use morph::partition::Partition;
 use std::{collections::BTreeMap, error::Error, ops::Range};
 
+#[path = "revisions.rs"]
+mod revisions;
+
 const DAY: usize = 24;
 const STRIDE: usize = 2;
 const HEADER: usize = 1 + 4 + 2 + 2;
@@ -224,6 +227,10 @@ fn score(
 
 pub(super) fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
     let (epoch, hours) = match args {
+        [mode] if mode == "revise" => {
+            revisions::run();
+            return Ok(());
+        }
         [] => (
             0,
             (0..DAY)
@@ -235,7 +242,7 @@ pub(super) fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
                 .collect(),
         ),
         [epoch, path] => (epoch.parse()?, super::read_counts(path)?),
-        _ => return Err("usage: session --crossings [EPOCH FILE]".into()),
+        _ => return Err("usage: session --crossings [revise | EPOCH FILE]".into()),
     };
     if hours.len() < DAY {
         return Err("need at least one day of hourly slots".into());
