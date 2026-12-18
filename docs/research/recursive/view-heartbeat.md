@@ -497,9 +497,72 @@ fix one scene of the other label. Scale candidate normals to
 \(1>e\lVert w\rVert\); the homogeneous witness contributes
 \(w\cdot q_i>e\lVert w\rVert\). These convex constraints live in
 dimension \(d-1\), so at most \(d\) of the homogeneous scenes plus
-the anchor still fail. With inversion, the union of a failure
-certificate for each polarity suffices; \(2(d+1)\) is an upper
-bound, not a sharpness claim.
+the anchor still fail.
+
+**Free global polarity changes the sharp failure count.** For
+\(d\ge2\), the worst-case smallest witness has
+\(\max(d+1,2d-2)\) scenes if a probe is mandatory, or \(2d-1\)
+if the host also accepts a constant action on a homogeneous support.
+A certificate must rule out both \(K\) and \(-K\) for the *same*
+catalogue. Convexifying their union can authorize a nonexistent read.
+
+Take an inclusion-minimal failing catalogue. If even the whole
+sphere fails, use the fixed-polarity bound above with \(K=\mathbb R^d\):
+without the constant option at most \(d+1\), and with it at most
+\(d+1\) including both labels. Otherwise all the scene constraints
+are jointly feasible before imposing the instrument cone. For any
+anchor scene \(q_a\), normalize an effective normal to the affine
+chart \(q_a\cdot v=1\). Such an anchor is nonzero by whole-sphere
+feasibility, so the chart has dimension \(d-1\).
+In the common domain \(e\lVert v\rVert<1\), each remaining scene
+imposes \(q_i\cdot v>e\lVert v\rVert\), a convex constraint even for
+positive noise. The chart is equivalent to unit feasibility by
+normalizing \(v\) back to unit length. Put the chosen polarity slice
+in Helly's family as *one* convex set, and intersect each member with
+the common domain. An empty subfamily has at most \(d\) members.
+It must include the slice: without it the sphere gave a common
+solution. Thus a given polarity has a certificate consisting of
+the anchor and at most \(d-1\) other scenes.
+
+Assign each deletion to a polarity that succeeds after it, when there
+is one. Every deletion assigned to a polarity must remove a scene
+in its certificate; otherwise that certificate survives the deletion.
+If both groups are nonempty, choose the anchor for each polarity
+from the opposite group. Each group then has size at most \(d-1\).
+If there is only one group, any anchor gives a bound of \(d\).
+With the constant option, a deletion can instead leave a homogeneous
+support. For three or more scenes this happens only when the deleted
+scene alone has its label. Use that scene as the shared anchor:
+both groups of remaining deletions exclude it, giving at most
+\(1+2(d-1)\) scenes. Two scenes already fit the bound.
+Neither argument presupposes a positive margin inside the physical
+cone. For \(K=\{0\}\) no unit direction exists; for a line its two
+unit normals are already both available without reversal.
+
+Two families attain the bounds with strictly positive noise:
+
+- On the whole sphere, use the signed simplex with rows \(e_i\) and
+  \(-\mathbf{1}\). Their sum is zero, so no direction gives strict
+  positive projections. When deleting the last row use the all-ones
+  direction; when deleting \(e_i\) replace component \(i\) of that
+  direction by \(-d\). Every remaining projection is at least
+  \(1/\sqrt{d^2+d-1}\) after normalization, clearing \(e=1/(d+1)\).
+  Assign the last row the opposite label, using \(\mathbf{1}\) as its
+  unsigned scene.
+- Write \(m=d-1\) and use \(2m\) signed rows \((1,\pm e_j)\) with
+  \(K=\{(z,x):\sum_j x_j\ge m|z|\}\). Their strict inequalities
+  require \(z>0\) and \(|x_j|<z\), so neither polarity works even
+  at zero noise. Delete row \((1,s e_j)\); the effective normal
+  \((1,-s m e_j)\) is on the boundary of one of the two cones.
+  Its remaining normalized projections are at least
+  \(1/\sqrt{1+m^2}>1/(m+1)\). The whole sphere succeeds already
+  along the first axis. Give all rows one label, then add the
+  signed row \((1,0)\) with the opposite label. This extra row
+  cannot fix the probing impossibility and is cleared by each
+  cube deletion's normal at the same noise. Deleting only the
+  extra row leaves the original probing failure but permits the
+  host's constant action. Thus the mixed obstruction has \(2m+1\)
+  indispensable scenes under that contract.
 
 In the plane, positive scenes \((2,0),(0,2)\) and negative scene
 \((1,1)\) pass every pair at error \(1/4\) but fail jointly even at
