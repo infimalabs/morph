@@ -262,6 +262,62 @@ Replay the prefix groups with
 
 For the integer third, $-3P\equiv1$. Group the cuts $-jP$ by $j\bmod3$. For $0\le N<D$ they form three sorted runs with starts $0,P+1,2P+1$ and lengths $\lfloor N/3\rfloor+1,\lfloor(N+1)/3\rfloor,\lfloor(N+2)/3\rfloor$. Skip empty runs. Count their entries through $b$ and subtract one to encode; subtract whole run lengths and add the remaining index to its run start to decode. Use wide counts. A million payments need 20 bits without a million-entry table. The [checkpoint replay](../../../tests/credit/checkpoint.rs) shows failure on payment 1,000,001. The ordinary eight-byte word has no deadline or menu restriction.
 
+### How many damaged winner reports can identify the opening?
+
+**128 opening cells and one possibly false winner need 255 fixed reports, or
+256 if the tape must return the credit.** Fix the one-unit offers in advance.
+The issuer applies every offer once and carries the true credit throughout.
+The observer gets the ordered winners with up to $t$ flipped reports and $e$
+known erasures. The offers, issuer state and report positions are not damaged.
+
+On $N\ge2$ cells, an offer at share $p_j/N$ advances the opening by $p_j$
+modulo $N$. For a dyadic $N$ dividing $2^{64}$ these are exact `Credit` offers;
+they recover the high-bit cell, not the unchanged low bits. Other $N$ here
+describe an ideal grid. Let $q_j=-\sum_{i\le j}p_i\bmod N$, with $q_0=0$.
+For openings $x<y$, the cumulative A totals differ by one precisely when
+$q_j\in(x,y]$. Subtract consecutive totals: a winner differs exactly when
+the indicator changes. The Hamming distance is the number of walk edges
+crossing that interval, or equivalently its complement.
+
+**Every such cut needs at least $d=2t+e+1$ crossings.** Erasing $e$ positions
+leaves two candidate words differing in at least $2t+1$ positions, so no
+reply can be at most $t$ flips from both. Conversely, when a pair differs
+in at most $2t+e$ places, erase up to $e$ differences and split the rest
+between the two words. One received word now has both explanations.
+Count acquired reports, not copies or reruns on guessed checkpoints.
+
+**Sharp fixed lengths.** Each singleton is an interval cut or its complement
+(for zero), so each vertex needs degree at least $d$ after ignoring self-loops.
+At most the start and end of the walk can have odd degree; none do on a closed
+walk. Summing degrees and dividing by two gives the minimum
+$\lceil d/2\rceil N-(d\bmod2)$ with no return required, and
+$\lceil d/2\rceil N$ with return. To attain these bounds, repeat any available
+coprime step for $\lceil d/2\rceil$ circuits. Each circuit enters and leaves
+every proper interval. For odd $d$, drop the last edge if return is optional.
+For a one-short closed control with all grid offers allowed, combine the
+final two steps modulo $N$. The walk still closes but bypasses one vertex,
+whose crossing count drops by two.
+
+The degree bound does not certify an arbitrary tape. On four cells, steps
+`3,1,3,3,3,1,3` give singleton degrees `3,4,4,3`, yet openings 1 and 3 pay
+`1010101` and `1011101` (1 means A). Erasing report four makes both words fit
+exactly; flipping it makes one look like the other's honest word.
+
+At 128 cells, use one circuit at $1/128$ followed by one at $127/128$.
+Every opening returns with 128 grants to each recipient; dropping the final
+report still corrects one flip. [Freely placed arcs](../../proofs/acquisition.md#how-many-arcs-locate-one-misplaced-unit)
+need 192 reports under the same error model, but can choose both endpoints
+of each arc: a grant inherits one endpoint from the previous cut. For
+[sealed interval totals](scales.md), the analogous distance counts distinct
+acquired reports crossing a separating cut of the boundary graph. A unit
+shift of prefix totals on one side witnesses the distance when independent
+integer cell ranges can realize it. That graph need not be one walk, and its
+query endpoints, not the cyclic order of candidate credit cells, choose the
+separating cuts.
+
+Replay actual credits, closing words and damaged transcripts with
+`cargo test --locked --offline --test credit_handbook winner_tapes::`.
+
 ### Can this checkpoint outlast its promise?
 
 **Compare the extremes.** For a decoded interval $[l,h]$ (original
