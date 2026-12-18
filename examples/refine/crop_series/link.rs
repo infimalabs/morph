@@ -17,6 +17,7 @@ pub(super) struct Bill {
     pub(super) bytes: [usize; 3],
     pub(super) frames: [usize; 3],
     pub(super) escapes: usize,
+    pub(super) turns: u64,
 }
 
 #[derive(Default)]
@@ -39,7 +40,9 @@ impl Link {
         self.bill.bytes[kind as usize] += wire.len();
         self.bill.frames[kind as usize] += 1;
         self.bill.escapes += wire.len() - body.len() - 1;
-        self.free = self.free.max(at) + wire.len().div_ceil(BYTES_PER_TURN) as u64;
+        let turns = wire.len().div_ceil(BYTES_PER_TURN) as u64;
+        self.bill.turns += turns;
+        self.free = self.free.max(at) + turns;
         Frame {
             arrival: self.free,
             wire,

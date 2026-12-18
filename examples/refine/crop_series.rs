@@ -1,6 +1,8 @@
 use super::*;
 #[path = "crop_series/archive.rs"]
 mod archive;
+#[path = "crop_series/change.rs"]
+mod change;
 #[path = "crop_series/link.rs"]
 mod link;
 #[cfg(test)]
@@ -148,7 +150,40 @@ fn replay_series(source: Source<'_>, tape: &[Entry], arm: Arm, trace: bool) -> F
         .then(|| View::new(source, arm, &mut link))
         .transpose()?;
     let mut outcomes = Vec::with_capacity(tape.len());
-    let mut wait = 0;
+    run_entries(
+        source,
+        tape,
+        arm,
+        trace,
+        view.as_mut(),
+        &mut link,
+        &mut outcomes,
+    )?;
+    if let Some(view) = &mut view {
+        view.receive(link.free, trace)?;
+    }
+    let wait = tape
+        .iter()
+        .zip(&outcomes)
+        .map(|(q, r)| r.at - q.release)
+        .sum();
+    Ok(Report {
+        outcomes,
+        bill: link.bill,
+        wait,
+        drain: link.free,
+    })
+}
+
+fn run_entries(
+    source: Source<'_>,
+    tape: &[Entry],
+    arm: Arm,
+    trace: bool,
+    mut view: Option<&mut View<'_>>,
+    link: &mut Link,
+    outcomes: &mut Vec<Outcome>,
+) -> Fallible<()> {
     for entry in tape {
         let Entry { id, release, query } = *entry;
         let max = WHITE * (query.rect.w * query.rect.h) as u32;
@@ -161,14 +196,14 @@ fn replay_series(source: Source<'_>, tape: &[Entry], arm: Arm, trace: bool) -> F
         } else {
             let masks = query.rect.masks();
             let rights = source.grant & query.rights;
-            if let Some(view) = &mut view {
+            if let Some(view) = view.as_deref_mut() {
                 staged(
                     view,
                     entry,
                     &masks,
                     (rights, source.retained),
                     arm,
-                    &mut link,
+                    link,
                     trace,
                 )?
             } else {
@@ -176,7 +211,7 @@ fn replay_series(source: Source<'_>, tape: &[Entry], arm: Arm, trace: bool) -> F
                     .iter()
                     .enumerate()
                     .fold(0, |m, (i, &bits)| m | (u64::from(bits != 0) << i));
-                source.raw(entry, intersect, &mut link)?
+                source.raw(entry, intersect, link)?
             }
         };
         let literal = replay::direct(source.image, query.rect) >= query.threshold;
@@ -187,18 +222,9 @@ fn replay_series(source: Source<'_>, tape: &[Entry], arm: Arm, trace: bool) -> F
                 query.deadline, outcome.at, outcome.answer, outcome.stop
             );
         }
-        wait += outcome.at - release;
         outcomes.push(outcome);
     }
-    if let Some(view) = &mut view {
-        view.receive(link.free, trace)?;
-    }
-    Ok(Report {
-        outcomes,
-        bill: link.bill,
-        wait,
-        drain: link.free,
-    })
+    Ok(())
 }
 
 const GRANT: u64 = 0xf;
@@ -258,6 +284,7 @@ fn demo() -> Fallible<()> {
     let image = fixture();
     let source = Source {
         image: &image,
+        stamp: archive::STAMP,
         grant: GRANT,
         retained: GRANT,
         stale: 0,
@@ -332,6 +359,9 @@ pub(super) fn run(mut args: impl Iterator<Item = OsString>) -> Fallible<()> {
     let Some(path) = args.next() else {
         return demo();
     };
+    if path == "--change" {
+        return change::run(args);
+    }
     if args.next().is_some() {
         return Err(USAGE.into());
     }
@@ -339,6 +369,7 @@ pub(super) fn run(mut args: impl Iterator<Item = OsString>) -> Fallible<()> {
     let image = read_raster()?;
     let source = Source {
         image: &image,
+        stamp: archive::STAMP,
         grant: u64::MAX,
         retained: u64::MAX,
         stale: 0,

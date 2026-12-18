@@ -227,7 +227,7 @@ quantity_return: --centered --future
 readiness: --blocks --echo --first --gap-boundaries --hold-echo --hold-panel --hold-warned --records --scales --warned doze-slack-cross doze-slack-ladder doze-slack-law golden plastic reset
 realign: --adaptive --adaptive-grants --charges --law --len --order --seeds --specialized
 recouple: --guard --phase-cover --plastic --refine --staged-phase --voltage --voltage-link contrast first mean moments read relative samples send
-refine: --crop --locate --patterns --priced --raw all ask demo encode series tile
+refine: --change --crop --locate --patterns --priced --raw all ask demo encode series tile
 relay: --decode --encode golden plastic
 restraint: --directional --picked --soaked --soaked-pairs --time-sizing
 salem_exchange: --closure --folds --kept-warp --mediant --native-write --planar-return --reply --schottky --screw --shares

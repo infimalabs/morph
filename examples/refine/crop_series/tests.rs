@@ -11,6 +11,7 @@ const TILE_BIT: u64 = 2;
 fn source(image: &[u8; N]) -> Source<'_> {
     Source {
         image,
+        stamp: archive::STAMP,
         grant: GRANT,
         retained: GRANT,
         stale: 0,
