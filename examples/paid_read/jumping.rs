@@ -1,5 +1,6 @@
 //! One false report, freely chosen start, exactly half a ring per read.
 use super::carousel::{Support, update};
+use super::inspection_half::{balanced_gap, physical};
 use std::collections::HashMap;
 
 #[path = "destinations.rs"]
@@ -61,9 +62,9 @@ impl Ring {
     }
 
     fn balance(self, left: u32) -> u32 {
-        (0..self.m)
-            .min_by_key(|&g| self.imbalance(g, left))
-            .unwrap()
+        balanced_gap(self.m, self.weight(left), |gap| {
+            self.answer(gap, true).weight(left - 1)
+        })
     }
 
     fn at(self, rank: u32) -> (bool, bool) {
@@ -130,10 +131,6 @@ impl Search {
         self.0.insert((runs, left), cut);
         cut
     }
-}
-
-fn physical(m: u32, gap: u32, rank: u32) -> bool {
-    (rank + 2 * m - gap) % (2 * m) < m
 }
 
 #[test]

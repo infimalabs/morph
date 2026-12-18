@@ -10,6 +10,8 @@ mod carousel;
 mod dispatch;
 #[path = "paid_read/headroom.rs"]
 mod headroom;
+#[path = "paid_read/inspection_half.rs"]
+mod inspection_half;
 #[path = "paid_read/joint.rs"]
 mod joint;
 #[path = "paid_read/queue.rs"]
