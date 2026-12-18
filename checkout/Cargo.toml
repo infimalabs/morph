@@ -173,6 +173,7 @@ required-features = ["std"]
 name = "extensible_sensor"
 path = "../examples/extensible_sensor.rs"
 required-features = ["std"]
+test = true
 
 [[example]]
 name = "faults"
