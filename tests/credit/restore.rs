@@ -1,4 +1,4 @@
-//! Restore counts through supply alone. All sums below fit on the small test grid.
+//! Restore counts through supply alone, checking mathematical turns before installation.
 use super::{Owner, install, pair, repair};
 use std::collections::{HashMap, VecDeque};
 
@@ -8,9 +8,9 @@ fn floor(owner: &Owner) -> u64 {
 
 // Once a suffix reaches its target by rising (falling), the prefix is
 // full (empty). No need to replay a repair to plan the next reversal.
-fn turns<const N: usize>(owners: &[Owner; N], target: [u64; N]) -> Vec<u64> {
-    let mut low = owners.iter().map(floor).sum::<u64>();
-    let mut high = owners.iter().map(|o| o.max).sum::<u64>();
+fn turns<const N: usize>(owners: &[Owner; N], target: [u64; N]) -> Vec<u128> {
+    let mut low = owners.iter().map(|o| u128::from(floor(o))).sum::<u128>();
+    let mut high = owners.iter().map(|o| u128::from(o.max)).sum::<u128>();
     let mut full = None;
     let mut tape = Vec::new();
     for (o, want) in owners.iter().zip(target).rev() {
@@ -19,8 +19,8 @@ fn turns<const N: usize>(owners: &[Owner; N], target: [u64; N]) -> Vec<u64> {
             Some(true) => o.max,
             Some(false) => floor(o),
         };
-        low = low - floor(o) + want;
-        high = high - o.max + want;
+        low = low - u128::from(floor(o)) + u128::from(want);
+        high = high - u128::from(o.max) + u128::from(want);
         if want != have {
             full = Some(want > have);
             tape.push(if want > have { high } else { low });
@@ -70,13 +70,14 @@ fn distances<const N: usize>(
     distance
 }
 
-fn execute<const N: usize>(mut owners: [Owner; N], tape: &[u64], target: [u64; N]) -> [u64; 2] {
+fn execute<const N: usize>(mut owners: [Owner; N], tape: &[u128], target: [u64; N]) -> [u64; 2] {
     let mut batch = owners;
     let mut counts = owners.map(|o| o.assigned);
     let mut total = counts.iter().sum::<u64>();
     let mut issues = 0;
     let mut retirements = 0;
     for &next in tape {
+        let next = u64::try_from(next).unwrap();
         assert_ne!(total, next);
         while total != next {
             counts = step(&owners, counts, total < next).unwrap();
@@ -138,7 +139,9 @@ fn restore_by_supply_matches_shortest_walk_in_every_band() {
                         let band = lo..=hi;
                         let shortest = distances(&owners, band.clone());
                         for (target, tape, length) in &plans {
-                            let fits = tape.iter().all(|t| band.contains(t));
+                            let fits = tape
+                                .iter()
+                                .all(|&t| u64::try_from(t).is_ok_and(|t| band.contains(&t)));
                             assert_eq!(
                                 fits.then_some(length),
                                 shortest.get(target),
@@ -179,4 +182,31 @@ fn restore_by_supply_can_cost_more_than_a_transfer() {
     assert!(!distances(&left, 0..=1).contains_key(&[0, 1]));
     assert_eq!(turns(&right, [1, 0]), [0, 1]);
     assert!(!distances(&right, 1..=2).contains_key(&[1, 0]));
+}
+
+#[test]
+fn restore_by_supply_refuses_a_turn_above_the_word_limit() {
+    let target = [0, 1];
+    let cap = u64::MAX;
+    let mut owners = pair([1, 0], cap);
+    owners[1].max = 1;
+
+    let too_wide = turns(&owners, target);
+    assert_eq!(too_wide, [u128::from(cap) + 1, 1]);
+    assert!(u64::try_from(too_wide[0]).is_err());
+
+    // Even issuing to the largest legal total never touches owner two.
+    let mut at_limit = owners;
+    assert_eq!(install(&mut at_limit, cap), [cap, 0]);
+    assert_eq!(install(&mut at_limit, 1), [1, 0]);
+
+    // One less unit of prefix capacity puts the required turn exactly at the limit.
+    owners[0].max -= 1;
+    let tape = turns(&owners, target);
+    assert_eq!(tape, [u128::from(cap), 1]);
+    assert_eq!(
+        install(&mut owners, tape[0].try_into().unwrap()),
+        [cap - 1, 1]
+    );
+    assert_eq!(install(&mut owners, tape[1].try_into().unwrap()), target);
 }

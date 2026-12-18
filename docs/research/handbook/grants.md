@@ -509,7 +509,7 @@ preserve that packing. This changes the removal tie, not the price.
 
 #### Can supply alone bring back a chosen assignment?
 
-**Yes, and the necessary excursions are exact.** From `(1,1)` above,
+**Yes, if the allowed supply band contains the necessary turns.** From `(1,1)` above,
 repeating `2 → 1 → 2` just returns `(1,1)`. To recover `(0,2)` use
 `2 → 4 → 2`. A peak of three cannot work. This takes two issues and
 two retirements, no transfers. If each operation costs one, a single
@@ -547,11 +547,18 @@ counts. Every constructed total must occur in order on the expanded
 walk. Straight legs minimize both issues and retirements separately.
 
 An allowed band containing the opening works exactly when it contains
-those totals. Even two unit capacities require a peak of two to change
-`(1,0)` to `(0,1)`, or a trough of zero for the reverse. With only one
-movable owner there is no distinct equal-total target. Changing a lock
-changes the problem; restoring counts cannot recover retired identities,
-undo work or authorize any of these moves.
+those totals. The allocator accepts totals only through `u64::MAX`;
+compute the turns in a wider type before checking the band or converting
+them. With capacities `(u64::MAX, 1)` and zero floors, both `(1,0)` and
+`(0,1)` are feasible at total one, but the change requires a peak of
+`u64::MAX + 1`. Decrease the first capacity by one and the turn fits:
+issue to `u64::MAX`, then retire back to one.
+
+Even two unit capacities require a peak of two to change `(1,0)` to
+`(0,1)`, or a trough of zero for the reverse. With only one movable
+owner there is no distinct equal-total target. Changing a lock changes
+the problem; restoring counts cannot recover retired identities, undo
+work or authorize any of these moves.
 
 [Compare with shortest unit walks](../../../tests/credit/restore.rs):
 `cargo test --locked --offline --no-default-features --features experimental-grants --test credit_handbook restore_by_supply`.
