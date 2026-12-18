@@ -41,6 +41,69 @@ Supergolden keeps its **own** cubic field norm for the same reason: its monic la
 
 Replay: `cargo test --locked --offline --features experimental --example frame_rulers plastic_cubic_cassini`.
 
+### When does a common clock correction need triples rather than pairs?
+
+**The host's tolerance, not the roots, sets the number of openings
+needed to disprove a common correction.** A real clock correction is
+\((r,z,\bar z)\) in root coordinates. Conjugacy makes the last entry
+follow the second; there are three real command coordinates, not
+five. Fix one public support of possible openings. For each opening
+the actuator specifies a set of permitted corrections, and the
+controller must choose one command in their intersection without
+knowing the opening. The cubic invariant above is not an error norm.
+
+* **Real intervals: two.** The largest lower endpoint and the smallest
+  upper endpoint determine the intersection; those two intervals
+  already witness a gap. Contact is allowed for closed intervals.
+* **Prefix-ultrametric balls: two.** Model a command as a full word
+  and a constraint as a required prefix. Intersecting prefix balls
+  nest: if one word starts with both prefixes then the shorter
+  prefix starts the longer. So if all pairs intersect, extend a
+  longest prefix to issue a common command. A pair of disagreeing
+  first bits is already impossible.
+* **Independent real intervals and complex disks: three.** Take the
+  two intersections separately. An empty interval intersection is
+  witnessed by two openings; an empty disk intersection by three
+  (Helly's theorem in the plane). If both intersections are
+  nonempty their product supplies a command.
+* **Coupled Euclidean balls in \(\mathbb R\times\mathbb C\): four.**
+  Helly's theorem in three real dimensions gives four. The hosts
+  here count the complex mode once in \(r^2+|z|^2\); counting the two
+  conjugate slots as separate errors would change the tolerance.
+
+For the product's sharp case, make all real intervals identical.
+Use disks of radius \(9/2\) about \(0,8,4+7i\). Every pair overlaps
+strictly because the largest distance between centers is
+\(\sqrt{65}<9\). The exact common radius is \(65/14\), reached at
+\(4+(33/14)i\). This point is equidistant and is a positive weighted
+mean of the centers (weights \(65,65,66\) before normalization).
+The weighted mean squared distance to any other command increases
+by the squared displacement from that mean. The maximum is no
+smaller than the weighted mean, proving refusal at \(9/2\) and
+success at equality with \(65/14\).
+
+For the coupled sharp case, use the four sign triples in
+\(\mathbb R^3\) with positive product, and radius \(5/3\). Any triple
+fits at its mean, at squared distance \(8/3<25/9\) from each center.
+Across all four, the mean squared distance from \(u\) is
+\(3+\lVert u\rVert^2\), so no command meets the coupled tolerance.
+With the **same centers and the same radius** in each factor
+separately, the zero command fits: the real deviation is \(1\),
+the complex deviation \(\sqrt2\). Only the host's tolerance changed.
+
+A table of center distances that happens to be ultrametric is not
+a prefix-ball model. Each triple of those four centers is
+equilateral, but Euclidean balls of radius \(3/2\) around them
+intersect pairwise and not jointly. Their actual command space
+does not have the nesting rule. Likewise, in a controller with
+ordered probes this calculation applies to the support at **one
+leaf**; it does not pay for moving the probe or ensure every
+reachable leaf fits a deadline.
+
+Replay the rational distances, common commands, and literal
+two-bit transcript enumeration:
+`cargo test --locked --offline --test research_witnesses clock_correction`.
+
 ## What cell does a meter reading zero forever hide?
 
 Let $(a,b,c)$ be the first three **readings**, not power coefficients.
