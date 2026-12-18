@@ -4,6 +4,8 @@ use morph::partition::Partition;
 use morph::split::{Weights, shares};
 use std::ops::Range;
 
+#[path = "extensible_sensor/archive_tune.rs"]
+mod archive_tune;
 #[path = "extensible_sensor/carriage.rs"]
 mod carriage;
 #[path = "extensible_sensor/staged.rs"]
@@ -297,7 +299,8 @@ fn main() -> Result<(), &'static str> {
     match (args.next().as_deref(), args.next()) {
         (None, None) => archive(),
         (Some("--carriage"), None) => carriage::demo(),
-        _ => return Err("usage: extensible_sensor [--carriage]"),
+        (Some("--tune-archive"), None) => archive_tune::run(),
+        _ => return Err("usage: extensible_sensor [--carriage|--tune-archive]"),
     }
     Ok(())
 }
