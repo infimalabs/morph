@@ -1,6 +1,9 @@
 //! What a complete report proves for independent writers and for cyclic routing.
 use morph::credit::{Credit, Share};
 
+#[path = "ring.rs"]
+mod ring;
+
 type Offer = (u64, Share);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
