@@ -3,6 +3,8 @@ use morph::credit::{Credit, Share};
 
 #[path = "adaptive_tapes.rs"]
 mod adaptive_tapes;
+#[path = "identification.rs"]
+mod identification;
 
 fn cell_width(n: usize) -> u64 {
     ((1_u128 << 64) / n as u128) as u64

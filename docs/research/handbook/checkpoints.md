@@ -262,6 +262,81 @@ Replay the prefix groups with
 
 For the integer third, $-3P\equiv1$. Group the cuts $-jP$ by $j\bmod3$. For $0\le N<D$ they form three sorted runs with starts $0,P+1,2P+1$ and lengths $\lfloor N/3\rfloor+1,\lfloor(N+1)/3\rfloor,\lfloor(N+2)/3\rfloor$. Skip empty runs. Count their entries through $b$ and subtract one to encode; subtract whole run lengths and add the remaining index to its run start to decode. Use wide counts. A million payments need 20 bits without a million-entry table. The [checkpoint replay](../../../tests/credit/checkpoint.rs) shows failure on payment 1,000,001. The ordinary eight-byte word has no deadline or menu restriction.
 
+### How many honest payments find an unknown opening?
+
+**On $m^2$ cells with increments 1 and $m$, the worst specified pair
+needs $2m-2$ payments. Identifying an unknown opening needs $3m-3$
+with feedback, or $m^2-1$ on a fixed list.** The host chooses freely
+repeatable one-unit offers, sees truthful winners in order and cannot
+reset the issuer. Each question pays someone. Knowing the menu does
+not mean knowing the opening, and predicting a payment does not issue it.
+
+Take $N=ab$ cells numbered from zero, $a,b\ge2$. Share $p/N$ adds
+$p\in\{1,a\}$ to the cell modulo $N$, paying A on wrap and B otherwise.
+For dyadic $N$ dividing $2^{64}$ this identifies the high cell, not the
+unchanged low bits. Other grids here are ideal. If available, save
+`Credit::bits()` instead: no probes, exact restart. Neither result
+certifies delivery or the request index. Refused commands are not moves.
+
+* **Specified pair.** Reaching displacement $qa+r<N$, $0\le r<a$,
+  costs $q+r$: exchange $a$ singles for one large step; extra laps
+  cannot help. Every pair has a separating prefix cut. Cells 0 and 1
+  require displacement $N-1$, the worst cost $C=a+b-2$.
+* **Fixed list.** Each prefix adds at most one cut. Repeating 1 visits
+  all $N-1$ internal cuts in as many payments.
+* **Feedback.** Try up to $k<b$ large steps until A wins. On that win
+  the current cells are the bottom $a$; another $b-1$ large steps move
+  them to the top. On $k$ misses the top $N-ka$ remain instead.
+  Scan either top interval with singles: its first wrap, or none in
+  width minus one payments, identifies the cell.
+
+The optimal worst cost is
+
+$$\min_{0\le k<b}\max\{k+C,\;N-1-k(a-1)\}
+= C+\left\lceil (a-1)(b-1)/a\right\rceil.$$
+
+For necessity follow B replies until displacement $S$ first reaches
+$N-a$. It cannot exceed $N-1$. If the path used $k$ large steps, its
+last one could have paid A and left all bottom $a$ cells, including
+the hard pair. That costs at least $k+C$; for $k=0$ use the original
+pair. On the miss branch $w=N-S\le a$ cells remain. If $w>1$ their
+bottom pair needs displacement $w-1$ modulo $N$, hence at least
+$w-1$ singles by reduction modulo $a$. Adding the payments already
+made gives the second bound. Round the intersection of the two integer
+cost lines up in $k$: the rising line increases by just one per step.
+At $(a,b)=(2,4)$ stop after two large misses, not three: the deadlines
+are 4, 6 and 7. Interleaving $1,2,1,2$ can leave the hard pair after
+four payments, costing eight in all.
+
+**Other menus.** Let $d(s)$ be the shortest number of offers reaching
+displacement $s$ modulo $N$. A generating menu still admits a fixed
+list of length $N-1$. Start with the singleton path at zero. When adding
+a generator, take one translated copy of the old subgroup path per
+coset in the enlarged subgroup, stepping from each endpoint by the new
+generator to start the next copy. This visits each displacement once.
+Otherwise an unreachable cut leaves its adjacent openings inseparable.
+
+For feedback keep just two widths: $L_t,H_t$ are the largest bottom
+and top intervals solvable in at most $t$ payments. Start both at one.
+Keep the previous widths and maximize over $0<s<N$ with $z=t-d(s)\ge0$:
+
+* if $H_z\ge N-s$, offer $L_t$ the width $\min(N,N-s+L_z)$;
+* if $L_z\ge s$, offer $H_t$ the width $\min(N,s+H_z)$.
+
+At the first informative payment a bottom interval sends $N-s$ cells
+to the top and the rest to the bottom. A top interval sends $s$ to the
+bottom and the rest to the top. The common prefix costs at least $d(s)$.
+Conversely execute a shortest word, even if earlier replies distinguish
+some cells: the cumulative payment still gives the split. Smaller
+intervals inherit the strategy. An uninformative move can be essential:
+with only 1 on six cells the bottom pair needs four misses before the
+separating grant.
+
+The [replay](../../../tests/credit/identification.rs) compares both
+widths with decision trees on actual successor sets, then checks the
+rectangles and `Credit::grant` at both edges of each dyadic cell:
+`cargo test --locked --offline --test credit_handbook honest_`.
+
 ### How many damaged winner reports can identify the opening?
 
 **128 opening cells and one possibly false winner need 255 fixed reports, or
