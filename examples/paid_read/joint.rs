@@ -12,6 +12,8 @@ use std::{
 
 #[path = "joint_input.rs"]
 mod input;
+#[path = "paired.rs"]
+pub(super) mod paired;
 #[cfg(test)]
 #[path = "joint_tests.rs"]
 mod tests;
