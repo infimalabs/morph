@@ -516,6 +516,44 @@ Run `cargo run --offline --example grant_ticks -- 0,1,2,3,4 8@1:3 4@0:1 2@1:0`. 
 
 This recovers issue order, not completion times or unrecorded intra-batch decisions.
 
+#### Can I resend a grant report without paying again?
+
+**Seal once.** To report a batch, send its ordered allocations or replay
+the original amounts on a private copy of its opening credit. The
+[offline example](../../../examples/grant_ticks/receipts.rs) does both:
+
+```sh
+cargo run --locked --offline --example grant_ticks -- --receipts 7 3 1@1:3 0@1:1 1@3:1 8@1:1
+```
+
+Batch 7 uses weight tape 3 and starts even. Its four receipts, in
+order, are `(0,1) (0,0) (1,0) (4,4)`. The zero offer still has an
+ordinal. Reverse the first and third shares: both the total and final
+credit stay fixed, but the two one-unit payments exchange recipients.
+Neither a terminal checkpoint nor a balanced total proves the order.
+
+The host fixes the recipients, units, channel format and immutable
+batch and tape identities. Every field is a little-endian `u64`.
+For $n$ grants compare the first complete report:
+
+| Channel | Fields in order | Bytes here | Reader work |
+|---|---|---:|---|
+| Literal | batch, count, $n$ pairs of A and B amounts, closing bits | 88 | no grant arithmetic |
+| Replay | batch, count, tape version, opening bits, $n$ amounts, closing bits | 72 | four scratch grants |
+| Tape if absent | version, count, $n$ pairs of weights | 80 | four share conversions |
+
+With verified shares already held, replay saves $8n-16$ bytes. Fetching
+this uncompressed tape instead costs 152 bytes in all; send the literal
+88. These prices exclude outer framing and authentication. A version
+is a lookup key, not a way to verify untrusted content.
+
+The receiver waits for a complete frame, checks the replay's version,
+count and closing word, and keeps one answer per batch and ordinal.
+A duplicate report adds no entries. No reporting operation can issue
+a grant or prove [external delivery](#did-b-get-paid). Replay all byte
+splits and truncated prefixes with
+`cargo test --locked --offline --example grant_ticks receipts`.
+
 #### Can I publish my next grant?
 
 **One peer count decides.** Freeze the schedule and give each owner one writer. Each writer publishes a grow-only count of its consecutive grants, starting at zero for this run. If mine is $j$, select my next grant. Its global tick $t$ has exactly $j$ of my grants before it, so it needs **$t-j$ from my peer**. I can prepare or undo private work independently. I can publish in order exactly when the peer count reaches that threshold. A single linearizable read decides at that instant; a yes stays yes. A no does not predict when the peer will progress.
