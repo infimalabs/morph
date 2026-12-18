@@ -230,6 +230,65 @@ cycle even after the current split becomes `0 + 2`. Reject the mixed
 epoch before testing any cycles. Arithmetic cannot recover a stamp.
 Run `cargo test --locked --offline --features experimental --example atlas source_faults`.
 
+#### When does adaptive reading lower the worst fee?
+
+**For \(n\ge1\) independently varying cells, unit-fee singleton
+receipts and \(t\) arbitrary replacements, the sharp worst fees are
+\((2t+1)n\) fixed and \((t+1)n+t\) adaptive.** Each cell admits at
+least two distinct values and has at least \(2t+1\) independently
+acquired copies available. There must be time to choose the next
+receipt after the previous one arrives. The requested answer is the
+exact total on the same frozen cells.
+
+A fixed bank needs \(2t+1\) copies of each cell: changing that cell
+alone changes the answer, and at most \(2t\) differing positions
+can be split between two explanations. Majority on each cell suffices.
+An adaptive buyer finishes one cell at a time. With \(u\) faults still
+possible, stop when a value occurs \(u+1\) times. It must be true; the
+\(b\) disagreeing values are now verified replacements. That cell
+cost \(u+1+b\) reads and the next budget is \(u-b\). Summing gives at
+most \((t+1)n+t\). For one cell and one fault, two agreeing replies
+cost two, disagreement costs three, and the worst fee ties prebuying.
+
+For the adaptive lower bound, follow any clean transcript. Each cell
+needs at least \(t+1\) reads there, since another value at that cell
+alone could otherwise explain the same transcript with at most \(t\)
+replacements. At the last cell to reach that milestone, the buyer
+has already used at least \((t+1)n-1\) reads. Before the milestone
+reply, this cell has shown its opening value \(t\) times. Give an
+alternate value for its next \(t\) replies, leaving all other cells
+unchanged. Through those replies both openings remain possible,
+with at most \(t\) replacements on either. The buyer needs at least
+one more read of that cell. This gives \((t+1)n+t\), even if it
+interleaves other cells.
+
+**A correlated support can make the gap wider.** Let the only cell
+words be \((0,0,0),(0,1,0),(2,0,0),(2,0,1)\) with one replacement.
+Each of the three cells is the sole difference of some target-changing
+pair, so fixed still needs nine singleton acquisitions. Adaptively
+read the first cell twice. On agreement, use up to three reads of the
+only other unresolved cell. On disagreement the replacement is spent:
+a third first-cell reply resolves the branch and one more read
+resolves its total. Five is sharp: restrict corruption to flipping a
+binary receipt, using the two values of that receipt's alphabet.
+A tree of depth four, padded after any early stop, must have a distinct
+leaf for each truth and its five transcripts (clean or one flip).
+That needs 20 binary leaves, but four reads allow only 16.
+
+For the [bounded replay](../../../examples/atlas/report_adaptive.rs),
+enumerate literal cell sums and every admitted faulty receipt word.
+All values outside one receipt's honest alphabet are equivalent:
+each is a replacement in every compatible truth. For a fixed bank,
+check each subset against those words. For an adaptive bank, minimize
+the next fee plus the worst continuation among possible delivered
+replies, stopping only when all surviving truths give the same total.
+The asymmetric-fee signed-overlap fixture also prices a failed late
+fetch. With only one batch before cutoff, the buyer must commit all
+receipt identities before seeing a value, eliminating the contingent
+saving without changing the available bank. These checks do not price
+shared-source failures or prove optimality on arbitrary interval menus.
+Run `cargo test --locked --offline --features experimental --example atlas report_adaptive -- --nocapture`.
+
 #### When do tight interval bounds certify a compatible total?
 
 **Contiguous integer cell ranges and exact interval sums admit tight
