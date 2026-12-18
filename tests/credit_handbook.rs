@@ -21,6 +21,8 @@ mod reports;
 #[cfg(feature = "experimental-grants")]
 #[path = "credit/resize.rs"]
 mod resize;
+#[path = "credit/switch_budget.rs"]
+mod switch_budget;
 #[path = "credit/winner_tapes.rs"]
 mod winner_tapes;
 #[path = "credit/withdrawal.rs"]
