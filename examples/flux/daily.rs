@@ -12,22 +12,45 @@ pub(crate) const BASE: Follow = Follow {
 // trajectories are shared across clock policies; price only changes their bills.
 type Totals = [(u128, u128, u128); STATIONS.len()]; // paid, waited, moves
 
-pub(crate) fn history(jobs: &[u64], warm: u64) -> Vec<Totals> {
-    let mut pools = STATIONS.map(|_| Pool::default());
-    let mut sums = [(0, 0, 0); STATIONS.len()];
-    let mut prefix = Vec::with_capacity(jobs.len() + 1);
-    prefix.push(sums);
-    for (t, &jobs) in jobs.iter().enumerate() {
+pub(super) struct StationBook {
+    pools: [Pool; STATIONS.len()],
+    prefix: Vec<Totals>,
+}
+
+impl StationBook {
+    pub(super) fn new(minutes: usize) -> Self {
+        let mut prefix = Vec::with_capacity(minutes + 1);
+        prefix.push([(0, 0, 0); STATIONS.len()]);
+        Self {
+            pools: STATIONS.map(|_| Pool::default()),
+            prefix,
+        }
+    }
+
+    pub(super) fn record(&mut self, warm: u64, jobs: u64) {
+        let t = self.prefix.len() - 1;
+        let mut sums = self.prefix[t];
         for (i, &spare) in STATIONS.iter().enumerate() {
             let mut did = Did::default();
-            pools[i].minute(band(spare), warm, t as u64, jobs, &mut did);
+            self.pools[i].minute(band(spare), warm, t as u64, jobs, &mut did);
             sums[i].0 += did.paid;
             sums[i].1 += did.waited;
             sums[i].2 += did.moved();
         }
-        prefix.push(sums);
+        self.prefix.push(sums);
     }
-    prefix
+
+    pub(super) fn pick(&self, memory: usize, wait: u128, moving: u64) -> u64 {
+        winner(&self.prefix, self.prefix.len() - 1, memory, wait, moving)
+    }
+}
+
+pub(crate) fn history(jobs: &[u64], warm: u64) -> Vec<Totals> {
+    let mut book = StationBook::new(jobs.len());
+    for &jobs in jobs {
+        book.record(warm, jobs);
+    }
+    book.prefix
 }
 
 pub(crate) struct Case<'a> {
@@ -40,14 +63,24 @@ pub(crate) struct Case<'a> {
 
 impl Case<'_> {
     pub(crate) fn winner(&self, t: usize, memory: usize) -> u64 {
-        let from = t.saturating_sub(memory);
-        let best = (0..STATIONS.len())
-            .min_by_key(|&j| {
-                let (a, w, m) = self.prefix[t][j];
-                let (b, v, n) = self.prefix[from][j];
-                (a - b) + u128::from(self.wait_price) * (w - v) + u128::from(self.price) * (m - n)
-            })
-            .unwrap();
-        STATIONS[best]
+        winner(
+            self.prefix,
+            t,
+            memory,
+            u128::from(self.wait_price),
+            self.price,
+        )
     }
+}
+
+fn winner(prefix: &[Totals], t: usize, memory: usize, wait: u128, moving: u64) -> u64 {
+    let from = t.saturating_sub(memory);
+    let best = (0..STATIONS.len())
+        .min_by_key(|&j| {
+            let (a, w, m) = prefix[t][j];
+            let (b, v, n) = prefix[from][j];
+            (a - b) + wait * (w - v) + u128::from(moving) * (m - n)
+        })
+        .unwrap();
+    STATIONS[best]
 }

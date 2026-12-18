@@ -55,7 +55,7 @@ impl Outcome {
 
 /// The workers of one branch: those ready, and those still warming as
 /// `(tick ready, how many)`, oldest first.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, Hash)]
 pub(super) struct Crew {
     pub(super) ready: u64,
     warming: Vec<(u64, u64)>,

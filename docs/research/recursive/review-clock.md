@@ -165,6 +165,59 @@ Compare matching warm-up and move rows. `choose-wait` prices a job-minute **when
 
 On Helios both policies keep seven spares throughout scoring. There is no service saving to pay for another review. These are retrospective comparisons on two particular weeks and the same five reserves, not evidence that switching prices will improve service elsewhere.
 
+## When should a review start from the live queue?
+
+An uninterrupted comparison pool can price its own past, but it cannot
+promise what the live crew will finish next. In the two-minute warm-up
+control, both live pools hold 15, have none ready, and have nothing
+queued. At minute 2 one pool's crew comes due and the other's does not.
+On 24 arrivals they leave nine and 24 waiting, respectively; identical
+headcounts and the same spare setting do not imply identical service.
+
+`cargo run --locked --offline --example flux -- --retune-spares [PATH]`
+compares hold, prefix-trained hold, past-only shadow backoff, and a
+review that starts each candidate from the **same** live pool. Without
+a file it generates steady, surge, return, quiet and ongoing-release
+episodes. Or supply 4–10 lines, each a whole arrival count from 0 to 64,
+with optional `#` comment lines. The first three minutes are training
+and opening-state preparation. Every arm starts scoring from that same
+pool, so its waiting jobs, ready workers and pending start dates agree.
+For example, use counts `64, 0, 0, 0, 0, 24, 0, 0` on separate lines
+to review during a drawdown. Starts warm for zero or two minutes; worker
+stops take effect immediately, including cancellations of pending starts.
+
+At a physical review the scenario repeats the last **settled** arrival
+count for three minutes, then clears waiting work and releases the crew.
+It keeps only the chosen spare allowance; the actual next arrival enters
+the original pool. Both review clocks double their gap when they keep
+the setting and reset it to one when they change it. Resuming the
+physical rule keeps the last arrival, due minute, backoff gap, allowance,
+queue and crew, including pending dates. The shadow arm updates and
+charges its five separate hypothetical histories; none are installed.
+
+The bill counts worker-minutes, three units per job-minute waited, and
+the shown price per start and per stop. Each comparison minute (including
+training and simulated drain/release) and each review adds one unit.
+The table shows same-minute deadline misses for arrivals in the scored
+window, the first review and the largest complete episode bill. The
+offline optimum sees the actual suffix and can choose at every minute;
+it is a service-only lower bound, not a deployable reviewer. On the
+warm-up-two return trace the live review reduced misses from the held
+rule's 134 to 128 and its service bill from 1467 to 1428. Charging its
+111 comparison minutes and four reviews brings it to 1543: buy those
+reviews only if the service gains justify the overhead. Holding also
+wins on the quiet workload, where neither reviewer can finish more jobs.
+No fee is a measured runtime.
+
+A two-setting work function with known exogenous losses and symmetric
+move cost $c$ can instead keep an absolute bill and clip the post-move
+gap to $[-c,c]$ after adding the loss difference. That compression does
+not replace the pending-date state in this pool. The
+[focused replay](../../../examples/flux/clock_retune_test.rs) compares
+the offline score with all legal short schedules and checks the first
+review after a checkpoint:
+`cargo test --locked --offline --example flux retune`.
+
 ## Put the same restraint on the setting itself
 
 The worker controller keeps an integer pool size near the size requested by demand. What if its **setting** also resists change? Start each pool empty with 15 spare allowed. Every 1 or 240 minutes, the same past-only selector requests a station $t$. Four hosts act on that identical request:

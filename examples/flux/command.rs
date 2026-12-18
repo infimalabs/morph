@@ -14,6 +14,7 @@ enum Route {
     Recording(fn(&str, &[u64])),
     Reserves,
     Regroup,
+    Retune,
 }
 use Route::*;
 
@@ -129,6 +130,7 @@ const GROUPS: &[Group] = &[
             ("--order-utility", Jobs(trials::order_utility::print)),
             ("--surrogate", Jobs(trials::surrogate::print)),
             ("--review-clock", Study(trials::clock::print)),
+            ("--retune-spares", Retune),
             (
                 "--share-transitions",
                 Jobs(trials::throttle::sharing::print),
@@ -172,6 +174,7 @@ fn help() {
                 let operands = match route {
                     Clocked(..) => " [wall]",
                     Recording(_) => " [PATH]",
+                    Retune => " [PATH]",
                     Reserves => " [time|lookbacks|--range LOW-HIGH] [PATH]",
                     Regroup => " {seal|show|query|audit|cost|ranges} ...",
                     _ => "",
@@ -243,6 +246,11 @@ fn dispatch(
             let path = args.next();
             end(args.next())?;
             recording(report, path)
+        }
+        Retune => {
+            let path = args.next();
+            end(args.next())?;
+            trials::clock::retune::print(path.as_deref().map(std::path::Path::new))
         }
         Plain(report) => end(args.next()).map(|()| report()),
         Study(report) => end(args.next()).and_then(|()| report()),
