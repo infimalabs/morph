@@ -1,6 +1,8 @@
 //! Restart from framed evidence, then execute the declared command tape.
 #[path = "clock_repair_tape.rs"]
 mod tape;
+#[path = "clock_repair_timed.rs"]
+mod timed;
 #[path = "clock_repair_wire.rs"]
 mod wire;
 
@@ -68,6 +70,7 @@ enum Receipt {
     Late,
 }
 
+#[derive(Debug, PartialEq, Eq)]
 struct Pending {
     ticket: Ticket,
     cutoff: u8,
@@ -256,7 +259,13 @@ fn deliver(deliveries: &[Delivery], source: &Source, pending: &mut Pending, bill
 
 fn report(cases: &[Case]) -> Result<(), Box<dyn Error>> {
     let mut totals = [(0, 0, 0); POLICIES.len()];
+    let mut untimed = false;
     for case in cases {
+        if !case.schedule.is_empty() {
+            timed::report(case)?;
+            continue;
+        }
+        untimed = true;
         let direct = literal(case);
         println!(
             "checkpoint {:?}, phase {:?}, menu at {:?}, issue {}",
@@ -288,6 +297,9 @@ fn report(cases: &[Case]) -> Result<(), Box<dyn Error>> {
             );
         }
     }
+    if !untimed {
+        return Ok(());
+    }
     for (name, (wire, kept, ticks)) in NAMES.into_iter().zip(totals) {
         println!(
             "{name}: {wire} B on wire, {kept} B sealed at source across checkpoints, {ticks} live ticks"
@@ -298,7 +310,7 @@ fn report(cases: &[Case]) -> Result<(), Box<dyn Error>> {
 
 pub(super) fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
     let text = match args {
-        [] => tape::GENERATED.to_owned(),
+        [] => [tape::GENERATED, timed::GENERATED].concat(),
         [file] => std::fs::read_to_string(file)?,
         _ => return Err("usage: session --clock-repair [FILE]".into()),
     };

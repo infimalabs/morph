@@ -43,6 +43,11 @@ impl Delivery {
     }
 }
 
+pub(super) struct Slot {
+    pub(super) at: u8,
+    pub(super) command: usize,
+}
+
 pub(super) struct Case {
     pub(super) stamp: Stamp,
     pub(super) phase: Phase,
@@ -51,6 +56,7 @@ pub(super) struct Case {
     pub(super) issue: u8,
     pub(super) delivery: Vec<Delivery>,
     pub(super) commands: Vec<Command>,
+    pub(super) schedule: Vec<Slot>,
 }
 
 fn deliveries(raw: &str, handover: Option<u8>) -> Result<Vec<Delivery>, &'static str> {
@@ -79,6 +85,43 @@ fn deliveries(raw: &str, handover: Option<u8>) -> Result<Vec<Delivery>, &'static
     }
     result.sort_by_key(|d| d.arrival);
     Ok(result)
+}
+
+fn command(c: u8) -> Result<Command, &'static str> {
+    match c {
+        b'A' => Ok(Command::A),
+        b'B' => Ok(Command::B),
+        _ => Err("commands must be A or B"),
+    }
+}
+
+fn commands(raw: &str, issue: u8) -> Result<(Vec<Command>, Vec<Slot>), &'static str> {
+    if !raw.contains('@') {
+        return Ok((
+            raw.bytes().map(command).collect::<Result<_, _>>()?,
+            Vec::new(),
+        ));
+    }
+    let mut commands = Vec::new();
+    let mut schedule = Vec::new();
+    let mut previous = None;
+    for item in raw.split(',') {
+        let (name, times) = item.split_once('@').ok_or("expected command@tick")?;
+        let &[c] = name.as_bytes() else {
+            return Err("commands must be A or B");
+        };
+        let index = commands.len();
+        commands.push(command(c)?);
+        for time in times.split('+') {
+            let at = time.parse().map_err(|_| "invalid slot tick")?;
+            if !previous.map_or(at == issue, |p| p < at) {
+                return Err("slots must start at issue and increase strictly");
+            }
+            previous = Some(at);
+            schedule.push(Slot { at, command: index });
+        }
+    }
+    Ok((commands, schedule))
 }
 
 fn case(line: &str) -> Result<Case, &'static str> {
@@ -110,14 +153,7 @@ fn case(line: &str) -> Result<Case, &'static str> {
     if handover.is_some_and(|t| t > issue) {
         return Err("handover after issue");
     }
-    let commands = commands
-        .bytes()
-        .map(|c| match c {
-            b'A' => Ok(Command::A),
-            b'B' => Ok(Command::B),
-            _ => Err("commands must be A or B"),
-        })
-        .collect::<Result<Vec<_>, _>>()?;
+    let (commands, schedule) = self::commands(commands, issue)?;
     Ok(Case {
         stamp: [epoch, id],
         phase,
@@ -126,6 +162,7 @@ fn case(line: &str) -> Result<Case, &'static str> {
         issue,
         delivery: deliveries(reply, handover)?,
         commands,
+        schedule,
     })
 }
 
