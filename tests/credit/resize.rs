@@ -3,6 +3,8 @@ use morph::experimental::grants::{Group, Owner, repair};
 
 #[path = "quota.rs"]
 mod quota;
+#[path = "restore.rs"]
+mod restore;
 
 // A slice at the return reader selects these diagonal positions at BOTH
 // opening readers. Each set bit is one squared unit of Frobenius mass.
