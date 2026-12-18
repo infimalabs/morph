@@ -1,3 +1,6 @@
+#[path = "paid_tap_tests.rs"]
+mod paid_tap_tests;
+
 use crate::polynomial::{Error, alias, cadence, div_rem};
 use std::collections::BTreeSet;
 use std::vec;

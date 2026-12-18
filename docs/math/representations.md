@@ -875,6 +875,34 @@ advances the native states by polynomial remainders, compares every
 opening pair in these banks, and checks every single-report replacement
 on the independent positive controls.
 
+**When is it worth fetching both held taps?** Modulo six, take the
+six openings at known \(b\) as equally likely. Guess the full opening;
+a mistake costs 12. Fetching the sealed tick-2 report costs 5 and
+leaves two candidates; tick 3 costs 3 and leaves three. Stopping costs
+10, either tap alone costs 11, and fetching both with timely delivery
+costs 8. Paying twice for the same tick-3 report costs 14; a direct
+opening at price 8 ties the clean joint read with no second retrieval.
+
+Now let the tick-3 retrieval succeed by the follow-up cutoff with
+probability \(p\), independently of the opening, or be absent by the
+common final deadline. An attempted read is charged either way. Buy
+both in advance and the tick-2 reply still arrives if tick 3 fails:
+the bill is \(8+6(1-p)\). Try tick 3 first and buy tick 2 only on
+success: the bill is \(3+5p+10(1-p)\). At \(p=5/8\) those are
+\(41/4\) and \(79/8\), on opposite sides of 10. The contingent policy
+ties stopping at \(p=3/5\); buying both in advance ties at \(p=2/3\).
+If tick 3 instead arrives after the cutoff but by the final
+answer, it can affect the guess but cannot trigger a timely second
+purchase. At the same visible rate \(5/8\), that first-read-only bill
+is \(47/4\). Equal final delivery rates need not give equal buying
+rights.
+
+Replay with `cargo test --locked --offline -p morph --lib paid_clock_taps`.
+The [replay](../../src/polynomial/paid_tap_tests.rs) prices exact joint
+losses against every literal terminal action. These are ordered
+retrievals of already sealed, same-epoch reports, not fresh clock
+ticks or a measurement of real latency.
+
 ### Does the mounting of one driven component change its neighbor?
 
 A golden sender $G(x,y)=(y,x+y)$ drives a unity-shear receiver through one
