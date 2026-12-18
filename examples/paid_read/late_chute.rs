@@ -4,6 +4,9 @@ use crate::inspection_half::{bisect, recheck};
 use std::cell::Cell;
 use std::collections::HashMap;
 
+#[path = "public_half.rs"]
+mod public_half;
+
 const MAX_M: u32 = 6;
 
 #[derive(Clone, Copy, Debug)]
