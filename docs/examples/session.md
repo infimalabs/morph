@@ -401,3 +401,44 @@ not a measured network cost or a claim that repair saves storage.
 The receiver decodes only frames; literal full-state ticks act as a
 referee. The transport is an in-process trusted replay with injected
 stamp/deadline failures, not an authentication protocol.
+
+### Can useful commands run while repair is in flight?
+
+**Run an ordered prefix whose replies are already determined.** In a
+timed row, replace the command word with `command@tick` entries. A `+`
+adds explicit retry slots for the same command. Start at the row's
+issue tick and use strictly increasing ticks:
+
+```text
+# epoch id phase x y z handover issue replies commands
+8 1 Q 0 1 1 3 4 ok@6 B@4,B@5,A@6
+8 2 P 0 0 1 3 4 ok@6 B@4,A@5+6,A@7
+```
+
+A reply delivered at a slot is processed before that issue. An
+unanswered command can run at its next explicit retry, not at a
+different command's slot. After a miss, later commands stay blocked
+until the earlier command runs. A successful issue does not repeat at
+its retry slot. A reply beyond the last slot is billed in drain.
+
+In the first row, both `B`s can run before the repair: they read the
+known `x`. Waiting misses them, even when it gets the same reply at
+tick 6. In the second row the old `P` checkpoint knows opening `y`
+parity, but `B` moves to `Q` and may change that parity. The sealed
+reply still belongs to the opening `P`. With odd `z`, carry the
+committed `B` through the arriving parity bit; the retry of `A` reads
+2, not 0. It cannot change the refusal at tick 5.
+
+The timed comparison charges one unit per wire byte, one per issued
+command and five per command still missed after its allowed slots.
+For the first row, running during repair costs 16 against 28 for
+waiting. A ready or raw checkpoint still costs four bytes and finishes
+at cost 7; use it when that upfront evidence is available. Moving the
+reply past the last issue closes the prefix at `BB`: it buys no `A`.
+An ambiguous first command with no earlier usable slot removes the
+advantage of issue-while-waiting. These are fixture prices, not a
+claim about external command effects or transport.
+
+The built-in `--clock-repair` tape runs both row forms. Use the
+`clock_repair_in_flight` test filter to exercise all openings and
+restart after a refusal with the repair still pending.
