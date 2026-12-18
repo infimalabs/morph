@@ -447,6 +447,92 @@ distinct columns; prices are fixture units, not per-byte charges.
 Check the literal grid and the timing and price controls with
 `cargo test --locked --offline --example phase_read gain_action`.
 
+### When can one steerable sign route every scene?
+
+**The distance from the signed scene hull to the polar cone is the
+positive action margin.** A scene \(p_i\) requires action
+\(a_i\in\{-1,+1\}\). In the wired convention write \(q_i=a_i p_i\).
+For a unit normal \(w\) in the closed convex cone \(K\), a mandatory
+action survives every additive error in \([-e,e]\) exactly when
+\(w\cdot q_i>e\) for every scene. Touching zero is refusal. This is a
+test of one common read, not a test of how well all the coordinates
+could be recovered.
+
+Let \(C=\operatorname{conv}\{q_i\}\) and
+\(K^\circ=\{z:w\cdot z\le0\ \text{for every }w\in K\}\). For any
+\(c\in C,z\in K^\circ\) and unit \(w\in K\),
+\(\min_i w\cdot q_i\le w\cdot c\le \lVert c-z\rVert\). Choose a nearest
+pair \(c_*,z_*\). Projection onto the two convex sets gives
+
+\[
+u=c_*-z_*,\qquad
+u\cdot(c-c_*)\ge0,\qquad u\cdot(z-z_*)\le0.
+\]
+
+Taking \(z=0,2z_*\) gives \(u\cdot z_*=0\); the polar inequality
+then gives \(u\in (K^\circ)^\circ=K\). If the distance is positive,
+\(u/\lVert u\rVert\) attains it. Thus the exact test is
+\(\operatorname{dist}(C,K^\circ)>e\). When the distance is zero there
+is no positive-margin read; the best *unit* margin may be negative
+(e.g. one scene opposite the only permitted normal), or undefined
+if \(K=\{0\}\). The distance is the margin clipped at zero, which
+is attainable on the closed unit ball by the zero vector. Global
+inversion tests \(C\) and \(-C\) separately and chooses one polarity
+before the read. Neither per-scene inversion nor a hull of both is
+the same decision.
+
+**At most \(d+1\) scenes witness failure at fixed polarity.** In the
+unit ball of \(K\), take the intersection of the open halfspaces
+\(w\cdot q_i>e\); a feasible vector scales to unit length because
+\(e\ge0\). An empty intersection has an empty subfamily of at most
+\(d+1\) by Helly's theorem, treating the ball and cone as common to
+all constraints. A signed regular simplex around the origin is
+sharp at zero error even if the scene labels use both actions: the
+full set fails and every facet separates strictly. Permitting a
+constant act when all labels agree invalidates a homogeneous
+obstruction by itself. For a mixed catalogue and fixed polarity the
+same \(d+1\) bound still holds. If the first witness is homogeneous,
+fix one scene of the other label. Scale candidate normals to
+\(w\cdot q_{\rm anchor}=1\). The common domain now also requires
+\(1>e\lVert w\rVert\); the homogeneous witness contributes
+\(w\cdot q_i>e\lVert w\rVert\). These convex constraints live in
+dimension \(d-1\), so at most \(d\) of the homogeneous scenes plus
+the anchor still fail. With inversion, the union of a failure
+certificate for each polarity suffices; \(2(d+1)\) is an upper
+bound, not a sharpness claim.
+
+In the plane, positive scenes \((2,0),(0,2)\) and negative scene
+\((1,1)\) pass every pair at error \(1/4\) but fail jointly even at
+zero. Moving the negative scene to \((-1,1)\), outside the original
+positive cone, gives exact squared margin \(2/5\) along the normal
+\((3,1)/\sqrt{10}\). The two active signed projections agree there;
+their segment meets that normal at \((3/5,1/5)\), proving optimality
+also by the hull distance.
+
+Changing the instrument rights changes the prediction. Positive
+\((2,0)\) and negative \((1,0)\) fail for a through-origin sign but
+allow the threshold \(3/2\) along the first axis, for \(e<1/2\).
+Positive \(e_1\) and negative \(-e_2\) are robust at \(e=1/4\)
+on the positive quadrant's diagonal, but neither positive
+coordinate axis alone can route both. The two-ray menu is not
+convex. Negate those two scenes and the quadrant needs a global
+polarity reversal. A dark scene cannot be routed by a mandatory
+through-origin sign even in zero noise. A homogeneous support can
+still take its permitted action without reading.
+
+```sh
+cargo run --locked --offline --example phase_read -- --sign-action
+cargo test --locked --offline --example phase_read sign_action
+```
+
+The replay compares exact positive margins on small integer
+catalogues with literal angular acceptance ranges and checks both
+error endpoints. A successful sign arriving in the only remaining
+command slot still cannot issue the action. On the unchanged
+catalogue the fixed diagonal delivers the same route with no
+steering fee. These slot and fee controls are separate from the
+geometric guarantee.
+
 ## Angular resolution as dimension grows
 
 Tilt the $xy$ plane about its $x$ axis by $\tau$. The two disk readings differ by $0.8|\sin\tau|$. Suppose the Euclidean error in each reported disk is bounded by $\eta=0.1$ independently of orientation. The two closed error disks are disjoint exactly when $0.8|\sin\tau|>0.2$. Between $0°$ and $90°$ the tilt must exceed $14.477512°$. At equality the disks touch. The same planned $xz$ view works after padding both points with arbitrarily many zeros.

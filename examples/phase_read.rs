@@ -5,6 +5,8 @@ mod fixture;
 mod gain_action;
 #[path = "phase_read/observe.rs"]
 mod observe;
+#[path = "phase_read/sign_action.rs"]
+mod sign_action;
 #[path = "phase_read/view_action.rs"]
 mod view_action;
 use fixture::{C, CASES, Frame, N, Tape};
@@ -239,7 +241,7 @@ fn main() {
     let mut args = std::env::args_os().skip(1);
     let usage = || -> ! {
         eprintln!(
-            "usage: phase_read [--view-action | --gain-action | [--trace PATH] [--episodes]]"
+            "usage: phase_read [--view-action | --gain-action | --sign-action | [--trace PATH] [--episodes]]"
         );
         std::process::exit(2);
     };
@@ -251,6 +253,10 @@ fn main() {
             }
             Some("--gain-action") if !labels && trace.is_none() && args.len() == 0 => {
                 gain_action::demo();
+                return;
+            }
+            Some("--sign-action") if !labels && trace.is_none() && args.len() == 0 => {
+                sign_action::demo();
                 return;
             }
             Some("--episodes") if !labels => labels = true,
