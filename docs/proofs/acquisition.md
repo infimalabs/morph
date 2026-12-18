@@ -589,6 +589,90 @@ locate the next cut.
 Replay [actual arcs, including every possible false answer](https://github.com/infimalabs/morph/blob/HEAD/examples/paid_read.rs):
 `cargo test --locked --offline --features experimental --example paid_read ring_inspections`.
 
+### Is a reset worth another starting position?
+
+**One false report on 128 ranks costs 255 reads in one chain, 254
+with unlimited resets at the same gap, or 192 with free starts.**
+Here the mark stays still. Before seeing any answers, choose up to
+$k\ge1$ nonempty walks, each starting at any of $g\ge1$ authorized
+gaps on the $N\ge2$ ranks. The same start can be reused. Pay one per
+edge $a\to b$ for membership in the clockwise arc $[a,b)$. No setup
+charge, step limit, fixed width or return. This generalizes the
+[grant walk](../research/handbook/checkpoints.md#how-many-damaged-winner-reports-can-identify-the-opening):
+an actual issuer cannot restart at another cut without that initialization
+right. A sliding head cannot jump between arbitrary cuts either.
+
+For minimum pairwise Hamming distance $d$, the exact edge count is
+
+$$
+L(2t)=tN,\qquad
+L(2t+1)=(t+1)N-\min\{\lfloor N/2\rfloor,k,\lfloor(k+g)/2\rfloor,g(t+1)\},
+\qquad t\ge1.
+$$
+
+**Lower bound.** Two ranks disagree exactly on edges crossing the
+interval of gaps between them. In particular every degree is at least
+$d$. For even distance this suffices as a bound, attained by $t$
+circuits through all gaps in one walk. Access buys nothing.
+
+For odd distance write $s=(t+1)N-L$, $D=2t+2$. Let $u$ gaps have
+degree $D-1$, and let $X$ count degree units above $D$. Summation
+gives $u=2s+X$. Each of these $u$ odd gaps must host a start or end.
+Thus $u\le N$, $u\le2k$, and $u\le g+k$ since outside the authorized
+set only ends are possible. If $v$ of them are authorized, at least
+$u-v$ walks end outside. Their starts use distinct edge incidences
+inside, of which there are at most $gD-v+X$. Hence $2s\le gD$ too.
+
+**Attainment.** Take $s$ equal to the displayed minimum. Choose
+$2s$ endpoints, designating $h=\min(g,s)$ authorized ones as hubs;
+call the rest sinks. Pair them in their circular order as follows:
+
+- For $h=s$, pair opposites.
+- For $h<s$, some opposite pair consists of two sinks. Use that chord
+  as a pivot. Pair across its two open sides, matching hubs to sinks
+  first. Each side has $s-1$ endpoints and there are at most $s-1$
+  hubs in total, so no two hubs need pair. Every other chord crosses
+  the pivot.
+
+Subdivide any chord by all unchosen gaps, giving $s$ paths with
+$N-s$ edges. Every proper nonempty circular interval cuts a path:
+otherwise it and its complement would each contain whole paths only.
+No chord inside could cross one outside, but the crossing graph is
+connected in both constructions. Add $t$ Hamiltonian cycles (two
+parallel edges for $N=2$). Each contributes at least two crossings
+to every cut. Only orientations and walk starts remain.
+
+Orient hub-sink paths out of the hub and like pairs either way.
+Each sink-sink tail needs two extra incoming edges net to become an
+end. For $h<s$ there are $s-h\le th$ such tails. Assign at most one
+per hub per cycle. For $h=s$ there are as many sink-sink paths as
+hub-hub paths: assign their tails to the heads of the hub-hub paths
+in one cycle. Each such head needs two extra outgoing edges net.
+
+In each assigned cycle alternate its distinct donor hubs and recipient
+tails, directing both arcs away from each donor toward adjacent tails.
+Insert remaining gaps along those arcs. Orient unused cycles consistently.
+Now each sink has one excess arrival, each hub has excess departures,
+and all other gaps balance. Add a dummy vertex with edges from sinks
+and as many edges to each hub as its excess. The connected balanced
+graph admits a directed Euler tour. Cutting out the dummy leaves
+$2s-h\le k$ nonempty authorized walks of the required total length.
+
+**Distance one depends on placement.** On four ranks with two walks
+and two starts, two reads must match all gaps. Only the crossing
+matching separates every interval. Starts $\{0,1\}$ work; $\{0,2\}$
+miss one chord, so use a three-edge spanning path instead. For an
+exact small solver, maximize the number of parts in a partition of
+the gaps into at most $k$ parts, each containing a start and at least
+two gaps, with no proper nonempty interval a union of parts. Any
+valid walks give such connected components and cost at least $N$
+minus their count. Conversely span each part by a path from its
+authorized gap, meeting that bound.
+
+[Replay](../../examples/paid_read/starts.rs) actual binary words,
+including a shortest-list search through four ranks:
+`cargo test --locked --offline --features experimental --example paid_read ring_inspections_authorized_starts`.
+
 ### What if the arc can slide only one rank per tick?
 
 **One false reply costs just three extra ticks with feedback.** On

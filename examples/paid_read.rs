@@ -184,6 +184,9 @@ fn previews() {
 #[cfg(test)]
 #[path = "paid_read/jumping.rs"]
 mod jumping;
+#[cfg(test)]
+#[path = "paid_read/starts.rs"]
+mod starts;
 
 #[cfg(test)]
 mod tests {
