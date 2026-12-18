@@ -315,10 +315,13 @@ survivor, using integer determinants and weighted principal cofactors.
 Thus the least singular value $\sigma$ on $J^\perp$ is at least
 $2^{-10}$. For the rank-two Hermitian determinant witness $H$ above,
 $\|H\|_F\ge\sin(\theta)/\sqrt2$, where $\theta$ is the real angle.
-Writing $H=\alpha J+K$ with $K\perp J$, a unit null vector of $H$ gives
-$\|K\|_F\ge|\alpha|$. Hence $\|K\|_F\ge\|H\|_F/2$ and at least one of
-the eight absolute disk determinants is at least
-$\sigma\sin(\theta)/\sqrt{48}$.
+Writing $H=\alpha J+K$ with $K\perp J$, the two possible nonzero
+eigenvalues $\lambda_1,\lambda_2$ of $H$ give
+$|\operatorname{tr}(HJ)|\le|\lambda_1|+|\lambda_2|\le\sqrt2\|H\|_F$:
+every unit eigenvector has $|u^*Ju|\le1$.
+Since $\|J\|_F^2=3$, this gives $\|K\|_F\ge\|H\|_F/\sqrt3$.
+At least one of the eight absolute disk determinants is therefore at
+least $\sigma\sin(\theta)/\sqrt{48}$.
 
 If $\|x+y\|\ge1/16$ and $\theta\ge30°$, then
 $\sin(\theta)=\|x-y\|\|x+y\|/2>1/64$. The port determinant exceeds
