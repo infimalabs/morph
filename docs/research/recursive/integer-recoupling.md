@@ -190,6 +190,36 @@ Rebuild the refined chart at the resulting representative and regroup
 there. The chart still does not reveal the absolute total or the common
 level, and receipts from different snapshots cannot be combined.
 
+### Which local phase reads should the receiver buy?
+
+Buy a cover of the **query's divisor**, not all available details. For
+target $t$, keep a state $d$ for the part of the target already known.
+Start at $\gcd(t,d_{\rm kept})$. A newly scheduled read of order $q$ moves
+to $\operatorname{lcm}(d,\gcd(t,q))$ at the quoted fee. For each offer keep
+the cheaper of buying and skipping it; at a tie prefer fewer reads.
+State $t$ means the target is covered, not that the absolute total is
+known. This prices independent, additive purchases on a frozen snapshot;
+it does not price adaptive probes or qualify a sensor.
+
+Run `cargo run --locked --offline --example recouple -- --phase-cover`.
+The three blocks have mass 12, split as $(6,6),(4,8),(6,6)$. Their
+orders are 2, 3 and 2. At fees 1, 4 and 2, full refinement buys the
+first two reads for 5; buying cheapest-first without skipping duplicates
+or buying all locals costs 7. Parity alone costs 1. If the direct
+checkpoint is offered for 3 it wins; an already-delivered compatible
+checkpoint answers at zero new fee. A missing order-3 reply cannot be
+replaced by the second order-2 reply.
+
+Quotes must match the snapshot epoch and domain and promise arrival
+by the common deadline. A known late quote is excluded before purchase.
+If a selected receipt actually arrives late it still costs its fee but
+does not settle the earlier answer; the receiver must leave an uncovered
+target unresolved. The replay reads the selected local sums from held
+signed moments, then combines only eligible receipts. A retained order
+of 2 settles parity but not the full order of 6. Even the full order
+leaves an arbitrary common shift of the fine leaves. Replay with
+`cargo test --locked --offline --example recouple phase_cover`.
+
 ### What if only the new root matters?
 
 At masses $(1,2,2)$ the sender can label the total with **two bits
