@@ -1,6 +1,8 @@
 //! Buy independently replaceable reports for one fixed sealed query.
 #[path = "report_bank/flow.rs"]
 mod flow;
+#[path = "report_bank/tariff.rs"]
+mod tariff;
 #[cfg(test)]
 #[path = "report_bank/tests.rs"]
 mod tests;
@@ -214,4 +216,5 @@ pub(super) fn demo() {
     offers[6].epoch -= 1;
     offers[7].arrival += 1;
     run("denied, stale and late", &offers, false);
+    tariff::demo();
 }
