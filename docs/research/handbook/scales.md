@@ -311,6 +311,47 @@ cargo run --locked --offline --features experimental --example atlas -- --report
 cargo test --locked --offline --features experimental --example atlas fault_epoch
 ```
 
+#### Does a complete receipt have to wait for the rest of its frame?
+
+**Only if the host publishes the whole frame at once.** In the serial
+[tariff replay](../../../examples/atlas/report_bank/receipt_wire.rs),
+each source reports the pulse that decides the charge. Agreement from
+two independent sources certifies the band under one bad source.
+Disagreement requires another independent receipt. Two routes with
+the same source identity cannot create that agreement: a faulty A
+can send `(0,0)` twice while the sole independent source reports 2.
+
+The link sends one byte per tick. A frame adds three bytes to its
+seven bytes per receipt and publishes receipts only at its closing
+byte. A three-receipt bundle takes 24 bytes; two separately published
+receipts take 20. Two equal receipts can therefore settle at a cutoff
+of 20 while the full bundle still has no eligible receipt. But the
+simpler two-receipt opening frame takes only 17 bytes and also settles
+on agreement. On disagreement it needs 27 bytes for the additional
+receipt, not 30 as with three separate frames. At cutoff 24 only the
+prepaid full bundle of these report schedules can settle that path.
+
+At two per report and one per byte the timely clean pair costs 21,
+against 24 for two separate frames. On the disputed trace at cutoff
+30, the full bundle costs 30, the pair followed by one costs 33,
+and three separate frames cost 36. A link cut at byte nine admits
+nothing but charges one attempted report with single-receipt frames,
+two with a paired opening frame, and three with the full bundle. A
+cut at byte 23 leaves a staged pair already admitted but charges the
+failed third attempt too. A trusted direct total costs 18 when
+permitted; with a hold price of one, use neither purchase.
+
+The result assumes trusted framing, authentic stamps and corruption
+limited to a source's payload. A marker byte is not authentication.
+The host needs independent publication of each promised complete frame,
+source identities that survive packing or copying, and an actual issue
+opportunity after admission; the example adds no latency at that boundary.
+
+```sh
+cargo run --locked --offline --features experimental --example atlas -- --report-bank
+cargo test --locked --offline --features experimental --example atlas receipt_wire
+```
+
 #### When does adaptive reading lower the worst fee?
 
 **For \(n\ge1\) independently varying cells, unit-fee singleton
