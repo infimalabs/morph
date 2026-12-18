@@ -411,6 +411,51 @@ cargo run --locked --offline --features experimental --example atlas -- --report
 cargo test --locked --offline --features experimental --example atlas source_action
 ```
 
+#### Can a second order save a receipt when the sources are shared?
+
+**Five receipts suffice in two waves; six are necessary up front.**
+Take two independent [loop signs](../../math/readouts.md#which-phase-survives-a-faulty-source)
+\(x,y\): two disjoint copies of the six-ray example realize all four
+possibilities. Issue their product. Each of A, B and C sells each sign
+once. One source may replace either or both payloads; its identity
+stays fixed. An order names the whole wave before any of it returns.
+
+Buy \(x\) from A and B. If they agree, buy \(y\) from all three and
+take its majority. If they disagree on valid signs, C is honest:
+buy both signs from C. If C has just **one** slot in the second wave,
+order \(x_C,y_A,y_B\) together. Use the \(y\) from the source whose
+\(x\) matches C. Preselecting just A or just B for \(y\) fails when
+that source proves faulty: the same reply can hide either product.
+If a first reply is not even a sign, its sender is the faulty one;
+buy only \(y\) from the other opening source.
+
+For a fixed order, flipping either sign changes the product. Each
+coordinate therefore needs three separating sources, by the
+[two-world argument](#can-another-source-still-authorize-a-timely-tariff).
+Even with feedback, a clean path needs two readings of each coordinate:
+otherwise a changed sign with its sole source damaged could mimic it.
+Suppose four receipts suffice. Invert the last reading that brings a
+coordinate to two. Orders through that reading are unchanged. Either
+value fits by damaging one of its two sources and leaving that source's
+other payload truthful. No fifth order is possible, so the product
+cannot be issued reliably.
+
+The [replay](../../../examples/atlas/report_bank/phase_purchase_tests.rs)
+encodes negative as one. Orders at turns 6 and 7 release complete
+seven-byte receipts in parallel one turn later, before the next
+decision. Turn 9 is reserved for output. A first frame released at 8
+misses the second order; a necessary last reply arriving after output
+cannot change the decision even when the final evidence is identical.
+At the prices above, five attempts cost 45 against 54 for six. A trusted
+direct product, if authorized, costs 22; holding immediately costs 32
+but delivers no answer. Erasing a necessary reply after five attempts
+costs 77 including the hold. The comparison counts receipts, not an
+assumed serial link with enough time to carry them.
+
+```sh
+cargo test --locked --offline --features experimental --example atlas phase_purchase
+```
+
 #### When does adaptive reading lower the worst fee?
 
 **For \(n\ge1\) independently varying cells, unit-fee singleton
