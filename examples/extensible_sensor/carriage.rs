@@ -3,6 +3,9 @@ use morph::paid_read::price_read;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
+#[path = "schedule.rs"]
+pub(super) mod schedule;
+
 const LAST: usize = 2;
 const ACTIONS: [Action; 3] = [Action::Hold, Action::Clear, Action::Alarm];
 const HOLD: u64 = 4;

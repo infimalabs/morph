@@ -200,3 +200,51 @@ the same half read rules out every in-window path.
 
 Check the finite motion and deadline controls with
 `cargo test --locked --offline --example extensible_sensor carriage::`.
+
+## When can the next scan wait?
+
+Run `cargo run --locked --offline --example extensible_sensor -- --schedule safe`
+or replace `safe` with `empirical`. The [monitor](../../../examples/extensible_sensor/schedule.rs)
+must intervene by tick $s+1$ for every step from $x_{s-1}\le2048$ to
+$x_s>2048$. Touching the boundary does not count. The host permits one
+exact chart scan per tick, including a mandatory timely opening scan.
+Receipts arrive before scheduling, normally one tick after the scan.
+A scan of tick $s$ therefore has to start by $s+1-1=s$.
+
+With boundary $H$ and maximum step $v=3$, from a sample at $p$ below
+or on the boundary the first possible entry is
+$p+\lceil(H+1-x_p)/v\rceil$. From above, the first possible exit is
+$p+\lceil(x_p-H)/v\rceil$ and entry needs one further step. Maximum
+steps followed by the remaining distance attain these bounds. `safe`
+scans by the first possible **side change**, including exits. Thus no
+skipped tick can change sides. If a scheduled message is one tick late,
+intervene whenever entry is possible, scan again immediately, and use
+the delayed side at the following deadline. This protects against misses,
+not false interventions. The carriage path is exogenous: intervention
+does not brake it.
+
+`empirical` buys the magnitude of the latest one-tick displacement
+from a separate speed sensor with each subsequent scan. Only when it
+arrives does that magnitude, clipped to 1–3, set the working speed for
+scheduling. The hard limit still governs possible entry at a scan.
+No scan means no intervention. On the generated reversal, the settled
+speed of 1 at sample 22 schedules 24. Both positions are 2047; the
+crossing at 23 is missed. The faster report at 24 changes the next
+scan, not the verdict at 23. Quiet motion far from the gate needs fewer
+scans even under the hard bound.
+
+The controls scan every tick, every third tick, or every tick for three
+ticks after an observed side change and every third otherwise. All pay
+3 per scan, 1 per rank between consecutive scan positions, 1 per speed
+check, speed setting change or late message, 4 per uncertain intervention,
+8 per false intervention and 32 per miss. These are chosen logical
+charges, including late traffic through drain, not instrument timings.
+The scorer compares every adjacent pair, not just scanned positions.
+
+If scans must be two ticks apart, after the required opening at $H$
+neither a dip to $H-1$ nor an excursion to $H+1$ followed by a return
+to $H$ is distinguishable by the entry deadline. Even the later speed
+magnitudes agree. No exact detector can promise both zero misses and
+zero false interventions under that capacity.
+
+Replay: `cargo test --locked --offline --example extensible_sensor schedule_`.

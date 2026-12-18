@@ -299,8 +299,15 @@ fn main() -> Result<(), &'static str> {
     match (args.next().as_deref(), args.next()) {
         (None, None) => archive(),
         (Some("--carriage"), None) => carriage::demo(),
+        (Some("--schedule"), Some(mode)) if args.next().is_none() => {
+            carriage::schedule::run(&mode)?
+        }
         (Some("--tune-archive"), None) => archive_tune::run(),
-        _ => return Err("usage: extensible_sensor [--carriage|--tune-archive]"),
+        _ => {
+            return Err(
+                "usage: extensible_sensor [--carriage|--schedule safe|empirical|--tune-archive]",
+            );
+        }
     }
     Ok(())
 }
