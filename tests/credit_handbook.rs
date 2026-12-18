@@ -16,6 +16,9 @@ mod mt19937;
 mod queued;
 #[path = "credit/reports.rs"]
 mod reports;
+#[cfg(feature = "experimental-grants")]
+#[path = "credit/resize.rs"]
+mod resize;
 #[path = "credit/withdrawal.rs"]
 mod withdrawal;
 use grid::{Grid, Rule, Run};
