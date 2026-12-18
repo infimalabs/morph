@@ -398,6 +398,55 @@ inverse, an error bound for hardware, or fault correction.
 `cargo test --locked --offline --example phase_read view_action`
 checks the sectors by independently forming the normalized disks.
 
+### Can a pilot leave enough time to issue the route?
+
+**A booked pilot can settle a route when a last-slot read cannot.**
+Booking pays in the changed-gain fixture, not on an already separated
+scene. Run `cargo run --locked --offline --example phase_read -- --gain-action`.
+The view is fixed, in the positive quadrant. With stable positive gains
+\(g_x,g_y\), known zero offsets and a same-epoch equal-coordinate pilot
+of positive amplitude \(p\), the pre-normalization counts satisfy
+\(S=(g_x x,g_y y)\), \(P=(g_x p,g_y p)\). The sign of
+\(S_yP_x-S_xP_y = g_xg_y p(y-x)\) decides the side of \(\pi/4\) without
+estimating either gain or dividing.
+
+For positive count intervals, the lower determinant uses the two lower
+ends in the first product and the two upper ends in the second; the
+upper determinant reverses those choices. Strictly positive or negative
+bounds certify a stroke; the point interval zero certifies a tie and
+abstains. Any other interval containing zero leaves the side unresolved.
+The rectangular bound can be conservative when several counts share a
+gain. Without a same-epoch pilot, use the host's gain band, here
+\([1,2]\) per axis with unit pilot amplitude.
+
+The exact scene `(6,4)` can be true `(6,4)` at gains `(1,1)` or true
+`(3,4)` at gains `(2,1)`. Finer counts cannot distinguish the two
+equal observations. The pilot does distinguish them: `(1,1)` versus
+`(2,1)`. But if offset `(1,0)` is allowed, gains `(1,1)` and true
+`(5,4)` emit the same pilot `(2,1)` and scene `(6,4)` as the second
+world, with the opposite route. Neither fit proves a zero offset or
+the epoch of a reading.
+
+The two runs share the same valid opening and booking decision. A booked
+pilot samples the new epoch at tick 1. Ordering at tick 2 can return the
+same pilot immediately but consumes the only tick-2 command slot; a
+tick-3 reply is already late. An old pilot must match the current
+epoch, and a new one must also match the job and strobe. Reservation
+alone supplies no counts. The actuator adds the issued stroke to its
+independent motion and settles at tick 3. On the gain change the booked
+arm costs 3 and reaches zero; the shared-slot arm costs 8 and misses
+despite knowing the side. On the already separated steady case the
+retained arm costs 1 and also reaches zero, so booking loses.
+
+A scene or pilot report carries nine bytes including kind, job, epoch,
+sample and error allowance. Finer measurement costs a separate read,
+not necessarily a longer word. The direct side instrument is a separately
+permitted parallel read, not a side inferred from the scene. Byte
+counts through drain, reservation, exposure, issue and settlement have
+distinct columns; prices are fixture units, not per-byte charges.
+Check the literal grid and the timing and price controls with
+`cargo test --locked --offline --example phase_read gain_action`.
+
 ## Angular resolution as dimension grows
 
 Tilt the $xy$ plane about its $x$ axis by $\tau$. The two disk readings differ by $0.8|\sin\tau|$. Suppose the Euclidean error in each reported disk is bounded by $\eta=0.1$ independently of orientation. The two closed error disks are disjoint exactly when $0.8|\sin\tau|>0.2$. Between $0°$ and $90°$ the tilt must exceed $14.477512°$. At equality the disks touch. The same planned $xz$ view works after padding both points with arbitrarily many zeros.
