@@ -1,4 +1,6 @@
 //! A marked integer stream, one causal forecast at a time. Checkout instrument only.
+#[path = "session/clock_repair.rs"]
+mod clock_repair;
 #[path = "session/crossings.rs"]
 mod crossings;
 #[path = "session/energy.rs"]
@@ -220,6 +222,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     if args[0] == "--crossings" {
         return crossings::run(&args[1..]);
     }
+    if args[0] == "--clock-repair" {
+        return clock_repair::run(&args[1..]);
+    }
     if args[0] == "--seattle" {
         if args.len() == 1 {
             return Err("usage: session --seattle FILE ...".into());
@@ -254,7 +259,7 @@ fn read_stream(args: &[String]) -> Result<(), Box<dyn Error>> {
     };
     let [unit, cadence, files @ ..] = args else {
         return Err(
-            "usage: session --crossings [revise | EPOCH FILE] | --energy-bill | --seattle FILE ... | --feedback | --meter [FILE] | --reconnect [FILE [SLOT]] | --recovery [WORD_PRICE_IN_SIXTEENTHS] | --review | [--score] UNIT CADENCE FILE ... (one i64 count or ? per slot)".into(),
+            "usage: session --clock-repair [FILE] | --crossings [revise | EPOCH FILE] | --energy-bill | --seattle FILE ... | --feedback | --meter [FILE] | --reconnect [FILE [SLOT]] | --recovery [WORD_PRICE_IN_SIXTEENTHS] | --review | [--score] UNIT CADENCE FILE ... (one i64 count or ? per slot)".into(),
         );
     };
     if files.is_empty() {

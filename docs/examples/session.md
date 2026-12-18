@@ -309,3 +309,51 @@ on new inputs.
 
 Replay all generated cuts and the cold controls:
 `cargo test --locked --offline --features experimental --example session reconnect`.
+
+## Can a warm checkpoint accept a newly legal command?
+
+**The old checkpoint cannot supply information it omitted.** In the
+[modulo-four clock](../math/representations.md#what-does-one-new-legal-clock-command-cost-the-restart-record),
+the old record at P needs `x` and the parity of `y`; at Q it needs
+only `x`. The expanded menu needs both `y` and `z` parities. A source
+that sealed the missing bits alongside the original checkpoint can
+send `z` parity at P or both parities at Q. A reply from a different
+generation, checkpoint, request or field set cannot repair it, even if
+it contains the same numerical bits.
+
+```sh
+cargo run --locked --offline --features experimental --example session -- --clock-repair
+cargo test --locked --offline --features experimental --example session clock_repair
+```
+
+Append a file to replay an editable tape. Each non-comment row is an
+independent checkpoint and command tape:
+
+```text
+# epoch id phase x y z handover issue replies commands
+11 93 P 3 2 3 2 4 ok@5,ok@4 BAA
+```
+
+Stamps and ticks are unsigned bytes; coordinates are residues 0–3.
+Use `-` for no menu change or no reply. Reply entries can be `ok`,
+`stale`, `other` (wrong checkpoint), `field`, `nonce` (wrong request),
+`empty` or `denied`, each followed by `@tick`. The handover opens the
+request; the harness delivers eligible replies at the issue tick
+**before** issuing the first command. It charges later replies through
+drain but never changes the already issued trace. An incomplete repair
+holds the new session rather than trying a shorter, partially known
+prefix. Without a handover the old menu still applies: a raw snapshot
+does not make `A` legal at Q.
+
+The implementations compare old-minimum plus repair, richer upfront
+checkpoint, raw snapshot and hold. All use an actual four-byte
+checkpoint frame: two identity bytes, one phase/format byte and one
+payload byte. Thus the smaller payload saves bits but no bytes here.
+A repair adds a four-byte request and five-byte reply (and any
+duplicates); the source separately retains three bytes per checkpoint
+for the repair arm. A single timely repair costs 13 bytes versus 4
+upfront for the same native trace. That is a control on this framing,
+not a measured network cost or a claim that repair saves storage.
+The receiver decodes only frames; literal full-state ticks act as a
+referee. The transport is an in-process trusted replay with injected
+stamp/deadline failures, not an authentication protocol.
