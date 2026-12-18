@@ -8,6 +8,87 @@ Train on the first 16 KiB; serve either its first 8 KiB or the 8 KiB after train
 
 The command times seven warm batches per method and reports build cost and measured payback separately. The batch ranges are not confidence intervals; setup excludes shared input preparation; a warm median does not measure tail latency or a rebuild under updates.
 
+## How many histories rule out every search?
+
+**At most $2^{q+1}$, and sometimes that many are necessary.** The
+operator need not identify the key. Each possible history has a fixed
+key $x$ and a nonempty closed interval of acceptable final positions.
+One policy must reach an acceptable position for each history, using
+only the replies to at most $q$ truthful comparisons of the form $x<g$.
+Histories with equal keys always travel together.
+
+Start at $a$ on a line. Pay distance travelled, including the last trip
+to the chosen position, and a common nonnegative toll $c$ per question.
+Meet the same budget $B$ on every branch. The finite set of allowed
+sites $g$ stays fixed even when testing a subset of histories. Passing
+a site has no effect. A failure witness is a subset on which **no**
+such policy succeeds, not just the histories missed by one search.
+
+**Free comparisons.** With all cuts between distinct keys available and
+no cost constraint, a leaf serves a contiguous block whose intervals
+intersect. Take the longest such prefix of whole key groups, then repeat.
+This minimizes the number of blocks: deleting the first greedy prefix
+from any partition leaves at most all but its first block. An impossible
+single key has two disjoint intervals. Otherwise, up to $k=2^q$ blocks
+fit by balanced search on their boundaries. If more are needed, each of
+the first $k$ failed extensions gives two disjoint intervals forcing a
+cut between their keys. Those $k$ ranges of cuts are disjoint, so these
+at most $2k$ histories still require too many leaves.
+
+**Travel.** With no reads, intersect the action intervals and
+$[a-B,a+B]$. Failure needs at most two histories: the greatest lower
+end exceeds the least upper end. If a single history is out of reach,
+no detour helps. Otherwise a failed immediate action gives a disjoint
+pair. For $q>0$, keep only first sites satisfying, for every interval $I$,
+
+$$|a-g|+c+\operatorname{dist}(g,I)\le B.$$
+
+Each constraint cuts out an interval by convexity. The histories with
+greatest lower and least upper ends already impose the whole filter.
+Those two alone suffice if no site remains and immediate action fails.
+
+At a retained site $g$, suppose the left branch fails. Take its
+inductive witness of at most $2^q$ histories using the budget left
+there. Each interval meets the range immediately reachable from $g$.
+Thus two intervals in the witness must be disjoint, or all would share
+a reachable position. This also rules out acting without a probe.
+
+That witness defeats **every** first site $h\ge g$. All its keys still
+go left. A winning continuation from $h$ would have to split them.
+Skip the initial probes with forced replies and go directly from $g$
+to the first informative site $u$, necessarily $u\le g$. The shortcut
+costs no more:
+
+$$|a-g|+g-u\le |a-h|+h-u.$$
+
+Replay the remaining policy from $u$, including the final trip. This
+would win from $g$, a contradiction. Right failures likewise exclude
+every smaller first site.
+
+Scan retained sites in order, trying the left branch first. Two wins
+give a policy. At the first left failure combine its witness with the
+preceding right failure. No discarded site lies between those sites.
+If there is no predecessor, or every site fails right, use the extreme
+pair from the filter for the missing side. Each side costs at most
+$2^q$ histories. The argument uses the filter: from 3 with toll 1 and
+budget 3, keys 0 and 3 requiring positions 3 and 2 can be served via
+site 2. Site 1 asks the same question on these keys but leaves no time
+to return to 3.
+
+**Sharpness.** Give successive distinct keys the pairs of intervals
+$[i-1,i],[i+1,i+2]$ for $i=1,\ldots,k$, with all separating cuts and
+ample travel budget. Every pair needs its own internal cut. Delete
+either member of pair $i$ and cut only inside the other pairs. In the
+block containing the survivor, the preceding right interval and following
+left interval both contain $i$ and $i+1$ when present. Choose the one
+the survivor accepts. All other blocks also intersect, so $k$ leaves
+suffice.
+
+The [replay](../../../tests/research_witnesses/ordered_trip.rs) checks
+each returned policy on every key and tries sites and terminal positions
+independently on each failed subset. Run
+`cargo test --locked --offline --test research_witnesses ordered_trip`.
+
 ## How many fences earn their reads?
 
 Run `cargo run --locked --offline --release --example ordered_lookup -- --adaptive-fences`. After each 256-query block, use its served ranks to choose whether to keep the fences, drop one or add one beside a rank quartile, including the extremes. Start empty; keep at most 15 fences, fetch one new key per review, and favor fewer fences on ties. Score the next block without seeing it first.
