@@ -42,6 +42,62 @@ ordered link and trusted receipts, not detection of arbitrary byte changes.
 `cargo test --locked --offline --example budget serial::` checks the
 balances, byte counts, interruption and refusal cases.
 
+## When does a larger serial frame earn its turn?
+
+`cargo run --locked --offline --example budget -- frame-tune` compares
+ceilings of two, four and six payload bytes on one link. Before every
+pick the host checks one common worst-case reservation $2n+6$ for all
+released streams. The owed-bytes rule keeps its original ranking
+parameter; it settles the actual wire bytes, then a trusted receipt
+advances the stream's offset. No second frame is outstanding. A
+boundary restart restores acknowledged offsets, balances, received
+prefixes and the tuner observations; this is not crash recovery.
+
+The tuner moves one size at a time. It aims small when both streams
+have data and the oldest released byte has waited at least 14 ticks,
+or when a currently eligible stream's last settled frame had at
+least one escape per two payload bytes. Otherwise it aims large.
+Header escapes count toward transmission but not this observed
+payload ratio. The comparison includes fixed small and large,
+last settled ratio without the wait rule, and a fixed size trained
+on isolated early releases before tick 80. Training replays spend
+their own bill, shown separately from the measured delivery replay.
+The two ablations print the first ceiling that removing the
+corresponding observation changes.
+
+The tape swaps the streams' escape density and then switches back.
+Other arms repeat quiet data or reverse each release's content
+under a tight cap. Release counts are visible; future byte values
+are not. The modeled link sends one octet per tick; arrival time
+includes header and escape bytes, and an entire frame completes
+before the receiver credits its original byte offsets. The bill
+counts emitted octets, encoder header/payload and decoder scan/parse
+inspections, queued byte-ticks, size switches, decision work and
+missed original byte deadlines. It distinguishes an unreservable
+frame from a drained stream. These units and costs are chosen for
+the replay, not measurements or a parameter recommendation.
+On the quiet tape, fixed six delivers all 72 bytes on time for a
+bill of 1449. The tuner downsizes after observing wait, but pays
+1820 and delivers only 66 on time. The oldest wait alone does not
+tell the host whether more turns will shorten the queue.
+
+Supply a text tape with `budget frame-tune FILE`. The first line is
+the reservation cap. Each other line is `STREAM RELEASE DEADLINE HEX`;
+times are nondecreasing by stream and a deadline includes its final
+tick. For example:
+
+```text
+10
+0 1 7 7e7d
+0 10 30 002a
+1 2 30 00
+```
+
+The first two bytes drain intact but miss their deadline.
+`cargo test --locked --offline --example budget frame_tune`
+checks literal wire lengths, deadlines by byte offset, exact receive
+and restart, tight admission, and the losing and ablation controls.
+
 ## Does a shorter vibration report arrive sooner?
 
 Run `cargo run --locked --offline --example budget -- alarm`. The
