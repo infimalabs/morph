@@ -192,6 +192,7 @@ path = "../examples/file_headroom.rs"
 [[example]]
 name = "flow"
 path = "../examples/flow.rs"
+test = true
 
 [[example]]
 name = "flux"
