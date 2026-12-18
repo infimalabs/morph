@@ -394,6 +394,7 @@ required-features = ["std"]
 [[example]]
 name = "plastic_selector"
 path = "../examples/plastic_selector.rs"
+test = true
 
 [[example]]
 name = "pool"

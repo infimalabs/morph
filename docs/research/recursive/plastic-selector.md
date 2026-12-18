@@ -119,3 +119,64 @@ On these two held-out blocks of 128 pairs, an alarm strictly between onset and b
 An alarm is not a change of sensor footprint. A cell averaging `(+1, −1)` reads the same as one averaging `(0, 0)`. A trigger can request a finer read; a later paid capture of the first half distinguishes them. This trial changes no footprint.
 
 `cargo test --locked --offline --example plastic_selector blinded_rattle_twin -- --nocapture` prints the [block totals and read counts](../../../examples/plastic_selector/rattle_alarm.rs).
+
+## Can a receiver score a window cut into packets?
+
+**Yes, without the interior samples.** Send one window as consecutive
+rows of `epoch tick a b`, with signed 16-bit counts and one tick per pair.
+The [sender](../../../examples/plastic_selector/packets.rs) starts a fresh
+summary every two pairs in this example. The receiver knows the requested
+epoch, first tick and count independently. Its last argument is a strict
+threshold on lag plus reversals. Count adjacent opposite nonzero signs
+of $a$; a zero breaks adjacency. This agrees with the sign trial above.
+
+```sh
+cargo build --locked --offline --example plastic_selector
+selector() { target/debug/examples/plastic_selector --packets "$@"; }
+printf '7 40 2 0\n7 41 -1 0\n7 42 -2 0\n7 43 1 -3\n7 44 0 4\n' |
+  selector send 2 | selector read 7 40 5 11
+```
+
+The lag is $-2(-3)-(-1)4=10$, both products across packets. Two
+reversals give 12, so the alarm fires. Energy is 35. These are count
+statistics with a host-chosen threshold, not a fault prediction.
+
+For adjacent blocks, add lengths and local totals. Subtract the dot
+product of the left's last three $a$ values and the right's first
+three $b$ values from the lag. Align both in time order, padding the
+left suffix on the left and the right prefix on the right. These zeros
+only select existing pairs at distance three; they never fill a gap.
+Compare the last and first $a$ signs once for reversals. Keep the first
+sign, the first three $b$ and last three $a$ of the concatenation.
+This accounts for every pair exactly once, so either parenthesization
+summarizes the same concatenation. Empty blocks are identities. Swapping
+the blocks can change the score.
+
+For example, send $(1,0)$ or $(-1,0)$ followed by the same block
+$(0,0),(0,0),(0,-1)$. Each packet has identical local totals across
+the two streams, but the final scores are $1$ and $-1$. At threshold
+zero one sign bit is necessary and sufficient for this pair. In
+general three possible continuations with unit vectors for their first
+three $b$ values read out each of the outgoing $a$ counts separately.
+
+Each little-endian frame starts with epoch and serial (two `u32`),
+first tick (`u64`) and count (`u32`). Serial starts at zero. Trust
+the sender's measurements. Reject gaps, repeats, epoch switches,
+truncation and overflow, including an unrepresentable exclusive end.
+After restart replay the original frames; a suffix alone is unknown.
+
+| Payload after the 20-byte header | Bytes per frame | Receiver work |
+| --- | ---: | --- |
+| Raw pairs | $20+4n$ | Update a three-count ring per pair |
+| Energy `u64`, lag `i64`, reversals `u32` | 40 | Add totals; crossing terms unknown |
+| Totals plus first sign `i8`, three leading $b$ and three trailing $a$ (`i16`) | 53 | Three products and one sign comparison per join |
+
+With the same framing the example costs 159 bytes versus 80 raw
+and 120 for insufficient totals. At nine or more pairs per full frame
+the boundary packet saves bytes. The sender still scans every pair.
+All three batched methods wait for packet close, up to $n-1$ ticks
+for its first sample. This reader reports only at window end and EOF.
+A local raw ring is simpler for short blocks and can score every prefix
+without waiting. Summaries do not support arbitrary cuts inside a packet.
+Replay the split and restart controls with
+`cargo test --locked --offline --example plastic_selector packets`.
