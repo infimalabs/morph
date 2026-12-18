@@ -310,6 +310,50 @@ on new inputs.
 Replay all generated cuts and the cold controls:
 `cargo test --locked --offline --features experimental --example session reconnect`.
 
+## Which alarms survive after the meter closes?
+
+**Nine labels answer eight questions exactly.** The [paired meter
+replay](../../examples/session/meter_menu.rs) takes two signed readings
+$x,y$ between −4 and 4. For their sum $s=x+y$ and contrast $d=x-y$,
+ask whether each reaches −6, −5, 6 or 7. Equality counts. Capture the
+label before learning which question the receiver will ask.
+
+Each axis has five bins. Only nine of their 25 combinations occur:
+outside the central bin `[-5,5]` the magnitude is at least six, and
+$|s|+|d|$ cannot exceed eight. Each outer bin occurs with the other
+axis central. One label per reachable combination suffices because
+every alarm is constant there. Two different combinations disagree
+at a bin boundary, so no smaller alphabet can answer every permitted
+question without side information.
+
+For bounds $[-M,M]$, the exact test is $|s|+|d|\le 2M$ and matching
+parity: the inverse counts are $(s+d)/2$ and $(s-d)/2$. For example,
+`(s,d)=(1,0)` works over the reals but not for integer counts. Try
+both common parities. In each bin take a representative of that parity
+nearest zero, if one exists. These two choices minimize the sum of
+magnitudes, so they settle whether the bin pair is reachable.
+
+For a **new** threshold, split the cell at that cut and test both
+parts. Contrast at least seven rules out a sum of two even though two
+is inside the central sum bin. But `(0,0)` and `(1,1)` have the same
+old label and disagree on sum at least one. Without further evidence
+return unknown. The replay permits a stamped read of the second row
+only; a stale source, menu, address or late reply cannot resolve it.
+
+Each batch carries source, menu version, the five-byte meter address
+and a format byte. The public menu and bounds are shared. Eight rows
+cost 12 bytes with four-bit cell labels, 14 with independent three-bit
+bin indices per axis, 16 with literal answer bits or 15 with seven-bit
+native pairs in radix nine. Frame each row separately and all four
+use nine bytes per row. One upgrade adds a seven-byte request and a
+nine-byte reply, besides the nine bytes retained at the source.
+That alone costs more than sending all eight pairs at the start.
+
+```sh
+cargo run --locked --offline --features experimental --example session -- --meter-menu
+cargo test --locked --offline --features experimental --example session meter_menu
+```
+
 ## Can a warm checkpoint accept a newly legal command?
 
 **The old checkpoint cannot supply information it omitted.** In the

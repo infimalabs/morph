@@ -697,6 +697,9 @@ stamp or absent sample is not a measured zero, and a reply cannot revise
 an issued alarm. Replay the stamped cases with
 `cargo test --locked --offline --features experimental --example session meter_`.
 
+For a fixed menu of sum and contrast alarms, [keep the answers instead
+of the counts](session.md#which-alarms-survive-after-the-meter-closes).
+
 **What does it cost to stay ready for change?** Run `cargo run --locked --offline --release --features experimental --example session -- --recovery`. Three synthetic streams share 24 fours. The next 24 stay quiet, alternate 12 and 4, or rise from 5 to 28; the final 24 return to four. Slot 38 is missing and every policy misses the deadline at slot 54. No policy sees a change label, gets a free training prefix, or buys another reading.
 
 Compare persistence, a zero fallback, a fixed two-tick lag, the causal trend and the existing law bank. Three switchers toggle between persistence and lag-two on a published miss: **hot** retains the second word, **restart** collects it again, and **salvage** reuses the previous persistence word when switching. Every slot pays capped absolute error or 8 for missing, late or withheld service, never twice. By default each distinct prior word retained for a decision costs another sixteenth; `--recovery 0` removes that charge without changing forecasts. The word count is not a byte or runtime measurement.
