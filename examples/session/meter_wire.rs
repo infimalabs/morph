@@ -1,6 +1,9 @@
 //! One source and one count unit, with explicit epoch, slot and span on wire.
 use std::error::Error;
 
+#[path = "meter_menu.rs"]
+pub(super) mod menu;
+
 const HEADER: usize = 5;
 const TAGGED: usize = HEADER + 1;
 const SHORT: usize = TAGGED + 8;

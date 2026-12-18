@@ -239,6 +239,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         review::demo();
         return Ok(());
     }
+    if args == ["--meter-menu"] {
+        meter_wire::menu::demo();
+        return Ok(());
+    }
     if args[0] == "--meter" {
         return meter_wire::run(&args[1..]);
     }
@@ -259,7 +263,7 @@ fn read_stream(args: &[String]) -> Result<(), Box<dyn Error>> {
     };
     let [unit, cadence, files @ ..] = args else {
         return Err(
-            "usage: session --clock-repair [FILE] | --crossings [revise | EPOCH FILE] | --energy-bill | --seattle FILE ... | --feedback | --meter [FILE] | --reconnect [FILE [SLOT]] | --recovery [WORD_PRICE_IN_SIXTEENTHS] | --review | [--score] UNIT CADENCE FILE ... (one i64 count or ? per slot)".into(),
+            "usage: session --clock-repair [FILE] | --crossings [revise | EPOCH FILE] | --energy-bill | --seattle FILE ... | --feedback | --meter [FILE] | --meter-menu | --reconnect [FILE [SLOT]] | --recovery [WORD_PRICE_IN_SIXTEENTHS] | --review | [--score] UNIT CADENCE FILE ... (one i64 count or ? per slot)".into(),
         );
     };
     if files.is_empty() {
