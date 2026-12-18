@@ -6,6 +6,8 @@ use std::{vec, vec::Vec};
 
 #[path = "adaptive_diagnostic_tests.rs"]
 mod adaptive;
+#[path = "affine_feedback_tests.rs"]
+mod affine_feedback;
 
 const RECORD: [Command; 6] = [A, A, B, A, A, B];
 const RAW: [Command; 8] = [A, A, B, A, A, B, B, B];

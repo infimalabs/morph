@@ -495,6 +495,64 @@ Run `cargo test --locked --offline -p morph --lib legal_record`. For
 stamped repair requests and actual bytes, see the
 [warm-checkpoint example](../../examples/session.md#can-a-warm-checkpoint-accept-a-newly-legal-command).
 
+### Can feedback shorten exact recovery?
+
+**For a linear target on an affine set of openings, even the cheapest
+realized branch works as a fixed word.** This is recovery of a fact
+about the opening, not a requirement to put the live clock back.
+
+Take openings \(a+H\) for a subgroup \(H\) of a finite module. Commands
+have total affine updates and truthful affine reads. The known phase
+determines legality and advances with the command. Charge the actual
+ordered word, including any required return to a named phase; its price
+cannot depend on the hidden state or replies. The public transcript
+includes the commands and their replies.
+
+For a legal word \(w\), stack the linear parts of its successive reads
+pulled back to the opening into \(R_w\). Put \(K_w=H\cap\ker R_w\).
+The word recovers \(Tx\) exactly while leaving at least \(s\) possible
+openings per transcript if and only if
+
+\[
+K_w\subseteq\ker T,\qquad |K_w|\ge s.
+\]
+
+Indeed the openings giving the same replies as \(x\) are exactly
+\(x+K_w\). This remains the **entire** set reaching a realized feedback
+leaf with word \(w\): matching each reply forces the next choice and
+the same stop. Thus success at that leaf forces both conditions.
+Now run \(w\) regardless of replies. Every nonempty reply class is a
+translate of the same kernel, so any representative gives the right
+answer and every class meets the floor. Earlier prefixes can only have
+more possibilities. The terminal phase admits the same phase-only
+continuations. Conversely a fixed word is a feedback policy, so the
+optimal worst prices agree. Rows from different branches cannot be
+pooled: on binary triples, permanently choosing one coordinate to read
+can distinguish any given pair but never recovers the triple.
+
+Two changes separate the claims:
+
+- Restrict the triples to `000,010,100,101`. Read the first bit, then
+  the second on zero or the third on one. Two reads suffice and one
+  cannot give four answers. Each coordinate is the sole difference of
+  some pair, so a preset needs three. This set is not affine: it
+  contains zero but not `010` plus `100`.
+- On the modulo-four clock above, take known \(x=1\), start and finish
+  at Q and ask for both opening parities. The A increments read
+  \(2y\) and \(2(y+z)\) on `ABAB`. Each answer class has four openings.
+  The two As must see different B-count parities; one B must separate
+  them and another must return to Q. At prices two for A and one for B,
+  six slots suffice and five do not. A floor of
+  five is impossible even from the target alone. `ABAB` restores
+  \((1,0,0)\), but sends \((1,0,1)\) to \((3,2,1)\): the next B reads
+  three instead of one. A branch that restores its own openings need
+  not restore others. This is why [feedback can save a tick on raw
+  return](#when-does-feedback-shorten-a-restoring-diagnosis).
+
+The [replay](../../../src/polynomial/affine_feedback_tests.rs) compares
+literal traces, kernel sizes and legal feedback trees:
+`cargo test --locked --offline -p morph --lib affine_feedback`.
+
 ### Which commands can run on a partial repair?
 
 **At Q, an opening \(x\) and one sealed parity bit for \(y\) can
