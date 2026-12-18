@@ -92,6 +92,31 @@ pub(super) fn print() {
 }
 
 #[cfg(test)]
+#[path = "springs_snapshot.rs"]
+mod snapshot;
+
+#[cfg(test)]
+fn joined_neighbors(p: usize, length: usize) -> [u64; 64] {
+    let mut neighbors = [0_u64; 64];
+    let mut join = |i: usize, j: usize| {
+        neighbors[i] |= 1 << j;
+        neighbors[j] |= 1 << i;
+    };
+    for i in 0..length {
+        join(i, i + 1);
+    }
+    let left = length + 1;
+    for (hub, tip) in [(0, left), (length, left + p)] {
+        join(hub, tip);
+        join(hub, tip + 1);
+        for i in 2..p {
+            join(tip + i - 1, tip + i);
+        }
+    }
+    neighbors
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use morph::experimental::rank::Residues;
@@ -252,23 +277,9 @@ mod tests {
             (9, 18, 9),
         ] {
             let n = length + 1 + 2 * p;
-            let mut neighbors = [0_u64; 64];
+            let neighbors = joined_neighbors(p, length);
             let bit = |i: usize| 1_u64 << i;
-            let mut join = |i: usize, j: usize| {
-                neighbors[i] |= bit(j);
-                neighbors[j] |= bit(i);
-            };
-            for i in 0..length {
-                join(i, i + 1);
-            }
             let left = length + 1;
-            for (hub, tip) in [(0, left), (length, left + p)] {
-                join(hub, tip);
-                join(hub, tip + 1);
-                for i in 2..p {
-                    join(tip + i - 1, tip + i);
-                }
-            }
 
             let mut basis = [0_u64; 64];
             let mut extend = |mut row: u64, steps| {

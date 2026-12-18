@@ -115,6 +115,36 @@ The [path sines](../research/phase/dark-junction.md#operators-and-ideal-controls
 
 For $N$ masses, take $2(N-d)$ consecutive hub samples and $2d$ consecutive samples of the sum on the same grid, with $0<\omega\Delta t<\pi$ for every frequency. The visible modes have distinct frequencies: a repeated eigenspace would allow a hub zero, and at any such resonance **all** vectors vanish at the hub. The factors $e^{\pm i\omega\Delta t}$ are distinct, so the hub's Vandermonde system fixes the visible motion. Subtract it from the sum; the same argument resolves the rest. Fewer than $2d$ extra real linear readings leave a kernel even given the entire hub trace. This is exact identifiability, not noise tolerance: close frequencies can be hard to separate. Check the spatial ranks with `cargo test --locked --offline --features experimental --example pump_entry joined_spring_hidden`.
 
+#### Read the dark motion at one epoch
+
+**The same $2d$ readings suffice without waiting for a time series** if the
+host can access bridge sites and measure signed displacement and velocity
+independently at one epoch. Restrict the input to dark motion or subtract the
+known visible displacement **and** velocity at that epoch first.
+
+Let $g=\gcd(p,L)$. Read the sites $j=1,\ldots,g-1$ measured from the left
+hub. Normalize each resonant mode on the bridge to $\sin(\pi jk/g)$ for
+$1\le k<g$. If $L$ is even, also read site $g$: the resonant sines vanish
+there, while the one-site arm mode is $\sin(\pi g/2)=\pm1$ since $g$ is
+odd. Read its coefficient and subtract that mode from the earlier sites.
+For either corrected coordinate array $r_j$, the corresponding coefficients
+are $(2/g)\sum_{j=1}^{g-1} r_j\sin(\pi jk/g)$ by discrete sine orthogonality.
+If $g=1$ only the extra read can remain; with no dark motion neither read
+is needed.
+
+Opposite initial velocities of one hidden mode give the same complete
+displacement snapshot and both hubs stay dark for all time. Measuring
+velocity is not a second calculation on the displacement. The comparator
+uses the calibrated arm-neighbor sum instead, with $2d$ real samples
+spanning $(2d-1)\Delta t$ when $d>0$. Neither plan uses fewer readings;
+one needs spatial and velocity access, the other needs time and access
+to the arm sum. Neither result guarantees recovery at finite resolution.
+
+The [replay](../../examples/pump_entry/springs_snapshot.rs) checks each
+dark position/velocity basis start against the joined adjacency equations
+and decodes the sequential port by canceling the other frequencies.
+Run `cargo test --locked --offline --features experimental --example pump_entry joined_spring`.
+
 ### Can two forward turns make a hub turn backward?
 
 Yes, and the two hubs take turns. Give each mass **two** independent coordinates obeying the same [joined spring equations](../research/phase/salem/ladders.md#what-do-two-twisted-clocks-conserve). A scalar displacement alone has no handedness. Use $p=3,L>12$ and excite the two below-band modes in forward circles. With even and odd frequencies $\omega<\nu$, positive hub amplitudes $a,b$ and $\Delta=\nu-\omega$, the hub displacements in a fixed oriented plane are
