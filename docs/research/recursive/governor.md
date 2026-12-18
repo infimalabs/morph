@@ -140,6 +140,45 @@ prefix. Both fit: either the tail is full or the prefix sum is two.
 These are reachable banks with the same opening reading, proving the
 bound even when later probes depend on earlier replies.
 
+## Can I approve the next command without recovering the bank?
+
+**Yes when all compatible banks agree on the service floor.** In a
+four-notch fixture, dial 2 and 21 slots fit row lengths $\{1,4\}$
+or $\{2,3\}$. The proposed dial 3 gives 23 and 22 slots respectively.
+With a target of 22, apply without a probe, even though full readback
+refuses at dial floor 2. Raise the target to 23 and the same
+observation is no longer enough.
+
+Allow dial floor 1, at least 19 slots throughout probing, and three
+probe ticks. First try dial 3. The 22-slot reply allows a return to
+dial 2 and a decision to hold. The 23-slot reply needs dial 1 then
+2 to restore the original bank before applying the proposed dial.
+The trial at dial 3 is charged work, not authorization to leave the
+bank there. Tighten the probe floor to dial 2, require 21 slots
+throughout, or allow only two probe ticks, and the desk abstains.
+
+The bounded search carries each possible opening and its current bank
+together. It rejects any command that violates service in any
+remaining world. At every leaf the original dial and all the
+corresponding bank bits must match, and the worlds must agree on
+whether to apply. Price one unit per probe and one per tick waiting
+for the aggregate reply, plus one per slot-tick below the reference
+21. The worst branch costs seven; a refusal at the same price wins
+the tie without touching the plant. This prices the stated fixture,
+not production latency, and does not undo lost work.
+
+```sh
+cargo run --locked --offline --example governor -- --relay-decision
+cargo test --locked --offline --example governor relay_decision
+```
+
+The test compares the search with pairs of independently enumerated
+literal switch histories. It checks that histories with equal
+received prefixes use the same next command and that each selected
+branch restores the literal switches before making the decision.
+The example uses only the four-notch bank and the small stated
+deadline, not an unbounded actuator optimizer.
+
 ## Which feedback earned its keep?
 
 Target: 64 units of useful service per tick. Before tick 40 each active slot serves one unit; afterward each serves 0.60. Each controller sees only $e_t=\log(64/\mathrm{service}_t)+\eta_t$ after the stated delay, with the same reproducible disturbance $\eta_t=0.025\sin(0.71t)+0.012\sin(1.77t)$. It does not see the efficiency change or future measurements. All arms start at 64 slots, stay in [16,128], share the same branch map, and may change the requested level by at most a factor $2^{1/16}$ or its reciprocal per tick.
