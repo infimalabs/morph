@@ -109,7 +109,7 @@ This is the reviewed baseline, not a generated help listing. `check_catalog --li
 atlas: --card
 blind: --batch --cases --fickle --recommend
 branch_capacity: --families
-budget: files serial
+budget: alarm files serial
 cell_work: bent flat golden sphere
 check_catalog: --filters --list --locked --no-deps --offline
 classes: --adaptive

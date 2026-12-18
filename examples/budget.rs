@@ -532,7 +532,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     match args.split_first() {
         Some((mode, folders)) if mode == "files" && !folders.is_empty() => return files(folders),
         Some((mode, [])) if mode == "serial" => return serial::run().map_err(Into::into),
-        Some(_) => return Err("usage: budget [serial | files FOLDER...]".into()),
+        Some((mode, args)) if mode == "alarm" => return serial::alarm::run(args),
+        Some(_) => {
+            return Err("usage: budget [serial | files FOLDER... | alarm [PAIRS FILE]]".into());
+        }
         None => {}
     }
     made_up().ok_or("a made-up run was refused")?;

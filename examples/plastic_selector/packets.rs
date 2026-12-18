@@ -2,17 +2,17 @@
 use std::io::{self, BufRead, Read, Write};
 
 const LAG: usize = 3;
-const HEADER: u64 = 4 + 4 + 8 + 4; // epoch, serial, tick, samples
-const LOCAL: u64 = HEADER + 8 + 8 + 4; // energy, lag, reversals
-const FRAME: u64 = LOCAL + 1 + 4 * LAG as u64;
+pub(super) const HEADER: u64 = 4 + 4 + 8 + 4; // epoch, serial, tick, samples
+pub(super) const LOCAL: u64 = HEADER + 8 + 8 + 4; // energy, lag, reversals
+pub(super) const FRAME: u64 = LOCAL + 1 + 4 * LAG as u64;
 const PEAK_PRODUCT: u64 = 1 << 30; // signed 16-bit counts
 
 #[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
-struct Block {
+pub(super) struct Block {
     n: u32,
-    energy: u64,
-    lag: i64,
-    flips: u32,
+    pub(super) energy: u64,
+    pub(super) lag: i64,
+    pub(super) flips: u32,
     first_sign: i8,
     head: [i16; LAG], // first b values, padded on the right
     tail: [i16; LAG], // last a values, padded on the left
@@ -43,7 +43,7 @@ impl Block {
         Some(out)
     }
 
-    fn score(self) -> i64 {
+    pub(super) fn score(self) -> i64 {
         self.lag + i64::from(self.flips)
     }
 
@@ -96,10 +96,10 @@ impl Block {
 // Raw control: a three-count ring, reset only at the requested window start.
 // A sender resets one per packet and exports its final state in time order.
 #[derive(Default)]
-struct Ring(Block);
+pub(super) struct Ring(Block);
 
 impl Ring {
-    fn push(&mut self, a: i16, b: i16) {
+    pub(super) fn push(&mut self, a: i16, b: i16) {
         let s = &mut self.0;
         let i = s.n as usize;
         let slot = i % LAG;
@@ -118,7 +118,7 @@ impl Ring {
         s.n += 1;
     }
 
-    fn finish(mut self) -> Block {
+    pub(super) fn finish(mut self) -> Block {
         self.0.tail.rotate_left(self.0.n as usize % LAG);
         self.0
     }
@@ -134,11 +134,11 @@ fn invalid() -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, "invalid or incomplete window")
 }
 
-fn number<T: std::str::FromStr>(text: Option<&str>) -> io::Result<T> {
+pub(super) fn number<T: std::str::FromStr>(text: Option<&str>) -> io::Result<T> {
     text.and_then(|s| s.parse().ok()).ok_or_else(invalid)
 }
 
-fn send(input: impl BufRead, mut out: impl Write, size: u32) -> io::Result<()> {
+pub(super) fn send(input: impl BufRead, mut out: impl Write, size: u32) -> io::Result<()> {
     if size == 0 {
         return Err(invalid());
     }
@@ -173,7 +173,7 @@ fn send(input: impl BufRead, mut out: impl Write, size: u32) -> io::Result<()> {
     out.flush()
 }
 
-fn receive(
+pub(super) fn receive(
     mut input: impl BufRead,
     epoch: u32,
     mut tick: u64,
@@ -200,45 +200,6 @@ fn receive(
         return Err(invalid());
     }
     Ok((total, u64::from(frames)))
-}
-
-pub(super) fn run(args: &[String]) -> io::Result<()> {
-    let input = io::stdin().lock();
-    match args {
-        [mode, size] if mode == "send" => send(
-            input,
-            io::BufWriter::new(io::stdout().lock()),
-            number(Some(size))?,
-        ),
-        [mode, epoch, tick, count, limit] if mode == "read" => {
-            let threshold: i64 = number(Some(limit))?;
-            let (block, frames) = receive(
-                input,
-                number(Some(epoch))?,
-                number(Some(tick))?,
-                number(Some(count))?,
-            )?;
-            println!(
-                "energy={} lag={} reversals={} score={} alarm={}",
-                block.energy,
-                block.lag,
-                block.flips,
-                block.score(),
-                block.score() > threshold
-            );
-            println!(
-                "frames={frames} bytes={} local_only={} raw={}",
-                frames * FRAME,
-                frames * LOCAL,
-                frames * HEADER + 4 * u64::from(block.n)
-            );
-            Ok(())
-        }
-        _ => Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "--packets send SIZE | --packets read EPOCH FIRST COUNT THRESHOLD",
-        )),
-    }
 }
 
 #[cfg(test)]
