@@ -273,6 +273,52 @@ all legal grants after each distinct observation on small branching tapes,
 including zero issues. The unbounded preview claim follows from the
 two-lock construction, not the sweep.
 
+#### How many lock bits need to travel?
+
+**One bit per hidden lock, not per release.** Concatenate independent
+copies of the split, forced payments and last lock above. Block lengths
+are public. A dispatcher sees $h$ releases ahead, plus one fixed-width
+message sent before service by a host that knows the tape. A half-turn
+promise forces exact payment at each block end: both ideal totals there
+are integers. Thus each opening must pay the opposite of its last lock.
+Send the locks at distances $k+1>h$ in block order. This suffices.
+For necessity, fix every visible lock and vary the $r$ hidden ones.
+At the first differing block the visible prefixes still match, including
+the preview, but the grants must differ. So all $2^r$ labels are needed.
+No advice permits a grant to an ineligible child.
+
+For a general public finite family, first reject any tape infeasible on
+its own, including a mandatory turn with neither recipient. Join two tapes
+by an edge if they cannot share a causal policy at the proposed error.
+**The fewest labels equal the fewest colors that separate adjacent
+tapes.** Different colors can select different policies. Why can a whole
+color class share one policy when only pairs were tested?
+
+In the preview tree include a root with paid count fixed at zero. At
+any node with feasible descendants, the safe interval is the intersection
+of the intervals obtained along its individual tapes. Work up from the
+leaves: pulling back a nonempty intersection through one observed grant
+range $[l,u]$ subtracts $u$ from the largest lower bound and $l$ from the
+smallest upper bound. This is exactly intersecting the separate pullbacks.
+Intersect across observations and with the local error interval as before.
+At a deepest failure two tapes therefore witness the crossing bounds.
+Equal endpoints still permit their common integer. This argument needs
+intervals; it fails for [chute choices](../../proofs/acquisition.md#what-if-the-next-shift-changes-the-chute-map).
+
+The [small check](../../../tests/credit/notice_labels.rs) tries label
+assignments against literal grant trees. That offline search and the
+shared family are not sender bits. The [priced replay](../../../tests/credit/notice_blocks.rs)
+uses distances one through nine, alternating final locks starting with A,
+and a trusted four-byte epoch. Each epoch fixes the public schedule,
+preview and message format. At $h=1$, eight bits take five bytes with
+the stamp versus six for all nine. At $h=8$ the lone bit still takes
+five bytes. Price one per byte, extra preview release and sixteenth-turn
+of peak error. The compact, full, skip and nine-release preview bills
+at the first comparison are 13, 14, 16 and 16. A late or stale compact
+message misses the single admission cutoff and costs 21 with fallback.
+
+Run `cargo test --locked --offline --test credit_handbook nested_grant_notice -- --nocapture`.
+
 #### What do I need to restart?
 
 Keep the unit, ordered identities, exact credit, request position and

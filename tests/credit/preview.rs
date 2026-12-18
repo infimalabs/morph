@@ -182,3 +182,6 @@ fn nested_grant_preview_last_hidden_lock() {
 
 #[path = "preview_notice.rs"]
 mod notice;
+
+#[path = "notice_labels.rs"]
+mod labels;
