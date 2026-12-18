@@ -1,3 +1,5 @@
+#[path = "paid_read/audit.rs"]
+mod audit;
 #[path = "paid_read/calibration.rs"]
 mod calibration;
 #[path = "paid_read/joint.rs"]
@@ -99,6 +101,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     match args.as_slice() {
         [] => previews(),
+        [mode] if mode == "--audit" => audit::demo(),
         [mode] if mode == "--calibration" => calibration::demo(),
         [mode] if mode == "--drift" => calibration::drift::demo(),
         [mode] if mode == "--stamped" => stamped::demo(),
@@ -111,7 +114,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         _ => {
             return Err(concat!(
                 "usage: paid_read [--queue [FILE|-] | --joint-queue [FILE|-]",
-                " | --effort [TAPE] | --calibration | --drift | --stamped]"
+                " | --effort [TAPE] | --audit | --calibration | --drift | --stamped]"
             )
             .into());
         }
