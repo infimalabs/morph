@@ -81,3 +81,43 @@ The row header is `[source tick, chart revision, retained depth]`. A request ide
 An independent width walk checks the two named addresses and the return for every code. The publication witness acquires code 150 once. Golden `[0,0,150]` converts directly to plastic `[0,1,4]`. Going through unity `[0,1,22]` produces the same plastic bytes and source tick. The histories differ: direct publication and return append two events; publishing unity first appends three. Returning appends the original golden address without retracting either earlier publication. None of these conversions measures the carriage again.
 
 [Development criterion](../../program.md#when-to-keep-a-primitive) · [Regroup stored integer readings without reopening the sensors](integer-recoupling.md) · [When a second physical observation is necessary](coupling.md#can-two-averages-replace-the-contrast)
+
+## Buy a reading about where the carriage will be
+
+Run `cargo run --locked --offline --example extensible_sensor -- --carriage`.
+The [replay](../../../examples/extensible_sensor/carriage.rs) predicts the
+sample at tick 2 and decides by tick 1. It asks about occupancy at that tick,
+not whether the carriage ever touched the window. The host supplies the
+starting range, a finite menu of signed velocities, and the tick at which
+a reversal may occur. The tracker advances each feasible path before
+filtering by receipts from that sample tick. It keeps gaps in the feasible
+set and ignores replies arriving after the deadline; disagreement between
+possible paths is not a guarantee.
+
+At position 2047 both directions give the same exact address, but velocities
+of −2 and +2 land outside and inside `[2048,2054)` respectively unless a
+reversal is allowed. Without reversal, a tick-1 half read distinguishes
+those paths for one unit; another tick-0 field cannot. If the tick-1 read
+arrives at tick 2, even the fixed reader pays for a late reply but cannot
+use it. For the separate narrow-window case with velocity already known
+and two possible starts, the timely offset instead settles the alarm.
+A request for a new offset after its sample has departed is refused, not
+turned into a reading of a later position.
+
+Hold, fixed next-tick half reads, and contingent choice share one optional
+read per replay, the same availability and deadline, and fees of 1 for
+the half or 2 for the band or offset. The contingent reader prices complete
+feasible paths equally: wrong actions cost 16, holding costs 4, and an
+expected saving must strictly beat the fee. These are fixture assumptions,
+not measured frequencies, speeds, or latency. The direct position-and-
+velocity control needs no additional read on a constant-velocity path;
+it does not learn whether a permitted future reversal will happen. The
+default command still runs the original archive and legacy half alarm.
+
+The fixed and contingent readers tie on the quiet and crossing examples.
+On the brief reversal they still hold after a half read, so the no-read
+policy pays one unit less on that realized trace. In the return from below,
+the same half read rules out every in-window path.
+
+Check the finite motion and deadline controls with
+`cargo test --locked --offline --example extensible_sensor carriage::`.
