@@ -967,6 +967,67 @@ since $d+p$ is odd. Even the **unrounded** $V$ can tie. At $p/d=3/4$,
 $(0,0,1)$ and $(0,1,2)$ both give $-1/8$. Offer left: the first
 returns through the hub and pays right, the second pays left immediately.
 
+#### What if every unit starts at the hub?
+
+**Only $2+2p(p-1)$ exit records remain, independent of $d$ at fixed
+$p$.** With arms at $3/4$ or $3/8$, both need 14 records instead of
+24 or 48. The all-site argument above cannot drive an arbitrary start
+to its maximizing corner using only the hub. For instance at $3/4$,
+$(0,0,0)$ and $(0,0,1)$ both alternate right, left forever. Offer
+one unit at the left arm instead: the former pays left, the latter right.
+
+**Count the gaps.** Ignore waits. The hub alternates visits even
+across payments, so group slots into left-right pairs. Both residues
+advance by $p$ modulo $d$ per pair. Their difference $\delta$ (right
+minus left) just before a pair stays fixed. At a left exit write $a<p$
+for its new residue; the right arm has not yet taken its slot. Its
+residue is
+
+$$y=(a+\delta-p)\bmod d=a+\delta-p+d[a<p-\delta].$$
+
+The next left exit, $m$ pairs later, has $a'=a+mp-d=(a-d)\bmod p$.
+The right arm has had exactly $m$ sends between exits, so its number
+of payments there is
+
+$$\frac{y+mp-y'}{d}=1+[a<p-\delta]-[a'<p-\delta].$$
+
+Over $d$ pairs each arm pays $p$ times and the slot state returns.
+All $p$ left residues occur once by coprimality. For $\delta=0$ or
+$\delta\ge p$ every gap is one: just the two alternating streams.
+This includes every start when $p=1$.
+
+Otherwise $h=p-\delta$ lies in $1,\ldots,p-1$. Subtract one from
+the cyclic gaps to get the first differences of a nonconstant binary
+sequence. They determine it uniquely: the additive constant must put
+its minimum at zero. Its weight recovers $h$. It has no shorter cyclic
+period: a translation preserving the proper residue interval $[0,h)$
+must fix its unique entering boundary, and the step $-d$ generates
+all residues modulo $p$. A period of the exit word must take left
+exits to left exits and preserve those gaps. Hence the least period
+is $2p$, with $2p$ distinct rotations for each of $p-1$ weights.
+All occur: choose any left post-exit $a$ and the displayed $y$,
+an acyclic start with hub bit zero. Advancing around its cycle also
+visits every right post-exit rotation, with bit one.
+
+**Update without a table.** Orient the calculation by the last paying
+side (hub bit), calling its residue $a$ and the opposite one $y$.
+Recover $\delta=(y+p-a)\bmod d$. Store that bit and code zero for
+alternation, otherwise $1+(h-1)p+a$. A fixed-width record needs
+$1+\lceil\log_2(1+p(p-1))\rceil$ bits; the host keeps $p,d$.
+Flip the bit on every alternating step. Otherwise compute $a'$ above:
+
+* If $a\ge h>a'$, the gap is empty. Pay the same side and replace $a$ by $a'$.
+* Else pay the opposite side and flip the bit. Its first successful
+  residue is $(y-d)\bmod p$: use $a+p-h$ if $a<h$, else $a'-h$.
+  Replace $h$ by $p-h$ since swapping the leading arm shifts the
+  pairing by one slot and changes $\delta$ to $(p-\delta)\bmod d$.
+
+This reproduces paying sides only, not paths, time or delivery. The
+[replay](../../../tests/credit/hub.rs) compares entire classes and
+successors with literal `Credit` drains for every reduced interior
+share on grids 2, 4, 8 and 16. Run
+`cargo test --locked --offline --test credit_handbook feedback_two_arms_need_every_acyclic_checkpoint`.
+
 ### What does a travel deadline add?
 
 **On a line, exits need $n+1$ states. Adding travel time needs $2^n$
