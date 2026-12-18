@@ -398,11 +398,16 @@ Replay actual credits, closing words and damaged transcripts with
 On 128 credit cells with every grid share available and at most one
 false winner report, the exact worst-case numbers of one-unit grants are:
 
-| When reports can change offers | No return required | Return the exact credit |
-|---|---:|---:|
-| Never (fixed tape) | 255 | 256 |
-| Once (two fixed lists) | 31 | 32 |
-| After each grant | 11 | 12 |
+| When reports can change offers | No return required | Return the exact credit | Return and balance service |
+|---|---:|---:|---:|
+| Never (fixed tape) | 255 | 256 | 256 |
+| Once (two fixed lists) | 31 | 32 | 32 |
+| After each grant | 11 | 12 | 13 |
+
+Balance means that A actually gets $\lfloor r/2\rfloor$ of the $r$
+payments on **every** path. The fixed and two-list return constructions
+already do this. With full feedback, restoring the credit and splitting
+service 6:7 takes one more payment than just restoring the credit.
 
 [Freely placed arcs on a stationary mark](../../proofs/acquisition.md#how-many-arcs-locate-one-misplaced-unit)
 need 192, 26 and 11 under the same report error model. A grant inherits
@@ -483,6 +488,76 @@ opening. This preserves all 64 bits of credit, not the recipient
 history; unlike the 32-grant list it need not pay equal totals. Keeping
 the original word is cheaper if it is already available. Neither return
 nor report correction revokes a delivered payment.
+
+#### How much service must the remaining grants provide?
+
+On $N$ cells, returning with exactly $k$ A payments requires total
+numerator $kN$. At any prefix subtract the applied numerators to get
+the remainder $R$. A live current cell $u$ needs exactly
+$\lfloor(R+u)/N\rfloor$ more A payments. With $r$ grants left, clip
+each proposed numerator to
+
+$$[\max(0,R-(r-1)N),\;\min(N,R)].$$
+
+This preserves every feasible split. A winner removed at the upper
+limit would have needed zero A payments; a winner forced by the lower
+limit needs all $r$. The interval keeps the remainder payable and
+forces it to zero at the end, even after identification.
+
+**Honest reports.** If all candidates need $k$ A payments, the capacity
+is $\binom r k$. There are only that many winner words. Give B a low
+prefix of at most $\binom{r-1}k$ candidates and A the remaining high
+suffix of at most $\binom{r-1}{k-1}$. Any such cut is available, and
+clipping preserves it. Recurse on the observed branch. At $k=0,r$
+there is just one possible word, including the empty word at $r=0$.
+
+**One false report.** A clean cell agrees with every report; a spent
+cell disagrees once. The same applied sum allows at most two adjacent
+true payment counts. With clean cells present and needing $k$ more A,
+spent cells therefore either all lie above them needing $k+1$, or all
+below needing $k-1$. With none clean, the spent counts must agree.
+Reflect $(u,p)$ to $(N-1-u,N-p)$ and exchange A and B to put spent
+cells above; this complements the winner even at the cut and reflects
+the next cell too.
+
+Let $F(r,k,c)$ be the largest number of high spent cells supportable
+with $c$ clean cells. Fewer candidates are always easier: delete them
+and keep the same rank cuts on survivors. An impossible population is
+not capacity zero. With $c=0$ use $\binom r{k+1}$; with $k=r$ allow
+at most one clean and no high spent. This includes the terminal test.
+Otherwise maximize the following feasible allowances:
+
+* **$j>0$ clean get A.** All old spent get A too. On a reported B,
+  the $j$ become low spent, the old spent disappear and $c-j$ remain
+  clean. After reflection require $F(r-1,r-1-k,c-j)\ge j$.
+  On a reported A the $j$ are clean; the other $c-j$ join the old
+  spent above them. This permits $F(r-1,k-1,j)-(c-j)$ old spent.
+  Require $k>0$ and a nonnegative result.
+* **No clean get A.** Those old spent getting B can number up to
+  $F(r-1,k,c)$. On a reported A only spent cells remain: those getting
+  A and all $c$ newly spent, each needing $k$. This permits another
+  $\binom{r-1}k-c$ old spent. Add the two allowances only when both
+  are feasible.
+
+These exhaust the possible cuts. In each case the old spent can be
+placed on the required side by cutting in current order. Winners wrap
+to the bottom; the clipped share realizes the chosen split. Empty
+reports impose no constraint. The table prices a plan, not a checkpoint:
+the reader still needs live positions, which are clean, and the remaining
+entitlement to issue the next offer.
+
+Counting report words alone is optimistic. Each opening gives $k$
+distinct reports of weight $k-1$ by flipping one of the A wins on its
+honest path, and $r-k$ of weight $k+1$ by flipping a B. Later offers
+can change but the actual quota cannot. Different first errors produce
+different strings; distinct openings need disjoint strings. Thus for
+$0<k<r$ the two weight classes bound the opening count by
+$\lfloor\binom r k/(1+\max(k,r-k))\rfloor$. For $(r,k)=(11,5),(12,6),
+(13,6)$ this gives 66, 132 and 214. The largest feasible clean counts
+are only **56, 106 and 180** on ideal grids. No quota through twelve
+grants fits 128. At thirteen the [balanced replay](../../../tests/credit/balanced_tapes.rs)
+returns the full word and pays 6:7 on all 1,792 opening and error paths.
+It also compares the table with direct grant search on small grids.
 
 `cargo test --locked --offline --test credit_handbook winner_tapes::adaptive_tapes`
 replays both low-bit extremes of each cell, including false first and
