@@ -1004,6 +1004,43 @@ transition tables on all 64 openings per phase and compares the resulting
 partitions and labelled transitions with row closure and packed updates.
 Run `cargo test --locked --offline -p morph --lib legal_record`.
 
+#### Can live diagnosis put the clock back?
+
+**Six fixed ticks recover and restore the current continuation record;
+eight recover it and restore the raw state.** Start at Q with only the
+old \(x\) label, permission to use the expanded A/B menu, and no retained
+parity report. `AAB AAB` and `AAB AABBB` (spaces are not commands) both
+finish at Q. The first A of each pair reports \(x+2y\) and \(x+2(y+z)\)
+respectively, modulo four. Their differences from the opening \(x\)
+give both missing parities. Each AA pair restores \(x\).
+
+For a fixed word, let \(b\) count the preceding Bs at an A. The increment
+read at that A is \(2(y+bz)\); B itself repeats the current \(x\).
+Both even and odd \(b\) must occur to distinguish the parities. Write
+\(a_e,a_o\) for the counts of those As. Universal restoration of \(x\)
+requires \(a_o\) and \(a_e+a_o\) even, so each kind must occur at least
+twice. With \(k\) total Bs, the final \(y\) is \(y+kz\). Restoring its
+parity needs \(k\) positive and even; restoring raw \(y\) needs a
+positive multiple of four. At least four As and two or four Bs are
+therefore necessary, respectively. The words meet those bounds and
+finish with B. This does not bound an adaptive diagnostic policy.
+
+With odd \(z\), the six-tick run leaves \(y\) shifted by two: the next A
+or B gives the same read and successor label, but a later admitted
+direct read of \(y\) distinguishes it. The eight-tick run leaves even
+that read unchanged. Both runs still execute and settle every command
+and receipt; matching an endpoint does not undo external effects. In
+the comparison, a separately authorized same-opening seal ready by the
+deadline costs two fixture units, versus one per live tick. It is
+cheaper when available and does not move the clock. If the full chosen
+tape cannot run legally by the deadline, hold rather than execute a
+non-restoring prefix. The seal is old evidence, not a fresh probe.
+
+The [replay](../../src/polynomial/diagnostic_return_tests.rs) compares
+every fixed word through length eight against literal ticks on all 64
+openings and checks the next commands, direct read and receipt charges.
+Run `cargo test --locked --offline -p morph --lib clock_diagnostic_return`.
+
 ### Does the mounting of one driven component change its neighbor?
 
 A golden sender $G(x,y)=(y,x+y)$ drives a unity-shear receiver through one

@@ -2,6 +2,9 @@ use std::array::from_fn;
 use std::collections::{BTreeMap, BTreeSet};
 use std::{vec, vec::Vec};
 
+#[path = "diagnostic_return_tests.rs"]
+mod diagnostic_return;
+
 const MOD: u8 = 4;
 const DIM: usize = 3;
 const STATES: usize = (MOD as usize).pow(DIM as u32);
