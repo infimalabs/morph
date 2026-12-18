@@ -3,6 +3,9 @@ use super::{Four, check, predict, ranges, turn};
 use std::error::Error;
 use std::io::{BufRead, BufReader, Read, Write};
 
+#[path = "voltage_link.rs"]
+pub(super) mod link;
+
 type Result<T, E = Box<dyn Error>> = std::result::Result<T, E>;
 type Rows = [[i32; 3]; 64];
 const MASS: Four = [28, 20, 10, 6];
@@ -87,11 +90,16 @@ const RELATIVE: u8 = 0;
 const MOMENTS: u8 = 1;
 const SAMPLES: u8 = 2;
 
-fn send(address: Address, format: u8, rows: &Rows) -> Result<Vec<u8>> {
+fn header(address: Address, format: u8) -> Vec<u8> {
     let mut bytes = CHANNELS.to_vec();
     bytes.extend(address.epoch.to_le_bytes());
     bytes.extend(address.tick.to_le_bytes());
     bytes.push(format);
+    bytes
+}
+
+fn send(address: Address, format: u8, rows: &Rows) -> Result<Vec<u8>> {
+    let mut bytes = header(address, format);
     for channel in 0..3 {
         if format == SAMPLES {
             for row in rows {
@@ -179,7 +187,7 @@ fn read_channel(bytes: &mut &[u8], format: u8, query: Query) -> Result<Option<i6
     })
 }
 
-fn receive(mut bytes: &[u8], address: Address, query: Query) -> Result<[Option<i64>; 3]> {
+fn unpack(mut bytes: &[u8], address: Address) -> Result<(u8, &[u8])> {
     if !bytes.starts_with(CHANNELS) {
         return Err("wrong channel order".into());
     }
@@ -190,6 +198,11 @@ fn receive(mut bytes: &[u8], address: Address, query: Query) -> Result<[Option<i
         return Err("wrong voltage window".into());
     }
     let [format] = take(&mut bytes)?;
+    Ok((format, bytes))
+}
+
+fn receive(bytes: &[u8], address: Address, query: Query) -> Result<[Option<i64>; 3]> {
+    let (format, mut bytes) = unpack(bytes, address)?;
     let mut answers = [None; 3];
     for answer in &mut answers {
         *answer = read_channel(&mut bytes, format, query)?;

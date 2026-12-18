@@ -6,62 +6,9 @@ pub(super) mod alarm;
 #[path = "frame_tune.rs"]
 pub(super) mod frame_tune;
 
-#[path = "../support/stuffed_frame.rs"]
-mod stuffed_frame;
-use stuffed_frame::{END, ESC, octet};
-const HEADER: usize = 3; // stream ID, then a little-endian byte offset
-
-fn frame_bound(chunk: usize) -> usize {
-    // Fixed ID and terminator; the offset and payload may each double.
-    2 * (chunk + HEADER - 1) + 2
-}
-
-fn encode(wire: &mut Vec<u8>, id: usize, offset: u16, payload: &[u8]) {
-    stuffed_frame::encode(
-        wire,
-        [id as u8]
-            .into_iter()
-            .chain(offset.to_le_bytes())
-            .chain(payload.iter().copied()),
-    );
-}
-
-// Only a complete, in-order frame advances the input or either output.
-#[derive(Default)]
-struct Receiver([Vec<u8>; 2]);
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct Receipt {
-    id: usize,
-    through: usize,
-}
-
-impl Receiver {
-    fn receive(&mut self, stream: &mut &[u8]) -> Result<Receipt, &'static str> {
-        let end = stream.iter().position(|&x| x == END).ok_or("incomplete")?;
-        let mut body = &stream[..end];
-        let id = usize::from(octet(&mut body)?);
-        let offset = usize::from(u16::from_le_bytes([octet(&mut body)?, octet(&mut body)?]));
-        let out = self.0.get_mut(id).ok_or("unknown stream")?;
-        if offset != out.len() || body.is_empty() {
-            return Err("unexpected offset or empty payload");
-        }
-        while !body.is_empty() {
-            match octet(&mut body) {
-                Ok(byte) => out.push(byte),
-                Err(error) => {
-                    out.truncate(offset);
-                    return Err(error);
-                }
-            }
-        }
-        *stream = &stream[end + 1..];
-        Ok(Receipt {
-            id,
-            through: out.len(),
-        })
-    }
-}
+#[path = "framing.rs"]
+mod framing;
+use framing::{END, ESC, HEADER, Receipt, Receiver, encode, frame_bound};
 
 struct Sender<'a> {
     input: [&'a [u8]; 2],
