@@ -4,6 +4,10 @@ use std::io::{self, BufRead, BufReader};
 use std::ops::RangeInclusive;
 use std::str::{FromStr, SplitWhitespace};
 
+#[path = "scale_tote/belt.rs"]
+mod belt;
+#[path = "scale_tote/retare_fit.rs"]
+mod fit;
 #[path = "scale_tote/retare.rs"]
 mod retare;
 const MAX_GRID: i64 = 256;
@@ -149,15 +153,22 @@ fn report(input: Input) -> String {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args_os().skip(1);
     let path = args.next();
-    if path.as_deref().is_some_and(|arg| arg == "--retare") {
+    if let Some(mode) = path
+        .as_deref()
+        .filter(|arg| *arg == "--retare" || *arg == "--belt")
+    {
         let source = args.next();
         if args.next().is_some() {
-            return Err("usage: scale_tote --retare [FILE|-]".into());
+            return Err("usage: scale_tote [--retare | --belt] [FILE|-]".into());
         }
-        return retare::main(source.as_deref());
+        return if mode == "--retare" {
+            retare::main(source.as_deref())
+        } else {
+            belt::run(source.as_deref())
+        };
     }
     if args.next().is_some() {
-        return Err("usage: scale_tote [--retare] [FILE|-]".into());
+        return Err("usage: scale_tote [--retare | --belt] [FILE|-]".into());
     }
     let input = match path {
         None => parse(DEMO.as_bytes()),

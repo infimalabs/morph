@@ -1,13 +1,15 @@
 //! Settle one diversion, not just a prediction of the unsteered endpoint.
 use super::{Chart, HOLD, LAST, Model, OPENING, Reading, WRONG, equal_bands, track};
 
+#[path = "diversion.rs"]
+mod diversion;
+#[cfg(test)]
+use diversion::STROKE;
+use diversion::{COMMAND_FEE, STEP, SWITCH_FEE, displaced, safe_stroke};
+
 const ISSUE: usize = LAST - 1;
-const STROKE: i64 = 4;
-const STEP: i64 = 2;
 const HALF_FEE: u64 = 1;
 const DIRECT_FEE: u64 = 2;
-const COMMAND_FEE: u64 = 1;
-const SWITCH_FEE: u64 = 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Arm {
@@ -54,17 +56,7 @@ impl Motion {
 // occupies the slot even when it answers immediately.
 fn choose(chart: &Chart<'_>, model: &Model<'_>, reply: Option<Reading>, free: bool) -> Option<i64> {
     let paths = track(chart, model, reply.as_slice(), ISSUE);
-    if paths.is_empty() {
-        return None;
-    }
-    [0, -STROKE, STROKE].into_iter().find(|&dx| {
-        (dx == 0 || free)
-            && paths.iter().all(|p| {
-                p.x[LAST]
-                    .checked_add_signed(dx)
-                    .is_some_and(|x| model.window.contains(&x))
-            })
-    })
+    safe_stroke(paths.iter().map(|p| p.x[LAST]), &model.window, free)
 }
 
 #[derive(Debug)]
@@ -129,10 +121,7 @@ fn run(chart: &Chart<'_>, model: &Model<'_>, motion: Motion, arm: Arm, transit: 
     let slot = arm != Arm::Shared && completion <= LAST;
     let stroke = choose(chart, &visible, heard, slot);
     let complete = stroke.filter(|&dx| dx != 0).map(|_| completion);
-    let settled = motion
-        .advance(current, LAST)
-        .checked_add_signed(stroke.unwrap_or(0))
-        .unwrap();
+    let settled = displaced(motion.advance(current, LAST), stroke.unwrap_or(0)).unwrap();
     let penalty = match stroke {
         None => HOLD,
         Some(_) if model.window.contains(&settled) => 0,
