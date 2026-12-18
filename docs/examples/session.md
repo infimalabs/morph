@@ -232,6 +232,49 @@ These two files describe the *same* 128 minutes at different scales. The first t
 - Give two different nonnegative integer minute histories that would produce **both** files. What is known at the coarse scale? What remains unknown at the minute scale, even if a coarse forecast wins?
 - Name one measurement, at a specific interval and scale, that separates your two histories. Compare it with repeating a total already supplied. Say what remains unresolved if the new reading is unavailable, or if two explanations predict the same new reading. Propose the reading; do not obtain it or rewrite any previous forecast.
 
+## Which meter stamps settle an energy bill?
+
+**An exact usage total need not settle a two-rate invoice.** The
+generated meter exposes its counter modulo 8 and can use at most 3 Wh
+per tick. A counter starts at 6 and ends two ticks later at 10.
+The low words 6 and 2 admit only 4 Wh. The per-tick usages may be
+$(1,3)$, $(2,2)$ or $(3,1)$, with bills 17, 14 and 11 at mock
+rates of 2 and 5 subunits per Wh. The low word at the intervening
+tariff cut distinguishes these cases and settles the bill at 17.
+Across two three-tick segments, even full endpoints at 6 and 14
+and low cut word 6 permit either $(0,8)$ or $(8,0)$ Wh. An
+absolute cut at 6 closes that ambiguity.
+
+Take the nonnegative totals congruent to the difference of the
+endpoint residues and no larger than the usage cap times the gap.
+For each total, keep segment splits consistent with their own
+bounds and any received tariff cut. A full counter at a given
+time fixes an absolute origin for each candidate; it does not make
+the other endpoint absolute. In the four-tick case, the trusted
+end count 14 and low start 6 permit 0 or 8 Wh. Full start 6 and
+full end 14 force 8 Wh. Different meters, reset epochs and
+observation times are not interchangeable.
+
+```sh
+cargo run --locked --offline --features experimental --example session -- --energy-bill
+cargo test --locked --offline --features experimental --example session energy_bill
+```
+
+The staged reader prices a request for the **historical** cut.
+The quote gives equal joint mass to the three splits and the three
+delivery outcomes (on time, missing, late), charging 9 to defer and
+27 for a wrong bill. Expected loss falls from 9 to 6 before fees:
+buy at 2, hold at the tie of 3. Exact invoicing still requires a
+single compatible bill. A missing reply costs its request and fee;
+a late reply also costs its reply bytes without settling the bill.
+
+Frames carry a kind byte, meter, reset epoch and observation tick;
+a low reading uses 7 bytes and a full one 10. The request adds a
+deadline to the six-byte stamp. After reusing adjoining endpoints,
+one invoice costs 29 staged bytes versus 30 full; three cost 73
+versus 70, plus six subunits in staged read fees. This is generated
+usage, not a utility tariff or a wire format for deployed meters.
+
 ## What must travel when a residual reader reconnects?
 
 `cargo run --locked --offline --features experimental --example session -- --reconnect`
