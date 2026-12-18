@@ -418,6 +418,145 @@ mod tests {
         assert!((clip(&orbit, 1., near)[0] - parallel[2]).abs() > 0.01);
     }
 
+    fn edge_fraction([a, mark, b]: [[f64; 2]; 3]) -> Option<f64> {
+        let span = [b[0] - a[0], b[1] - a[1]];
+        let axis = usize::from(span[1].abs() > span[0].abs());
+        (span[axis] != 0.0).then(|| (mark[axis] - a[axis]) / span[axis])
+    }
+
+    fn other_depth(z_a: f64, q: f64) -> f64 {
+        z_a * q / (1.0 - q)
+    }
+
+    fn recover_edge([a, mid, b]: [[f64; 2]; 3], z_a: f64) -> Option<[[f64; 3]; 2]> {
+        let q = edge_fraction([a, mid, b])?;
+        (0.0 < q && q < 1.0).then(|| {
+            let [[u_a, v_a], [u_b, v_b]] = [a, b];
+            let z_b = other_depth(z_a, q);
+            [[u_a * z_a, v_a * z_a, z_a], [u_b * z_b, v_b * z_b, z_b]]
+        })
+    }
+
+    // No lower endpoint means positive depths with infimum zero; no upper
+    // endpoint means arbitrarily large depths. Neither is a measured depth.
+    fn depth_bounds(z_a: f64, [lo, hi]: [f64; 2]) -> Option<[Option<f64>; 2]> {
+        (lo <= hi && hi > 0.0 && lo < 1.0).then(|| {
+            [
+                (lo > 0.0).then(|| other_depth(z_a, lo)),
+                (hi < 1.0).then(|| other_depth(z_a, hi)),
+            ]
+        })
+    }
+
+    fn front_fixture() -> Orbit {
+        let mut orbit = Orbit::fit(BOX, 1.0, Pose::Front, false);
+        (orbit.target, orbit.distance) = ([0.0; 3], 8.0);
+        orbit
+    }
+
+    fn lerp(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
+        core::array::from_fn(|i| a[i] + t * (b[i] - a[i]))
+    }
+
+    fn ray(orbit: &Orbit, aspect: f32, point: [f32; 3]) -> [f64; 2] {
+        let [u, v] = clip(orbit, aspect, point);
+        [f64::from(u * HALF_FOV * aspect), f64::from(v * HALF_FOV)]
+    }
+
+    #[test]
+    fn changing_lenses_recovers_an_edge_from_one_depth() {
+        let perspective = front_fixture();
+        let parallel = Orbit {
+            orthographic: true,
+            ..perspective
+        };
+        let eye = perspective.eye();
+        let aspect = 2.0;
+        for [a, b] in [
+            [[-0.25, 0.125, 6.0], [0.75, -0.25, 4.0]],
+            [[0.0, 0.75, 3.0], [0.0, -0.25, 6.0]],
+        ] {
+            let doubled = |p| lerp(eye, p, 2.0);
+            let marks = [a, lerp(a, b, 0.5), b];
+            let rays = marks.map(|p| ray(&perspective, aspect, p));
+            for (first, second) in rays.into_iter().flatten().zip(
+                marks
+                    .map(|p| ray(&perspective, aspect, doubled(p)))
+                    .into_iter()
+                    .flatten(),
+            ) {
+                assert!((first - second).abs() < 1e-7);
+            }
+            // The same perspective marks admit a physically longer edge.
+            let screen_edge = |ends: [[f32; 3]; 2]| {
+                let [start, end] = ends.map(|p| clip(&parallel, aspect, p));
+                (end[0] - start[0]).hypot(end[1] - start[1])
+            };
+            assert!(screen_edge([doubled(a), doubled(b)]) > 1.5 * screen_edge([a, b]));
+
+            let recovered = recover_edge(rays, f64::from(eye[2] - a[2])).unwrap();
+            for ([x, y, depth], original) in recovered.into_iter().zip([a, b]) {
+                assert!((depth - f64::from(eye[2] - original[2])).abs() < 2e-6);
+                let span = f64::from(parallel.distance * HALF_FOV);
+                let predicted = [x / (span * f64::from(aspect)), y / span];
+                for (estimated, direct) in
+                    predicted.into_iter().zip(clip(&parallel, aspect, original))
+                {
+                    assert!((estimated - f64::from(direct)).abs() < 2e-6);
+                }
+            }
+
+            // Comparing a tag with the physical midpoint needs no depth.
+            for (t, after) in [(0.25, false), (0.75, true)] {
+                for gain in [1.0, 2.0] {
+                    let tag = ray(&perspective, aspect, lerp(eye, lerp(a, b, t), gain));
+                    let [start, mid, end] = rays;
+                    assert_eq!(
+                        edge_fraction([start, tag, end]).unwrap()
+                            > edge_fraction([start, mid, end]).unwrap(),
+                        after
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn changing_lenses_respects_end_on_and_open_depth_bounds() {
+        let perspective = front_fixture();
+        let parallel = Orbit {
+            orthographic: true,
+            ..perspective
+        };
+        let a = [0.25, 0.0, 6.0];
+        let end_on = [[0.5, 0.0, 4.0], [1.0, 0.0, 0.0]];
+        for b in end_on {
+            let rays = [a, lerp(a, b, 0.5), b].map(|p| ray(&perspective, 1.0, p));
+            assert_eq!(rays[0], rays[2]);
+            assert_eq!(recover_edge(rays, 2.0), None);
+        }
+        assert_ne!(
+            clip(&parallel, 1.0, end_on[0]),
+            clip(&parallel, 1.0, end_on[1])
+        );
+
+        // Keep B on a different ray. Directly project the two candidate
+        // depths to check the receiver's inclusive finite endpoints.
+        let band = [0.25, 0.75];
+        let bounds = depth_bounds(2.0, band).unwrap();
+        for (depth, q) in bounds.into_iter().zip(band) {
+            let depth = depth.unwrap() as f32;
+            let b = [-0.25 * depth, depth * 0.125, 8.0 - depth];
+            let rays = [a, lerp(a, b, 0.5), b].map(|p| ray(&perspective, 1.0, p));
+            assert!((edge_fraction(rays).unwrap() - q).abs() < 2e-6);
+        }
+        assert_eq!(depth_bounds(2.0, [0.5, 1.0]), Some([Some(2.0), None]));
+        assert_eq!(depth_bounds(2.0, [0.0, 0.5]), Some([None, Some(2.0)]));
+        assert_eq!(depth_bounds(2.0, [-0.25, 1.25]), Some([None, None]));
+        assert_eq!(depth_bounds(2.0, [-0.25, 0.0]), None);
+        assert_eq!(depth_bounds(2.0, [1.0, 1.25]), None);
+    }
+
     #[test]
     fn poses_put_their_axes_where_a_chart_reader_expects() {
         for pose in Pose::ALL {
