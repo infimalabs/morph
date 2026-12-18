@@ -68,7 +68,7 @@ fn independently_bill(tape: Tape, policy: Policy, price: u64, trace: &[Tick]) ->
 #[test]
 fn forecast_review_bills_all_arms_and_the_quiet_losing_control() {
     for (tape, price) in [(Tape::Quiet, 1), (Tape::Change, 1), (Tape::Change, 24)] {
-        let fixed = trained(price);
+        let fixed = trained(Tape::Quiet, price);
         let policies = [Policy::Persist, fixed, Policy::Every, Policy::Paid];
         let [(persist, baseline), (_, _fixed), (_, every), (paid, tuned)] =
             policies.map(|policy| {
@@ -97,6 +97,21 @@ fn forecast_review_bills_all_arms_and_the_quiet_losing_control() {
             assert!(tuned.total() < every.total() && tuned.total() < baseline.total());
         }
     }
+}
+
+#[test]
+fn forecast_review_training_cannot_charge_hidden_errors() {
+    let [quiet, hidden] = [Tape::Quiet, Tape::HiddenPrefix];
+    assert_eq!(Tape::arrival(MISSING), None);
+    assert!(training_costs(quiet, 1).eq(training_costs(hidden, 1)));
+    let fixed = trained(quiet, 1);
+    assert_eq!(fixed, trained(hidden, 1));
+    let oracle = |tape| {
+        let mut bill = Bill::default();
+        run(tape, fixed, 1, PHASE, |tick| bill.charge(tape, 1, tick));
+        bill.oracle_loss
+    };
+    assert_ne!(oracle(quiet), oracle(hidden));
 }
 
 #[test]

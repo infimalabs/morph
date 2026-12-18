@@ -23,10 +23,20 @@ pub(super) enum Tape {
     Quiet,
     Change,
     Hidden,
+    #[cfg(test)]
+    HiddenPrefix,
 }
 
 impl Tape {
     pub(super) fn truth(self, target: usize) -> i64 {
+        #[cfg(test)]
+        if self == Self::HiddenPrefix {
+            return if target == MISSING {
+                LEVEL + AMPLITUDE
+            } else {
+                LEVEL
+            };
+        }
         if self == Self::Hidden && target == PHASE + MISSING {
             LEVEL
         } else if self != Self::Quiet && (PHASE..2 * PHASE).contains(&target) && target % 2 == 1 {
@@ -63,6 +73,7 @@ pub(super) struct Tick {
     pub issue: Issued,
     pub retained: usize,
     pub settlements: usize,
+    on_time: Option<i64>,
 }
 
 pub(super) fn run(
@@ -98,16 +109,18 @@ pub(super) fn run(
         let retained = desk.carry();
         let on_time = tape.receipt(now).filter(|label| label.arrival == now);
         let settled_now = usize::from(on_time.is_some_and(|label| desk.receive(label, now)));
+        let value = on_time.map(|label| label.value);
         record(Tick {
             issue,
             retained,
             settlements: arrived + settled_now,
+            on_time: value,
         });
         stream
             .push(Sample {
                 meter: METER,
                 tick: now,
-                value: on_time.map(|label| label.value),
+                value,
             })
             .unwrap();
     }
@@ -128,41 +141,59 @@ pub(super) struct Bill {
 
 impl Bill {
     pub(super) fn charge(&mut self, tape: Tape, price: u64, tick: Tick) {
-        let id = tick.issue.stamp.target;
+        let loss = self.record(price, tick);
+        self.oracle_loss += loss.unwrap_or_else(|| {
+            let id = tick.issue.stamp.target;
+            self.missing += usize::from(Tape::arrival(id).is_none());
+            cost(tick.issue.pair.select(tick.issue.mode), tape.truth(id))
+        });
+    }
+
+    // The selector can see the receipt and the effort, never the truth tape.
+    fn record(&mut self, price: u64, tick: Tick) -> Option<u64> {
         let issued = tick.issue.pair.select(tick.issue.mode);
-        let error = cost(issued, tape.truth(id));
-        self.oracle_loss += error;
-        if Tape::arrival(id) == Some(id) {
+        let loss = tick.on_time.map(|value| cost(issued, value));
+        if let Some(error) = loss {
             self.observed_loss += error;
         } else {
             self.no_receipt_by_deadline += 1;
-            self.missing += usize::from(Tape::arrival(id).is_none());
         }
         self.forecasts += u64::from(issued.is_some()) * POINT;
         self.review += u64::from(tick.issue.reviewed) * price;
         self.switch += u64::from(tick.issue.switched) * SWITCH;
         self.carry += tick.retained as u64 * CARRY;
+        loss
+    }
+
+    fn effort(&self) -> u64 {
+        self.forecasts + self.review + self.switch + self.carry
     }
 
     pub(super) fn total(&self) -> u64 {
-        self.oracle_loss + self.forecasts + self.review + self.switch + self.carry
+        self.oracle_loss + self.effort()
     }
 }
 
-pub(super) fn trained(price: u64) -> Policy {
+pub(super) fn training_costs(tape: Tape, price: u64) -> impl Iterator<Item = (Policy, u64)> {
     const REVIEW_PERIODS: [usize; 3] = [0, 4, 8];
     [Mode::Persist, Mode::Law]
         .into_iter()
         .flat_map(|mode| REVIEW_PERIODS.map(|period| Policy::Fixed(mode, period)))
-        .min_by_key(|&policy| {
+        .map(move |policy| {
             let mut bill = Bill::default();
-            let drained = run(Tape::Quiet, policy, price, PHASE, |tick| {
-                bill.charge(Tape::Quiet, price, tick)
+            let drained = run(tape, policy, price, PHASE, |tick| {
+                bill.record(price, tick);
             });
             bill.carry += drained.into_iter().sum::<usize>() as u64 * CARRY;
-            bill.total()
+            (policy, bill.observed_loss + bill.effort())
         })
+}
+
+pub(super) fn trained(tape: Tape, price: u64) -> Policy {
+    training_costs(tape, price)
+        .min_by_key(|&(_, cost)| cost)
         .unwrap()
+        .0
 }
 
 pub(super) fn demo() {
@@ -175,7 +206,12 @@ pub(super) fn demo() {
         (Tape::Change, HIGH_PRICE),
     ] {
         println!("{tape:?} review_price={price}");
-        for policy in [Policy::Persist, trained(price), Policy::Every, Policy::Paid] {
+        for policy in [
+            Policy::Persist,
+            trained(Tape::Quiet, price),
+            Policy::Every,
+            Policy::Paid,
+        ] {
             let mut bills: [Bill; 3] = std::array::from_fn(|_| Bill::default());
             let drained = run(tape, policy, price, HORIZON, |tick| {
                 bills[tick.issue.stamp.target / PHASE].charge(tape, price, tick)
