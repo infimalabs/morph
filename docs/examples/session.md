@@ -354,6 +354,42 @@ cargo run --locked --offline --features experimental --example session -- --mete
 cargo test --locked --offline --features experimental --example session meter_menu
 ```
 
+### When do two permitted answers disclose a forbidden sum?
+
+Run `cargo run --locked --offline --features experimental --example session -- --meter-release`.
+The [release replay](../../examples/session/meter_release.rs) freezes native pairs
+in one public sum-and-contrast menu cell. Keep at least two **distinct sums**
+compatible with the complete observable prefix. Two pairs with the same sum
+are not two alternatives. This is a finite ambiguity guarantee under the
+declared opening and public issuance, timing and cancellation rules. It is
+not a bound on inference from other evidence, or a cryptographic guarantee.
+
+Partition surviving sums by all queued and in-flight answers that could
+still be delivered, then by the candidate answer. Serve every branch only
+if every resulting nonempty class has at least two sums. If a future class
+is a singleton, delivering that transcript exposes its sum; if none are,
+any earlier prefix is a union of those classes and cannot expose one. A
+public refusal must cover every branch: with sums 0, 1 and 2, sending “yes”
+to `sum ≥ 1` and refusing only “no” identifies 0 just as surely as sending
+“no.” The test enumerates native pairs and compares actual visible bytes
+and timing, including replies too late for the receiver's decision.
+
+On sums 0 through 5, `sum ≥ 2` and `sum ≥ 3` are safe alone. Together
+they identify 2. Both requests reach the sender before the first answer;
+a guard that looks only at delivered answers releases both. The shield
+sends the first answer by turn 9 and a branch-independent refusal by turn
+11. Waiting for turn 9 to issue the second request instead would leave
+its reply until turn 13, past turn 11's cutoff. A local cancellation
+can remove a queued reply but cannot erase bytes of one already issued.
+Restart carries both states and the accumulated bill.
+
+The shield and the unguarded sender each send 45 bytes on this tape,
+including the opening frame and two requests; hold sends only the
+opening. Yes, no and refusal occupy identical stuffed widths and turns.
+A steady `sum ≥ 6` needs no request after that opening. The separately
+authorized native frame is a transport price reference, not an option
+for the answer-only client.
+
 ## Can a warm checkpoint accept a newly legal command?
 
 **The old checkpoint cannot supply information it omitted.** In the
