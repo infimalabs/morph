@@ -1,6 +1,8 @@
 //! Replay the grant handbook: exact proofs on small grids, historical controls on fixed tapes.
 #[path = "credit/archive.rs"]
 mod archive;
+#[path = "credit/carry_tensor.rs"]
+mod carry_tensor;
 #[path = "credit/checkpoint.rs"]
 mod checkpoint;
 #[cfg(feature = "experimental-grants")]
