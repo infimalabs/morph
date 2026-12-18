@@ -32,3 +32,33 @@ These conditions are necessary for unrestricted gains: the first eleven samples 
 At full two-count swing the costs (three and five nonzero ticks) are minimal over ternary drives on this **finite** frame: fix the final pair by sign and check all $3^{11}$ prefixes. A constant drive confounds offset with gain. A disturbance that changes *in proportion to the pilot* is indistinguishable from coupling on one exposure. Reversing the pilot on a repeat can reject a repeatable additive disturbance; it costs a second synchronized trial with the same background.
 
 **Precision costs.** The checks share eleven samples. Expanding $V-U$ on the thirteen raw counts gives absolute weight sum 116 and squared weight sum 1788. At swing two the sharp peak error on $g$ is $58e$ for sample errors bounded by $e$; its variance is $447\sigma^2$ for independent errors of variance $\sigma^2$. If the two baseline predictions are independently known without error, direct subtraction and the same half-difference cost only $e$. With a continued lawful pilot and a permanent step the check returns to zero once its window is wholly past the change: it reports the transition, not the new steady level. [Signed replay, pulse search and ambiguity control](../../../examples/frame_rulers/coupling.rs).
+
+## Buy three fresh marks to check a turn
+
+An unknown planar sensor maps each mark to $Ax+b$ during one held exposure.
+The trusted marks $0,e_1,e_2$ get replies $o,u,v$. The sign of
+$\det(u-o,v-o)$ is the handedness of the sensor. The sign of
+$\det(r-o,s-o)$ is the turn of the received scene marks $r,s$. Matching
+nonzero signs mean the original turn was counterclockwise; opposite signs
+mean clockwise. A positive gain and a shear do not reverse it; a reflection
+does. No inverse is needed for this decision.
+
+Two collinear pilots do not suffice: a reflection across their line keeps
+those pilots fixed and turns opposite scenes into the same received marks.
+Require all three pilots from the matching exposure and authorized source
+by the decision deadline. For coordinate errors bounded by $e$, each
+difference coordinate is within $2e$ of its measured value. The determinant
+takes its extrema at corners of the resulting box, since it is affine in
+each entry separately. Require both boxes to exclude zero. This test is
+conservative: it ignores the shared error in the measured origin.
+
+In the [synthetic replay](../../../examples/paid_read/calibration.rs), each
+handedness is equally likely and the fresh pilot bundle is late in half
+the cases, equally for either sign. A wrong turn costs 8, holding costs 2.
+Stopping costs 2; buying cuts expected decision loss to 1 before the fee.
+Buy below a fee of 1 and stop at the tie. If a trusted current calibration
+already settles the turn, that bundle does not change the action. This
+price is for the stated joint reply table, not a gain estimate or a device
+result.
+
+Run `cargo run --locked --offline --features experimental --example paid_read -- --calibration`.
