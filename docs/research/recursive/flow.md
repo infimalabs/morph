@@ -29,6 +29,43 @@ four links, initial stock [0, 0, 0, 0]: post-service peaks [1, 1, 1, 1]; complet
 four links, initial stock [0, 1, 0, 1]: post-service peaks [1, 1, 1, 1]; completed 24576
 ```
 
+## Which channel actually fired?
+
+Two dividers can both meet their local targets and still leave a channel
+dark. Run this eight-tick example with an observation window `[1,5)`:
+
+```sh
+cargo run --locked --offline --example flow -- --pulses 1 5 1:2:0 1:2:4 1:2:0 1:2:4 1:2:0 1:2:4 1:2:0 1:2:4
+```
+
+Each `ticks:outer:inner` run sets two shares in quarters (0 through 4).
+Use positive runs totaling at most 256 ticks. The outer divider chooses
+the pair A+B or C. Only on a pair tick does the inner divider choose A
+or B. The [receiver](../../../examples/flow/pulses.rs) gets one mask
+per tick: A is 1, B is 2, C is 4. It counts on-ticks and the longest
+uninterrupted dark stretches, including either end, not a cyclic gap.
+
+```text
+carry: [2, 4, 2, 4, 2, 4, 2, 4] on=[0, 4, 4] dark=[8, 1, 1] 1..5=[0, 2, 2]
+  A local=0/4 root=-32/16 retune=-32/16
+```
+
+A requests every tick the pair **misses**. Against actual pair arrivals
+A is exactly on target; against the product of the settings it is two
+pulses short. The [retuning term](../handbook/grants.md#when-does-changing-a-child-share-cost-the-leaf)
+accounts for the entire difference. Restarting both dividers at each
+run gives the pair every tick instead. To resume between ticks, keep both
+credit words and the run and offset in the same schedule.
+
+The flat control applies `serve` to product shares on sixteenths, keeping
+all three channels eligible. It hits `(2,2,4)` here, but may pay earlier
+debt on a zero-share tick. Neither totals nor debt specify the waveform:
+`1212` and `1122` have the same totals, but A stays dark for one tick
+versus two. This measures pulses, not light output.
+
+Run `cargo test --locked --offline --example flow pulse` for the integer
+entitlement and restart comparisons.
+
 ## A fork needs a bound on what reaches each leaf
 
 Route every source grant to exactly one receiver. A fixed-share binary split sends a fraction $r$ of admitted items down a given branch (use $1-r$ for the other child). Over **any interval** its actual grant differs from $r$ times its parent's actual count by strictly less than one: subtract the two prefix floors. This holds for either child and every starting phase. A source clock has interval error $<e_0=1$ relative to its entitlement. If its parent has error $<e$, the child's error is $<1+re$ by the triangle inequality. Iterate down the route.
