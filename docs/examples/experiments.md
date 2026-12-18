@@ -161,7 +161,7 @@ restraint: --directional --picked --soaked --soaked-pairs --time-sizing
 salem_exchange: --closure --folds --kept-warp --mediant --native-write --planar-return --reply --schottky --screw --shares
 sample: --adaptive
 scale_tote: grid ref
-session: --feedback --meter --recovery --score --seattle
+session: --feedback --meter --recovery --review --score --seattle
 six_parts: --change --degrees --echo --echo-open --multiply --norm-open --norm-read --observe --parity-open --parity-read --product --report --spiral-open --spiral-read --spiral-repair --unit --walk joint
 station_primes: --all
 stateless: --files

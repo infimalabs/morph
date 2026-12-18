@@ -7,6 +7,8 @@ mod meter_wire;
 mod probe;
 #[path = "session/recovery.rs"]
 mod recovery;
+#[path = "session/review.rs"]
+mod review;
 #[path = "session/trial.rs"]
 mod trial;
 use morph::experimental::rank::{Abstain, AfterMiss, Reader, Verdict};
@@ -219,6 +221,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         feedback::run();
         return Ok(());
     }
+    if args == ["--review"] {
+        review::demo();
+        return Ok(());
+    }
     if args[0] == "--meter" {
         return meter_wire::run(&args[1..]);
     }
@@ -228,7 +234,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     };
     let [unit, cadence, files @ ..] = args else {
         return Err(
-            "usage: session --seattle FILE ... | --feedback | --meter [FILE] | --recovery [WORD_PRICE_IN_SIXTEENTHS] | [--score] UNIT CADENCE FILE ... (one i64 count or ? per slot)".into(),
+            "usage: session --seattle FILE ... | --feedback | --meter [FILE] | --recovery [WORD_PRICE_IN_SIXTEENTHS] | --review | [--score] UNIT CADENCE FILE ... (one i64 count or ? per slot)".into(),
         );
     };
     if files.is_empty() {
