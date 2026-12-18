@@ -507,6 +507,55 @@ preserve that packing. This changes the removal tie, not the price.
 [Replay](../../../tests/credit/resize.rs):
 `cargo test --locked --offline --no-default-features --features experimental-grants --test credit_handbook resize::`.
 
+#### Can supply alone bring back a chosen assignment?
+
+**Yes, and the necessary excursions are exact.** From `(1,1)` above,
+repeating `2 → 1 → 2` just returns `(1,1)`. To recover `(0,2)` use
+`2 → 4 → 2`. A peak of three cannot work. This takes two issues and
+two retirements, no transfers. If each operation costs one, a single
+authorized direct transfer is cheaper. If only the total matters, do
+nothing.
+
+Retain a feasible target at the opening total. Keep the same flat bounds,
+locks, unit and left-first order for **both** directions. Subtract all
+effective floors from counts and supply. Work from the last owner toward
+the first, leaving each finished suffix alone. Skip an owner already at
+target. For owner $i$, write $C$ for the capacity strictly before it and
+$Y$ for the target sum from $i$ onward.
+
+- To raise $i$, go straight to total $C+Y$: fill the earlier owners,
+  then raise $i$ to target.
+- To lower $i$, go straight to $Y$: empty the earlier owners, then
+  lower $i$ to target.
+
+Each leg fits the box and leaves the earlier owners all full or all
+empty. That tells us which count to compare next without simulating
+individual issues. At most one leg per owner suffices. Add back the
+total floor before requesting each repair.
+
+**Why can't disturbing a later owner save a trip?** Expand any successful
+schedule into unit steps. This preserves each installed endpoint since
+successive changes in one direction combine. For the suffix starting at
+$i$, subtract the clipped prefix from new total $T$ to get
+$$R'=\operatorname{clamp}(R,T-C,T).$$
+Reaching $Y$ from below for the first time therefore forces $T=C+Y$,
+and reaching it from above forces $T=Y$. At that visit every earlier
+owner matches the construction, and the suffix **sum** agrees, even if
+individual later counts differ. Thus the next earlier cut starts with
+the same sum in both schedules. Repeat the argument, skipping equal
+counts. Every constructed total must occur in order on the expanded
+walk. Straight legs minimize both issues and retirements separately.
+
+An allowed band containing the opening works exactly when it contains
+those totals. Even two unit capacities require a peak of two to change
+`(1,0)` to `(0,1)`, or a trough of zero for the reverse. With only one
+movable owner there is no distinct equal-total target. Changing a lock
+changes the problem; restoring counts cannot recover retired identities,
+undo work or authorize any of these moves.
+
+[Compare with shortest unit walks](../../../tests/credit/restore.rs):
+`cargo test --locked --offline --no-default-features --features experimental-grants --test credit_handbook restore_by_supply`.
+
 **Can the rare openings set the price of the whole record?**
 
 **Yes, even when dropping all of them costs vanishing relative error.**
