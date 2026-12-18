@@ -6,6 +6,8 @@ mod calibration;
 mod joint;
 #[path = "paid_read/queue.rs"]
 mod queue;
+#[path = "paid_read/shared.rs"]
+mod shared;
 #[path = "paid_read/stamped.rs"]
 mod stamped;
 
@@ -109,12 +111,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         [mode, path] if mode == "--queue" => queue::cli(Some(path))?,
         [mode] if mode == "--joint-queue" => joint::cli(None)?,
         [mode, path] if mode == "--joint-queue" => joint::cli(Some(path))?,
+        [mode] if mode == "--shared-queue" => shared::run(),
         [mode] if mode == "--effort" => queue::effort::run(None)?,
         [mode, tape] if mode == "--effort" => queue::effort::run(Some(tape))?,
         _ => {
             return Err(concat!(
                 "usage: paid_read [--queue [FILE|-] | --joint-queue [FILE|-]",
-                " | --effort [TAPE] | --audit | --calibration | --drift | --stamped]"
+                " | --shared-queue | --effort [TAPE] | --audit | --calibration | --drift | --stamped]"
             )
             .into());
         }

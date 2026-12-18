@@ -133,6 +133,44 @@ compares the plan against literal enumeration of contingent policies.
 One-step quotations are valid at the last purchase, not a sound pruning
 rule for a first read that changes which second purchase pays.
 
+### When can requests share one field read?
+
+**Add the savings of separate decisions, not of claims on the same
+slot.** If each action is independent, minimizing total loss after a
+reply is the same as minimizing each recipient's conditional loss
+using only its authorized, timely evidence. Sum those reductions,
+then charge once for acquisition and once per attempted delivery. A
+reply to a denied, stale or late request cannot improve its action.
+
+Run `cargo run --locked --offline --features experimental --example paid_read -- --shared-queue`.
+In the [batch replay](../../examples/paid_read/shared.rs), two
+consumers face the same frozen one-job snapshot. A wrong review
+decision costs eight for one and ten for the other. The four
+calibration worlds give the same-snapshot young and old cases equal
+weight, and vary a second snapshot independently. Stopping costs nine
+in expectation. Neither individual saving (four or five) pays the
+read fee of six; together one age read plus two deliveries costs eight
+and removes all loss. Both callers change to review on the old reply.
+The receipt is three bytes: epoch, sampled tick and age bit. The
+fixed arrival time is an input, not a performance measurement.
+
+With only one review slot, the best feasible old action still misses
+one review. Its expected remaining loss is four, so the same purchase
+costs twelve and stopping wins. A fee tie stops too. A late attempted
+delivery is charged but cannot revise a decision; a denied or
+different-snapshot request is not sent that reply. At fee two the
+distinct-snapshot control pays six for two separate reads and
+deliveries, versus eight for sharing one read and leaving the second
+consumer without its answer. A copy of an already held authorized
+reply saves no mistakes and still costs delivery.
+
+The command prints integer loss numerators, their common mass, and
+actual per-world reads, serialized bytes, actions and refusals.
+`cargo test --locked --offline --features experimental --example paid_read shared_queue`
+checks feasible contingent decisions against direct action enumeration.
+The experiment neither grants shared authorization nor implements a
+live scheduler.
+
 ### When should the desk inspect more often?
 
 **A quarter-rate patrol can discover a burst that a silent desk cannot.**
