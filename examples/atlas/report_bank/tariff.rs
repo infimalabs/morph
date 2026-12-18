@@ -3,6 +3,8 @@ use super::*;
 
 #[path = "fault_epoch.rs"]
 mod fault_epoch;
+#[path = "receipt_wire.rs"]
+mod receipt_wire;
 
 #[cfg(test)]
 #[path = "tariff_tests.rs"]
@@ -56,6 +58,10 @@ impl Meter {
     }
 
     fn admit(&self, expected: usize, arrival: u8, frame: Frame) -> Option<Packet> {
+        self.admit_by(expected, arrival, frame, DEADLINE)
+    }
+
+    fn admit_by(&self, expected: usize, arrival: u8, frame: Frame, cutoff: u8) -> Option<Packet> {
         let [meter, epoch, id, source, a, b, value] = frame;
         let offer = self.offers[expected];
         (meter == METER
@@ -63,7 +69,7 @@ impl Meter {
             && id as usize == expected
             && source == self.source[expected]
             && (a as usize, b as usize) == offer.span
-            && (ISSUE..=DEADLINE).contains(&arrival))
+            && (ISSUE..=cutoff).contains(&arrival))
         .then_some(Packet {
             id: expected,
             epoch,
@@ -244,4 +250,5 @@ pub(super) fn demo() {
         }
     }
     fault_epoch::demo();
+    receipt_wire::demo();
 }
