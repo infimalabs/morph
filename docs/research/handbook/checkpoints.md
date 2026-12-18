@@ -978,8 +978,33 @@ but merges the last. Retaining **both** flags refines either record
 for an unchanged sealed report can only add availability. Neither rule
 stops service at the deadline.
 
+**Where should $K$ comparators go?** Keep their flags together for
+the same completed trip, alongside the watched exit. Fixed deadlines
+$n,2n,\ldots,Kn$ maximize the number of distinguishable openings:
+
+$$
+\prod_i d_i-\prod_i\max\{d_i-(K+1)p_i,0\}.
+$$
+
+Each threshold cuts at most one link of a chain. Its fastest member
+exits within $n$ sends: otherwise adding $p$ would still fit the box.
+Every step down takes exactly $n$ more sends, so the proposed deadlines
+cut the first $K$ links from the fast end of **every** chain, or all
+its links if shorter. A chain of length $a$ thus leaves
+$\max(a-K-1,0)$ links uncut, the minimum possible. Count those links
+by their lower openings $r$: $r+(K+1)p$ must still fit in the box.
+That gives the subtracted product. All openings separate for the first
+time at $K=\min_i\lfloor(d_i-1)/p_i\rfloor$, when this box empties.
+
+The quarter pair gives 7, 12, 15 and 16 states for $K=0,1,2,3$.
+Repeated deadlines buy nothing. Ordered flags give at most $K+1$
+patterns, not $2^K$ independent choices; they split each exit class
+only up to its size. This can match an exact duration for restart
+without measuring a timestamp. It neither accelerates a trip nor
+describes interrupting it while credit is still in flight.
+
 [Replay](../../../tests/credit/ring.rs) every opening against literal
-queue transitions on small rings:
+queue transitions and all nonconstant deadline subsets on small rings:
 `cargo test --locked --offline --test credit_handbook feedback_ring_deadline`.
 
 ### Which credits survive a branch?
