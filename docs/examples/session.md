@@ -496,6 +496,62 @@ groups actual public transcripts from one or two publications:
 cargo test --locked --offline --features experimental --example session meter_disclosure
 ```
 
+### How much support must an archive keep for an unannounced cut?
+
+With at most \(d\) certified removals and **one** new threshold, keep
+the lowest and highest \(d+2\) distinct totals in each cell of the
+declared menu. Count a total appearing in both lists only once. A
+fixed cut uses whole cells; the new cut splits at most one cell into
+a prefix and a suffix. On either side, if more than \(d+2\) totals
+were present, at least two retained ones remain after removals.
+Otherwise the corresponding list contains them all. Cap each count
+at two, and use just the committed and pending cuts that can still
+affect the transcript. This needs no lookup of an arbitrary removed
+identity: the caller already supplies a distinct, known member
+whose removal is authorized. The summary does not enforce that
+promise or make an observer-visible membership test safe.
+
+For a cell that starts with at least \(d+4\) possible totals, this
+record is also necessary up to encoding. Isolate the cell with
+declared cuts and leave at least two unchanged totals on each
+outside flank. With surviving ordered totals \(x_1,\ldots,x_n\),
+refuse a new `sum ≥ t` exactly for
+\(x_1<t\le x_2\) or \(x_{n-1}<t\le x_n\): these cuts would make
+one side a singleton. With at least four survivors, the two
+refusal runs are separated and identify both outer pairs.
+If two openings first differ at their \(j\)-th lowest member,
+delete the first \(\max(0,j-2)\) common members. For \(j\le d+2\)
+this is a legal continuation for both and exposes the difference
+in the surviving outer pair. The upper end is symmetric.
+Thus equality of the two retained lists is exactly the condition
+for indistinguishable admission on common continuations in this
+family. With only three survivors the two runs touch:
+\(\{2,3,6\}\) and \(\{2,5,6\}\) both refuse exactly \(2<t\le6\)
+with no removals. The summary still works, but the converse
+does not identify the middle total.
+
+**Two unannounced cuts can require every membership bit.** In
+\(\{0,\ldots,U\}\), fix \(0,1,U-1,U\) as sentinels and let every
+interior total be optional. For any interior \(z\), each of
+`sum ≥ z` and `sum ≥ z+1` is safe alone. Together they isolate
+\(z\) exactly when present, so admitting the second is safe
+if and only if \(z\) is absent. This still applies when the first
+high reply arrives before the second request: the observer keeps
+the first answer. The \(U-3\) optional totals can vary independently,
+so a private checkpoint that cannot reread the opening needs at
+least \(U-3\) bits. This is not a requirement to transmit those bits.
+An authorized, timely membership observation from the same surviving
+support could instead inform the gate just before the second decision.
+No subsequent observation can retract a disclosure already made.
+
+The [offline check](../../examples/session/meter_release_late.rs)
+compares the summaries and separating continuations to literal
+threshold transcripts over small ordered supports:
+
+```sh
+cargo test --locked --offline --features experimental --example session meter_release_late
+```
+
 ## Can a warm checkpoint accept a newly legal command?
 
 **The old checkpoint cannot supply information it omitted.** In the
