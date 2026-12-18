@@ -777,6 +777,57 @@ residual work. Equal owners recover neither retired slots nor work
 already performed. The prices and elapsed ticks are replay inputs,
 not estimates for a live crew.
 
+**Can a borrowed seat finish one more job before it is due back?**
+At `(2,2)` the operator can keep starting B jobs: both B seats
+survive the return to `(0,2)`. Start the next A job at tick $s$ only
+if its maximum busy time $b$ and maximum acknowledgment lag $l$ satisfy
+$s+b+l\le D$, where $D$ is the promised return tick. Apply this test
+to **every** A start. Completions post before the single install of
+the tick; new starts come last, in release order within each crew.
+Return on the first tick after borrowing with no A pinned.
+
+This test is exact for this two-leg loan. The peak must fit and the
+return needs a separate tick. Given those, all A seats will be free
+at the latest by $D$ under the bounds. Conversely, if the two maxima
+can occur together, a single failing start can keep A pinned past
+$D$. Without either bound an arbitrarily late receipt is possible.
+With correlated durations the relevant bound is on their sum.
+A broken promise never counts as a release: even after restart the
+current epoch must acknowledge the actual job ID.
+
+```sh
+cargo run --locked --offline --features experimental-grants --example branch_capacity -- --resize --undo --loan
+```
+
+Append a file or `-` for standard input to the [loan replay](../../../examples/branch_capacity/loan.rs).
+Supply shrinks at tick 0 and regrows at 1, requests four seats at 2
+and restarts at 3. Only the transfer control can instead move a seat
+directly at 2. A cap of three refuses the loan and leaves `(1,1)` in
+service. Try these rows, then change **only** the last lag from 0 to 1:
+
+```text
+return 4 4
+# tick ID crew units busy-bound lag-bound actual-busy actual-lag
+1 1 B 1 ? ? 5 0
+2 2 A 3 2 1 2 0
+```
+
+Admit-all returns at 4 or 5. The dated arm cannot tell which at
+issue, so it declines A on both tapes. Change the return date (first
+number) to 5 to allow both. Replace either bound by `?` to withdraw
+it, or promise lag 0 and deliver at lag 1 to see a breach. Use byte
+ticks, positive service and units, up to 64 rows in release order
+with increasing IDs, B from tick 1 and A from tick 2.
+
+The bill charges one per issue, retirement, transfer, extra seat-tick,
+dated check and tick waiting to start. Unstarted A jobs leave the
+queue at return or release, whichever is later. Charge eight per
+unit not acknowledged by the deadline and eight for a missed return.
+All started work drains. The built-in dated arm commits two A jobs
+that blocking A would forgo. Without A work, direct transfer saves
+the loan cost, but requires that extra right. These are example
+prices, not an optimal scheduling claim.
+
 **How long can a nested quota remember a resize?** At depth $d\ge1$
 (forks on the longest path), install every step of the same feasible
 supply cycle. By $\lfloor d/2\rfloor+1$ completed laps, the entire

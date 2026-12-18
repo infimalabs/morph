@@ -101,14 +101,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
     let arg = args.next();
     if arg.as_deref() == Some("--resize") {
-        let file = args.next();
-        if args.next().is_some() {
-            return Err("expected at most one resize trace file".into());
-        }
         #[cfg(feature = "experimental-grants")]
-        return resize::run(file.as_deref().map(std::path::Path::new)).map_err(Into::into);
-        #[cfg(not(feature = "experimental-grants"))]
-        let _ = file;
+        return resize::run(args).map_err(Into::into);
         #[cfg(not(feature = "experimental-grants"))]
         return Err("--resize requires --features experimental-grants".into());
     }

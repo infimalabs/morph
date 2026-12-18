@@ -1,6 +1,8 @@
 use super::*;
 use std::ops::RangeInclusive;
 
+#[path = "loan.rs"]
+pub(super) mod loan;
 #[path = "undo_replay.rs"]
 mod replay;
 #[cfg(test)]
