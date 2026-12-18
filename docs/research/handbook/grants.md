@@ -319,6 +319,55 @@ message misses the single admission cutoff and costs 21 with fallback.
 
 Run `cargo test --locked --offline --test credit_handbook nested_grant_notice -- --nocapture`.
 
+#### Can the reservation arrive before the split?
+
+**Send the first lock separately for a split at byte 26. Wait for the
+packed locks if the split is at 31.** In this [serial replay](../../../examples/budget/reservations.rs)
+the other stream sends six escaped bytes first, spending 16 wire bytes.
+The next ten buy either one complete stamped lock or just the first
+frame of the bitmap. Its last byte needs another frame. At 30 the first
+opening is still lost, but the next opening can use the same bitmap.
+Changing just one competing escape to an ordinary byte brings the
+bitmap in at 30. No later receipt can reverse a grant.
+
+```sh
+cargo run --locked --offline --example budget -- reservations
+```
+
+Append a file or `-` for standard input. For example:
+
+```text
+# epoch, future releases visible, chunk limit, total wire allowance
+17 1 6 512
+# competing bytes in hex
+7e 7d 7e 7d 7e 7d 7e 7d 7e 7d 7e 7d
+# opening tick, distance to the final lock, recipient of that lock
+25 2 B
+64 1 A
+```
+
+Here the one-byte compact and full bitmaps tie. Move the opening to 24
+to miss both. Use 1–64 disjoint blocks; distance $d$ means $d-1$ forced
+A turns. The trusted four-byte little-endian epoch binds the schedule
+and format. Bitmaps use low bit first, A set. Individual notices instead
+append the zero-based block number and a byte for its lock to each
+stamp, in order, skipping visible locks. Neither purchase nor preview
+alters eligibility.
+
+The [same sender](../../../examples/budget/serial.rs) shares the line
+by actual escaped bytes. One byte takes one tick. It must reserve a
+worst-case frame before sending; unsent bytes at refusal are listed.
+Only complete records confirmed by the opening tick count. Frame length,
+arrival time and partial bytes are not inputs to the grant rule. With
+no announced lock or timely notice, pay A if behind, otherwise B.
+Report cumulative service and signed A error in half-turns after each
+block, tracking the peak on every turn. This example prices wire bytes
+and delay to the last competing receipt versus skip at one each,
+unserved competing bytes at 16 each and peak error at 128 per half-turn.
+The built-in 17 hidden locks cost 15 wire bytes packed versus 170
+separately; once both arrive in time, the extra frames buy no service.
+These are four policies at chosen prices, not a coding optimum.
+
 #### What do I need to restart?
 
 Keep the unit, ordered identities, exact credit, request position and
