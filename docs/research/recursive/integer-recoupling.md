@@ -150,6 +150,83 @@ One disagreement rules out a merge; a short search cannot certify it.
 Replay the signed leaf comparisons and jump count with
 `cargo test --locked --offline --example recouple one_split`.
 
+### Does one reply tell us how to code a batch?
+
+**No. The same one-record conflicts can cost five or eight labels for
+two records.** Suppose the sender knows the totals and the receiver has
+the exact old details. The allowed leaf moments are a public finite
+set, and the receiver wants just the new root of each record. On totals
+let $H$ mean that two totals can share an old packet, and let $G$ mean
+that they can share a packet and require different roots. Include the
+diagonal in $H$, not $G$. A one-record label must separate every pair
+in $G$. For independently supported records, two total words conflict
+exactly when every coordinate pair lies in $H$ and at least one lies
+in $G$: the receiver needs a common old packet in every coordinate,
+but a single changed root already makes the two answers different.
+
+Use masses $(1,4,1)$ and totals $1,\dots,5$ with conflicts along the
+five-cycle in that order. Give each unordered pair a different old
+inner detail $v$. For an edge $i<j$, admit the following leaf moments
+at both totals $s=i,j$: set $AB=s-j$, $A=v+\lfloor AB/5\rfloor$,
+$B=AB-A$ and $C=s-AB$. The old root is $1-j$ at both totals,
+but the new root is $v-1$ at $i$ and $v$ at $j$. These edges alone
+give the sparse support $H=G\cup\mathrm{diag}$. To make $H$ complete,
+add two moments for each nonedge with its own $v$: use $AB=s-1$,
+$A=v$, $B=AB-v$, $C=1$. The old packet $(AB|C,A|B)=(0,v)$
+is shared and the new root is $v$ at both totals. For example,
+$(1,-1,1)$ and $(1,1,1)$ add the neutral pair $(1,3)$ with $v=1$.
+Distinct $v$ values prevent unintended packet sharing.
+
+* **Sparse, five labels.** Number totals $0,\dots,4$ for coding. Use
+  $i+2j\bmod 5$ on $(i,j)$. Conflicting pairs differ in each coordinate
+  by $0$ or $\pm1$ modulo 5, not both zero, and therefore get distinct
+  labels. For the lower bound, a label class has at most two points per
+  row, and two in a row must be nonneighbors on the cycle. Their closed
+  neighborhoods cover all five columns, so both adjacent rows must be
+  empty. With no double row the class has at most five points; with
+  one double row it has at most four. Two double rows must be
+  nonadjacent and together force all other rows empty. Thus 25 pairs
+  need at least five labels.
+* **Dense, eight labels.** Each label class projects to an independent
+  set in the cycle on each axis. Each row needs at least three labels,
+  and a label meets at most two rows, giving at least
+  $\lceil15/2\rceil=8$. Relabel by doubling the indices modulo five so
+  the independent pairs are $E_k=\{k,k+1\bmod5\}$. In that order the
+  eight rectangles $E_i\times E_j$ with
+  $(i,j)=(0,0),(0,2),(1,3),(2,0),(2,2),(3,3),(4,4),(4,1)$
+  cover the grid. Send the first covering rectangle's index. The
+  receiver can look up the unique root pair consistent with its old
+  packets and that rectangle.
+
+The single cycle needs three labels (it is odd and three suffice), so
+separate optimal coding uses nine label pairs. Packed as a fixed-width
+joint index, five and eight labels both cost three bits versus four
+for nine. Sending both phases identifies all 25 admitted total pairs
+in five bits and is not tied to this support or root query. This counts
+payload bits, not framing, lookup cost or byte savings.
+
+**When the old packet admits an interval of totals.** At fixed details
+and fixed positive masses, increase the total by one. At a split whose
+sum increases, its floor prediction goes up by either zero or one,
+so exactly one child gets the increment. Repeating this down the tree
+increments one leaf and leaves all other leaves unchanged. Independent
+consecutive integer intervals on the leaf moments therefore make every
+packet's total fiber an interval. If $s<t<u$ and $s,u$ conflict at a
+common packet, then $t$ admits that packet and its root must differ
+from at least one endpoint's root. Hence increasing nonconflict is a
+transitive order: its chains are valid label classes and its antichains
+are conflict cliques. On a finite support, Dilworth's theorem matches
+the minimum number of chains to the maximum clique size. The crafted
+support above instead admits totals 1 and 5 at old packet $(-4,3)$
+without admitting 3 there; nonconflict of $1,3$ and $3,5$ does not
+imply nonconflict of $1,5$. Independent records do not imply integer
+intervals within a record, and neither do arbitrary independent leaf
+ranges with holes.
+
+`cargo test --locked --offline --test research_witnesses batch_coding`
+replays the old packets and new roots directly from leaf moments and
+checks both batch decoders and a signed interval control.
+
 ### Which second question breaks every root tie?
 
 Return to `((AB)(CD))` with masses $(28,20,10,6)$. Write the starting
