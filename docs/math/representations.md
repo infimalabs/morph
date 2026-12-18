@@ -826,6 +826,55 @@ $(u,v)$ to $(-u,u-v)$ and the original read is still $v$. Two
 value-only histories agreeing is therefore not evidence of equivalence
 for the slope reader.
 
+#### What changes when the clock wraps?
+
+For $(x+1)^2$ modulo $m\ge2$, a coefficient-of-$x$ tap at native tick $j$
+reads $(-1)^j[b-j(a-b)]$ at opening $a+bx$. Indeed, $u=x+1$ has
+$u^2=0$, so $x^j=(-1)^j(1-ju)$. With $b$ trusted, two openings separated
+by $\delta$ agree on a bank of taps exactly when $j\delta=0\bmod m$ at
+every tap. Thus $g=\gcd(m,j_1,\ldots,j_n)$ leaves $m/g$ classes of $a$,
+or $m^2/g$ classes when the record includes the tick-zero $b$. A full
+stride-$k$ tape gives no more than $j=k$ and $j=0$: the other indices are
+multiples of $k$.
+
+Modulo eight, strides 2, 4 and 8 leave 32, 16 and 8 classes; one more odd
+native tap restores all 64. The $x^2-1$ control has only eight at every
+even stride, while a full snapshot of the repeated-root clock retains
+all 64. Odd alone is not enough at every word size: modulo six, tick 3
+with trusted $b$ leaves two classes of $a$, whereas ticks 2 and 3 together
+distinguish all six.
+
+**Count domains, not replies.** For held taps, group reports that can be
+replaced by the same fault. At fixed trusted $b$, the minimum number of
+domains in which different openings disagree is
+
+$$
+D=\min_{p\mid m,\ p\ \mathrm{prime}}
+       \#\{\text{domains with a tap }j\not\equiv0\bmod p\}.
+$$
+
+A nonzero difference $\delta$ has additive order $d>1$; its reports
+disagree at precisely the indices not divisible by $d$. For each prime
+$p\mid d$, all taps not divisible by $p$ therefore disagree. Conversely
+the difference $m/p$ has order $p$ and hits just the domains counted for
+that prime. One arbitrary bad domain is correctable exactly when $D\ge3$:
+at distance three two openings cannot both agree with a reply except in
+one domain each; at distance at most two, mix their reports by domain to
+make such a reply.
+
+Modulo six, ticks $(2,4,8)$ and $(3,9,15)$ in six separate domains attain
+$D=3$ even though no tap alone recovers $a$. Drop tick 8, or put ticks 2
+and 4 in the same domain, and $D$ drops to two. With $b=1$, the openings
+$a=0$ and $a=2$ agree on all the odd ticks; taking the first even domain
+from one opening and the other even domain from the second leaves both
+compatible with one bad domain. Three independently delivered unit taps
+at 1, 5 and 7 also attain three and need fewer reports here if those ticks
+are available. Neither reply count nor distance prices acquisition or
+says when a reply arrives. The [wrapping clock replay](../../src/polynomial/cadence_tests.rs)
+advances the native states by polynomial remainders, compares every
+opening pair in these banks, and checks every single-report replacement
+on the independent positive controls.
+
 ### Does the mounting of one driven component change its neighbor?
 
 A golden sender $G(x,y)=(y,x+y)$ drives a unity-shear receiver through one
