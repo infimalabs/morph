@@ -5,6 +5,9 @@ use std::collections::VecDeque;
 #[path = "dispatch_guarded.rs"]
 mod guarded_dispatch;
 pub(super) use guarded_dispatch::demo as guarded;
+#[path = "dispatch_rejoin.rs"]
+mod rejoin;
+pub(super) use rejoin::demo as rejoin_demo;
 
 #[cfg(test)]
 #[path = "dispatch_paired_tests.rs"]
@@ -201,6 +204,17 @@ impl Run {
     fn step(&mut self, tape: Tape, trial: Trial, now: usize) -> Tick {
         let opening = burst(0, tape.urgent_b);
         let arrivals = tape.releases(now, &opening);
+        self.step_with(tape, trial, now, arrivals, None)
+    }
+
+    fn step_with(
+        &mut self,
+        tape: Tape,
+        trial: Trial,
+        now: usize,
+        arrivals: &[Job],
+        override_b: Option<bool>,
+    ) -> Tick {
         for &job in arrivals {
             self.desk.lanes[job.lane].push_back(job);
         }
@@ -225,7 +239,7 @@ impl Run {
             self.bill.slots_taken += 1;
             None
         } else {
-            self.desk.send(now, priority)
+            self.desk.send(now, override_b.or(priority))
         };
         if let Some(job) = sent {
             self.bill.sends += 1;
