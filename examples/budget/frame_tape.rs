@@ -1,7 +1,7 @@
 use super::{END, ESC};
 
 pub(super) const STREAMS: usize = 2;
-pub(super) const RELEASE_GAP: usize = 80;
+const RELEASE_GAP: usize = 80;
 const BURST: usize = 12;
 
 #[derive(Clone, Copy)]
@@ -24,14 +24,6 @@ pub(super) struct Tape {
 impl Tape {
     pub fn lengths(&self) -> [usize; STREAMS] {
         self.streams.each_ref().map(|s| s.bytes.len())
-    }
-
-    pub fn training(&self) -> [usize; STREAMS] {
-        // A prefix is isolated before any later release. No inspection of
-        // later payloads is needed to choose the training cut.
-        self.streams
-            .each_ref()
-            .map(|s| s.stamps.partition_point(|r| r.release < RELEASE_GAP))
     }
 
     fn add(
@@ -57,6 +49,15 @@ impl Tape {
         s.stamps.resize(end, Stamp { release, due });
         Ok(())
     }
+}
+
+pub(super) fn history(cap: usize) -> Tape {
+    let mut tape = Tape {
+        cap,
+        streams: Default::default(),
+    };
+    tape.add(0, 0, 6, *b"ABC").unwrap();
+    tape
 }
 
 pub(super) fn generated(cap: usize, quiet: bool, reordered: bool) -> Tape {

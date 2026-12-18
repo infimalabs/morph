@@ -84,6 +84,7 @@ struct Bill {
     wire: [usize; STREAMS],
     inspected: usize,
     wait: u64,
+    training: u64,
     moves: usize,
     work: usize,
     timely: usize,
@@ -93,7 +94,8 @@ struct Bill {
 
 impl Bill {
     fn total(&self) -> u64 {
-        self.wait
+        self.training
+            + self.wait
             + (self.wire.iter().sum::<usize>()
                 + self.inspected
                 + self.moves
@@ -171,14 +173,10 @@ fn expose_releases(
     next_release
 }
 
-fn replay(
-    tape: &Tape,
-    lengths: [usize; STREAMS],
-    policy: Policy,
-    restart: bool,
-) -> Result<Replay, &'static str> {
-    let input = std::array::from_fn(|i| &tape.streams[i].bytes[..lengths[i]]);
-    let stamps = std::array::from_fn::<_, STREAMS, _>(|i| &tape.streams[i].stamps[..lengths[i]]);
+fn replay(tape: &Tape, policy: Policy, restart: bool) -> Result<Replay, &'static str> {
+    let lengths = tape.lengths();
+    let input = tape.streams.each_ref().map(|s| s.bytes.as_slice());
+    let stamps = tape.streams.each_ref().map(|s| s.stamps.as_slice());
     let mut sender = Sender::new(input, MENU[LARGE], tape.cap, true)?;
     let mut receiver = Receiver::default();
     let mut wire = Vec::with_capacity(sender.bound);
@@ -299,34 +297,39 @@ fn show_change(name: &str, base: &Replay, other: &Replay) {
     }
 }
 
-fn report(tape: &Tape) -> Result<(), &'static str> {
-    let lengths = tape.lengths();
-    let training = tape.training();
-    let small = replay(tape, training, Policy::Fixed(SMALL), true)?;
-    let large = replay(tape, training, Policy::Fixed(LARGE), true)?;
-    let trained = if small.bill.total() < large.bill.total() {
+fn trained(tape: &Tape, history: &Tape) -> Result<Replay, &'static str> {
+    if history.cap != tape.cap {
+        return Err("training and delivery need the same reservation cap");
+    }
+    let small = replay(history, Policy::Fixed(SMALL), true)?.bill;
+    let large = replay(history, Policy::Fixed(LARGE), true)?.bill;
+    let size = if small.total() < large.total() {
         SMALL
     } else {
         LARGE
     };
     println!(
-        "limit={} streams={lengths:?}; training prefix={training:?} small={:?} large={:?} trained ceiling={}",
-        tape.cap, small.bill, large.bill, MENU[trained]
+        "training prefix={:?} small={small:?} large={large:?} trained ceiling={}",
+        history.lengths(),
+        MENU[size]
     );
-    let tuned = replay(tape, lengths, TUNED, true)?;
-    let training_bill = small.bill.total() + large.bill.total();
-    for (label, policy, setup) in [
-        ("small", Policy::Fixed(SMALL), 0),
-        ("large", Policy::Fixed(LARGE), 0),
-        ("prefix-trained", Policy::Fixed(trained), training_bill),
-        ("last", Policy::Last, 0),
+    let mut run = replay(tape, Policy::Fixed(size), true)?;
+    run.bill.training = small.total() + large.total();
+    Ok(run)
+}
+
+fn report(tape: &Tape, history: &Tape) -> Result<(), &'static str> {
+    println!("limit={} streams={:?}", tape.cap, tape.lengths());
+    let fixed = trained(tape, history)?.bill;
+    println!("prefix-trained: {fixed:?} total={}", fixed.total());
+    let tuned = replay(tape, TUNED, true)?;
+    for (label, policy) in [
+        ("small", Policy::Fixed(SMALL)),
+        ("large", Policy::Fixed(LARGE)),
+        ("last", Policy::Last),
     ] {
-        let run = replay(tape, lengths, policy, true)?;
-        println!(
-            "{label}: {:?} train={setup} total={}",
-            run.bill,
-            run.bill.total() + setup
-        );
+        let bill = replay(tape, policy, true)?.bill;
+        println!("{label}: {bill:?} total={}", bill.total());
     }
     let mut previous = None;
     for f in &tuned.frames {
@@ -348,23 +351,9 @@ fn report(tape: &Tape) -> Result<(), &'static str> {
         }
     }
     println!("tuned: {:?} total={}", tuned.bill, tuned.bill.total());
-    for (label, policy) in [
-        (
-            "no ratio",
-            Policy::Tuned {
-                ratio: false,
-                wait: true,
-            },
-        ),
-        (
-            "no wait",
-            Policy::Tuned {
-                ratio: true,
-                wait: false,
-            },
-        ),
-    ] {
-        show_change(label, &tuned, &replay(tape, lengths, policy, true)?);
+    for (label, ratio, wait) in [("no ratio", false, true), ("no wait", true, false)] {
+        let policy = Policy::Tuned { ratio, wait };
+        show_change(label, &tuned, &replay(tape, policy, true)?);
     }
     Ok(())
 }
@@ -384,11 +373,18 @@ pub(crate) fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
                 ),
             ] {
                 println!("{name}");
-                report(&tape)?;
+                report(&tape, &input::history(tape.cap))?;
             }
         }
-        [path] => report(&input::parse(&std::fs::read_to_string(path)?)?)?,
-        _ => return Err("usage: budget frame-tune [FILE]".into()),
+        [path] | [path, _] => {
+            let tape = input::parse(&std::fs::read_to_string(path)?)?;
+            let history = match args.get(1) {
+                Some(file) => input::parse(&std::fs::read_to_string(file)?)?,
+                None => input::history(tape.cap),
+            };
+            report(&tape, &history)?;
+        }
+        _ => return Err("usage: budget frame-tune [FILE [HISTORY]]".into()),
     }
     Ok(())
 }

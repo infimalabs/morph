@@ -1,10 +1,10 @@
 use super::*;
 
 fn check(tape: &Tape, policy: Policy) -> Replay {
-    let run = replay(tape, tape.lengths(), policy, true).unwrap();
+    let run = replay(tape, policy, true).unwrap();
     assert_eq!(
         run,
-        replay(tape, tape.lengths(), policy, false).unwrap(),
+        replay(tape, policy, false).unwrap(),
         "restart must preserve transport and tuning decisions"
     );
     assert_eq!(
@@ -109,11 +109,31 @@ fn frame_tune_preserves_bytes_across_deadlines_and_reports_inability() {
     let got = check(&tape, TUNED);
     assert_eq!((got.bill.timely, got.bill.late), (3, 2));
     let tight = input::parse("9\n0 0 10 00\n").unwrap();
-    let blocked = replay(&tight, tight.lengths(), TUNED, true).unwrap();
+    let blocked = replay(&tight, TUNED, true).unwrap();
     let empty = input::parse("9\n").unwrap();
-    let empty = replay(&empty, empty.lengths(), TUNED, true).unwrap();
+    let empty = replay(&empty, TUNED, true).unwrap();
     assert!(blocked.frames.is_empty());
     assert_eq!((blocked.bill.unavailable, empty.bill.unavailable), (1, 0));
     assert!(input::parse("10\n1 2 5 caf\n").is_err());
     assert!(input::parse("10\n1 2 5 00\n1 1 5 01\n").is_err());
+}
+
+#[test]
+fn frame_tune_freezes_the_ceiling_before_measured_payloads_arrive() {
+    let plain = input::parse("18\n0 0 6 000000").unwrap();
+    let escaped = input::parse("18\n0 0 6 7e0000").unwrap();
+    let early = input::history(LINK_CAP);
+    let late = input::parse("18\n0 0 6 7d4243").unwrap();
+    for tape in [&plain, &escaped] {
+        for (history, size) in [(&early, SMALL), (&late, LARGE)] {
+            let run = trained(tape, history).unwrap();
+            let fixed = check(tape, Policy::Fixed(size));
+            assert_eq!(run.frames, fixed.frames);
+            assert_eq!(run.received, fixed.received);
+            let setup = check(history, Policy::Fixed(SMALL)).bill.total()
+                + check(history, Policy::Fixed(LARGE)).bill.total();
+            assert_eq!(run.bill.total(), fixed.bill.total() + setup);
+        }
+    }
+    assert!(trained(&plain, &input::history(TIGHT_CAP)).is_err());
 }

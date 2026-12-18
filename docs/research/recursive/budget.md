@@ -60,8 +60,11 @@ least one escape per two payload bytes. Otherwise it aims large.
 Header escapes count toward transmission but not this observed
 payload ratio. The comparison includes fixed small and large,
 last settled ratio without the wait rule, and a fixed size trained
-on isolated early releases before tick 80. Training replays spend
-their own bill, shown separately from the measured delivery replay.
+on a separate, earlier tape. The sender tries both fixed sizes on
+that history, chooses the cheaper one (large on ties) and pays both
+training bills once. Only the chosen ceiling carries into delivery.
+Training on the measured bytes instead would leak their escape
+density into the very first decision.
 The two ablations print the first ceiling that removing the
 corresponding observation changes.
 
@@ -83,8 +86,11 @@ tell the host whether more turns will shorten the queue.
 
 Supply a text tape with `budget frame-tune FILE`. The first line is
 the reservation cap. Each other line is `STREAM RELEASE DEADLINE HEX`;
-times are nondecreasing by stream and a deadline includes its final
-tick. For example:
+releases are nondecreasing by stream and a deadline includes its final
+tick. The default history sends `ABC` on stream 0 at tick 0, due at
+tick 6. To substitute an independent history with the same cap and
+format, use `budget frame-tune FILE HISTORY`. Each tape starts its
+own clock. For example, a delivery file:
 
 ```text
 10
