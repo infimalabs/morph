@@ -1,5 +1,5 @@
 //! One false report, freely chosen start, exactly half a ring per read.
-use super::tests::{Support, update};
+use super::carousel::{Support, update};
 use std::collections::HashMap;
 
 #[path = "routes.rs"]
