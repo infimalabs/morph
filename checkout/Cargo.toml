@@ -496,6 +496,7 @@ path = "../examples/redivide.rs"
 [[example]]
 name = "refine"
 path = "../examples/refine.rs"
+test = true
 
 [[example]]
 name = "relay"
