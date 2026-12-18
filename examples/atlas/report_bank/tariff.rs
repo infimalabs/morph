@@ -1,6 +1,9 @@
 //! A tariff switch after a sealed one-cell reading. Only payloads can be replaced.
 use super::*;
 
+#[path = "fault_epoch.rs"]
+mod fault_epoch;
+
 #[cfg(test)]
 #[path = "tariff_tests.rs"]
 mod tests;
@@ -240,4 +243,5 @@ pub(super) fn demo() {
             );
         }
     }
+    fault_epoch::demo();
 }

@@ -272,6 +272,45 @@ cargo run --locked --offline --features experimental --example atlas -- --report
 cargo test --locked --offline --features experimental --example atlas report_bank_tariff
 ```
 
+#### Can checking a source today settle yesterday's disputed bill?
+
+**Yes, if the same fault budget applies to both windows.** The old counter
+window contains either zero or one unit. A and B disagree, and the exact
+old bill is held. When A says 1 and B says 0, the explanations are
+$(0,\text{A bad})$ and $(1,\text{B bad})$. Swapping the reports swaps which
+source goes with each total. The two histories give identical sets of
+totals and suspects if stored separately.
+
+Old acquisition then closes. For a new tariff charging at one unit, buy
+A's report of a different window independently known to total zero. A
+nonzero authenticated reply from the **same fault epoch** excludes every
+explanation in which A is honest. The swapped old histories now give
+opposite bills even though they received the same check. A zero reply does
+not clear A: a faulty source can tell the truth. A late check or a fresh
+fault epoch cannot exclude an old explanation. If two sources may be
+faulty, disproving A's honesty does not verify B's old reading.
+
+In the [Atlas replay](../../../examples/atlas/report_bank/fault_epoch.rs),
+the trusted archive transfers an eight-bit incidence table: two possible
+old totals for each of no fault, A, B and an optional third source. Four
+more bytes bind it to meter, epoch and old interval. This is an example
+format, not a way to authenticate arbitrary bytes. With the new tariff and
+timely check, carrying the table costs five in report fees and 12 bytes
+including the check. Carrying raw old receipts and buying the same check
+costs five and 21 bytes; buying a third independent old receipt before
+expiry and carrying its table costs 15 and five bytes, with no check.
+A trusted direct reading, where allowed, costs eight and seven bytes.
+At one per byte that direct read wins at 15 against 17 for carry and
+check. If a hold costs one, buy neither. The late check still pays its
+fee and bytes; its arrival moves the drain time, not the tariff decision.
+At a threshold of two, neither old total crosses it, so the compact
+receiver waives without ordering the check.
+
+```sh
+cargo run --locked --offline --features experimental --example atlas -- --report-bank
+cargo test --locked --offline --features experimental --example atlas fault_epoch
+```
+
 #### When does adaptive reading lower the worst fee?
 
 **For \(n\ge1\) independently varying cells, unit-fee singleton
