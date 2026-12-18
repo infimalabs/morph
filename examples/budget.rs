@@ -536,8 +536,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         Some((mode, args)) if mode == "frame-tune" => return serial::frame_tune::run(args),
         Some(_) => {
             return Err(
-                "usage: budget [serial | files FOLDER... | alarm [PAIRS FILE] | frame-tune [FILE]]"
-                    .into(),
+                "usage: budget [serial | files FOLDER... | alarm [PAIRS FILE] | frame-tune [FILE [HISTORY]]]".into(),
             );
         }
         None => {}
