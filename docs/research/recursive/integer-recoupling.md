@@ -188,6 +188,37 @@ One disagreement rules out a merge; a short search cannot certify it.
 Replay the signed leaf comparisons and jump count with
 `cargo test --locked --offline --example recouple one_split`.
 
+### What if the receiver asks for the inner split later?
+
+For masses $(28,20,10,6)$ the balanced chart has
+$u=e_{AB|CD}$, $v=e_{A|B}$ and the $C|D$ detail. The root offset
+$h=7\lfloor3S/4\rfloor-12\lfloor7S/16\rfloor$ has 13 distinct
+values. It recovers $e_{A|BCD}=v+\lfloor(7u+h)/12\rfloor$.
+The offset only sees the low four bits: adding 16 increments its two
+floors by 12 and 7, which cancel. Among $0,\ldots,15$, the only repeated
+pairs are $(0,1),(8,9),(12,13)$; at least one floor jumps on every
+other boundary. Thus among the 32 phases, three root labels have four
+members and ten have two. The inner $B|C$ split can distinguish each
+pair within a root label for some shared old details.
+
+With 13–15 first labels, at least one of the three four-member groups
+remains unsplit and needs **two worst-case follow-up bits**. Splitting
+all three takes 16 labels, still four initial bits, with one bit left
+to send on request. Simply send the low residue first and the high bit
+later. An upfront phase needs five bits and never needs that second
+message. With packed bits and free framing, a four-bit prefix plus an
+optional bit saves one bit on root-only reads. If each reply must be
+separately byte-aligned, both initial replies cost a byte and refinement
+adds a second byte; use the upfront phase if both answers must be ready
+by one deadline. A late or unavailable second reply cannot turn a
+root-only answer into a certified inner detail.
+
+`cargo run --locked --offline --example recouple -- --staged-phase`
+shows the two totals −1 and 15 with identical balanced details: the
+first reply gives root 0 in both, while the second gives inner 0 or 1.
+`cargo test --locked --offline --example recouple staged_phase` compares
+all signed phase representatives with direct leaf sums.
+
 ### Does one reply tell us how to code a batch?
 
 **No. The same one-record conflicts can cost five or eight labels for
