@@ -93,6 +93,8 @@ attempts. The scorer scans every job in both cases. There is no charge
 for these host-provided labels. `Credit` carries fractional effort; a
 separate cap stops purchases after twelve attempts, including exploration.
 Settings still cost money to change. Neither state resets at phase changes.
+The review desk settles each request once; redelivery after restart
+does not change the next inspection or the settled bill.
 
 On the return tape above with attempt-only labels, patrol finds job 10.
 That receipt raises effort at 11. Job 18 lowers it at 19. Compared with
