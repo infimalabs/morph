@@ -202,7 +202,7 @@ const AXIS_CASE: [Scene; 2] = [Scene(X, POS), Scene(Y.scale(NEG), NEG)];
 
 pub(super) fn demo() {
     println!(
-        "collinear support after signing: {:?}",
+        "origin inside signed triangle: {:?}",
         steer(&TRIANGLE, Menu::Plane, ZERO, false)
     );
     let view = steer(&PERTURBED, Menu::Plane, QUARTER, false).unwrap();
