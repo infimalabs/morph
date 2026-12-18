@@ -109,7 +109,7 @@ This is the reviewed baseline, not a generated help listing. `check_catalog --li
 atlas: --card
 blind: --batch --cases --fickle --recommend
 branch_capacity: --families
-budget: files
+budget: files serial
 cell_work: bent flat golden sphere
 check_catalog: --filters --list --locked --no-deps --offline
 classes: --adaptive
@@ -122,7 +122,7 @@ day_ahead: --soaked
 demand_split: --activity
 dimension_dial: --six-ranges
 feedback_population: --revision --state
-flow: --range --resume-range
+flow: --pulses --range --resume-range
 flux: --adaptive-reserves --adjacent-menus --allowance --allowance-fixtures --beam-menus --changes --correct-backlog --daily-knobs --depth --derived-menus --example --exchange --executor-time --full-grid --generated-streams --grow-shrink --hash-cap --help --hint --history --jitter --live --live-clearing --live-facts --live-forget --live-hold --live-kept --live-measured --live-prices --live-restart --live-shifts --live-sizes --live-squared --live-stations --live-week --locked --look-when --lull-release --matched-placement --nasa-holdout --offline --order-utility --price-reserve --priced-confirmation --priced-menus --quiet --range --regroup --release --reserve-reach --reserve-review-trace --reserves --return-host --review-clock --sensor-inputs --sessions --set-once --shadow-delay --shadow-resize --shadow-starts --shapes --share-transitions --shared --soaked --soaked-flows --start-drift --start-limits --steady-spans --surprise --surrogate --three-kept --tick-time --unattended --unattended-facts cost instant0 lookbacks marginals query queued4 ranges seal show time wall
 follow: --fixed --soaked
 forget: --adaptive
