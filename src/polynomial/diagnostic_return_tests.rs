@@ -4,6 +4,9 @@ use super::{
 use std::collections::BTreeMap;
 use std::{vec, vec::Vec};
 
+#[path = "adaptive_diagnostic_tests.rs"]
+mod adaptive;
+
 const RECORD: [Command; 6] = [A, A, B, A, A, B];
 const RAW: [Command; 8] = [A, A, B, A, A, B, B, B];
 

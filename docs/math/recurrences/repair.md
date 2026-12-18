@@ -542,7 +542,7 @@ twice. With \(k\) total Bs, the final \(y\) is \(y+kz\). Restoring its
 parity needs \(k\) positive and even; restoring raw \(y\) needs a
 positive multiple of four. At least four As and two or four Bs are
 therefore necessary, respectively. The words meet those bounds and
-finish with B. This does not bound an adaptive diagnostic policy.
+finish with B.
 
 With odd \(z\), the six-tick run leaves \(y\) shifted by two: the next A
 or B gives the same read and successor label, but a later admitted
@@ -559,5 +559,51 @@ The [replay](../../../src/polynomial/diagnostic_return_tests.rs) compares
 every fixed word through length eight against literal ticks on all 64
 openings and checks the next commands, direct read and receipt charges.
 Run `cargo test --locked --offline -p morph --lib clock_diagnostic_return`.
+
+### When does feedback shorten a restoring diagnosis?
+
+**Feedback cuts the worst raw restore from eight ticks to seven,
+but does not cut the six-tick worst continuation-record restore.**
+Use the same expanded A/B menu and opening \(x\). Starting at Q, issue
+one A to learn \(p=y\bmod 2\); if it moved \(x\), issue A again to
+restore \(x\). Issue B, then A to learn \(q=(y+z)\bmod 2\); again repeat
+A only if it moved \(x\). A final B returns to Q. The missing \(z\)
+parity is \(p\mathbin{\mathrm{xor}}q\). For raw return, when \(z\) is
+odd, issue two further Bs. No choice needs an unsettled reply.
+
+Two openings with the same observed \(x\) and odd \(y\), one even and one
+odd in \(z\), rule out five ticks for the record. On the odd-\(z\) branch,
+restoring \(y\) parity requires a positive even number of Bs. With only
+five ticks there must be exactly two Bs, the last tick must be B to finish
+at Q, and both kinds of A (before and after the first B) must be observed.
+Only the first kind moves \(x\); it must occur at least twice to restore
+\(x\). Those two As must also be issued on the even-\(z\) branch because no
+odd-position A has distinguished them yet. There the first odd-position A
+also moves \(x\); the third A cannot finish the restore without a fourth
+and a final B. For raw return the odd-\(z\) branch requires at least four
+Bs. It needs two As of its moving kind and one of the other kind to learn
+both parities, so six ticks cannot suffice.
+
+Each live tick emits one receipt. In order \((y\bmod 2,z\bmod 2)=
+(0,0),(0,1),(1,0),(1,1)\), feedback delivers respectively **4, 5, 6, 5**
+ticks for the record and **4, 7, 6, 7** for raw return. With seven unit
+slots, both feedback policies can commit, but the raw preset must hold.
+Charging one slot at each of the two feedback decisions changes the
+worst elapsed times to eight and nine; the preset then meets an earlier
+deadline at either quality. At eight elapsed slots this feedback policy
+cannot guarantee raw restoration and holds before issuing. A separately
+authorized, matched opening seal can supply both parities without moving
+the clock; an attempted read costs two units, and late or mismatched advice
+does not certify the opening. With neither available advice nor time to
+finish legally, hold before the first tick.
+
+Record return on odd \(z\) still permits a raw shift in \(y\), visible if
+a subsequent menu admits a direct \(y\) read. The
+[replay](../../../src/polynomial/adaptive_diagnostic_tests.rs) checks all
+64 openings. For each budget it tests whether **some** command has a
+winning continuation for **every** possible reply. A separate literal
+evaluation advances the original/live pairs without using the parity
+update or the lower-bound argument. Run
+`cargo test --locked --offline -p morph --lib clock_adaptive_diagnostic`.
 
 [All recurrence and plastic-number proofs](../algebra.md).
