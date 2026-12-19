@@ -878,12 +878,12 @@ actual sum even after the live support returns. A fresh draw would
 change this premise.
 
 After high on \(\{0,1,3,4,5\}\), remove and restore 5 in A, 0 in B.
-Restart with identical live support, revision count, flank and deadline.
-A timely current membership receipt admits the restart; a stale or late
-one costs the same traffic but cannot. At actual 3, both get the private
-proposal to remove 4. A must hold (only 3 would remain); B can publish
-(3 and 5 remain). Timely public-prefix replay agrees with retention.
-Even a full live table wrongly publishes in A; always holding loses B.
+The restart sees the same live support and stamp. With actual 3, the
+same private proposal to remove 4 must hold in A (only 3 would remain)
+but can publish in B (3 and 5 remain). Current support wrongly publishes
+in A; always holding loses B. The current membership receipt is
+separate from history: wrong, stale, or late receipts are billed but
+never authorize publication.
 
 Let \(H\) be the observer's possible sums from \(N\) values, floor
 \(k\ge2\). Any \(H\) above or at the floor can be prepared by publicly
@@ -913,9 +913,29 @@ are allowed.
 For example, \(\{3,4,5\}\) and \(\{3,4,6\}\) merge for one offer at floor
 two. With actual 4, both publish removal of 3, then only the second may
 publish removal of 5. Extending the short checkpoint loses that distinction.
+
+**Paid pending work can make retention worthwhile.** The only post-restart
+archive order is at turn 9, when the private proposal arrives; the last
+usable delivery is at 10. Verified prefix replay and a decision-only
+lookup for that target each cost an order and a reply, with hidden
+payloads. A previous paid order delivers at 10 or drains at 11; its
+timing is not known at turn 9. If it occupies 10, both cold replies
+drain at 11, too late. All arms have the same access, paid delivery,
+authority check, and offer schedule.
+
+Charge one per frame and three for the retained checkpoint byte.
+On an idle slot the two-frame lookup or replay is cheaper by one
+at the same decision; a price below two per retained byte reverses
+that comparison. At a busy slot, paying the cold bill cannot recover
+the lawful publication in B. If the target is privately fixed before
+restart, a single saved permission bit suffices. For an unknown target
+the three possible sets obtained by removing 3, 4, or 5 have distinct
+decisions: any pair has a common actual and differs when asked to
+remove one of the excluded values. One bit cannot encode all three.
+
 The [restart replay](../../examples/session/meter_release_restart_tests.rs)
-matches public prefixes including silence and drain, and checks the shortest
-separating batches on small universes. Run all three receipt comparisons:
+checks current-only disclosure, complete public prefixes and drain,
+and shortest separating batches. Run the receipt comparisons:
 
 ```sh
 cargo test --locked --offline --features experimental --example session meter_release_certificate
