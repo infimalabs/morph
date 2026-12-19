@@ -8,6 +8,7 @@ mod wire;
 
 use std::error::Error;
 use tape::{Case, Delivery};
+use timed::replay;
 use wire::{Format, Reply, Source, Stamp, Ticket, Y, Z};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -115,29 +116,6 @@ struct Trace {
     end: Option<Clock>,
 }
 
-impl Trace {
-    fn hold(mut self, command: Command) -> Self {
-        self.held = Some(command);
-        self
-    }
-}
-
-fn execute(mut clock: Clock, complete: bool, expanded: bool, cmds: &[Command]) -> Trace {
-    let mut trace = Trace::default();
-    if expanded && !complete {
-        return trace.hold(cmds[0]);
-    }
-    for &cmd in cmds {
-        if !clock.tick(cmd, expanded) {
-            trace.end = Some(clock.label(expanded));
-            return trace.hold(cmd);
-        }
-        trace.reads.push((clock.phase, clock.x));
-    }
-    trace.end = Some(clock.label(expanded));
-    trace
-}
-
 // Independent three-coordinate referee. The consumer above never gets this
 // state. Only the reader's observations and promised end label are compared.
 fn literal(case: &Case) -> Trace {
@@ -210,42 +188,6 @@ impl Bill {
     fn wire_bytes(&self) -> usize {
         self.checkpoint + self.request + self.replies
     }
-}
-
-fn replay(case: &Case, policy: Policy) -> Bill {
-    let bytes = wire::checkpoint(case.stamp, case.phase, case.word, policy.format());
-    let (stamp, mut clock, mut complete) =
-        wire::open(bytes).expect("sender encodes a valid checkpoint");
-    let mut bill = Bill {
-        checkpoint: bytes.len(),
-        ..Bill::default()
-    };
-    if matches!(policy, Policy::Repair) {
-        let source = Source::seal(case.stamp, case.phase, case.word);
-        bill.retained = source.retained();
-        if let Some(handover) = case.handover {
-            let mut pending = Pending {
-                ticket: wire::ticket(stamp, handover, clock.phase),
-                cutoff: case.issue,
-                admitted: None,
-            };
-            bill.request = pending.ticket.len();
-            let (on_time, drain) = case
-                .delivery
-                .split_at(case.delivery.partition_point(|d| d.arrival <= case.issue));
-            deliver(on_time, &source, &mut pending, &mut bill);
-            if let Some(bits) = pending.admitted {
-                clock.parities |= bits;
-                complete = true;
-            }
-            bill.trace = execute(clock, complete, true, &case.commands);
-            // Late packets are billed and classified but cannot change the sealed trace.
-            deliver(drain, &source, &mut pending, &mut bill);
-            return bill;
-        }
-    }
-    bill.trace = execute(clock, complete, case.handover.is_some(), &case.commands);
-    bill
 }
 
 fn deliver(deliveries: &[Delivery], source: &Source, pending: &mut Pending, bill: &mut Bill) {

@@ -74,14 +74,18 @@ impl Saved {
         let frame = wire::checkpoint(case.stamp, case.phase, case.word, arm.checkpoint().format());
         let (stamp, clock, complete) = wire::open(frame).unwrap();
         report.bill.checkpoint = frame.len();
+        if matches!(arm, Arm::Moving | Arm::Wait)
+            && (case.handover.is_some() || case.schedule.is_empty())
+        {
+            report.bill.retained = source.retained();
+        }
         let pending = if matches!(arm, Arm::Moving | Arm::Wait) {
             case.handover.map(|request| {
                 let ticket = wire::ticket(stamp, request, clock.phase);
                 report.bill.request = ticket.len();
-                report.bill.retained = source.retained();
                 Pending {
                     ticket,
-                    cutoff: case.schedule.last().unwrap().at,
+                    cutoff: case.schedule.last().map_or(case.issue, |slot| slot.at),
                     admitted: None,
                 }
             })
@@ -131,7 +135,7 @@ impl Saved {
         let command = case.commands[index];
         let expanded = case.handover.is_some();
         let known_y = self.complete || (self.opening_y_known && !self.odd_b);
-        if matches!(arm, Arm::Hold)
+        if (matches!(arm, Arm::Hold) && (expanded || !case.schedule.is_empty()))
             || (matches!(arm, Arm::Wait) && expanded && !self.complete)
             || (command == Command::A && !known_y)
             || !self.clock.tick(command, expanded)
@@ -153,16 +157,15 @@ impl Saved {
         arm: Arm,
         report: &mut Report,
     ) {
-        for slot in case.schedule[self.slot..]
-            .iter()
-            .take_while(|s| s.at <= through)
-        {
-            self.receive(slot.at, case, source, report);
-            let outcome = self.issue(slot.command, case, arm);
+        while let Some((at, index)) = case.slot(self.slot).filter(|&(at, _)| at <= through) {
+            self.receive(at, case, source, report);
+            let outcome = self.issue(index, case, arm);
             if let Outcome::Issued(phase, x) = outcome {
                 report.bill.trace.reads.push((phase, x));
             }
-            report.slots.push((slot.at, slot.command, outcome));
+            if !case.schedule.is_empty() {
+                report.slots.push((at, index, outcome));
+            }
             self.slot += 1;
         }
         self.receive(through, case, source, report);
@@ -174,7 +177,24 @@ fn play(case: &Case, arm: Arm) -> Report {
     let mut report = Report::default();
     let mut state = Saved::start(case, arm, &source, &mut report);
     state.advance(u8::MAX, case, &source, arm, &mut report);
+    if case.schedule.is_empty() {
+        let trace = &mut report.bill.trace;
+        trace.held = case.commands.get(state.next).copied();
+        if state.complete || case.handover.is_none() {
+            trace.end = Some(state.clock.label(case.handover.is_some()));
+        }
+    }
     report
+}
+
+pub(super) fn replay(case: &Case, policy: Policy) -> Bill {
+    let arm = match policy {
+        Policy::Repair => Arm::Wait,
+        Policy::Ready => Arm::Ready,
+        Policy::Raw => Arm::Raw,
+        Policy::Hold => Arm::Hold,
+    };
+    play(case, arm).bill
 }
 
 pub(super) fn report(case: &Case) -> Result<(), Box<dyn Error>> {

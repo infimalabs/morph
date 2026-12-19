@@ -17,7 +17,13 @@ fn clock_repair_all_openings_resume_the_literal_suffix() {
                         assert_eq!(replay(case, policy).trace, expected);
                     }
                     let held = replay(case, Policy::Hold).trace;
-                    assert_eq!(held, Trace::default().hold(case.commands[0]));
+                    assert_eq!(
+                        held,
+                        Trace {
+                            held: Some(case.commands[0]),
+                            ..Trace::default()
+                        }
+                    );
                 }
             }
         }
@@ -80,7 +86,9 @@ fn clock_repair_pins_delivery_failures_without_mutating_the_trace() {
     ] {
         let bill = &bills[i];
         assert_eq!(bill.arrivals, receipt.into_iter().collect::<Vec<_>>());
-        assert_eq!(bill.trace, Trace::default().hold(cases[i].commands[0]));
+        assert_eq!(bill.trace.held, Some(cases[i].commands[0]));
+        assert!(bill.trace.reads.is_empty());
+        assert_eq!(bill.trace.end, None);
         assert_eq!(bill.wire_bytes(), if receipt.is_none() { 8 } else { 13 });
     }
     let paid = &bills[0];
@@ -94,6 +102,8 @@ fn clock_repair_pins_delivery_failures_without_mutating_the_trace() {
         (0, 0, Some(A))
     );
     assert_eq!(steady.trace.reads, [(Q, 2)]); // B ran, A never became legal
+    let held = replay(&cases[5], Policy::Hold);
+    assert_eq!((held.trace, held.retained), (literal(&cases[5]), 0));
 }
 
 #[test]
