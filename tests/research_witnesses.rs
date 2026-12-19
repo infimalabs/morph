@@ -4,6 +4,8 @@
 mod clock_correction;
 #[path = "research_witnesses/closure_phase.rs"]
 mod closure_phase;
+#[path = "research_witnesses/coherent_split.rs"]
+mod coherent_split;
 #[path = "research_witnesses/cyclic_placement.rs"]
 mod cyclic_placement;
 #[path = "research_witnesses/digit_discard.rs"]
