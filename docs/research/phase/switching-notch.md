@@ -364,6 +364,87 @@ rational and \(1/\sqrt2\) coefficients. It checks the examples, not the
 universal bound, which follows from the argument above. As before,
 untrusted reports cannot establish coherent preparation or these operations.
 
+### Which emission order fits the same coherent memory?
+
+With a carrier of dimension \(m\), emit \(a,d,b,c\), not \(a,b,c,d\),
+when the phase is nontrivial. The target is the unit vector
+\[
+m^{-3/2}\!\!\sum_{a+b+c+d=0\bmod m} \omega^{kbc}|a,b,c,d\rangle,
+\qquad \omega=e^{2\pi i/m}.
+\]
+Use one carrier to couple to each fresh blank register in order by a fixed
+isometry; no other system carries information across a cut, no output is
+revisited, and the carrier ends in a fixed blank state. The dimension
+counts coherent basis states, not classical support or sampled outcomes.
+This is the sequential generation model of
+[Schön et al.](https://arxiv.org/abs/quant-ph/0501096).
+
+Let \(g=\gcd(k,m)\), \(L=m/g\), including \(L=1\) for a trivial phase.
+The smallest peak is \(m\) if \(b,c\) lie on the same side of the middle
+cut and \(mL\) if they lie on opposite sides. For \(m=4,k=2\), the two
+orders above need **four** and **eight** carrier states, respectively.
+
+**Lower bound.** Any carrier of dimension \(D\) gives at most \(D\)
+product terms across a cut: insert its basis before the remaining
+isometries. A singleton cut has \(m\) squared Schmidt coefficients
+\(1/m\), since each opened value admits disjoint suffixes of equal size.
+At a middle cut, group rows by their pair sum and columns by its negative.
+There are \(m\) blocks of size \(m\times m\). At \(ad|bc\) the phase is
+column-only, so each block has one squared singular value \(1/m\).
+At \(ab|cd\) or \(ac|bd\), index each block by the two separated phase
+coordinates. Opposite sides then have entries \(\omega^{kbc}\) before
+normalization. Summing the geometric progression over \(c\) gives row
+inner product \(m\) if \(b=b'\bmod L\) and zero otherwise. Each group
+of \(g\) equal rows contributes one squared singular value
+\(mg/m^3=1/(mL)\), giving \(mL\) in all. This is a cyclic character
+calculation; [Hein, Eisert and Briegel](https://arxiv.org/abs/quant-ph/0307130)
+use the binary cross-cut adjacency rank for qubit graph states, not a
+formula for these composite moduli.
+
+**Attaining the bound.** Start with \(m^{-1/2}\sum_a |a\rangle|a\rangle\),
+emitting the first factor. All sums and emitted values below are modulo
+\(m\), and each transition summed over \(m\) outputs has factor
+\(1/\sqrt m\).
+
+- For \(abcd\), map \(|a\rangle\) to
+  \(\sum_b |b\rangle|a+b,b\bmod L\rangle/\sqrt m\). Then map
+  \(|s,j\rangle\) to \(\sum_c \omega^{kjc}|c\rangle|-s-c\rangle/\sqrt m\).
+  The first of these maps has disjoint output supports for distinct \(a\).
+  The second has disjoint supports for distinct \(s\), and orthogonal
+  characters for distinct \(j\) at fixed \(s\).
+- For \(adbc\), map \(|a\rangle\) to
+  \(\sum_d |d\rangle|a+d\rangle/\sqrt m\). Then map \(|s\rangle\) to
+  \(\sum_b \omega^{kb(-s-b)}|b\rangle|-s-b\rangle/\sqrt m\).
+  Both maps have disjoint output supports for distinct input labels.
+
+Release the last held value into the last output and reset the carrier.
+For any order the second step knows both prefix values; the third
+knows both suffix values from the pair sum and the third emission.
+With the phase coordinates together, apply their phase at whichever
+of those steps knows both. With them split, carry the earlier phase
+coordinate modulo \(L\); if the later one is the fourth value, its
+dependence on the third is bijective, so the same character
+orthogonality holds.
+
+The [viable suffix count](../recursive/port-meter.md#when-is-a-viable-prefix-enough)
+and the [unsigned indicator cut](../../math/ladder/reader-shares.md#what-does-the-cut-rank-see)
+both group prefixes by their sum here. Neither can see the phase.
+At \(m=4,k=2\), \((-1)^{bc}\) depends only on the retained bits of \(b,c\),
+so it passes through the local digit reduction above. The all-X
+unanimity probability on the four retained bits is \(1/4\): six of the
+eight even words have positive amplitude, two negative. It is \(1\)
+for the unsigned pure state and \(1/8\) after complete dephasing, with
+the same printed parity table in all three cases. No number of samples
+from the original word law certifies the coherent carrier dimension.
+
+Replay `cargo test --locked --offline --test research_witnesses emission_order`.
+The [integer cut check](../../../tests/research_witnesses/emission_order.rs)
+compares emitted amplitudes with literal words for all 24 orders at
+\(m=2,4\) and \(k=0,1,2\), and obtains the squared spectra by multiplying
+their exact Gram matrices. The same filter checks the sign through the
+actual tag gates and trace. These are finite checks of the model, not
+measurements of a carrier or proofs for larger moduli.
+
 ### When does a parity reduction need to know the tick?
 
 **Wait one full turn of the parity clock. If the fine clock has also

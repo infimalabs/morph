@@ -345,6 +345,43 @@ fn calibration_after_discard_breaks_the_immediate_tie() {
 }
 
 #[test]
+fn emission_order_sign_survives_digit_discard() {
+    fn negative(word: [usize; SITES]) -> bool {
+        word[1] & word[2] & 1 != 0
+    }
+    let prepare =
+        |sign| calibrated_tags(legal_words(4).filter(|&w| negative(w) == sign), false, 0, 0);
+    let mut signed = prepare(false);
+    for (row, minus) in signed.iter_mut().zip(prepare(true)) {
+        for ([re, im], [x, y]) in row.iter_mut().zip(minus) {
+            *re -= x;
+            *im -= y;
+        }
+    }
+    let [re, im] = complex_trace(&signed);
+    let [ideal, _] = complex_trace(&calibrated_tags(legal_words(4), false, 0, 0));
+    let signed_bit = |r: usize| (r >> 1) & (r >> 2) & 1;
+    let mut dephased = [[0; WORDS]; WORDS];
+    for r in 0..WORDS {
+        dephased[r][r] = re[r][r];
+        for s in 0..WORDS {
+            let sign = if signed_bit(r) == signed_bit(s) {
+                1
+            } else {
+                -1
+            };
+            assert_eq!(re[r][s], sign * ideal[r][s]);
+            assert_eq!(im[r][s], 0);
+        }
+    }
+    assert_z(&re, SCALE);
+    assert_z(&dephased, SCALE);
+    assert_x(re, SCALE, 1, 4);
+    assert_x(ideal, SCALE, 1, 1);
+    assert_x(dephased, SCALE, 1, 8);
+}
+
+#[test]
 fn a_tag_outcome_is_not_a_private_coin() {
     let ideal = complex_trace(&calibrated_tags(legal_words(4), false, 0, 0));
     for marked in [false, true] {
