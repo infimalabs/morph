@@ -38,6 +38,8 @@ mod parity_tick;
 mod planar_trip;
 #[path = "research_witnesses/probe_tariff.rs"]
 mod probe_tariff;
+#[path = "research_witnesses/pulse_balance.rs"]
+mod pulse_balance;
 #[path = "research_witnesses/recoupling.rs"]
 mod recoupling;
 #[path = "research_witnesses/spin_edge.rs"]
