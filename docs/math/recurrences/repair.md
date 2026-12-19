@@ -553,6 +553,54 @@ The [replay](../../../src/polynomial/affine_feedback_tests.rs) compares
 literal traces, kernel sizes and legal feedback trees:
 `cargo test --locked --offline -p morph --lib affine_feedback`.
 
+### When do changing probe rights make nonlinear checkpoints smaller?
+
+**Two labels suffice, but affine cells need four**, even if they are not
+parallel. Take all 16 binary openings \((x,y,z,w)\) with uniform prior.
+Seal a label before a mandatory public read of \(x\). Either \(y\) or
+\(z\) can then be requested, once, regardless of the value of \(x\).
+All requests, reads and answers are public. Every possible public prefix
+must retain at least two openings. Only the probe permission changes:
+
+| Public \(x\) | Probe for request \(y\) | Probe for request \(z\) |
+|---|---|---|
+| 0 | \(y\) | None |
+| 1 | \(z\) | \(y\) |
+
+Store \(b=z+xy\) over \(\mathbb F_2\). On \(x=0\), read \(y\) or return
+\(b\). On \(x=1\), read the other coordinate and add \(b\) to the reply.
+The label and policy ignore \(w\), so every public prefix retains both
+\(w\) values. One label alone fails: on \(x=0\), \(z\) varies and has no
+permitted probe.
+
+If an affine cell meets both \(x\) branches, its two slices are translates of
+the same direction space. The \(x=0\) slice must fix \(z\), hence so must the
+\(x=1\) slice. The \(z\) probe cannot then distinguish two \(y\) values on
+\(x=1\), so both slices fix \(y\) as well. Each slice has at most two
+openings. A cell entirely in \(x=0\) must fix \(z\), so it has at most four;
+one entirely in \(x=1\) cannot contain all eight openings, since \(z\)
+does not determine \(y\) there. Its affine size is thus at most four too.
+Dividing 16 by four gives the lower bound for any affine partition.
+Publishing \((y,z)\) attains four labels without reading either bit again.
+
+Grant just the missing \(z\) probe on \(x=0\) and the common affine label
+\(y+z\) suffices: read the requested bit on \(x=0\), or read the other bit
+and add the label on \(x=1\). One label still fails because the other bit
+alone cannot answer on \(x=1\). The two surviving openings differ only in
+\(w\); this does not protect the unrequested coordinate. With those
+permissions replaced by both native probes (one for each target), no
+checkpoint is needed and every one-request final trace retains four
+openings. Under the original nonlinear policy on \(x=0\), asking \(z\)
+alone leaves four openings but then asking \(y\) shrinks that same trace to
+two. On \(x=1\) the first read already makes both payload bits known.
+The floor counts the whole transcript, not how many openings a second
+request would retain if run alone.
+
+The [literal replay](../../../src/polynomial/branch_probe_record_tests.rs)
+tries the permitted reads and constant answers for every affine cell
+and follows both winning policies through their public prefixes:
+`cargo test --locked --offline -p morph --lib parity_record_branch_probes`.
+
 ### How much can one late parity read replace?
 
 **Even a nonlinear checkpoint needs \(d-r\) bits** on the full

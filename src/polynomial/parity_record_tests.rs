@@ -2,6 +2,9 @@
 use super::{A, B, Q, packed, play};
 use std::vec::Vec;
 
+#[path = "branch_probe_record_tests.rs"]
+mod branch_probe;
+
 type Mask = u8;
 
 const A_BIT: u8 = 1;
