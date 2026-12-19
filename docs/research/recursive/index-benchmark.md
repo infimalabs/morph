@@ -13,7 +13,7 @@ The first data set contains all $256^3=16{,}777{,}216$ distinct triples, the sec
 | Ordinary covering secondary index | A table with $r$ as its integer primary key, a stored $T$, and an index on $T$ | SQLite already includes the row ID ($r$) in the secondary index. The scan can return every original directly from the index. |
 | Ordinary secondary index with row fetch | A table with its own row ID, a stored $r$ and $T$, and an index on $T$ | Search the secondary index and visit the referenced table rows to read $r$. This models records with a separate identity. |
 
-The clustered key is the simplest single-tree competitor that answers this query in one range. The covering index also supports direct searches by the raw triple. The single-tree layouts expend their ordering on queries by the summary. The noncovering layout helps measure the price of fetching the original from another tree. SQLite stores integer keys in its own variable-length representation, so logical key width and on-disk size have different units. [SQL and query checks](../../../research/recursive/index_benchmark.cpp) · [Shared rank codec](../../../research/recursive/byte_index.hpp) · [SQLite on covering indexes](https://www.sqlite.org/queryplanner.html#covering_indexes)
+The clustered key is the simplest single-tree competitor that answers this query in one range. The covering index also supports direct searches by the raw triple. The single-tree layouts expend their ordering on queries by the summary. The noncovering layout helps measure the price of fetching the original from another tree. SQLite stores integer keys in its own variable-length representation, so logical key width and on-disk size have different units. [SQL and query checks](../../../examples/packed_rank_sqlite/index_benchmark.cpp) · [Shared rank codec](../../../examples/packed_rank_sqlite/byte_index.hpp) · [SQLite on covering indexes](https://www.sqlite.org/queryplanner.html#covering_indexes)
 
 ## Finding one row, counting all rows, recovering every original
 
@@ -77,9 +77,9 @@ order. The caller already knows the triple at each hit. Neither a sort
 nor a second ordering is necessary.
 
 This costs $h-l$ seeks even when the answer is empty. Compare with
-decoding every packed row and sorting the hits. The [native replay](../../../research/recursive/index_benchmark.cpp)
+decoding every packed row and sorting the hits. The [native replay](../../../examples/packed_rank_sqlite/index_benchmark.cpp)
 uses the [two duplicate fixtures](#does-the-smaller-key-pay-for-a-rust-caller).
-Run `/tmp/morph-index --ordered` after [compiling](#reproduce).
+Use the [replay function](#reproduce): `run_index --ordered`.
 It checks every `(raw,id)` in order against a direct filter before
 and after replacing IDs 1 through 64, toggling bits 22 and 0 of each
 triple. The writer supplies both old and new triples. The reader
@@ -108,7 +108,7 @@ These widths are controls, not a universal crossover.
 
 ## Why the weights matter
 
-**Which triple did we store at rank 14?** Group all possible triples by parent mean, starting at zero. On the first two groups, `Partition::from_ends(&ends).unwrap().locate(14)` gives the [parent and offset](../../proofs/partition.md#address-bijection-locate-rank). The [codec](../../../research/recursive/byte_index.hpp) supplies the order within the group. The [Rust caller](../../../examples/packed_rank_sqlite.rs) uses the same operation one level down, on blocks with a fixed child mean and third byte.
+**Which triple did we store at rank 14?** Group all possible triples by parent mean, starting at zero. On the first two groups, `Partition::from_ends(&ends).unwrap().locate(14)` gives the [parent and offset](../../proofs/partition.md#address-bijection-locate-rank). The [codec](../../../examples/packed_rank_sqlite/byte_index.hpp) supplies the order within the group. The [Rust caller](../../../examples/packed_rank_sqlite.rs) uses the same operation one level down, on blocks with a fixed child mean and third byte.
 
 | Weights at insertion | First two ends | Address of 14 | Original bytes |
 | --- | --- | --- | --- |
@@ -123,14 +123,14 @@ Golden/plastic puts $g=\phi^{-2}$ on the left byte and $p=\rho^{-3}$ on the resu
 
 If we kept the old count, **subtract one if rank 15 was present**. That one membership bit suffices for every subset of these three keys. If we didn’t save the bit, [one probe at 15](../handbook/hosts.md#change-the-counting-window-after-capture) settles it on the same snapshot. Without the old count, two bits can save the new count or, for the same price, the identities of the matches: one bit each for 14 and 16. [Which bit would we drop on a larger scan?](#which-bit-of-the-count-can-we-afford-to-lose)
 
-Run the [three-row walk](../../../research/recursive/index_walk.cpp) from the checkout root. It tries both decoders and both queries without SQLite:
+Run the [three-row walk](../../../examples/packed_rank_sqlite/index_walk.cpp) from the checkout root. It tries both decoders and both queries without SQLite:
 
 ```sh
-c++ -O2 -std=c++17 research/recursive/index_walk.cpp -o /tmp/morph-index-walk
+c++ -O2 -std=c++17 examples/packed_rank_sqlite/index_walk.cpp -o /tmp/morph-index-walk
 /tmp/morph-index-walk
 ```
 
-At 180, golden/plastic selects 90,927 triples and halves select 87,599. [Only 4,182 satisfy both](../../../research/recursive/index_codec_check.cpp). Within each rule all four layouts answer the same query and recover the same originals. Per-match timings compare the machinery, not which mean a caller should use.
+At 180, golden/plastic selects 90,927 triples and halves select 87,599. [Only 4,182 satisfy both](../../../examples/packed_rank_sqlite/index_codec_check.cpp). Within each rule all four layouts answer the same query and recover the same originals. Per-match timings compare the machinery, not which mean a caller should use.
 
 ### When does a moving weight change the answer?
 
@@ -159,7 +159,7 @@ Here $h=R(b+w(a-b))$ and $y=R(c+(1-w)(h-c))$, with half ties up.
 One *visit* is one connected stretch of $y=t$, even a single point.
 `(181,179,179)` visits 180 on $[1/4,1/2]\cup\{3/4\}$. Both endpoints
 of the sweep say no. A feed owes **two insertions and two withdrawals**.
-To [resume at the isolated hit](../../../research/recursive/index_codec_check.cpp),
+To [resume at the isolated hit](../../../examples/packed_rank_sqlite/index_codec_check.cpp),
 keep the next event (withdraw *after* $3/4$), not just the weight.
 
 ### How many readings catch every visit?
@@ -188,7 +188,7 @@ Just after, the child drops by one. Even the case $m=3$ defeats every
 binary subdivision: none lands on $5/6$.
 
 On a grid $i/N$ each reduced denominator must divide $N$. The
-[sweep replay](../../../research/recursive/index_sweep.cpp) finds exactly
+[sweep replay](../../../examples/packed_rank_sqlite/index_sweep.cpp) finds exactly
 $2,4,\ldots,358$ among these point visits **on both populations**.
 Their least common multiple suffices. Every change is a half tie at one
 of the two roundings, with denominator at most $2\cdot255=510$. Different
@@ -281,7 +281,7 @@ prices for fetching rows or delivering notifications.
 **For 5,771 matches, the old index can trade 20,107 exact ranges for
 114 wider ones without moving any keys.** Keep the golden/plastic decoder.
 Make the first mix, last mix or both equal-weight instead. The
-[full-domain check](../../../research/recursive/index_codec_check.cpp) counts
+[full-domain check](../../../examples/packed_rank_sqlite/index_codec_check.cpp) counts
 maximal runs of hits at 180 in each **old** order, before sampling any rows.
 
 | Changed to halves | Hits | Packed runs | Clustered runs |
@@ -312,7 +312,7 @@ hit). Reverse the inequalities for a decrease. At $w=1/2$ every internal
 miss is isolated. At $w=1/3$ the pairs `(200,168)`, `(200,167)`, `(201,167)`,
 `(202,167)` with $m=c=180$ really give `180,179,179,180`.
 
-The [planner](../../../research/recursive/changed_query.hpp) enumerates
+The [planner](../../../examples/packed_rank_sqlite/changed_query.hpp) enumerates
 $(h,c)$ giving the target, then byte pairs with sum $2h-1$ or $2h$.
 For halves it need only sort the first-to-last spans of hit blocks, then
 join across at most one missing key between blocks. The checker compares
@@ -321,7 +321,7 @@ gaps leaves 5,030 ranges covering 107,479 possible keys. On the one-sixteenth
 fixture that means reading 6,727 stored rows instead of 5,771. Apply the
 new predicate after decoding: the extra 956 rows must not reach the caller.
 
-Run `/tmp/morph-index --changed` after compiling below. Changing just the
+Run `run_index --changed` [as below](#reproduce). Changing just the
 first mix gives these counts on the one-sixteenth fixture:
 
 | Route to 180 | Starts | Key span total | Rows read |
@@ -362,7 +362,7 @@ a second table. No update or payload costs are included.
 ### How far should one scan before starting again?
 
 **A range read can both return answers and price the next gap.** With the
-first mix changed, run `/tmp/morph-index --probe`. It gives the same
+first mix changed, run `run_index --probe`. It gives the same
 one-sixteenth population to SQLite in memory and in a temporary file.
 The reader gets no storage label. Compare a single enclosing range and
 fixed limits of 1, 128 and 512 missing keys with this two-pair choice:
@@ -422,7 +422,7 @@ no prior scan can leave an interior hole. Read the remainder if positive.
 Now every possible match has been visited exactly once. Mark the target
 answered. Its bucket can never receive another row.
 
-Run `/tmp/morph-index --reuse` for cumulative starts, rows, time and peak
+Run `run_index --reuse` for cumulative starts, rows, time and peak
 pending rows **between calls**, checking each answer against a direct
 filter. The two-pair reader plans afresh. Both enclosing readers pay to
 plan all endpoints once. Eager grouping reads everything on call one.
@@ -442,7 +442,7 @@ invalidates the coverage claim unless the affected evidence is repaired.
 
 **How much must wait?** For this enclosing rule, after answering a set
 $S$ the pending count is the population of the union of its intervals
-minus all delivered hits. The [checker](../../../research/recursive/index_codec_check.cpp)
+minus all delivered hits. The [checker](../../../examples/packed_rank_sqlite/index_codec_check.cpp)
 certifies both extremes over complete request orders:
 
 | Peak pending | Least | Greatest |
@@ -551,7 +551,7 @@ leaves fewer questions open than the low bits at the same worst price.
 Probe the remaining 26,867 positions and add. No shorter common list
 of probes suffices: with identical replies the untouched positions
 would still admit more than 65,536 different counts to distinguish.
-The [codec check](../../../research/recursive/index_codec_check.cpp)
+The [codec check](../../../examples/packed_rank_sqlite/index_codec_check.cpp)
 tries every possible set of counts behind a label on six positions and
 every adaptive choice of the next probe. These are presence questions,
 not SQLite page reads. If 16 and 17 bits cost the same storage word,
@@ -595,7 +595,7 @@ development headers, run the smoke check. It uses the same four layouts on
 run_index() (
     work=$(mktemp -d "${TMPDIR:-/tmp}/morph-index.XXXXXX") || exit
     trap 'rm -rf "$work"' EXIT
-    c++ -O3 -DNDEBUG -std=c++17 research/recursive/index_benchmark.cpp -lsqlite3 -o "$work/index" &&
+    c++ -O3 -DNDEBUG -std=c++17 examples/packed_rank_sqlite/index_benchmark.cpp -lsqlite3 -o "$work/index" &&
         "$work/index" "$@"
 )
 run_index --smoke
@@ -617,9 +617,9 @@ Run the exact codec and sweep checks separately from the benchmark:
 (
     work=$(mktemp -d "${TMPDIR:-/tmp}/morph-index.XXXXXX") || exit
     trap 'rm -rf "$work"' EXIT
-    c++ -O3 -std=c++17 research/recursive/index_codec_check.cpp -o "$work/codec-check" &&
+    c++ -O3 -std=c++17 examples/packed_rank_sqlite/index_codec_check.cpp -o "$work/codec-check" &&
         "$work/codec-check" &&
-        c++ -O3 -std=c++17 research/recursive/index_sweep.cpp -o "$work/sweep" &&
+        c++ -O3 -std=c++17 examples/packed_rank_sqlite/index_sweep.cpp -o "$work/sweep" &&
         "$work/sweep"
 )
 ~~~
