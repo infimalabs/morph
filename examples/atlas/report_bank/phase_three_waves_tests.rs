@@ -1,6 +1,9 @@
 //! Three atomic orders match the fully sequential receipt budget.
 use super::*;
 
+#[path = "phase_outage_tests.rs"]
+mod outage;
+
 const FIRST: Triple = [XY, XY, 0];
 const FINAL_ISSUE: u8 = CLOSE + 1;
 
