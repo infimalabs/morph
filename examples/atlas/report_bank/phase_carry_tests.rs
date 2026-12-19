@@ -47,34 +47,31 @@ fn agrees_outside(r: &Run, suspect: usize) -> bool {
     })
 }
 
-fn assert_carry<'a>(
-    runs: impl Iterator<Item = &'a Run>,
-    wait: usize,
-    form: usize,
-    policy: impl Fn(&Run) -> u16,
-) {
-    let cases: Vec<_> = runs
-        .map(|r| {
-            let mask = policy(r);
-            assert_eq!(mask.count_ones(), 4 + u32::from(r.paid & X_C != 0));
-            (r, mask, certificate(form, r.opening))
-        })
-        .collect();
-    assert_two_openings(wait, cases.iter().copied());
+fn assert_carry<'a>(cases: impl Iterator<Item = (&'a Run, u16, u32)>) {
+    let checked = cases.inspect(|(r, mask, _)| {
+        assert_eq!(mask & !r.paid, 0);
+        assert_eq!(mask.count_ones(), 4 + u32::from(r.paid & X_C != 0));
+    });
+    assert_eq!(floor(checked), 2);
 }
 
 #[test]
 fn phase_purchase_publication_carried_sign_and_persistent_identity() {
     let all = runs(Orders::Capped, PAYLOADS);
-    assert_carry(all.iter(), 3, CERT_X, |r| {
-        certified_flags(r, (r.opening & 1) as u8)
-    });
+    // The chooser gets the same linked x either way. Only the public key changes.
+    for visible in [0, CERT_X] {
+        assert_carry(all.iter().map(|r| {
+            let x = certificate(CERT_X, r.opening);
+            let mask = certified_flags(r, x as u8);
+            let votes = public(r.trace, mask).ones & (X_AB | X_C);
+            assert_eq!(votes.count_ones() >= 2, x != 0);
+            (r, mask, certificate(visible, r.opening))
+        }));
+    }
 
     for culprit in A..=C {
         let legal = all.iter().filter(|r| agrees_outside(r, culprit));
-        assert_carry(legal, 0, 0, |r| {
-            flags(r, 0, false, |id, _| keep(id, culprit))
-        });
+        assert_carry(legal.map(|r| (r, flags(r, 0, false, |id, _| keep(id, culprit)), 0)));
     }
 
     // Carry A's diagnosis into a fresh epoch in which B can now be wrong.
@@ -101,14 +98,40 @@ fn phase_purchase_publication_carried_sign_needs_three_slots() {
 }
 
 #[test]
-fn phase_purchase_publication_stale_sign_fails_even_with_private_inputs() {
+fn phase_purchase_publication_observer_only_and_stale_signs_miss_the_latch() {
     let all = runs(Orders::Capped, PAYLOADS);
-    let a = run(Orders::Capped, 0, A, [1, 0, 0]);
-    let b = run(Orders::Capped, 1, B, [0, 0, 0]);
+    let [a, b] = [(0, A, [1, 0, 0]), (1, B, [0, 0, 0])].map(|(opening, source, tape)| {
+        let mut bus = Bus::new(opening, source, tape, LAG);
+        let product = bus.buy(MAX_SIGNS, PAIRS);
+        assert_eq!(bus.reply(X, C, DRAIN - 1), None);
+        assert_eq!(bus.reply(X, C, DRAIN), Some(opening as u8));
+        assert_eq!(bus.products(MAX_SIGNS, DRAIN - 1), 0b11);
+        record(&bus, opening, MAX_SIGNS, product)
+    });
     assert_eq!(a.paid, b.paid);
-    let before_x_c = usize::from(a.trace.slots[C]) + LAG;
-    assert!(equal_inputs(&a, &b, before_x_c));
-    assert!(!equal_inputs(&a, &b, before_x_c + 1));
+    assert!(equal_inputs(&a, &b, DRAIN));
+    assert!(!equal_inputs(&a, &b, DRAIN + 1));
+    assert_ne!(a.trace.product, b.trace.product);
+    assert_eq!(
+        certificate(CERT_YZ, a.opening),
+        certificate(CERT_YZ, b.opening)
+    );
+    for id in [Y_A, Y_B] {
+        let deadline = usize::from(a.trace.slots[id]) + LAG;
+        assert!(deadline < DRAIN && equal_inputs(&a, &b, deadline));
+    }
+
+    // Observer-only x and shared yz both constrain the final audit, but
+    // neither tells the chooser which flag to set. Even ignoring flag
+    // evidence and admitting malformed alternatives leaves opposite masks.
+    for (culprit, r) in [(A, &a), (B, &b)] {
+        let only = certified_flags(r, certificate(CERT_X, r.opening) as u8);
+        assert_eq!(only & (1 << Y_A) != 0, culprit == A);
+        assert_eq!(only & (1 << Y_B) != 0, culprit == B);
+        for form in [CERT_X, CERT_YZ] {
+            assert!(safe_fives(&all, r, form).eq([only]));
+        }
+    }
 
     // All flags bind before the late xC delivery, even at wait four.
     let b_masks: Vec<_> = safe_fives(&all, &b, 0).collect();
@@ -151,38 +174,5 @@ fn phase_purchase_publication_complementary_certificates_have_equal_final_partit
         for &[other_x, other_yz] in &keys[..i] {
             assert_eq!(x == other_x, yz == other_yz);
         }
-    }
-}
-
-#[test]
-fn phase_purchase_publication_complementary_product_misses_both_culprit_flags() {
-    let all = runs(Orders::Capped, PAYLOADS);
-    let [a, b] = [(0, A, [1, 0, 0]), (1, B, [0, 0, 0])].map(|(opening, source, tape)| {
-        let mut bus = Bus::new(opening, source, tape, LAG);
-        let product = bus.buy(MAX_SIGNS, PAIRS);
-        assert_eq!(bus.reply(X, C, DRAIN - 1), None);
-        assert_eq!(bus.reply(X, C, DRAIN), Some(opening as u8));
-        assert_eq!(bus.products(MAX_SIGNS, DRAIN - 1), 0b11);
-        assert_eq!(bus.products(MAX_SIGNS, DRAIN), 1 << product);
-        run(Orders::Capped, opening, source, tape)
-    });
-    assert_eq!(
-        certificate(CERT_YZ, a.opening),
-        certificate(CERT_YZ, b.opening)
-    );
-    assert!(equal_inputs(&a, &b, DRAIN));
-    assert!(!equal_inputs(&a, &b, DRAIN + 1));
-    for id in [Y_A, Y_B] {
-        assert!(usize::from(a.trace.slots[id]) + LAG < DRAIN);
-        assert!(equal_inputs(&a, &b, usize::from(a.trace.slots[id]) + LAG));
-    }
-
-    // Enumeration ignores flag evidence and includes off-alphabet tapes in
-    // the observer's alternatives, although the two actual tapes are binary.
-    for (culprit, r) in [(A, &a), (B, &b)] {
-        let only = flags(r, 0, false, |id, _| keep(id, culprit));
-        assert!(safe_fives(&all, r, CERT_YZ).eq([only]));
-        assert_eq!(only & (1 << Y_A) != 0, culprit == A);
-        assert_eq!(only & (1 << Y_B) != 0, culprit == B);
     }
 }

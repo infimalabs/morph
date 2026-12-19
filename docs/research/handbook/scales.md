@@ -856,10 +856,10 @@ cargo test --locked --offline --features experimental --example atlas phase_purc
 
 **A fixed mask guarantees four binary replies, or three if a bad source
 can send a non-sign.** Use three signs, lag four, one opening pair, and
-two C rights. Count distinct openings consistent with the public stamps,
-issue times, exposed payloads, and exact product. Require two, not a
-posterior probability bound. A safe completed history also makes every
-prefix safe.
+two C rights. Count distinct openings, not posterior mass. The final
+public stamps, issue times, flags, exposed replies and product determine
+every prefix at fixed lag and flag delay. Hiding later events can only
+add compatible openings.
 
 Publishing all replies identifies an honest opening: otherwise some
 sign has at most \(t\) reporters, who could imitate the original tape
@@ -869,12 +869,10 @@ any even set of signs and their binary replies, leaving non-signs alone.
 
 **The itinerary is a reading.** Buy `xA xB yA yB yC zA zB`, then `xC`
 on disagreement of the first pair, `zC` otherwise. Issue eight arrives
-at twelve. Publish just the three \(y\) replies: flipping \(x,z\) together
-always works. But if slots six and seven reverse order when `xA` is one,
-the same purchases at the same cost can disclose everything. `xA` is
-ready by five. On a clean `zC` path its value is now public and the
-route proves agreement with `xB`, so it is true. The \(y\) majority and
-product fix the rest.
+at twelve. Publishing just \(y\) permits flipping \(x,z\) together.
+Reverse slots six and seven when `xA` is one (known at five) and a clean
+`zC` route reveals \(x\): order gives `xA`, agreement certifies it.
+The \(y\) majority and product fix the rest at unchanged cost.
 
 With the original order and binary replies, publish `xA xB yA zA`.
 Always posit A faulty, use `xB` for \(x\), and take either compatible
@@ -919,18 +917,14 @@ in \(Z\setminus E\) plus at least \(\delta\) more: only \(u\) can overlap.
 Neither alternative fits.
 
 The [public-history replay](../../../examples/atlas/report_bank/phase_visibility_tests.rs)
-tries every mask and one-source payload tape, using one representative
-non-sign since only one source can emit it. It keeps command times even
-when the payload is private. Run
-`cargo test --locked --offline --features experimental --example atlas phase_purchase_public`.
+tries every mask and single-source tape, with one representative non-sign.
 
 #### How late can a publication flag bind?
 
-**Four need two slots of deferral.** A flag for issue \(s\) binds by
-\(s+k\), strictly before a same-slot delivery; even a private flag is
-visible. An exposed payload arrives at \(s+4\). The honest-route ceiling
-of four still applies when flags adapt: ignoring flag evidence only
-enlarges the set of openings.
+**Four need two slots of deferral.** For issue \(s\) even an off flag
+is public at \(s+k\), before same-slot delivery. Payloads arrive at
+\(s+4\). Ignoring flag evidence only enlarges support, so four remains
+the honest-route ceiling.
 
 Always expose `xA,xB`. If `xA` is a sign, expose `yB,zB` and posit B
 faulty; otherwise expose `zA,xC` and posit A faulty. `xA` arrives at five,
@@ -959,49 +953,40 @@ the off flag for `zA`, without exposing its payload.
 
 #### When does a carried sign buy a fifth public receipt?
 
-**A linked current \(x\) buys four on agreement and five on a split
-at three slots, not two.** Expose `xA,xB`, plus `xC` if bought.
-Use A's \(y,z\) if `xA` disagrees with the certificate (non-signs
-included), B's otherwise. On a split that source is faulty; on
-agreement B can imitate the transcript. In both cases flipping
-\(y,z\) preserves the product, order, flags, and exposed payloads.
-The `yA` flag at six sees `xA` at five; binding at five does not.
-On binary splits with clean \(y,z\), knowing \(x\) means a different
-opening must flip both \(y,z\). Three such receipts name two sources
-on one axis, so five requires all \(x\) replies and just the culprit's
-\(y,z\). Opposite faults with the same certified \(x\) require opposite
-`yA` flags. The two-slot rule above still buys four without a certificate.
+**Give the chooser a linked current \(x\) at a one-bit fee.** At
+three slots expose every bought \(x\), plus A's \(y,z\) if `xA` differs
+from the certificate (including a non-sign), B's otherwise. On agreement
+B can imitate the four publications; on a split the chosen source is
+faulty and five are public. Flipping \(y,z\) preserves orders, flags,
+public replies and product even given the certificate. Keeping it
+private retains floor two: the exposed \(x\) majority reveals it anyway.
+`yA` binds at six after `xA` arrives at five. For a shared certificate
+two slots fail: `yA` binds before that reply, but with the same true
+\(x\) a lie by A or B needs opposite flags. Four need no certificate.
 
-**A linked current \(yz\) is equivalent at the end, not at the latch.**
-Use the same prior observation right, link, one-bit public width, fee,
-and arrival; write multiplication as XOR in bits. Given the exact
-product \(p=xyz\), either certificate gives the other: \(x=p\oplus yz\).
-Take opposite true \(x\) with common \(y,z\) and identical `xA=1,xB=0`.
-They agree on the certificate and on every delivered reply until `xC`
-at twelve, when the controller can first distinguish the products.
-Given \(yz,p\), the same five-mask argument fixes which culprit's
-\(y,z\) to expose. Its `yA,yB` flags are due by seven and eight even
-at their latest legal binding, so no common policy can make both
-choices. This uses only binary faults; terminal partition equality
-does not depend on the fault.
+**Move the same paid bit to the observer alone.** Take `xA=1,xB=0`
+and clean \(y,z\). Either A lies and \(x=0\), or B lies and \(x=1\).
+Given \(x\) the observer's alternative must flip both \(y,z\); only
+the culprit can imitate either reply. Five thus requires all three
+\(x\) replies and exactly that source's \(y,z\). Yet even the chooser's
+private inputs agree through both latest flag deadlines (seven and
+eight). `xC` first distinguishes the products at twelve. The same
+obstruction holds for a shared \(yz\) certificate at equal fee and
+arrival: it agrees on these tapes, though with the final \(p=xyz\)
+it determines \(x=p/(yz)\) and conversely.
 
-**A still-valid public fault identity allows issue-time flags:** expose
-the \(x\) replies and that source's \(y,z\); the same flip works. If
-the fault moves from A to B and B flips `xB`, the old mask instead
-exposes A's true signs. A stale \(x\) also gives no current evidence,
-even when its value looks right. Without any of these current guarantees
-the opposite-\(x\) twins above have only one shared five-mask. Exposing
-`xC` fixes \(x\) and demands opposite sources. With `xC` hidden, five
-requires at least three \(y,z\) replies. Any alternate opening must
-flip \(x\), swap the culprit and flip an axis without repeated
-readings. A public reply on that axis would need opposite sources
-on the two tapes. Thus the shared mask is `xA,xB` and all \(y\).
-Making B's `yB` a non-sign leaves its own flag committed and reveals
-B, so A's \(x,y\) and the product fix the whole opening.
+A linked culprit alone suffices at issue: expose its \(y,z\) and all
+\(x\). If B replaces A as culprit and flips `xB`, that mask reveals
+A's true signs. A stale \(x\) excludes neither twin. Publishing `xC`
+would fix \(x\) and demand opposite sources. Hiding it requires at
+least three \(y,z\) replies. An alternative must flip \(x\), swap
+culprits and flip an axis with no repeated reply. A public singleton
+on that axis would require opposite culprits on the two tapes, leaving
+only `xA,xB` and all \(y\) as a common five-mask. Make B's `yB` a
+non-sign: its flag already binds, revealing B and fixing A's \(x,y\),
+hence the entire opening.
 
-The [carry replay](../../../examples/atlas/report_bank/phase_carry_tests.rs)
-checks final partitions independently of the flag policy, and scores
-timed orders, flags, replies, and the drain. Run
+Replay [both views](../../../examples/atlas/report_bank/phase_carry_tests.rs):
 `cargo test --locked --offline --features experimental --example atlas phase_purchase_public`.
 
 #### When does adaptive reading lower the worst fee?
