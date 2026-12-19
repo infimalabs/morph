@@ -1113,255 +1113,172 @@ the notice arrives. The public still sees the same preview and issues.
 
 #### How much private scheduling state removes the preview penalty?
 
-With the preview before all early issues and $b\ge2$ symbols, the
-best possible worst posterior is $1/\binom{d-1}{m-1}$. Reaching that
-bound takes exactly $\lceil m/((b-1)h)\rceil$ values of private shared
-state, where $h=d-m$. Both actors know the shared draw before the
-notice; it is independent of the notice and need not be uniform.
-They can also use independent private coins. The observer still
-sees the ordered issues and the symbol, not the draw or any timing
-or traffic that reveals it.
+With \(b\ge2\) preview symbols, \(m\) early issues among \(d\) owners,
+and \(h=d-m\), the absolute posterior cap \(1/\binom{d-1}{m-1}\)
+requires exactly \(q=\lceil m/((b-1)h)\rceil\) positive-mass shared
+values. This counts support, not entropy or private coins.
 
-**Why that many values?** A transcript omitting $j$ rules out any
-notice not containing $j$. There are $\binom{d-1}{m-1}$ remaining
-notices. To reach the bound, every positive-mass transcript omitting
-$j$ must have identical likelihood on all of them. Write
-$v=(\text{symbol},\text{ordered early prefix})$. Summing transcript
-likelihoods gives
-$$
-P(v\mid S)=\sum_{j\in S}w_v(j)
-$$
-for a nonnegative row $w_v$ supported only on the $h$ unserved owners.
-The map $w\mapsto(\sum_{j\in S}w(j))_S$ is injective: exchanging one
-owner in a notice shows that every kernel vector has equal
-coordinates, and any notice sum then makes their common value zero.
-The sum of the $w_v$ is therefore the row with every coordinate
-$1/m$, which maps to the constant likelihood one. A basis chosen from
-the $w_v$ must cover all $d$ owners, so the row span has dimension at
-least $\lceil d/h\rceil$.
+**Lower bound.** A complete trace omitting \(j\) must have the same
+likelihood on every notice \(S\) containing \(j\), and zero elsewhere.
+For each \(v=(\text{symbol},\text{ordered early issues})\), sum those
+likelihoods by omitted owner to get a row \(w_v\) supported on its \(h\)
+unserved owners. Then \(P(v\mid S)=\sum_{j\in S}w_v(j)\). This map on
+rows is injective: single-owner exchanges make a kernel row constant,
+then any notice sum makes it zero. Hence the rows sum to the constant
+row \(1/m\); any basis covers all \(d\) owners and has size at least
+\(\lceil d/h\rceil\). The prefix likelihoods lie in the span of the
+\(b\) symbol likelihoods at each of \(q\) values. Each such list sums
+to one, giving dimension at most \(1+q(b-1)\) even for random prefixes.
 
-On the other hand, conditional on a shared value and the symbol, the
-dispatcher has no further information about $S$ before locking the
-prefix. Each $P(v\mid S)$ is a linear combination of the symbol
-likelihoods for the $q$ shared values, with coefficients independent
-of $S$. At each shared value the $b$ likelihoods sum to the same
-constant function one. Their span has dimension at most
-$1+q(b-1)$, even if the dispatcher randomizes the public prefix.
-Injectivity gives the same upper bound on the row span, so
-$q\ge\lceil m/((b-1)h)\rceil$.
+**Schedule.** Put \(h\) owners in a common group \(G\); partition the
+\(m\) others into blocks of at most \((b-1)h\), each with at most
+\(b-1\) subgroups of size at most \(h\). Sample the shared block in
+proportion to size, then a uniform member privately at the sender.
+Signal its subgroup on a hit in \(S\), otherwise \(G\); lock the ordered
+prefix outside that group, padding to \(h\) without adding omission
+choices. Once the dispatcher receives \(S\), omit a uniform hit in the
+named group and issue the rest in fixed order. Hit mass for each subgroup
+is its hit count divided by \(m\). Fallback has probability \(|S\cap G|/m\)
+because there are that many outsider misses.
+Each omitted owner has mass \(1/m\) on eligible notices, and its word,
+including the fallback symbol and prefix, does not depend on the block.
 
-**How to attain it.** Reserve a common group $G$ of $h$ owners.
-Partition the other $m$ owners into blocks of at most $(b-1)h$,
-and each block into at most $b-1$ subgroups of size at most $h$.
-Choose a block $B$ with probability $|B|/m$ as the shared value.
-The source samples a uniform owner in $B$. If it belongs to $S$,
-send its subgroup's symbol, otherwise send the common $G$ symbol.
-Install the $m$ owners outside the named group padded to $h$ in a
-fixed order. Padding does not add eligible omissions. After private
-notice, omit a uniform member of $S$ in the named, unpadded group
-and issue everyone else still owed in fixed order.
-
-If $S$ avoids $G$, all outsiders belong to $S$ and fallback cannot
-occur. Each $j\in S\setminus G$ is omitted with probability $1/m$:
-the probability of selecting its subgroup is $|S\cap\text{subgroup}|/m$.
-Fallback has probability $|S\cap G|/m$, so each $j\in S\cap G$ also
-has probability $1/m$. The public trace is determined by $j$; in
-particular fallback has the same symbol and ordered prefix in every
-block. The posterior is uniform over the notices containing $j$.
-
-For $d=5,m=3,b=2$, two shared values of probabilities $2/3$ and
-$1/3$ reach $1/6$ instead of the independent $1/5$. Revealing the
-shared value raises the worst posterior to $1/2$ on this schedule.
-The bound counts possible shared values, not entropy. A fair shared
-coin also works if the two blocks split a ticket.
-The [replay](../../../tests/credit/shared_preview.rs) checks
-the ordered prefixes, final obligations and exact public weights:
+At five owners with three early issues and two symbols, masses \(2/3,1/3\)
+reach \(1/6\) instead of the independent \(1/5\). Publishing the shared
+value of this schedule raises the peak to \(1/2\).
+The [ordered replay](../../../tests/credit/shared_preview.rs) installs
+the grants and checks literal completions, full trace weights and the
+separate arm-capacity witnesses:
 `cargo test --locked --offline --features experimental-grants --test credit_handbook shared_preview`.
 
 #### Which biases work with a one-bit preview?
 
-Keep the same grants, observation rights and independent private coins.
-When $h<m\le 2h$, the two shared states are enough **exactly when**
-their prescribed probabilities $p,1-p$ satisfy
-$$
-1-h/m\le p\le h/m.
-$$
-For five owners and three early issues the interval is $[1/3,2/3]$;
-for six and four only a fair draw works. When $m\le h$ the one-bit
-preview already suffices without a shared draw.
-
-The individual ceiling follows from the
-[minimum-support argument below](#can-equal-shared-states-replace-a-short-block).
-For two states it is also sufficient.
-
-**Split the boundary ticket.** Give each outsider one unit of weight.
-Cut this ordered strip at $mp$; each piece touches at most $h$ owners
-since its length is at most $h$ and one end is integral. The shared
-draw chooses the piece in proportion to length. Sample by weight
-within it. On a hit, announce success, lock a prefix avoiding that
-piece's owners, then resample by its weights restricted to $S$ after
-private notice. On a miss use the same common group $G$, prefix and
-uniform fallback as above, regardless of the piece.
-
-For a piece assigning weight $a_j$ to $j\in S$, the joint probability
-of choosing the piece, hitting and then omitting $j$ is $a_j/m$:
-the total hit weight cancels in resampling. Each such path therefore
-has constant likelihood on notices containing $j$, even if the two
-pieces give different public paths for that omission. Fallback still
-has total probability $|G\cap S|/m$. For example with $G$ equal to
-`01`, a fair draw between `223` and `344` splits owner `3` equally.
-The same [replay](../../../tests/credit/shared_preview.rs) checks
-each full path and enumerates the capacity of the two symbol lists.
+For \(h<m\le2h\) the two values work with prescribed masses \(p,1-p\)
+exactly when \(1-h/m\le p\le h/m\), by the per-state ceiling below and
+this construction. Cut the ordered outsider ticket strip at \(mp\).
+Each piece touches at most \(h\) owners (one endpoint is integral).
+Sample the piece by length and its owner by weight; on a hit, resample
+the omission among hits of that piece by weight. For an owner with
+weight \(a_j\) in the piece, its trace mass is \(a_j/m\) on every eligible
+notice, since the hit normalization cancels. Fallback is unchanged.
+With \(G=01\) the fair pieces `223` and `344` split owner `3`; the
+two full words must balance separately. At six owners and four early
+issues only the fair law works; at \(m\le h\) no shared draw is needed.
 
 #### Can equal shared states replace a short block?
 
-**Not one ticket short with three or more states.** For the binary
-preview let \(q=\lceil m/h\rceil\), and allow exactly \(q\) shared values
-of masses \(p_s>0\). Every value must satisfy \(p_s\le h/m\), even with
-independent private coins at the dispatcher. But if \(m=qh-1\),
-\(q\ge3\) and \(h\ge2\), the uniform law fails despite satisfying that
-ceiling. A biased law of \(q\) states works: take \(q-1\) blocks of size
-\(h\) and one of size \(h-1\), sampled in proportion to size.
-For \(q=2\) the equal law works by splitting the boundary ticket; if
-\(m=qh\) the equal law works by packing full blocks.
+For binary preview and minimal support \(q=\lceil m/h\rceil\), every
+state mass satisfies \(p_s\le h/m\). At \(m=qh-1,\ q\ge3,\ h\ge2\)
+equal masses fail even though they pass this ceiling. The block
+construction gives \(q-1\) blocks of size \(h\) and one of size \(h-1\).
+Full blocks at \(m=qh\), or split tickets at \(q=2\), allow equal masses.
 
-**The individual ceiling.** The prefix rows at the absolute cap
-have rank \(q+1\). Choose a basis from the rows with supports \(T_i\).
-They cover \(d>qh\) owners, so each has an exclusive owner, and the
-union of any two supports exceeds \(h\). The exclusive coordinates
-make the coefficients of every nonnegative row in the basis
-nonnegative; the size bound then forces each row onto one direction.
-Sum rows along each direction, and multiply by \(m\) to obtain
-\(u_{ij}\), with \(\sum_i u_{ij}=1\) for each owner \(j\).
-The public direction probabilities are \(y_i(S)=\sum_{j\in S}u_{ij}/m\).
-Swapping exclusive owners in a notice shows that the affine span of
-\(y\) is the entire probability hyperplane.
+**Ceiling.** The prefix rows have rank \(q+1\). Each basis support has
+an exclusive owner, since the other \(q\) cover at most \(qh<d\).
+These coordinates force nonnegative coefficients in every prefix
+row. Two basis supports have union larger than \(h\) (otherwise
+all \(q+1\) cover at most \(qh\)), so each row uses just one direction.
+Write the direction probabilities \(y_i(S)=\sum_{j\in S}u_{ij}/m\)
+with \(u_{\cdot j}\) a probability vector. The exclusive owners give
+the full probability hyperplane by single-owner exchanges.
 
-In state \(s\), let \(a_s,b_s\) be the dispatcher's distributions on
-directions conditional on the two symbols. They do not depend on the
-notice. Each direction can vanish, by omitting its entire support
-from a notice. Hence each symbol must be used somewhere and the two
-distributions have disjoint supports. If \(f_s\) is the sender's
-probability of choosing the \(a_s\) symbol, then
-\[
-y=\sum_s p_s[b_s+(a_s-b_s)f_s].
-\]
-The \(q\) difference vectors must be independent, since \(y\) spans
-dimension \(q\). Thus \(f_s=c\cdot y\) for an affine functional (its
-constant can be added to every coefficient of \(c\)). In particular,
-\(c\cdot(a_s-b_s)=1/p_s\). On any notice avoiding an \(a_s\) direction,
-\(f_s=0\). Choose such a notice with the exclusive owner of any other
-direction, then exchange that owner for the exclusive owner of the
-avoided direction. Nonnegativity of \(f_s\) shows that the coefficient
-of the avoided direction is maximal. The \(b_s\) directions likewise
-have minimal coefficients, by using \(f_s\le1\). The two extrema
-therefore differ by \(1/p_s\). Any two notices differ by at most \(h\)
-owner exchanges. Going from a notice forcing zero to one forcing one
-changes \(c\cdot y\) by at most \(h/(mp_s)\), proving the ceiling.
+Within state \(s\) the two conditional direction laws \(a_s,b_s\)
+have disjoint supports: each direction can be made to vanish by a
+notice avoiding it. Each symbol is used, since the \(q\) differences
+in \(y=\sum_s p_s[b_s+(a_s-b_s)f_s]\) must be independent. Thus its
+symbol probability \(f_s=c\cdot y\), absorbing the constant into \(c\),
+with \(c\cdot(a_s-b_s)=1/p_s\). A notice avoiding an \(a_s\) direction
+forces \(f_s=0\). Exchanging any other direction's exclusive owner
+in that notice for the avoided direction's exclusive owner shows
+that the latter coefficient is maximal; the \(b_s\) directions are
+minimal by \(f_s\le1\). The extremes differ by \(1/p_s\); exchanging
+at most \(h\) owners can take \(f_s\) from zero to one only if
+\(h/(mp_s)\ge1\).
 
-**Why the equal law fails.** With one ticket short, the \(q+1\) supports
-are either disjoint with one short support, or all full with one owner
-shared by two supports. A full unshared direction has \(h\) tickets.
-If both arms of a state contain one such direction, compare the notices
-avoiding those full supports. Each avoided owner lies at the respective
-coefficient extreme, so the change from zero to one is exactly
-\(h/(mp_s)\). This would force \(p_s=h/m>1/q\).
-The same argument applies if one arm contains both overlapping
-directions and the other contains a full unshared direction: the
-shared owner's ticket is split only among coefficients at one extreme.
-
-So each state has a singleton arm on a deficient direction. Its
-ticket mass must be at least \(m/q=h-1/q\), because some notice
-forces the whole state onto that arm. At most one deficient direction
-has this much: two overlapping directions together have \(2h-1\)
-tickets, strictly less than \(2m/q\) when \(q>2\). In the disjoint
-case the short direction is already too small. In the overlap case
-all states must share the same singleton arm. Avoid any other
-direction: every state that lists it must send its entire mass onto
-the common arm. Since \(2m/q>h\), at most one state can list it.
-There are \(q\) other directions and \(q\) nonempty other arms,
-so each direction has just one provider. Any full unshared direction
-needs \(h/m\) probability when its entire support is in the notice,
-more than its only provider's \(1/q\).
-
-At seven owners with five early issues, the necessary per-state
-ceiling is \(2/5\). Three equal states each pass that ceiling but
-fail together; masses \(2/5,2/5,1/5\) reach posterior \(1/15\).
-The [ordered replay](../../../tests/credit/shared_preview.rs) checks
-the biased installation and uses a separate finite arm-capacity check
-for the obstruction. The shared-state support bound is not a bound
-on the number of fresh private coins or on shared entropy.
+**One ticket short.** The supports are disjoint with one short
+support, or all full with one overlap. If both arms contain a full
+unshared direction (or one contains both overlapping directions),
+avoiding a full support on either side switches the forced symbol.
+All exchanged tickets lie at opposite coefficient extremes, including
+the shared ticket when its two directions are on one arm. This gives
+\(h/(mp_s)=1\), forcing \(p_s=h/m>1/q\). Thus every equal state needs a
+deficient singleton arm. It must hold at least \(m/q\) tickets; the
+short support holds less, and two overlapping supports share only
+\(2h-1<2m/q\). All states must use the same singleton. Avoiding any
+other direction forces all providers of it onto that arm, so it can
+have only one provider (\(2m/q>h\)). A full unshared direction then
+needs \(h/m\) from a lone provider of mass \(1/q\), impossible.
+At seven owners and five early issues, \(2/5,2/5,1/5\) reaches \(1/15\).
 
 #### What if both sides must finish sampling on a fixed fair tape?
 
-**At twelve owners with eight early issues, bounded private sampling
-raises the minimum from one shared fair bit to two.** The public preview
-is still one bit. The sender sees the notice before choosing that symbol;
-the dispatcher sees only the symbol and the shared bits until all eight
-early issues are locked. Local tapes are independent and only the notice
-arrives at that point, not the sender's tape. Bound the number of bits
-read on every path, not just the expected number.
+At twelve owners and eight early issues, two shared fair bits are
+necessary and sufficient with **bounded** independent local fair tapes,
+versus one shared fair bit with unrestricted local sampling.
 
-**Why one shared bit fails.** At the absolute cap, the three basis
-supports must cover all twelve owners, with at most four per support.
-They are therefore disjoint four-owner blocks. Every positive prefix
-row lies on one of those directions, and the total probability of
-prefixes in block \(B\)'s direction is \(|S\cap B|/8\) by the row-sum
-identity. Such a prefix serves precisely the complement of \(B\).
-
-For each shared value, the two symbols have nonempty, disjoint lists
-of directions, even if the dispatcher randomizes its prefix. If both
-values use singleton lists only, some block occurs on just one arm
-among the four. Otherwise one value has a mixed arm for blocks \(B,C\)
-and a singleton arm for \(A\). At the notice missing \(B\), the mixed
-arm is unusable. The forced \(A\) arm now supplies the full required
-half of the probability on \(A\); the other shared value must use only
-\(C\), so it needs a singleton \(C\) arm. Missing \(C\) similarly forces
-a singleton \(B\) arm for that other value. Thus \(A\) occurs on just
-one arm and that arm serves its complement in every possible order.
-
+For the lower bound, the three basis supports partition the owners
+into four-owner blocks. With one shared bit, each state has two
+disjoint nonempty direction lists. If all arms are singletons, some
+block is used just once. Otherwise a mixed \(B,C\) arm leaves a
+singleton \(A\). Missing \(B\) forces \(A\), filling its required half
+of the mass, so the other state needs a singleton \(C\); missing \(C\)
+forces a singleton \(B\) in that other state. Again \(A\) has one arm.
 Choose a notice hitting exactly three owners of the isolated block.
-Across **all** early orders, its arm has mass \(3/8\); each of the
-three omissions has mass \(1/8\). Thus the dispatcher's conditional
-output on that shared value and symbol must be uniform over three.
-The arm was selected by the sender, independently of the dispatcher's
-private tape given the shared value and notice. Presampling the tape
-does not change that independence. Conditioning instead on an ordered
-prefix could bias the tape, which is why the calculation sums over
-prefixes first. A deterministic function of a fixed finite fair tape
-has dyadic output probabilities, so it cannot produce \(1/3\).
-With unbounded local draws, a one-bit choice between two four-owner
-blocks works by the preceding construction: rejecting one of four
-equiprobable outcomes can sample a third, but has no fixed bit limit.
+Summing over orders, its arm carries mass \(3/8\) and each omission
+\(1/8\). The sender selects this arm independently of the dispatcher's
+private tape given state and notice, so the dispatcher needs a
+non-dyadic uniform third. Conditioning on the ordered prefix instead
+could bias that tape. Unbounded rejection sampling can supply thirds.
 
-**How two shared bits suffice.** Keep a common group \(G\) of four
-owners and pair the eight outsiders. The shared bits choose a pair,
-and the sender's private bit selects a member. It sends only whether
-that member is in the notice. On a hit, lock a prefix avoiding the
-pair; after the notice, the dispatcher's own bit selects uniformly
-among its one or two hits. Each hit in a pair gets mass \(1/8\).
-On a miss, lock the same fallback prefix avoiding \(G\) for every
-pair. After the notice, resample uniformly among the one or two
-misses in the selected pair. Match that miss by its rank among *all*
-outsiders missing from the notice to the equally ranked member of
-\(S\cap G\). These sets have equal size because there are eight
-outsiders and the notice has size eight. Each miss has mass \(1/8\)
-and the rank matching is a bijection. The public symbol and the
-ordered issues are fixed by the omitted owner, and each full trace
-has mass \(1/8\) on exactly the notices containing that owner.
+For two bits, pair the eight outsiders and choose a pair with the
+shared draw. One fair local bit per actor handles one or two hits
+as before. On a miss, the dispatcher resamples among the one or two
+misses in that pair, then matches the miss's rank among all outside
+misses to the equally ranked hit in \(G\). The lists have equal
+length; each miss has mass \(1/8\), as does each hit. The complete
+public word depends only on the omitted owner. At six owners and
+four issues one shared bit chooses a pair; at twelve, three bits name
+the outsider with no local draws. If \(m\) is not a power of two, the
+required marginal \(1/m\) already rules out any bounded fair tapes.
+The [fair-tape replay](../../../tests/credit/shared_preview_bits.rs)
+checks the full words and enumerates the isolated-arm obstruction.
 
-At six owners and four issues, two outsider pairs require just one
-shared bit and the same local draws. At twelve, three shared bits
-can name a single outsider directly, replacing both local draws.
-Conversely, if \(m\) is not a power of two (for example, three
-early issues at five owners), the required marginal \(1/m\) for
-each eligible omission is not dyadic: no number of bounded fair bits
-reaches the absolute cap, regardless of how many are shared.
-The [bounded-tape replay](../../../tests/credit/shared_preview_bits.rs)
-installs the ordered grants on every notice, counts the full traces
-with integer ticket masses, and checks the obstruction by enumerating
-the possible direction lists for one shared bit. Use the same
-`shared_preview` test filter.
+#### How many shared scheduling values survive a public tag?
+
+Fix the policies within each seed; the public tag \(Z\) is drawn from
+that seed and independent noise, and neither actor can use it. A
+rank-\(k\) tag channel requires at least \(q+k-1\) seeds to keep the
+absolute cap, with \(q\) the untagged minimum for unrestricted weights.
+This bound is sharp for designed channels; \(k\) deterministic tags
+instead require \(kq\).
+
+The equality of eligible likelihoods for every complete trace,
+including zero-mass traces, is linear in the seed weights. Every
+positive tag conditions onto another feasible weight vector over the
+same policies. Multiplying the channel by the positive seed masses
+and normalizing each tag preserves rank. The affine hull of these
+conditional vectors has dimension \(k-1\); at a vertex where it meets
+the simplex, at least \(k-1\) seed coordinates vanish. This still
+serves every notice at the cap, leaving at least \(q\) coordinates.
+To attain the bound, split one seed into \(k\) copies with identical
+policies and distinct deterministic tags. Keep total mass on the
+copies unchanged; every other seed emits tags independently with
+the same mix as the copies. The point-mass rows give rank \(k\),
+but each tag sees the original schedule law. This includes a
+seed-independent tag (\(k=1\)) and \(q=1\). Deterministic tag fibers
+are disjoint; each needs its own copy of a \(q\)-seed schedule.
+Neither result asserts sufficiency for an arbitrary prescribed
+channel or for bounded fair tapes.
+
+At seven owners the [tagged replay](../../../tests/credit/shared_preview_tags.rs)
+compares three seeds with a leaking noisy binary tag, the four-seed
+split and six deterministic seeds by counting tagged full words.
+Earlier access changes the contract: at five owners use two fair
+seeds and a tag with \(P(Z=0\mid s=0)=2/3\) and \(P(Z=0\mid s=1)=1/3\).
+Given either tag, the matching seed has mass \(2/3\). If both actors
+see the tag before their choices, assign that seed the two-ticket
+role and the other the one-ticket role, preserving the cap in both
+fibers. Fixed policies on those two seeds cannot do so by the rank bound.
 
 ## Grants that pass through several splitters
 
