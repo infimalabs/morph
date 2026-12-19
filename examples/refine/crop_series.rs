@@ -45,23 +45,6 @@ struct Outcome {
     stop: Stop,
 }
 
-fn tiles(mut mask: u64) -> impl Iterator<Item = usize> {
-    std::iter::from_fn(move || {
-        if mask == 0 {
-            return None;
-        }
-        let i = mask.trailing_zeros() as usize;
-        mask &= mask - 1;
-        Some(i)
-    })
-}
-
-fn extent(pieces: &[Bounds; TILES]) -> Bounds {
-    pieces
-        .iter()
-        .fold((0, 0), |(lo, hi), &(a, b)| (lo + a, hi + b))
-}
-
 fn staged(
     view: &mut View<'_>,
     entry: &Entry,
@@ -89,10 +72,7 @@ fn staged(
                 stop: Stop::Answer,
             });
         }
-        let uncertain = pieces
-            .iter()
-            .enumerate()
-            .fold(0, |m, (i, &(lo, hi))| m | (u64::from(lo < hi) << i));
+        let uncertain = uncertain(&pieces);
         let useful = uncertain & rights & retained;
         if useful == 0 {
             break if uncertain & rights == 0 {
@@ -105,8 +85,7 @@ fn staged(
         if arm != Arm::Upfront
             && awaiting.is_none()
             && link.free.max(now) < query.deadline
-            && let Some(tile) = tiles(useful & !attempted)
-                .max_by_key(|&i| (pieces[i].1 - pieces[i].0, std::cmp::Reverse(i)))
+            && let Some(tile) = preferred(&pieces, useful & !attempted)
         {
             if trace {
                 println!(

@@ -115,6 +115,20 @@ impl Archive {
             sums,
         })
     }
+
+    fn piece(&self, tile: usize, mask: u64, payload: Option<&[u8; AREA]>) -> Bounds {
+        if let Some(pixels) = payload {
+            let sum = project(pixels, mask);
+            (sum, sum)
+        } else {
+            bounds(
+                u32::from(self.sums[tile]),
+                mask.count_ones(),
+                AREA as u32,
+                WHITE,
+            )
+        }
+    }
 }
 
 type Bounds = (u32, u32);
@@ -124,6 +138,23 @@ fn bounds(sum: u32, count: u32, area: u32, max: u32) -> Bounds {
         sum.saturating_sub(max * (area - count)),
         sum.min(max * count),
     )
+}
+
+fn extent(pieces: &[Bounds; TILES]) -> Bounds {
+    pieces
+        .iter()
+        .fold((0, 0), |(lo, hi), &(a, b)| (lo + a, hi + b))
+}
+
+fn uncertain(pieces: &[Bounds; TILES]) -> u64 {
+    pieces
+        .iter()
+        .enumerate()
+        .fold(0, |mask, (i, &(lo, hi))| mask | (u64::from(lo < hi) << i))
+}
+
+fn preferred(pieces: &[Bounds; TILES], eligible: u64) -> Option<usize> {
+    tiles(eligible).max_by_key(|&i| (pieces[i].1 - pieces[i].0, std::cmp::Reverse(i)))
 }
 
 fn verdict((lo, hi): Bounds, threshold: u32) -> Option<bool> {
@@ -187,13 +218,18 @@ fn admit<'a>(bytes: &'a [u8], archive: &Archive, tile: usize) -> Result<&'a [u8;
 }
 
 fn project(payload: &[u8; AREA], mask: u64) -> u32 {
-    let mut mask = mask;
-    let mut sum = 0;
-    while mask != 0 {
-        sum += u32::from(payload[mask.trailing_zeros() as usize]);
+    tiles(mask).map(|i| u32::from(payload[i])).sum()
+}
+
+fn tiles(mut mask: u64) -> impl Iterator<Item = usize> {
+    std::iter::from_fn(move || {
+        if mask == 0 {
+            return None;
+        }
+        let i = mask.trailing_zeros() as usize;
         mask &= mask - 1;
-    }
-    sum
+        Some(i)
+    })
 }
 
 #[derive(Clone, Copy)]
@@ -218,19 +254,10 @@ fn ask(
     mut observe: impl FnMut(usize, u64, &Result<u32, Refusal>),
 ) -> Fallible<Report> {
     let masks = query.rect.masks();
-    let pieces: [Bounds; TILES] = std::array::from_fn(|i| {
-        bounds(
-            u32::from(archive.sums[i]),
-            masks[i].count_ones(),
-            AREA as u32,
-            WHITE,
-        )
-    });
-    let mut range = pieces
-        .iter()
-        .fold((0, 0), |(lo, hi), &(a, b)| (lo + a, hi + b));
+    let pieces = std::array::from_fn(|i| archive.piece(i, masks[i], None));
+    let mut range = extent(&pieces);
     let mut now = 0;
-    let mut rights = query.rights;
+    let mut rights = query.rights & uncertain(&pieces);
     let (mut requests, mut received) = (0, 0);
     let answer = loop {
         if let Some(answer) = verdict(range, query.threshold) {
@@ -239,10 +266,7 @@ fn ask(
         if now >= query.deadline {
             break None;
         }
-        let Some(tile) = (0..TILES)
-            .filter(|&i| rights & (1 << i) != 0 && pieces[i].0 < pieces[i].1)
-            .max_by_key(|&i| (pieces[i].1 - pieces[i].0, std::cmp::Reverse(i)))
-        else {
+        let Some(tile) = preferred(&pieces, rights) else {
             break None;
         };
         rights &= !(1 << tile);

@@ -215,22 +215,16 @@ impl<'a> View<'a> {
         arm: Arm,
     ) -> [Bounds; TILES] {
         std::array::from_fn(|i| {
-            let mask = masks[i];
-            if rights & (1 << i) != 0
-                && let Some(cached) = self.cache[i]
+            let payload = if rights & (1 << i) != 0
+                && let Some(cached) = self.cache[i].as_ref()
                 && now < cached.expires
                 && (arm != Arm::Forget || cached.owner == Some(owner))
             {
-                let sum = project(&cached.pixels, mask);
-                (sum, sum)
+                Some(&cached.pixels)
             } else {
-                bounds(
-                    u32::from(self.archive.sums[i]),
-                    mask.count_ones(),
-                    AREA as u32,
-                    WHITE,
-                )
-            }
+                None
+            };
+            self.archive.piece(i, masks[i], payload)
         })
     }
 }

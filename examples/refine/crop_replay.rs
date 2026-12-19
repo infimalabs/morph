@@ -128,11 +128,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn crop_bounds_are_sharp_on_a_tiny_raster() {
+    fn crop_projection_is_sharp_for_each_tiny_menu() {
         let mut attainable = [[0u16; 13]; 16];
+        let mut disjoint = [0u16; 13];
+        let mut strips = std::collections::BTreeSet::new();
+        let mut with_corner = std::collections::BTreeSet::new();
         for code in 0..256u32 {
             let pixels = std::array::from_fn::<_, 4, _>(|i| (code >> (2 * i)) & 3);
             let total = pixels.iter().sum::<u32>();
+            // Top row, bottom-left singleton and bottom-right singleton.
+            // Given the total, the last two answers determine the first.
+            disjoint[total as usize] |= 1 << (4 * pixels[2] + pixels[3]);
+            if total == 3 {
+                let top = pixels[0] + pixels[1];
+                let left = pixels[0] + pixels[2];
+                strips.insert([top, left]);
+                with_corner.insert([top, left, pixels[0]]);
+            }
             for (mask, sums) in attainable.iter_mut().enumerate() {
                 let inside: u32 = pixels
                     .iter()
@@ -149,6 +161,18 @@ mod tests {
                 assert_eq!(all, ((1 << (hi - lo + 1)) - 1) << lo);
             }
         }
+        for (total, actual) in disjoint.into_iter().enumerate() {
+            // Coefficient of (1+...+z^6)(1+...+z^3)^2.
+            let count = (0..=3)
+                .flat_map(|b| (0..=3).map(move |c| b + c))
+                .filter(|&small| small <= total && total - small <= 6)
+                .count();
+            assert_eq!(actual.count_ones() as usize, count);
+        }
+        // Adding the corner costs an extra fixed bit for the same total.
+        assert_eq!((strips.len(), with_corner.len()), (16, 20));
+        assert!(with_corner.contains(&[2, 2, 1]));
+        assert!(with_corner.contains(&[2, 2, 2]));
     }
 
     #[test]

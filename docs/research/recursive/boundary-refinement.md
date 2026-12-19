@@ -140,15 +140,27 @@ With several marks and a known nonempty root, a positive parent can have two liv
 
 ## Answer a crop from exact tile sums
 
-Ship the exact sums of the 64 Morton-ordered 8×8 tiles before the crop
-is known. If a tile has sum \(S\), and the crop covers \(k\) of its \(n\)
-pixels, its contribution can be as low as \(\max(0,S-255(n-k))\) or as
-high as \(\min(S,255k)\). Fill the outside first for the lower bound or
-the inside first for the upper. Disjoint tiles can attain their extrema
-independently. If both limits agree on `sum >= threshold`, no pixels
-are needed. Otherwise the example requests the authorized tile with the
-widest remaining range, with Morton order breaking ties. This is a
-deterministic priority, not an optimal buying policy.
+Ship the 64 Morton-ordered 8×8 tile sums before the crop is known.
+For a declared menu, group each tile's pixels by which rectangles contain
+them. An atom of \(n_i\) pixels realizes every integer sum from \(0\) to
+\(255n_i\) by filling pixels in order. Retain only atom assignments with
+total \(S\), then identify assignments giving the same vector of rectangle sums.
+For one cut through \(k\) of \(n\) pixels this gives the exact interval
+\([\max(0,S-255(n-k)),\min(S,255k)]\). Tiles vary independently.
+
+If the menu exposes the disjoint atoms covering the tile, the number \(C\)
+of answer vectors is \([z^S]\prod_i(1+\cdots+z^{255n_i})\). A shared enumeration
+of the attainable vectors takes \(\lceil\log_2 C\rceil\) fixed payload bits
+given the total. For overlapping rectangles count the **distinct answers**:
+the two diagonals of a 2×2 tile agree on its total and its top and left strip
+sums, but adding a corner separates them. With levels 0–3 and total 3,
+the strips have 16 possible answers; adding the corner gives 20, raising
+the payload from four bits to five. This is not a wire bill, a new tile
+right, or a renewed lease.
+
+Both hosts stop when the aggregate interval decides the threshold. Otherwise
+they can request the eligible tile with the widest interval, breaking ties in
+Morton order. This priority does not optimize the bill.
 
 ```sh
 refine() { cargo run --quiet --locked --offline --example refine -- --crop "$@"; }
@@ -175,9 +187,8 @@ and full-plane transfers. Both raw controls have the same source access
 and deadline. It counts payload and framing, not disk or transport
 latency. A one-off small crop can cost less as raw bytes, and packets
 that miss the deadline do not improve the result.
-Run `cargo test --locked --offline --example refine crop` for tight tiny
-bounds, the equal-summary patch witness, and stale, wrong-address and
-late refinement controls.
+Run `cargo test --locked --offline --example refine crop` for exhaustive
+tiny menu counts, the equal-summary patch, and rejected refinement controls.
 
 ### When can a paid tile answer another crop?
 
