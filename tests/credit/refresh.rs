@@ -1,5 +1,6 @@
 //! A second publication is not a second installation.
-use super::{Owners, booked, issue, live_records, mask, notices};
+use super::preview::{group_for, install, order};
+use super::{Owners, mask, notices};
 use std::collections::BTreeMap;
 
 #[path = "refresh_pair.rs"]
@@ -7,48 +8,27 @@ mod pair;
 #[path = "refresh_triple.rs"]
 mod triple;
 
-// First byte is the preview, then one byte per grant in issue order.
+// Key the symbol separately from the D-1 issues. Its position L is fixed.
 type Plan<const D: usize> = [u8; D];
 type Columns<const D: usize, const H: usize> = BTreeMap<[Plan<D>; H], BTreeMap<Owners, u128>>;
 
 fn plan<const D: usize>(s: Owners, group: Owners, symbol: u8, omit: usize) -> Plan<D> {
     assert_ne!(group & (1 << omit), 0);
-    let m = s.count_ones() as usize;
-    let mut owners = (0..D).filter(|&i| group & (1 << i) == 0);
-    let mut stock = booked::<D>(0, true);
-    let mut word = [0; D];
-    word[0] = symbol;
-    for slot in &mut word[1..=m] {
-        let i = owners.next().unwrap();
-        issue(&mut stock, i, true);
-        *slot = i as u8;
-    }
-    // Only now does the issuer see S. The public suffix depends on the
-    // omission and the prefix, never on the rest of the notice.
-    let prefix = live_records(&stock);
-    let mut suffix = word[m + 1..].iter_mut();
-    for i in 0..D {
-        if i != omit && prefix & (1 << i) == 0 {
-            issue(&mut stock, i, true);
-            *suffix.next().unwrap() = i as u8;
-        }
-    }
-    assert_eq!(live_records(&stock), mask::<D>() ^ (1 << omit));
-    assert_eq!(live_records(&stock) | s, mask::<D>());
-    word
+    let word = order::<D>(s.count_ones() as usize, group, omit);
+    install(word, s);
+    std::array::from_fn(|i| if i == 0 { symbol } else { word[i - 1] as u8 })
 }
 
-// Start with the first eligible owner in a minimum hitting set. Move
-// one unit of load by exchanging at most two notices, not grants.
-fn balanced(rows: &[Owners], h: usize) -> Vec<usize> {
-    let mut omit: Vec<_> = rows.iter().map(|s| s.trailing_zeros() as usize).collect();
-    let mut counts = vec![0; h];
+// Use the last h owners so the first m-1 issues can bind before the preview.
+fn balanced<const D: usize>(rows: &[Owners], first: usize) -> Vec<usize> {
+    let mut omit: Vec<_> = rows.iter().map(|s| s.ilog2() as usize).collect();
+    let mut counts = [0; D];
     for &j in &omit {
         counts[j] += 1;
     }
     loop {
-        let p = (0..h).max_by_key(|&i| counts[i]).unwrap();
-        let q = (0..h).min_by_key(|&i| counts[i]).unwrap();
+        let p = (first..D).max_by_key(|&i| counts[i]).unwrap();
+        let q = (first..D).min_by_key(|&i| counts[i]).unwrap();
         if counts[p] <= counts[q] + 1 {
             return omit;
         }
@@ -79,13 +59,12 @@ fn balanced(rows: &[Owners], h: usize) -> Vec<usize> {
 
 fn balanced_tape<const D: usize, const H: usize>(m: u32) -> Columns<D, H> {
     let rows = notices::<D>(m);
-    let h = D + 1 - m as usize;
-    let last = 1 << (h - 1);
+    let first = m as usize - 1;
+    let eligible = mask::<D>() ^ ((1 << first) - 1);
     let mut tape = Columns::new();
-    for (&s, j) in rows.iter().zip(balanced(&rows, h)) {
-        let symbol = u8::from(j == h - 1);
-        let group = if symbol == 0 { last - 1 } else { last };
-        tape.entry([plan(s, group, symbol, j); H])
+    for (&s, j) in rows.iter().zip(balanced::<D>(&rows, first)) {
+        let (symbol, group) = group_for(eligible, D - m as usize, j);
+        tape.entry([plan(s, group, symbol as u8, j); H])
             .or_default()
             .insert(s, 1);
     }
@@ -98,11 +77,9 @@ fn deterministic<const D: usize>() {
         let words = balanced_tape::<D, 2>(m);
         let rows = notices::<D>(m).len();
         assert_eq!(words.len(), h);
-        assert_eq!(words.values().map(BTreeMap::len).min(), Some(rows / h));
-        assert_eq!(
-            words.values().map(BTreeMap::len).max(),
-            Some(rows.div_ceil(h))
-        );
+        let sizes = words.values().map(BTreeMap::len);
+        assert_eq!(sizes.clone().min(), Some(rows / h));
+        assert_eq!(sizes.max(), Some(rows.div_ceil(h)));
     }
 }
 
@@ -135,11 +112,8 @@ fn tapes<const D: usize, const H: usize>(
         for &(word, weight) in &row {
             let saved = Saved { epoch: 1, word };
             assert_eq!(saved.report(2), None);
-            *sealed
-                .entry([saved.report(1).unwrap(); H])
-                .or_default()
-                .entry(s)
-                .or_default() += weight;
+            let repeated = [saved.report(1).unwrap(); H];
+            *sealed.entry(repeated).or_default().entry(s).or_default() += weight;
         }
         for mut draw in 0..row.len().pow(H as u32) {
             let mut weight = 1;
@@ -193,25 +167,16 @@ fn two_distinct_omissions_identify_the_notice_only_on_refresh() {
 }
 
 fn tickets<const D: usize>(s: Owners, eligible: Owners) -> Vec<(Plan<D>, u128)> {
-    let m = s.count_ones();
-    let width = D - m as usize;
-    let total = (1..=m).map(u128::from).product::<u128>();
-    let weight = total / u128::from((s & eligible).count_ones());
-    let (mut ungrouped, mut symbol) = (eligible, 0);
-    let mut words = Vec::new();
-    while ungrouped != 0 {
-        let mut group = 0;
-        for _ in 0..width {
-            let bit = ungrouped & ungrouped.wrapping_neg();
-            group |= bit;
-            ungrouped ^= bit;
-        }
-        for j in (0..D).filter(|&j| s & group & (1 << j) != 0) {
-            words.push((plan(s, group, symbol, j), weight));
-        }
-        symbol += 1;
-    }
-    words
+    let m = s.count_ones() as usize;
+    let choices = s & eligible;
+    let weight = (1..=m as u128).product::<u128>() / u128::from(choices.count_ones());
+    (0..D)
+        .filter(|i| choices & (1 << i) != 0)
+        .map(|j| {
+            let (symbol, group) = group_for(eligible, D - m, j);
+            (plan(s, group, symbol as u8, j), weight)
+        })
+        .collect()
 }
 
 fn worst<const D: usize, const H: usize>(
@@ -220,12 +185,7 @@ fn worst<const D: usize, const H: usize>(
 ) -> (u128, u128) {
     cols.iter()
         .filter(|(word, _)| include(word))
-        .map(|(_, weights)| {
-            (
-                *weights.values().max().unwrap(),
-                weights.values().sum::<u128>(),
-            )
-        })
+        .map(|(_, row)| (*row.values().max().unwrap(), row.values().sum::<u128>()))
         .max_by(|&(n, d), &(m, e)| (n * e).cmp(&(m * d)))
         .unwrap()
 }

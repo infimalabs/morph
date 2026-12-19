@@ -1399,13 +1399,12 @@ splits and truncated prefixes with
 
 #### When does drawing a fresh grant plan reveal the notice?
 
-Use the [irrevocable prefix](#how-many-demands-defeat-a-grant-made-before-notice).
-The source knows a fixed notice $S$, uniform among the $N=\binom{d}{m}$
-$m$-sets. It sends a public preview before the issuer assigns the first
-$m$ units; only then does the issuer learn $S$ privately. The observer sees
-the preview and all $d-1$ grants in order, hence the omitted $j\in S$.
-Timing is fixed; coins are private and fresh draws independent given $S$.
-These reports describe possible plans, not new payments.
+For the [irrevocable prefix](#how-many-demands-defeat-a-grant-made-before-notice),
+the sender knows a uniform $m$-set $S$ among $N=\binom{d}{m}$ notices.
+The public preview comes after $\ell$ binding issues (normally zero);
+the issuer learns $S$ privately after $m$. The observer sees the symbol
+and all $d-1$ grants in order, hence the omission $j\in S$. Fresh reports
+are iid plans given $S$, not new payments. Coins are private.
 
 **Without a fixed deadline, balance wins.** Write $h=d-m+1$.
 Partition notices by [identical trace laws](../../examples/session.md#when-does-refreshing-a-label-force-a-deterministic-alternative).
@@ -1434,42 +1433,49 @@ authority needs a new decision.
 [Replay the ordered plans and their exact weights](../../../tests/credit/refresh.rs):
 `cargo test --locked --offline --features experimental-grants --test credit_handbook owner_prefix::refresh`.
 
-**Exactly two fresh reports can beat a deterministic plan.** Let
-\(h=d-m+1\) as above and suppose the preview has \(b\) symbols with
-\(b(d-m)\ge d\). The optimal worst posterior at this horizon is
+**Two fresh reports.** With $b$ symbols, $b(d-m)\ge d$ and $\ell=0$, the optimal cap is
 
 $$
 \frac{1}{\max\bigl(\lfloor N/h\rfloor,\binom{d-2}{m-2}\bigr)}.
 $$
 
-A two-omission word has at most $\binom{d-2}{m-2}$ origins; if no notice
-can use two omissions, the balance lower bound applies. To attain the
-other term, partition owners into groups of at most $d-m$; preview the
-group of a uniform member of $S$, then draw uniformly within its
-intersection with $S$. Each eligible omission has mass $1/m$ and
-determines the full plan, so $r$ distinct omissions leave
-$\binom{d-r}{m-r}$ equally likely origins. For $m=2$ or $m=3$, balance
-wins ($\lfloor d(d-1)/6\rfloor\ge d-2$ for $m=3$). At $(6,4)$, three
-symbols attain $1/6$ instead of $1/5$.
+Two distinct omissions have at most $\binom{d-2}{m-2}$ origins;
+without such a pair, balance is optimal. The uniform group rule on
+all owners gives each eligible omission mass $1/m$ and fixes its trace.
+Thus $r$ distinct omissions leave $\binom{d-r}{m-r}$ equal origins.
+Balance wins at $m=2,3$ (for three, $\lfloor d(d-1)/6\rfloor\ge d-2$).
+At $(6,4)$ three symbols buy $1/6$ instead of $1/5$.
 
-**Two symbols at $(6,4)$ still force $1/5$.** Fix a supported ordered
-prefix per symbol: conditioning rescales the likelihood of each retained
-trace by a factor independent of the notice, leaving its posteriors unchanged.
-Project to omissions, which can only lower the worst posterior. The two
-prefixes leave at most four eligible omissions. With four, each eligible
-pair is forced on the notice including both ineligible owners. Write $w_i$
-for the chance of omitting $i$ on a notice and sort the omission maxima
-$M_i=\max_S w_i(S)$ in descending order. For a forced pair $i<j$,
-$w_i\in[1-M_j,M_i]\subseteq[1-M_i,M_i]$. In the matrix of column maxima of
-$w_iw_j$, each of the first two diagonals and its later pairs in both
-orders contributes at least $M_i^2+4M_i(1-M_i)\ge1$ ($M_i\ge1/2$).
-The last forced pair supplies another unit. With three eligible owners,
-each is forced alone on one notice; fewer than three cannot serve all
-notices. Thus column maxima sum to at least three, on total likelihood
-15; some posterior is at least $1/5$, attained by balance.
-In the [ordered-pair replay](../../../tests/credit/refresh_pair.rs),
-uniform sampling among four eligible owners instead yields $36/109$
-on a mixed word, or $2/15$ when sealed.
+**One binding issue loses $1/6$ even with three symbols.** Condition both
+draws on the same supported pre-preview order, independent of $S$. Project
+to omissions (averaging cannot worsen the cap). They remain iid on each
+notice, with at most five available owners. At $1/6$ each used mixed
+pair must have the same positive probability product on all six eligible notices.
+Mixed pairs form a clique: any two fit one notice, forcing every cross pair.
+With four or more members, replace one of four in a notice by the bound
+owner. The other three probabilities are fixed by their pair products
+($p_i^2=(p_ip_j)(p_ip_k)/(p_jp_k)$), yet must now sum to one.
+
+A clique of two or three forces six or twelve mixed rows respectively.
+Each pure-only owner needs six separate rows on its repeat. Thus at most
+three owners are used, even without mixing. Three are necessary to hit
+every notice; each is then forced alone somewhere, so the three repeat
+columns need mass 18 from 15 rows. The gap is strict: the cap inequalities
+are closed on a finite product of probability simplices.
+
+**Two binding issues force $1/5$, as do two immediate symbols.** In the
+latter case fix a supported issue prefix per symbol: each retained tape
+is rescaled independently of $S$. Either restriction leaves at most four
+omissions. Three force unit diagonals. With four, each pair is forced
+on the notice containing both unavailable owners. Sort maximum row
+probabilities $M_i=\max_S p_i(S)$ decreasingly. On forced pair $i<j$, $p_i$ lies in
+$[1-M_j,M_i]\subseteq[1-M_i,M_i]$. For each of the first two owners the
+diagonal and later pairs in both orders contribute column maxima at least
+$M_i^2+4M_i(1-M_i)\ge1$ since $M_i\ge1/2$; the last pair contributes another unit.
+Hence some posterior reaches $3/15$. Balance attains it by choosing the
+last three owners, always issuing the first two before the preview if
+required. [Uniform draws on four](../../../tests/credit/refresh_pair.rs)
+instead give $36/109$ on a mixed word and $2/15$ sealed.
 
 **A third report can restore balance.** If $L=N/h$ is integral and
 $\binom{d-3}{m-3}\le L$ (zero for $m=2$), the optimum is $1/L$.
@@ -1516,8 +1522,8 @@ $2^{-B}$, strict improvement costs $B=H\log_2(H/a)+\log_2 H+O(1)$.
 The construction allows a dyadic $\delta$ in the stated factor-two
 interval and $\epsilon=a/H+O(H^{-2})$ on the same grid. Conversely,
 project to omissions. A triple has four origins, excluding support of
-size three. Every mixed pair needs nine rows, so two edges cannot share
-an owner (only 16 notices contain it). Pick each pure owner and one
+size three. Every mixed pair needs nine rows, so incident edges cannot
+fit: their eligible notices have union $10+10-4=16$. Pick each pure owner and one
 endpoint per edge with neither pure: this hits every notice, needing at
 least four picks. Each costs nine rows except that an edge with two pure
 endpoints may use 17 for two picks (their repeated columns each need
