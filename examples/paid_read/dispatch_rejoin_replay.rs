@@ -155,74 +155,96 @@ fn support_controls() {
 }
 
 const SECOND: usize = 3;
-const DECIDED: usize = SECOND + 1;
 
 // The first reply identifies the old tape. Both new deadlines remain possible
 // when the ticket is sealed; their express packets carry no deadline signal.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct Fork {
-    pub(super) prefix: [[Tick; 2]; DECIDED],
+    pub(super) trace: Vec<[Tick; 2]>,
     pub(super) ticket: Option<Ticket>,
     pub(super) sealed: i64,
-    pub(super) suffix: [[Tick; 2]; END - DECIDED],
     pub(super) peak: i64,
 }
 
-pub(super) fn overlap(first: Tape, right: bool, advisory: bool, restart: bool) -> [Fork; 2] {
-    let opening = burst(0, first.urgent_b);
-    let mut worlds = [false, true].map(|second_b| {
-        let next = burst(SECOND, second_b).map(|job| Job {
-            id: job.id + opening.len(),
-            ..job
-        });
-        let mut pair = Pair::new(Credit::EVEN);
-        let prefix: [_; DECIDED] = std::array::from_fn(|now| {
-            let arrivals: &[Job] = match now {
-                0 => &opening,
-                SECOND => &next,
-                _ => &[],
-            };
-            // The first unforced tie from EVEN would serve A.
-            pair.step(first, Trial::Side, now, arrivals, |reply| {
-                reply.filter(|&b| !advisory || b)
+pub(super) fn overlap(
+    first: Tape,
+    right: bool,
+    advisory: bool,
+    restart: bool,
+    second: usize,
+    tail: &[bool],
+) -> [Fork; 2] {
+    let end = second + (tail.len() + 1) * SECOND + ACK;
+    let jobs = burst(0, first.urgent_b);
+    let mut opening = Pair::new(Credit::EVEN);
+    let prefix: Vec<_> = (0..second)
+        .map(|now| {
+            opening.step(first, Trial::Side, now, first.releases(now, &jobs), |r| {
+                r.filter(|&b| !advisory || b)
             })
-        });
-        (pair, prefix)
+        })
+        .collect();
+    let worlds = [false, true].map(|b| {
+        let mut pair = opening.clone();
+        let tick = pair.take_turn(second, &release(second, 1, b), None);
+        (pair, tick)
     });
-    let seen = &worlds[0].1;
-    assert!(same_observations(seen, &worlds[1].1));
-    let ticket = if right
-        && !advisory
-        && seen[REPLY_TICK][0].observed.receipts == [Receipt::Probe(Some(false))]
-    {
-        for (pair, _) in &mut worlds {
-            pair.charge(REVIEW);
-        }
+    assert_eq!(worlds[0].1[0].observed, worlds[1].1[0].observed);
+    let first_b = prefix[REPLY_TICK][0].observed.receipts == [Receipt::Probe(Some(true))];
+    let ticket = if right && !advisory && (second > SECOND || !first_b) {
         Some(agree(true, worlds.iter().map(|(pair, _)| pair)).unwrap())
     } else {
         None
     };
-    worlds.map(|(mut pair, prefix)| {
+    worlds.map(|(mut pair, tick)| {
         if ticket.is_some() {
+            pair.charge(REVIEW);
             pair.charge(OVERRIDE);
+        } else if second == SECOND && first_b {
+            assert_eq!(pair.ticket(), Err(Refusal::Outstanding));
         }
         let sealed = pair.excess();
-        let suffix = pair.bridge_finish(ticket, restart);
+        let mut pending = if restart { pair.resume(ticket) } else { ticket };
+        let mut trace = Vec::with_capacity(end);
+        trace.extend_from_slice(&prefix);
+        trace.push(tick);
+        for now in second + 1..end {
+            let offset = now - second;
+            let group = offset / SECOND;
+            let arrivals = (offset.is_multiple_of(SECOND) && group <= tail.len())
+                .then(|| release(now, 1 + group, tail[group - 1]));
+            trace.push(pair.take_turn(
+                now,
+                arrivals.as_ref().map_or(&[], |b| &b[..]),
+                pending.take(),
+            ));
+            if arrivals.is_some() && ticket.is_none() && (!advisory || first_b) {
+                assert_eq!(pair.ticket(), Err(Refusal::Outstanding));
+            }
+        }
+        pair.assert_drained();
         Fork {
-            prefix,
+            trace,
             ticket,
             sealed,
-            suffix,
             peak: pair.peak,
         }
     })
+}
+
+fn release(now: usize, group: usize, tight_b: bool) -> [Job; 3] {
+    let mut jobs = burst(now, tight_b);
+    for (i, job) in jobs.iter_mut().enumerate() {
+        job.id = 3 * group + i;
+    }
+    jobs
 }
 
 pub(super) fn admit(rights: &[bool], advisory: bool, limit: i64) -> (i64, Trial) {
     let mut cap = 0;
     for &right in rights {
         for first in [EARLY_A, EARLY_B] {
-            for fork in overlap(first, right, advisory, true) {
+            for fork in overlap(first, right, advisory, true, SECOND, &[]) {
                 cap = cap.max(fork.peak);
             }
         }
