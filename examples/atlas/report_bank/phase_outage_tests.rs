@@ -2,6 +2,7 @@
 use super::*;
 
 const OPEN: Triple = [XY; 3];
+const UNTOUCHED: u16 = MENU ^ XY;
 const MIDDLE_SOURCE: u16 = 1 << (FAULTS + 1);
 const TWO_AXES: [u8; 3] = [0b011, 0b101, 0b110];
 const ALL_AXES: u8 = 0b111;
@@ -41,20 +42,20 @@ fn separate_pair(bad: [u16; 8], set: u8, unused: u16) -> Triple {
     order
 }
 
-fn second(opening: Triple) -> Triple {
+fn second(opening: Triple, supplier: u16) -> Triple {
     let bad = conflicts(OPEN, opening);
     let set = viable(bad);
     if !opposite_products(set) {
         return [0; 3];
     }
     let axes = match set.count_ones() {
-        2 => return separate_pair(bad, set, MENU ^ XY),
+        2 => return separate_pair(bad, set, UNTOUCHED),
         3 => distinguishing_axes(set),
         4 => TWO_AXES[0],
         5 => ALL_AXES,
         _ => unreachable!("five complete replies have at most five distinct words"),
     };
-    observed(axes, [MIDDLE_SOURCE; 3])
+    observed(axes, [supplier; 3])
 }
 
 fn after_outage(prior: Triple, prefix: Triple, rights: u16) -> Triple {
@@ -70,35 +71,67 @@ fn after_outage(prior: Triple, prefix: Triple, rights: u16) -> Triple {
     observed(distinguishing_axes(set), [keep(unused, 1); 3])
 }
 
-fn joined(left: Triple, right: Triple) -> Triple {
-    std::array::from_fn(|i| left[i] | right[i])
+fn hinted_site(revoked: u16) -> u16 {
+    let doomed = revoked & UNTOUCHED;
+    if doomed.count_ones() == 2 {
+        keep(doomed & source_mask(MENU.count_ones() - 1), 1)
+    } else {
+        MIDDLE_SOURCE
+    }
 }
 
 #[test]
 fn phase_purchase_outage_covers_every_reply_and_supplier_loss() {
-    let mut worst = 0;
-    for opening in replies(OPEN) {
-        let middle = second(opening);
-        let prior = joined(OPEN, middle);
-        assert!(middle.into_iter().all(|mask| mask & XY == 0));
-        for reply in replies(middle) {
-            let prefix = joined(opening, reply);
-            let bad = conflicts(prior, prefix);
-            if viable(bad) == 0 {
-                continue;
-            }
-            for revoked in (0..9).map(|source| 1 << source).chain([0]) {
-                let rights = MENU ^ revoked;
+    let mut worst = [0; 3];
+    for revoked in subsets(MENU).filter(|m| m.count_ones() <= 2) {
+        let losses = revoked.count_ones() as usize;
+        let rights = MENU ^ revoked;
+        for opening in replies(OPEN) {
+            let middle = second(opening, hinted_site(revoked));
+            let prior = joined(OPEN, middle);
+            assert!(middle.into_iter().all(|mask| mask & XY == 0));
+            for reply in replies(middle) {
+                let prefix = joined(opening, reply);
+                let bad = conflicts(prior, prefix);
+                if viable(bad) == 0 {
+                    continue;
+                }
                 let last = after_outage(prior, prefix, rights);
                 let legal = excluding(rights, prior);
-                assert!((0..3).all(|i| last[i] & !legal[i] == 0));
+                assert_eq!(joined(last, legal), legal);
                 assert!(count(last) <= 2);
                 assert!(separates_all(bad, last), "{prefix:?} {revoked:#x} {last:?}");
-                worst = worst.max(count(prior) + count(last));
+                worst[losses] = worst[losses].max(count(prior) + count(last));
             }
         }
     }
-    assert_eq!(worst, SEQUENTIAL);
+    assert_eq!(worst, [SEQUENTIAL; 3]);
+}
+
+#[test]
+fn phase_purchase_outage_hint_needs_three_values_at_the_complete_opening() {
+    let opening = complete_opening([0, 0, 0, 1, 2]);
+    for revoked in subsets(UNTOUCHED).filter(|m| m.count_ones() == 2) {
+        let mut served = false;
+        for middle in replies([UNTOUCHED; 3]).filter(|&order| count(order) <= 4) {
+            let prior = joined(OPEN, middle);
+            let legal = excluding(MENU ^ revoked, prior);
+            let fits = [1_u8, 2].into_iter().all(|word| {
+                // Agree with the singleton on its axis throughout order two.
+                let bad = conflicts(prior, joined(opening, observed(word, middle)));
+                let (fresh, need) = demand(bad[0], bad[usize::from(word)], FAULTS);
+                count(middle) + need <= 4
+                    && (legal[word.trailing_zeros() as usize] & fresh).count_ones() >= need
+            });
+            if fits {
+                // Two fixed x suppliers cannot hit every pair of four.
+                assert_eq!(middle.map(u16::count_ones), [1, 1, 0]);
+                assert_eq!(middle[0] & revoked, middle[0]);
+                served = true;
+            }
+        }
+        assert!(served);
+    }
 }
 
 #[test]
@@ -115,6 +148,15 @@ fn phase_purchase_outage_can_exhaust_the_old_antipodal_prefix() {
     let every_legal = excluding(MENU ^ unused, prior);
     assert!(!separates_all(bad, every_legal));
     assert!(!literal_suffices(FAULTS, prior, prefix, every_legal));
+}
+
+#[test]
+fn phase_purchase_outage_early_expiry_cannot_replace_an_early_hint() {
+    let opening = complete_opening([0, 0, 0, 1, 1]);
+    let legal = excluding(MENU ^ keep(UNTOUCHED, 2), OPEN);
+    let middle = second(opening, MIDDLE_SOURCE);
+    assert!(literal_suffices(FAULTS, OPEN, opening, middle));
+    assert!(!literal_suffices(FAULTS, OPEN, opening, legal));
 }
 
 #[test]
@@ -148,14 +190,25 @@ fn phase_purchase_outage_last_order_matches_literal_fault_tapes() {
         ([0, 0, 1, 5, 2], 1),
     ] {
         let opening = complete_opening(votes);
-        let follow = second(opening);
-        assert_eq!(count(follow), 2);
-        let prior = joined(OPEN, follow);
-        let prefix = joined(opening, observed(middle_word, follow));
-        let revoked = MIDDLE_SOURCE << 1;
-        let last = after_outage(prior, prefix, MENU ^ revoked);
-        assert_eq!(count(last), 2);
-        assert!(literal_suffices(FAULTS, prior, prefix, last));
+        let later = MIDDLE_SOURCE << 1;
+        let twice = later | (later << 1);
+        for lost in [0, later, twice] {
+            let middle = second(opening, hinted_site(lost));
+            assert_eq!(count(middle), 2);
+            let orders = joined(OPEN, middle);
+            let answers = joined(opening, observed(middle_word, middle));
+            let last = after_outage(orders, answers, MENU ^ lost);
+            assert_eq!(count(last), 2);
+            assert!(literal_suffices(FAULTS, orders, answers, last));
+        }
+        let middle = second(opening, MIDDLE_SOURCE);
+        let prior = joined(OPEN, middle);
+        let prefix = joined(opening, observed(middle_word, middle));
+        if votes == [0, 0, 0, 1, 2] {
+            let legal = excluding(MENU ^ twice, prior);
+            assert!(!literal_suffices(FAULTS, prior, prefix, legal));
+        }
+        let last = after_outage(prior, prefix, MENU ^ later);
         let axis = last.iter().position(|&row| row != 0).unwrap();
         let mut short = [0; 3];
         short[axis] = keep(last[axis], 1);
@@ -167,7 +220,7 @@ fn phase_purchase_outage_last_order_matches_literal_fault_tapes() {
 fn phase_purchase_outage_cannot_spend_the_drain_turn() {
     let mut run = Run::default();
     record(&mut run, OPEN, complete_opening([0, 0, 0, 1, 2]), ISSUE);
-    let follow = second(reply_by(&run, ISSUE + 1));
+    let follow = second(reply_by(&run, ISSUE + 1), MIDDLE_SOURCE);
     record(&mut run, follow, observed(1, follow), ISSUE + 1);
     let revoked = MIDDLE_SOURCE << 1;
     let last = after_outage(

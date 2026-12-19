@@ -19,6 +19,10 @@ fn conflicts(first: Triple, prefix: Triple) -> [u16; 8] {
     std::array::from_fn(|i| forced_bad(first, prefix, i as u8))
 }
 
+fn joined(left: Triple, right: Triple) -> Triple {
+    std::array::from_fn(|i| left[i] | right[i])
+}
+
 // Enumerate every legal per-axis order. Ignoring the four antipodal
 // pairs relaxes the lower bound; check them separately for sufficiency.
 fn single_flips(first: Triple, bad: [u16; 8]) -> Triple {
@@ -41,13 +45,13 @@ fn optimum(t: u32) -> u32 {
 }
 
 // Sorted counts x >= y >= z. Every witness is a legal corruption of 000.
-fn witness(first @ [_, y, z]: Triple, t: u32) -> Triple {
+fn witness(first @ [_, y, z]: Triple, t: u32, bound: u32) -> Triple {
     let n = first.map(u16::count_ones);
     let full = 2 * t + 1;
     if n[1] <= t || n[2] == full {
         return [0; 3];
     }
-    if n[0] + n[1] + full >= optimum(t) {
+    if n[0] + n[1] + full >= bound {
         return [0, 0, keep(z, n[2].saturating_sub(t))];
     }
     let b = n[1] - t;
@@ -75,20 +79,31 @@ fn openings(mut first: Triple, source: u32, start: u8, t: u32) -> usize {
     if source == 2 * t + 1 {
         if count(first) < optimum(t) {
             first.sort_by_key(|row| std::cmp::Reverse(row.count_ones()));
-            let reply = witness(first, t);
-            assert_eq!(
-                std::array::from_fn::<_, 3, _>(|i| reply[i] & !first[i]),
-                [0; 3]
-            );
-            let bad = conflicts(first, reply);
-            assert!(bad[0].count_ones() <= t);
-            let required = (0..3)
-                .map(|i| demand(bad[0], bad[1 << i], t).1)
-                .sum::<u32>();
-            assert!(count(first) + required >= optimum(t), "{first:?} {reply:?}");
-            if t == FAULTS {
-                let last = single_flips(first, bad);
-                assert!(count(first) + count(last) > SEQUENTIAL);
+            for losses in 0..=t + 1 {
+                let bound = if losses == 0 {
+                    optimum(t)
+                } else {
+                    optimum(t).min(4 * t + 2 + losses)
+                };
+                if count(first) >= bound {
+                    continue;
+                }
+                let reply = witness(first, t, bound);
+                assert_eq!(joined(first, reply), first);
+                let bad = conflicts(first, reply);
+                assert!(bad[0].count_ones() <= t);
+                let required = [1, 2, 4]
+                    .into_iter()
+                    .filter(|&i| losses == 0 || (bad[0] & bad[i]).count_ones() < losses)
+                    .map(|i| demand(bad[0], bad[i], t).1)
+                    .sum::<u32>();
+                assert!(
+                    count(first) + required >= bound,
+                    "{first:?} {reply:?} {losses}"
+                );
+                if t == FAULTS && losses == 0 {
+                    assert!(count(first) + count(single_flips(first, bad)) > SEQUENTIAL);
+                }
             }
         }
         return 1;
