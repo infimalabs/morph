@@ -615,6 +615,54 @@ checks arbitrary partitions and literal Boolean read policies on small
 cubes, then uses the clock's actual modulo-four transitions.
 Run `cargo test --locked --offline -p morph --lib parity_record`.
 
+### How much must a checkpoint keep when a selector changes the request?
+
+**Store what the selected branch can ask for, not everything any branch
+could ask for.** An opening consists of a binary selector \(s\) and an
+independent uniform payload \(v\in\mathbb F_2^d\), with all pairs possible.
+The sender knows both when it writes the public checkpoint label.
+The receiver reads \(s\) publicly before the request; it has no useful
+read afterward. Count the selector observation separately. Requests
+are chosen from the visible menu, not as private signals about \(v\).
+
+Let \(U_s\) be the span of the request rows at \(s\). Within a fixed
+selector each label must fix every row in \(U_s\), since the receiver
+must be ready for any one of them. There are \(2^{\dim U_s}\) distinct
+vectors of answers. Encoding the evaluations of a branch basis, padded
+to the largest width, attains \(\max_s\dim U_s\) bits and leaves
+\(2^{d-\dim U_s}\) possible payloads after selector and answer. A single
+affine map on \((s,v)\) instead has the **same** payload row span at every
+selector. It needs \(\dim(\sum_s U_s)\) bits: the kernel must annihilate
+each branch's request rows, and evaluating a basis of their sum suffices.
+
+**Three exact alphabet sizes.** For \(n=2^a\) selectors and \(n\)
+independent \(w\)-bit blocks (\(w\ge1\)), permit the selected block alone.
+Arbitrary label cells need \(2^w\) labels; one affine map needs \(2^{nw}\).
+Between them, partitions into possibly nonparallel **affine cells** need
+exactly \(n2^w\). If a cell meets \(p\) selectors, the directions of all
+its fixed-selector slices are the same. They must keep each of the \(p\)
+selected blocks constant, so the cell has at most \(p\,2^{w(n-p)}\)
+points, no more than \(2^{w(n-1)}\) since \(p\le 2^{p-1}\). Divide the
+full opening count by that bound. Publishing the selector and selected
+block together attains it with affine cells. Both this partition and
+the selected-block-only code keep \(2^{w(n-1)}\) openings after the
+selector and exact answer. A single affine map that succeeds leaves one.
+
+**Eight-opening control.** Read \(x\), then answer \(y\) if \(x=0\)
+or \(z\) if \(x=1\). Storing only the selected bit retains two
+openings per transcript; four affine lines do too. If \(x=1\) instead
+permits a late \(y+z\) probe, a single affine label \(y\) suffices for
+exactness. It cannot preserve two openings: at \(x=0\) the one-bit
+affine label must determine \(y\), so on \(x=1\) that label and the
+answer \(z\) fix both bits even if the probe reply is private. If both
+requests become legal at either \(x\) and no late probes are allowed,
+every label must fix both \(y,z\) within each selector. The failure is
+loss of the **request restriction**, not a change to the probe menu.
+
+The [literal partition and read-policy replay](../../../src/polynomial/parity_record_tests.rs)
+checks the three alphabet sizes and which transcripts retain two openings:
+`cargo test --locked --offline -p morph --lib parity_record_selector`.
+
 ### Which commands can run on a partial repair?
 
 **At Q, an opening \(x\) and one sealed parity bit for \(y\) can
