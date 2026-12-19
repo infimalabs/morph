@@ -1,12 +1,9 @@
 //! Ordered cuts with site-specific fees. Removing a row never moves a site.
 
-use std::ops::RangeInclusive;
+use super::ordered_trip::{Row, Site};
 
 #[path = "probe_price_levels.rs"]
 mod probe_price_levels;
-
-type Row = (i32, RangeInclusive<i32>);
-type Site = (i32, u32);
 
 fn catalogue(n: i32) -> (Vec<Row>, Vec<Site>) {
     let mut rows = vec![(0, -1..=-1)];

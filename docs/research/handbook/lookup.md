@@ -10,70 +10,69 @@ The command times seven warm batches per method and reports build cost and measu
 
 ## How many histories rule out every search?
 
-**At most $2^{q+1}$, and sometimes that many are necessary.** The
-operator need not identify the key. Each possible history has a fixed
-key $x$ and a nonempty closed interval of acceptable final positions.
-One policy must reach an acceptable position for each history, using
-only the replies to at most $q$ truthful comparisons of the form $x<g$.
-Histories with equal keys always travel together.
+**At most $2^{q+1}$ with a common probe toll and terminal motion on a
+line**, and sometimes every one is necessary. Each history has a key
+$x$ and an acceptable action interval. One policy must serve them all
+within budget $B$, using at most $q$ truthful probes $x<g$. Equal keys
+always answer together, but their actions can differ. A failure witness
+rules out *every* policy on its subset, with sites and prices unchanged.
 
-Start at $a$ on a line. Pay distance travelled, including the last trip
-to the chosen position, and a common nonnegative toll $c$ per question.
-Meet the same budget $B$ on every branch. The finite set of allowed
-sites $g$ stays fixed even when testing a subset of histories. Passing
-a site has no effect. A failure witness is a subset on which **no**
-such policy succeeds, not just the histories missed by one search.
+**Which first sites share a witness?** At head $a$ write
+$c(g)=|a-g|+\operatorname{fee}(g)$. Scan the affordable sites in ordered
+chains on which $c(g)+g$ is nondecreasing and $c(g)-g$ nonincreasing.
+Equal fees always give a chain; if probe travel is free, use equal
+fees without the distance test. Recompute from the new head at each
+reply, keeping the entire menu and its original tariffs.
 
-**Free comparisons.** With all cuts between distinct keys available and
-no cost constraint, a leaf serves a contiguous block whose intervals
-intersect. Take the longest such prefix of whole key groups, then repeat.
-This minimizes the number of blocks: deleting the first greedy prefix
-from any partition leaves at most all but its first block. An impossible
-single key has two disjoint intervals. Otherwise, up to $k=2^q$ blocks
-fit by balanced search on their boundaries. If more are needed, each of
-the first $k$ failed extensions gives two disjoint intervals forcing a
-cut between their keys. Those $k$ ranges of cuts are disjoint, so these
-at most $2k$ histories still require too many leaves.
+A failed left child at $g$ supplies a witness all of whose keys are
+below $g$. It still goes left at each later chain site $h$. If there
+were a winning continuation there, skip its forced probes and go
+directly from $g$ to its first informative site $u\le g$. The bill
+through arrival there satisfies $c(g)+g-u\le c(h)+h-u$; the fee at
+$u$ and the rest of the policy are unchanged. Skipping cannot add
+reads or fees. Thus the left witness excludes the later tail. A failed
+right child at $h$ excludes the earlier tail by $c(h)-h\le c(g)-g$.
+With free probe travel the shortcut uses only the equal first fee.
 
-**Travel.** With no reads, intersect the action intervals and
-$[a-B,a+B]$. Failure needs at most two histories: the greatest lower
-end exceeds the least upper end. If a single history is out of reach,
-no detour helps. Otherwise a failed immediate action gives a disjoint
-pair. For $q>0$, keep only first sites satisfying, for every interval $I$,
+**Terminal motion.** At any head intersect the action intervals with
+the reachable interval. A single unreachable row rules out even a
+detour; otherwise a failed direct action has a disjoint extreme pair.
+For a first site $g$, intersect each row with
+$[g-(B-c(g)),g+(B-c(g))]$. The greatest lower and least upper action
+ends give the entire individual reachability filter. The two ends of
+the reachable interval move monotonically along a chain, so surviving
+sites are consecutive within it. On any surviving site a failed child
+cannot have a common action: if it did, its intersection would meet
+the reachable interval, since each row does. The same holds for its
+retained witness. A winning continuation must therefore split that
+witness, justifying the shortcut even with a paid final leg.
 
-$$|a-g|+c+\operatorname{dist}(g,I)\le B.$$
+**Free terminal actions.** Stop whenever a common action exists. Any
+failed child witness has no common action and must split. On the last
+probe all affordable sites form one group, regardless of fees: a
+failing reply contains a leaf obstruction, which still gives that
+reply at every site in its tail and cannot be split again.
 
-Each constraint cuts out an interval by convexity. The histories with
-greatest lower and least upper ends already impose the whole filter.
-Those two alone suffice if no site remains and immediate action fails.
+**Pack the tails.** Try the left child first. Two wins give a policy.
+At the first left failure keep its witness and the preceding right
+failure; if there is no left failure, keep the last right failure.
+With terminal motion, use the extreme pair for a missing tail (or
+when the filter removes the whole chain). With two retained tails,
+no filtered site lies between their endpoints. With at most $r$
+chains this multiplies the child bound by at most $2r$ and still
+rules out stopping. Sites too expensive to visit stay unaffordable
+after deleting rows. At depth zero or with no affordable sites,
+keep only a direct-action obstruction.
 
-At a retained site $g$, suppose the left branch fails. Take its
-inductive witness of at most $2^q$ histories using the budget left
-there. Each interval meets the range immediately reachable from $g$.
-Thus two intervals in the witness must be disjoint, or all would share
-a reachable position. This also rules out acting without a probe.
-
-That witness defeats **every** first site $h\ge g$. All its keys still
-go left. A winning continuation from $h$ would have to split them.
-Skip the initial probes with forced replies and go directly from $g$
-to the first informative site $u$, necessarily $u\le g$. The shortcut
-costs no more:
-
-$$|a-g|+g-u\le |a-h|+h-u.$$
-
-Replay the remaining policy from $u$, including the final trip. This
-would win from $g$, a contradiction. Right failures likewise exclude
-every smaller first site.
-
-Scan retained sites in order, trying the left branch first. Two wins
-give a policy. At the first left failure combine its witness with the
-preceding right failure. No discarded site lies between those sites.
-If there is no predecessor, or every site fails right, use the extreme
-pair from the filter for the missing side. Each side costs at most
-$2^q$ histories. The argument uses the filter: from 3 with toll 1 and
-budget 3, keys 0 and 3 requiring positions 3 and 2 can be served via
-site 2. Site 1 asks the same question on these keys but leaves no time
-to return to 3.
+For a line with a common toll there is one chain per turn and the
+leaf bound is two, giving $2^{q+1}$. From 3 with toll 1 and budget 3,
+keys 0 and 3 needing positions 3 and 2 can be served via site 2.
+Site 1 induces the same split but leaves too little time to return
+to 3. Without travel and with all cuts available, take longest
+compatible prefixes of whole key groups. These minimize the number
+of leaves: deleting the first greedy prefix leaves at most all but
+the first block of any partition. Balance their boundaries if at
+most $2^q$ leaves suffice; an incompatible key tie cannot be split.
 
 **Sharpness.** Give successive distinct keys the pairs of intervals
 $[i-1,i],[i+1,i+2]$ for $i=1,\ldots,k$, with all separating cuts and
@@ -91,41 +90,13 @@ independently on each failed subset. Run
 
 ### When do safe terminal actions need more than pairs?
 
-**With $q$ truthful ordered probes and convex legal actions in
-$\mathbb{R}^m$, failure can require $(m+1)2^q$ histories.** That is also
-an upper bound. Every final branch needs one action in the intersection
-of its histories' sets. Helly's theorem bounds a witness to an empty
-intersection by $m+1$ histories. A complex correction with its conjugate
-forced has two real coordinates, so triples, not pairs, are the general
-bound for one branch. These are continuous actions, not a lattice or a
-nonconvex menu.
-
-With freely chosen cuts, take longest compatible prefixes. If the next
-history makes an intersection empty, at most $m+1$ histories certify
-the need for a cut in their rank span. Those spans are disjoint across
-failed extensions. A policy of depth $q$ has at most $2^q$ terminal
-blocks, and any partition into that many consecutive compatible blocks
-can be implemented by a balanced tree of cuts. If even the greedy
-partition needs more, keep the first $2^q$ certified spans. This
-argument starts with nonempty action sets; an empty set alone witnesses
-failure.
-
-The bound also holds with sparse fixed sites, common line travel and a
-constant nonnegative probe toll, **without terminal travel**. Stop if
-one action works. Otherwise apply the leaf bound at depth zero or if
-there are no affordable first sites. At greater depth scan affordable
-first sites in order using the same left-then-right test as above. A
-failed left child at $g$ supplies at most $(m+1)2^{q-1}$ histories.
-They all still go left at any later first site $h$, and no direct
-action works on them. A winning continuation there would therefore
-have a first informative cut $u\le g$. Prune the forced replies before
-$u$ and shortcut to it from $g$. The inequality above bounds travel,
-and pruning never increases the toll or read count. Thus the child
-witness excludes every later first site. Right witnesses exclude the
-opposite tail. The two adjacent failed tails cover the affordable
-sites; if one failure is at an end, one tail suffices. A subset
-cannot make an unaffordable first site cheaper. No reachable terminal
-region has been added to the convex intersection in this argument.
+**With free convex terminal actions in $\mathbb R^m$, the sharp bound
+is $(m+1)2^q$.** Helly's theorem gives a leaf obstruction of at most
+$m+1$, including for sparse fixed sites with common line travel and a
+constant toll. The tails proof uses that whole obstruction, not an
+incompatible pair. A complex correction with its conjugate forced
+has two real coordinates, so triples can be necessary. This uses
+continuous convex actions, not a lattice or a charged final trip.
 
 **Sharpness in every dimension.** For $k=2^q$, order $k$ blocks of
 $m+1$ halfspaces in coordinates $(x,y)$, where $y$ has $m-1$ entries.
@@ -333,54 +304,25 @@ tries every first cut, independent continuations and immediate action:
 
 ### What if only a few probe prices occur?
 
-**With $q\ge1$ truthful probes and $r\ge1$ distinct site prices, any
-failure on a line has a witness of at most $4(2r)^{q-1}$ histories.**
-Keep the original cut sites, prices, line start and budget when removing
-histories. Charge the distance moved and the posted fee; a common
-terminal action may be taken immediately at no travel cost. Each
-history permits an interval of actions. This is a sufficient bound,
-not a sharp exponent. With no affordable first site, two incompatible
-histories witness failure.
+**For interval actions with no terminal charge, $r$ fee tiers suffice
+for a bound of $4(2r)^{q-1}$ when $q\ge1$.** The last read uses one
+group and a pair per tail. Earlier turns need at most $r$ chains
+each; with no affordable site, an incompatible pair suffices. With
+other free actions replace the leaf pair by their actual obstruction
+bound (for convex sets, $m+1$). With terminal motion the last read
+still needs the reachability filter and its ordinary chain count.
 
-With one read, each pair with disjoint action intervals forces a cut
-strictly after the earlier rank and at or before the later one. Those
-cut constraints suffice: each resulting side has pairwise intersecting
-intervals, hence a common action. The latest lower bound and earliest
-upper bound are certified by two pairs. If no affordable site meets both
-bounds, retain those pairs. If there are no disjoint intervals, act
-without a read.
-
-With more reads, group the affordable first sites by fee, in physical
-order within each group. Fix two sites $g_1<g_2$ of the same fee. If
-the left reply at $g_2$ has a winning continuation, restrict its
-policy to the smaller support left of $g_1$. Omit forced tests before
-the first still-informative cut $u$: both replies there are possible
-only for $u<g_1$. If none remains, act immediately. The shortcut costs
-no more in travel: from the starting head $a$,
-$|a-g_1|+g_1-u\le |a-g_2|+g_2-u$, and omitted tests had nonnegative
-fees. The rest of the policy uses its original sites. Thus a losing
-left reply at a site certifies the entire later tail of its price
-group, even if the witness removes other histories. A losing right
-reply certifies the earlier tail by the mirror argument.
-
-In a losing group, find the first site with a losing left reply. Keep
-a recursive witness for that reply and for the losing right reply at
-the previous site, when present. If every left reply wins, keep just
-the losing right reply at the last site. These at most two witnesses
-cover the group, even when other-priced sites fall between them.
-Recursive policies still have the entire original site menu, not just
-the parent's fee group. The calls decrease the remaining read count;
-their union has at most $2r$ times the previous bound and still
-rules out immediate action, since each child witness retains an
-incompatible pair. This gives the stated bound from the one-read
-case.
-
-Linear growth in $r$ really is needed at depth two: the preceding
-minimal failure has $n$ price levels and requires all $2n+2$ histories.
-Grouping unlike prices is not sound: in the deletion of $L_1$ the
-same right reply is feasible after $g_1$ but not after $g_2$ at
-budget $n$. Setting the two sites to equal prices is a different
-problem; with all prices one and no travel, two tests suffice.
+The effective chain count can be smaller than $r$. From 0 post
+sites $g=1,\ldots,9$ at fee $10-g$, so every first site costs 10:
+at depth two the bound is eight rather than 72. Ten distinct
+singleton actions fail, and the replay checks the smaller subset
+against every legal policy. But from 0
+with sites $(1,0),(2,1),(4,1)$ (position, fee), keys $0,3,4$ with
+distinct required actions cost five via 1 and six via 2. The right
+reply is identical; moving its failure at site 2 to site 1 would
+be wrong, precisely because $c(g)-g$ increases. With free probe
+travel the arbitrary-price deletion family above needs all $2n+2$
+histories at depth two with $n$ fees.
 
 The [replay](../../../tests/research_witnesses/probe_price_levels.rs)
 compares extracted witnesses and winning decisions against the
