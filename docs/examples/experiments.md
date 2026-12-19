@@ -134,25 +134,25 @@ gain intersection with an independent exact feasibility check.
 ### Which load evidence should travel to the diversion belt?
 
 Run `cargo run --locked --offline --example scale_tote -- --belt`.
-The scale seals signed tote, zero and span count bands under one exposure.
-Only at handoff does the belt learn the open lane and its mass limit.
-Two old approvals (masses 1 and 2 under nominal limit 2) require opposite
-decisions when the open lane accepts only mass 1. The upper endpoint answers
-whether **every** compatible mass clears any upper limit; the lower endpoint
-answers whether **none** do. Equality clears, empty support is inconsistent,
-and a straddle means hold. Extrema do not recover the counts or even a
-private SKU set: `{1, 3}` and `{1, 2, 3}` have the same extrema.
+The scale seals zero, span and tote bands before it knows the lane.
+At limit 2, masses 1 and 2 both pass; at limit 1 only the first does.
+A nominal pass leaves 0–2 possible, overload 3–4 and a straddle 0–4.
+All three clear limit 4. Empty means inconsistent, not light.
 
-The receiver gets a stamped verdict (4 bytes), extrema (5), or signed
-bands plus SKU mask and gain promise (18). Direct transfer grants access
-to the original readings, not to the hidden mass, a new tare, or the
-hidden velocity. The carriage issues a stroke only when every endpoint
-consistent with its position and motion contract reaches the named lane.
-The fixture uses a four-byte-per-tick link, handoff at tick 2, and a
-one-tick stroke to settlement. Replies at the last command tick are
-eligible; those one tick later are billed but cannot release the tote.
-Wrong stamps and duplicate replies cannot issue a stroke. A restart
-reopens the stamped mailbox at handoff without taking a new reading.
+**Sixteen answers suffice and are necessary** for all limits on 0–4.
+For nonempty support, the first limit not overloaded is the minimum;
+the first safe limit is the maximum. Otherwise hold. All pairs occur:
+use gain 1, radius 4 and just the endpoints as SKUs, weighing the lower one.
+With gain fixed at 1, a bias of 16 gives empty. No threshold separates
+`{1, 3}` from `{1, 2, 3}`.
+
+After epoch, tote and kind, `Packed` sends one byte (empty, then pairs
+in lexicographic order). Like `Verdict` it takes one four-byte tick.
+`Bounds` uses five; `Direct` sends signed bands, SKU mask and gain range
+in 18. None buys another reading. A restart reopens the stamped mailbox
+at tick 2. Wrong stamps and duplicates cannot trigger another stroke.
+Release by the deadline only if both possible motions land in the lane;
+the stroke settles one tick later. Late replies still cost money.
 
 Use `--belt FILE` or `--belt -` for replay input. Start with `gain MIN MAX`;
 then give one independent tote per row:
@@ -170,8 +170,8 @@ tote band. Lanes are `left`, `straight` or `right`; velocity is `-2` or
 (wrong exposure). The model bills three shared ADC reads, one per
 transmitted byte, one per waiting and post-settlement tail tick,
 stroke and switch charges, and hold or wrong-action loss separately.
-At the unchanged limit the verdict buys the same safe action as the
-larger record for less. These are fixture prices, not device timings.
+At the unchanged limit `Packed` ties `Verdict` and saves one byte over
+`Bounds`. These are fixture prices, not device timings.
 
 `cargo test --locked --offline --example scale_tote belt` compares the
 receiver against literal masses and carriage endpoints.

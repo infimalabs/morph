@@ -10,6 +10,7 @@ pub(super) const CHECKS: &[Check] = &[
          gain 1 4\n\
          7 1 1 2 -3 0 0 31 1 right 8 -2 5 3 single restart\n\
          7 2 1 2 -3 0 0 31 1 right 8 -2 5 4 single restart\n\
+         7 3 1 2 -3 0 0 31 1 right 8 -2 5 5 single restart\n\
          BELT\n\
          cargo run --locked --offline --features experimental --example paid_read -- --guarded-dispatch",
         &[
@@ -37,6 +38,14 @@ pub(super) const CHECKS: &[Check] = &[
             (
                 "Bounds: Hold",
                 &["Bounds: Hold load=Unknown issue=5 receipts=[Some((6, Late))"],
+            ),
+            (
+                "Packed: Release(4) load=Safe issue=5",
+                &["Packed: Release(4) load=Safe issue=5"],
+            ),
+            (
+                "Packed: Hold",
+                &["Packed: Hold load=Unknown issue=5 receipts=[Some((6, Late))"],
             ),
             (
                 "Never (prefix cap)",

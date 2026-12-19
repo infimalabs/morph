@@ -14,8 +14,12 @@ fn belt_same_approval_opposite_changed_routes_and_unchanged_price() {
     let [light, heavy, same] = cases.as_slice() else {
         panic!("three cases")
     };
-    let nominal = |case: &Case| Policy::Verdict.encode([7, 0], case.capture);
-    assert_eq!(nominal(light), nominal(heavy));
+    let mut a = [0; wire::RAW_BYTES];
+    let mut b = a;
+    assert_eq!(
+        Policy::Verdict.encode([7, 0], light.capture, &mut a),
+        Policy::Verdict.encode([7, 0], heavy.capture, &mut b)
+    );
     for case in [light, heavy] {
         assert_eq!(replay(case, Policy::Verdict).decision.action, Action::Hold);
         let expected = if case.mass <= case.lane.limit {
@@ -23,7 +27,7 @@ fn belt_same_approval_opposite_changed_routes_and_unchanged_price() {
         } else {
             Action::Reject
         };
-        for policy in [Policy::Bounds, Policy::Direct] {
+        for policy in [Policy::Bounds, Policy::Packed, Policy::Direct] {
             let out = replay(case, policy);
             assert_eq!(out.decision.action, expected);
             assert_eq!(out.charge.loss, 0);
@@ -34,6 +38,9 @@ fn belt_same_approval_opposite_changed_routes_and_unchanged_price() {
     }
     let quiet = replay(same, Policy::Verdict);
     let bounds = replay(same, Policy::Bounds);
+    let packed = replay(same, Policy::Packed);
+    assert_eq!(packed.decision, quiet.decision);
+    assert_eq!(packed.charge.total(), quiet.charge.total());
     assert!(quiet.charge.total() < replay(same, Policy::Hold).charge.total());
     assert!(quiet.charge.total() < replay(same, Policy::Direct).charge.total());
     assert_eq!(quiet.decision, bounds.decision);
@@ -60,10 +67,9 @@ fn belt_extrema_match_literal_masses_for_every_limit_but_lose_membership() {
                         allowed & (1 << m) != 0 && (lo..=hi).contains(&(2 * i16::from(m) - 3))
                     })
                     .collect();
-                let bounds = Policy::Bounds.encode([7, 1], capture);
-                let raw = Policy::Direct.encode([7, 1], capture);
-                let a = wire::decode(&bounds[2..]).unwrap();
-                let b = wire::decode(&raw[2..]).unwrap();
+                let mut buf = [0; wire::RAW_BYTES];
+                let records = [Policy::Bounds, Policy::Packed, Policy::Direct]
+                    .map(|p| wire::decode(&p.encode([7, 1], capture, &mut buf)[2..]).unwrap());
                 for limit in 0..=MASS_MAX {
                     let pick = if members.is_empty() {
                         Load::Empty
@@ -74,25 +80,52 @@ fn belt_extrema_match_literal_masses_for_every_limit_but_lose_membership() {
                     } else {
                         Load::Unknown
                     };
-                    assert_eq!(a.query(NOMINAL, limit), pick);
-                    assert_eq!(b.query(NOMINAL, limit), pick);
+                    assert!(records.iter().all(|record| record.query(limit) == pick));
                 }
             }
         }
     }
-    let mut capture = Capture {
-        gain: [1, 4],
-        skus: 0b1110,
-        bands: [[-3, -3], [5, 5], [-1, 3]],
-    };
-    let span = capture.extrema();
-    assert_eq!(span, Some([1, 3]));
-    assert_ne!(capture.masses().unwrap() & (1 << 2), 0);
-    capture.skus = 0b1010;
-    assert_eq!(capture.extrema(), span);
-    assert_eq!(capture.masses().unwrap() & (1 << 2), 0);
+    // Every SKU can fit at radius four. Different holes must share a code.
+    let mut buf = [0; wire::RAW_BYTES];
+    let mut answers = std::collections::BTreeMap::new();
+    for mask in 0u8..=31 {
+        let mass = mask.max(1).trailing_zeros();
+        let bias = if mask == 0 { 16 } else { 0 };
+        let cases = rows(&format!(
+            "7 1 {mass} 1 0 4 {bias} {} 4 right 8 -2 5 0 single keep",
+            mask.max(1)
+        ));
+        let case = &cases[0];
+        assert_eq!(case.capture.masses(), Some(mask));
+        let packed = Policy::Packed.encode([7, 0], case.capture, &mut buf);
+        let record = wire::decode(&packed[2..]).unwrap();
+        let profile = [0, 1, 2, 3, 4].map(|limit| record.query(limit) as u8);
+        assert_eq!(*answers.entry(profile).or_insert(packed[3]), packed[3]);
+        let at_top = replay(case, Policy::Verdict).decision.load;
+        assert_eq!(at_top, if mask == 0 { Load::Empty } else { Load::Safe });
+    }
+    assert_eq!(answers.len(), 16);
+    let mut capture = rows("7 1 2 2 -3 0 0 31 2 right 8 -2 5 0 single keep")[0].capture;
     capture.gain = [3, 4];
     assert_eq!(capture.masses(), Some(0));
+}
+
+#[test]
+fn belt_rejects_malformed_payload_before_accepting_a_valid_record() {
+    let mut receiver = Receiver::resume([7, 0], Mailbox::default());
+    for bad in [
+        &[7, 0, 3, 16][..],
+        &[7, 0, 3],
+        &[7, 0, 3, 1, 0],
+        &[7, 0, 0, 4],
+        &[7, 0, 1, 4, 3],
+        &[7, 0, 1, 0, 5],
+        &[7, 0, 2],
+        &[7, 0, 4, 0],
+    ] {
+        assert_eq!(receiver.receive(2, 5, bad), Receipt::Malformed);
+    }
+    assert_eq!(receiver.receive(2, 5, &[7, 0, 3, 0]), Receipt::Accepted);
 }
 
 #[test]
@@ -104,6 +137,24 @@ fn belt_late_foreign_duplicate_restart_and_motion_refusal() {
                       7 4 1 2 -3 0 0 31 1 right 8 -2 5 0 epoch keep\n\
                       7 5 1 2 -3 0 0 31 1 right 9 -2 5 0 single keep",
     );
+    let delayed = rows("7 2 1 2 -3 0 0 31 1 right 8 -2 5 5 single restart");
+    let on_time = replay(&cases[1], Policy::Packed);
+    assert_eq!(
+        (
+            on_time.decision.action,
+            on_time.decision.at,
+            on_time.settled
+        ),
+        (Action::Release(4), 5, 6)
+    );
+    assert_eq!(on_time.charge.total(), 14);
+    assert_eq!(
+        replay(&cases[1], Policy::Verdict).decision,
+        Decision::hold(Load::Unknown, 5)
+    );
+    let late = replay(&delayed[0], Policy::Packed);
+    assert_eq!(late.decision, Decision::hold(Load::Unknown, 5));
+    assert_eq!((late.charge.tail, late.charge.total()), (1, 21));
     let once = replay(&cases[0], Policy::Bounds);
     assert_eq!(
         once.transport.delivered,

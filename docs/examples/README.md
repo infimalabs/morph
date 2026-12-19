@@ -61,6 +61,7 @@ cargo run --locked --offline --example scale_tote -- --belt - <<'BELT'
 gain 1 4
 7 1 1 2 -3 0 0 31 1 right 8 -2 5 3 single restart
 7 2 1 2 -3 0 0 31 1 right 8 -2 5 4 single restart
+7 3 1 2 -3 0 0 31 1 right 8 -2 5 5 single restart
 BELT
 cargo run --locked --offline --features experimental --example paid_read -- --guarded-dispatch
 ```
@@ -72,11 +73,11 @@ cargo run --locked --offline --features experimental --example paid_read -- --gu
    the arrival to `ok@7`: `hold=Some(A)`. Even a late reply counts:
    **13 wire bytes versus 4 upfront** for each independent replay.
 2. **Divert a [weighed tote](experiments.md#which-load-evidence-should-travel-to-the-diversion-belt).**
-   Approval under limit 2 cannot certify limit 1. Keep the stamped mass
-   bounds in the handoff mailbox. With link delay 3 the rightward stroke
-   can still issue: `Bounds: Release(4) load=Safe issue=5`. Raise the
-   delay just before `single` to 4: `Bounds: Hold`. The deadline is for
-   the command, not for the stroke to finish.
+   Approval under limit 2 cannot certify limit 1. At delay 3 the two
+   endpoint bytes arrive in time: `Bounds: Release(4) load=Safe issue=5`.
+   At delay 4, `Bounds: Hold`, but packing the same endpoints gives
+   `Packed: Release(4) load=Safe issue=5`. At delay 5 even `Packed: Hold`.
+   The deadline is for issue, not settlement.
 3. **[Limit the cost of a trial](../proofs/acquisition.md#can-that-cap-govern-more-than-one-read).**
    Compare the two guarded B/A/B runs. Before the first send, raising
    the permitted excess over never buying from 3 to 27 changes phase 0
