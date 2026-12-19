@@ -118,3 +118,106 @@ share representation, the request limit and the unwinding checks
 that exclude truncated executions. It would have to compare both the
 output and the updated word after the same request; neither a clean
 exit nor the current Lean model establishes that binary-level result.
+
+## Where was the missing third before the counter clicked?
+
+**Send the first two attempts to A and the third to a fresh B.**
+If a source waits three attempts and then transfers one whole unit,
+B clicks on the third attempt. If each attempt transfers a third and
+only the detector waits for a whole unit, neither detector clicks:
+A holds two thirds and B holds one third. Pool those residues afterward
+and the fractional case gives a click at pooling, not on attempt three.
+
+Fix the transfer plane just before the detectors. An *attempt* advances
+the source one stage in the first model or sends \(1/m\) across the
+plane in the second. The first source sends a whole only at wrap;
+an integrating detector receives whole units immediately and saves
+any fraction below one without reporting it. Assume no other storage,
+loss, delay or leakage. Routing sends everything that crosses on
+each attempt to the selected detector.
+
+**One detector cannot locate the remainder.** Match the opening
+source stage \(0\le r<m\) to opening detector fill \(r/m\). If \(N(t)\)
+counts attempts up to time \(t\), both cumulative click records are
+\(\lfloor(r+N(t))/m\rfloor\). Differences give exactly the same clicks
+at every attempt or clock tick, including pauses and bursts. After
+any \(k\) attempts the residue index is \(s=(r+k)\bmod m\).
+After a checkpoint, any further \(j\) attempts produce
+\(\lfloor(s+j)/m\rfloor\) new clicks, with the next attempt clicking
+exactly when \(s=m-1\). But \(s\) is upstream progress in the
+whole-unit source and \(s/m\) is already downstream material in the
+integrating detector. Knowing the opening and attempt count locates
+the phase in the model, not which model made the record.
+
+This is the same division as [`Credit::grant`](#proof). For \(m\)
+dividing \(D=2^{64}\), use `Share::of(1, m - 1)` and
+`Credit::from_bits((r * D / m) as u64)` with the arithmetic widened
+to `u128`. Offer one unit per attempt; the first grant is the
+crossing count and `bits()` saves the new residue on the \(D\)-grid.
+An empty detector opens at zero bits, **not** `Credit::EVEN`,
+which starts the rounding numerator with half a unit. `owed()`
+subtracts that half and is not the fill; the remaining offered
+units belong to the other recipient of the allocator, not to this
+detector. Thirds themselves need the exact \(m=3\) integer model.
+`Share::of(1, 2)` truncates; from zero bits it pays zero on the
+first three offers, saves \(D-1\), and pays one on the fourth.
+
+**Switch without resetting.** Start both models empty. Precommit A
+for the first \(k\) of \(n\) attempts and B for the last \(n-k\).
+After A's last attempt, B is empty in both models. A has the same
+whole count; the index \(k\bmod m\) is still upstream in the first
+model but contributes a fraction to A in the second. Do not query
+or transfer this carried state at the switch. At the end, put
+\(a=k\bmod m\) and \(b=(n-k)\bmod m\):
+
+| Model | Whole deliveries at A, B | Upstream remainder | Downstream residues at A, B |
+| --- | --- | --- | --- |
+| Whole-unit source | \(\lfloor k/m\rfloor,\ \lfloor n/m\rfloor-\lfloor k/m\rfloor\) | stage \(n\bmod m\) | \(0,0\) |
+| Fractional transfers | \(\lfloor k/m\rfloor,\ \lfloor(n-k)/m\rfloor\) | none | \(a/m,b/m\) |
+
+The first model transferred only its whole deliveries across the
+plane, \(\lfloor n/m\rfloor\) in all; against an accrual of \(n/m\)
+its remaining obligation is \((n\bmod m)/m\), not a delivered
+fraction or a measurement of charge. The second transferred
+exactly \(k/m\) to A and \((n-k)/m\) to B. Pooling downstream transfers
+nothing more across the plane. It leaves the whole-unit model
+unchanged, and adds \(\lfloor(a+b)/m\rfloor\) whole deliveries at
+the pool in the fractional model, with residue
+\(((a+b)\bmod m)/m\). Individual residues at A and B are then zero.
+Now the total whole count agrees again, not its timing or the
+location of a nonzero remainder.
+
+For \(m=3\), this gives the following predictions. B's attempted
+share starts on the next attempt even when A has not clicked.
+
+| Attempts A + B | Whole-unit A, B; end stage | Fractional A, B; end residues | Extra whole at pool; pooled residue |
+| --- | --- | --- | --- |
+| \(0+3\) | \(0,1;\ 0\) | \(0,1;\ 0,0\) | \(0;\ 0\) |
+| \(1+2\) | \(0,1;\ 0\) | \(0,0;\ 1/3,2/3\) | \(1;\ 0\) |
+| \(2+1\) | \(0,1;\ 0\) | \(0,0;\ 2/3,1/3\) | \(1;\ 0\) |
+| \(3+0\) | \(1,0;\ 0\) | \(1,0;\ 0,0\) | \(0;\ 0\) |
+| \(3+3\) | \(1,1;\ 0\) | \(1,1;\ 0,0\) | \(0;\ 0\) |
+| \(5+5\) | \(1,2;\ 1\) | \(1,1;\ 2/3,2/3\) | \(1;\ 1/3\) |
+
+Switching at a whole period makes even the timed clicks match:
+the source and B both start the B span at zero phase. The \(3+3\)
+control also leaves no residual inventory anywhere.
+
+[Riwar](https://arxiv.org/abs/1811.06468) analyzes effective
+fractional charge in the counting statistics of sequential
+electron tunneling with underlying integer transfers. This does
+not require the two toy mechanisms to match the waiting-time
+predictions of that transport theory. [Di Luca et
+al.](https://arxiv.org/abs/2509.04209) measure conductance
+oscillations in a gate-defined bilayer graphene antidot. Their
+charge estimates use gate-voltage periods and slopes against
+magnetic field, with integer-regime calibration; they are not a
+count of every third event. The toy switch is neither
+experiment. It says what an idealized click record cannot imply
+about transfers across a specified plane.
+
+Run `cargo test --locked --offline --test research_witnesses detector_routing`.
+The [deterministic replay](../../../tests/research_witnesses/detector_routing.rs)
+steps a source countdown and separate detector fills, compares their
+timed outputs to the division formulas, and checks the next payment
+after a saved word, including the representable `Credit` cases.
