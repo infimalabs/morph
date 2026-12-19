@@ -16,29 +16,46 @@ fn interval(start: usize, end: usize) -> Owners {
     (1 << end) - (1 << start)
 }
 
-fn shared<const D: usize>(m: usize, b: usize) -> (Vec<Owners>, Masses<D>) {
+// A block lists consecutive outsiders, with repeats for fractional tickets.
+// Blocks are sampled in proportion to length. Only the sender sees the draw
+// within a block; the dispatcher knows the block and the public symbol.
+fn offer<'a>(
+    s: Owners,
+    sent: usize,
+    block: &'a [usize],
+    fallback: &'a [usize],
+) -> (usize, &'a [usize]) {
+    if s & (1 << sent) == 0 {
+        return (0, fallback);
+    }
+    let h = fallback.len();
+    let subgroup = (sent - block[0]) / h;
+    let lo = block[0] + subgroup * h;
+    let start = block.partition_point(|&i| i < lo);
+    let end = block.partition_point(|&i| i < lo + h);
+    (subgroup + 1, &block[start..end])
+}
+
+fn shared<const D: usize>(m: usize, blocks: &[&[usize]]) -> (Vec<Owners>, Masses<D>) {
     let h = D - m;
-    let bucket = (b - 1) * h;
-    let tickets: usize = (1..=h.min(m)).product();
+    let fallback: [usize; D] = std::array::from_fn(|i| i);
+    let total: usize = blocks.iter().map(|b| b.len()).sum();
+    let largest = blocks.iter().map(|b| b.len()).max().unwrap().max(h);
+    let scale: usize = (1..=largest).product();
     let notices = notices::<D>(m as u32);
     let mut paths = Masses::new();
+    let draws = blocks
+        .iter()
+        .enumerate()
+        .flat_map(|(seed, &block)| block.iter().map(move |&sent| (seed, block, sent)));
     for (row, &s) in notices.iter().enumerate() {
         let mut mass = 0;
-        // Uniform outside tickets implement the biased shared seed followed
-        // by the sender's independent uniform draw within that seed's block.
-        for ticket in h..D {
-            let seed = (ticket - h) / bucket;
-            let start = h + seed * bucket;
-            let (symbol, group) = if s & (1 << ticket) == 0 {
-                (0, interval(0, h))
-            } else {
-                let subgroup = (ticket - start) / h;
-                let lo = start + subgroup * h;
-                (subgroup + 1, interval(lo, (lo + h).min(D)))
-            };
-            let choices = s & group;
-            let weight = tickets / choices.count_ones() as usize;
-            for omit in (0..D).filter(|&i| choices & (1 << i) != 0) {
+        for (seed, block, sent) in draws.clone() {
+            let (symbol, menu) = offer(s, sent, block, &fallback[..h]);
+            let group = menu.iter().fold(0, |mask, i| mask | (1 << i));
+            let choices = menu.iter().copied().filter(|i| s & (1 << i) != 0);
+            let weight = scale / choices.clone().count();
+            for omit in choices {
                 let word = order::<D>(m, group, omit);
                 assert!(!word[..m].iter().any(|i| group & (1 << i) != 0));
                 let prefix = word[..m].iter().fold(0, |mask, i| mask | (1 << i));
@@ -55,12 +72,17 @@ fn shared<const D: usize>(m: usize, b: usize) -> (Vec<Owners>, Masses<D>) {
                 mass += weight;
             }
         }
-        assert_eq!(mass, m * tickets);
+        assert_eq!(mass, total * scale);
     }
     (notices, paths)
 }
 
-fn audit<const D: usize>(m: usize, notices: &[Owners], paths: &Masses<D>) -> (usize, usize) {
+fn audit<const D: usize>(
+    m: usize,
+    notices: &[Owners],
+    paths: &Masses<D>,
+    split: Option<usize>,
+) -> (usize, usize) {
     let mut prefixes = BTreeMap::new();
     let mut public = BTreeMap::<_, Vec<usize>>::new();
     let mut revealed = (0, 1);
@@ -82,21 +104,27 @@ fn audit<const D: usize>(m: usize, notices: &[Owners], paths: &Masses<D>) -> (us
             *total += path;
         }
     }
-    let tickets: usize = (1..=(D - m).min(m)).product();
-    for j in 0..D {
-        let mut traces = public.iter().filter(|(tr, _)| tr.word[D - 1] == j);
-        let (_, counts) = traces.next().unwrap();
-        assert!(traces.next().is_none());
-        for (&s, &weight) in notices.iter().zip(counts) {
-            assert_eq!(weight, if s & (1 << j) != 0 { tickets } else { 0 });
+    let mut totals = [0; D];
+    let mut histories = [0; D];
+    for (tr, counts) in public {
+        let j = tr.word[D - 1];
+        let weight = *counts.iter().max().unwrap();
+        totals[j] += weight;
+        histories[j] += 1;
+        for (&s, &count) in notices.iter().zip(&counts) {
+            assert_eq!(count, if s & (1 << j) != 0 { weight } else { 0 });
         }
+    }
+    for j in 0..D {
+        assert_eq!(histories[j], 1 + usize::from(split == Some(j)));
+        assert_eq!(totals[j], totals[0]);
     }
     revealed
 }
 
 #[test]
 fn shared_preview_two_biased_states_reach_the_absolute_cap() {
-    let (notices, paths) = shared::<5>(3, 2);
+    let (notices, paths) = shared::<5>(3, &[&[2, 3], &[4]]);
     let avoid_fallback = notices.iter().position(|&s| s == interval(2, 5)).unwrap();
     assert!(
         paths
@@ -117,7 +145,7 @@ fn shared_preview_two_biased_states_reach_the_absolute_cap() {
     assert!(shared_fallback);
     let (a, b) = peak::<5>(&notices, 3, 0, 2, false);
     assert_eq!(5 * a, b);
-    let (a, b) = audit::<5>(3, &notices, &paths);
+    let (a, b) = audit::<5>(3, &notices, &paths, None);
     assert_eq!(2 * a, b);
 }
 
@@ -125,7 +153,7 @@ fn shared_preview_two_biased_states_reach_the_absolute_cap() {
 fn shared_preview_pads_only_the_schedule_not_the_omission_choices() {
     // Two binary-fanout blocks: four owners and three owners. The final
     // subgroup is a singleton padded with one owner for the early prefix.
-    let (notices, paths) = shared::<9>(7, 3);
+    let (notices, paths) = shared::<9>(7, &[&[2, 3, 4, 5], &[6, 7, 8]]);
     for (&(seed, trace), mass) in &paths {
         assert!(seed < 2);
         if (seed, trace.symbol) == (1, 2) {
@@ -135,10 +163,61 @@ fn shared_preview_pads_only_the_schedule_not_the_omission_choices() {
             }
         }
     }
-    audit::<9>(7, &notices, &paths);
+    audit::<9>(7, &notices, &paths, None);
     // One state suffices when all outsider groups fit the alphabet.
-    let (notices, paths) = shared::<6>(3, 2);
+    let (notices, paths) = shared::<6>(3, &[&[3, 4, 5]]);
     assert!(paths.keys().all(|(seed, _)| *seed == 0));
-    let (a, b) = audit::<6>(3, &notices, &paths);
+    let (a, b) = audit::<6>(3, &notices, &paths, None);
     assert_eq!(10 * a, b);
+}
+
+// Of the three possible support directions, one symbol uses just one.
+// Allow the other to mix two. Even granting free choice of omission from
+// their union, that symbol is illegal if either prefix cannot finish.
+// Pad any smaller support to h, which can only help.
+fn state_capacity<const D: usize>(m: usize) -> usize {
+    let menus = notices::<D>((D - m) as u32);
+    let rows = notices::<D>(m as u32);
+    let mut best = 0;
+    for &single in &menus {
+        for &a in &menus {
+            for &b in &menus {
+                let mut worst = D;
+                for &s in &rows {
+                    let mut available = single;
+                    if s & a != 0 && s & b != 0 {
+                        available |= a | b;
+                    }
+                    worst = worst.min((available & s).count_ones() as usize);
+                }
+                best = best.max(worst);
+            }
+        }
+    }
+    best
+}
+
+#[test]
+fn shared_preview_bias_changes_which_owners_must_split_a_ticket() {
+    // Weights 1:2 (the reverse endpoint is tested above), then 3:3.
+    let (rows, paths) = shared::<5>(3, &[&[2], &[3, 4]]);
+    audit(3, &rows, &paths, None);
+    let (rows, paths) = shared::<5>(3, &[&[2, 2, 3], &[3, 4, 4]]);
+    // Omission 3 has two distinct public prefixes. Each must balance on
+    // its own, not just after projecting both histories to the omission.
+    let (num, den) = audit(3, &rows, &paths, Some(3));
+    assert!(num * 6 > den); // publishing the seed loses the cap
+    let (rows, paths) = shared::<6>(4, &[&[2, 3], &[4, 5]]);
+    audit(4, &rows, &paths, None);
+
+    // At the cap each eligible owner can absorb only 1/m conditional
+    // mass. Test the heavier state at the boundary and just beyond it.
+    let fits =
+        |capacity: usize, m: usize, heavy: usize, total: usize| heavy * m <= capacity * total;
+    let five = state_capacity::<5>(3);
+    assert!(fits(five, 3, 2, 3));
+    assert!(!fits(five, 3, 3, 4));
+    let six = state_capacity::<6>(4);
+    assert!(fits(six, 4, 1, 2));
+    assert!(!fits(six, 4, 3, 5));
 }
