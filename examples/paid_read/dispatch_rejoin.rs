@@ -34,12 +34,22 @@ struct Ticket {
     after: Credit,
 }
 
-fn same_pending(a: &Run, b: &Run) -> bool {
-    a.desk.lanes == b.desk.lanes && a.desk.receiver == b.desk.receiver && a.pending == b.pending
+fn same_pending(a: &Run, b: &Run, settles: Option<usize>) -> bool {
+    // This turn has no acquisition. An ordinary delivery's ACK is
+    // collected immediately; ID 0 can leave delayed receipts. `send`
+    // stamps each flight into the receiver slot that matches its due tick.
+    let stays = |&&(due, job): &&(usize, Job)| settles != Some(due) || job.id == 0;
+    a.desk.lanes == b.desk.lanes
+        && a.pending == b.pending
+        && a.desk
+            .receiver
+            .iter()
+            .zip(&b.desk.receiver)
+            .all(|(left, right)| left.as_ref().filter(stays) == right.as_ref().filter(stays))
 }
 
-fn ticket(live: &Run, comparator: &Run) -> Result<Ticket, Refusal> {
-    if !same_pending(live, comparator) {
+fn ticket(live: &Run, comparator: &Run, settles: Option<usize>) -> Result<Ticket, Refusal> {
+    if !same_pending(live, comparator, settles) {
         return Err(Refusal::Outstanding);
     }
     let [Some(a), Some(b)] = comparator.desk.lanes.each_ref().map(|lane| lane.front()) else {
@@ -63,14 +73,19 @@ fn ticket(live: &Run, comparator: &Run) -> Result<Ticket, Refusal> {
     })
 }
 
-fn agree<'a>(right: bool, worlds: impl IntoIterator<Item = &'a Pair>) -> Result<Ticket, Refusal> {
+fn agree<'a>(
+    right: bool,
+    settles: Option<usize>,
+    worlds: impl IntoIterator<Item = &'a Pair>,
+) -> Result<Ticket, Refusal> {
     if !right {
         return Err(Refusal::Denied);
     }
     let mut worlds = worlds.into_iter();
-    let first = worlds.next().ok_or(Refusal::Disagree)?.ticket()?;
+    let issue = |p: &Pair| ticket(&p.live, &p.comparator, settles);
+    let first = issue(worlds.next().ok_or(Refusal::Disagree)?)?;
     for world in worlds {
-        if world.ticket()? != first {
+        if issue(world)? != first {
             return Err(Refusal::Disagree);
         }
     }
@@ -95,10 +110,6 @@ impl Pair {
             effort: 0,
             peak: 0,
         }
-    }
-
-    fn ticket(&self) -> Result<Ticket, Refusal> {
-        ticket(&self.live, &self.comparator)
     }
 
     fn excess(&self) -> i64 {
@@ -146,20 +157,14 @@ impl Pair {
 
     fn bridge_start(&mut self, quiet: bool) {
         self.assert_drained();
-        let mut jobs = burst(0, false);
-        // Either ordinary send order can meet both bridge deadlines.
-        for job in &mut jobs[1..] {
-            job.due = END - 1;
-        }
-        let arrivals = &jobs[..jobs.len() - usize::from(quiet)];
-        self.step(EARLY_A, Trial::Never, 0, arrivals, |_| None);
-    }
-
-    fn resume(&mut self, pending: Option<Ticket>) -> Option<Ticket> {
-        let live = std::mem::replace(&mut self.live, Run::new());
-        let (saved, ticket) = (live.checkpoint(), pending);
-        self.live = Run::restore(saved);
-        ticket
+        let jobs = bridge_jobs();
+        self.step(
+            EARLY_A,
+            Trial::Never,
+            0,
+            &jobs[..jobs.len() - usize::from(quiet)],
+            |_| None,
+        );
     }
 
     fn take_turn(&mut self, now: usize, arrivals: &[Job], force: Option<Ticket>) -> [Tick; 2] {
@@ -170,24 +175,32 @@ impl Pair {
             assert_eq!(a.observed.sent, b.observed.sent);
             assert_eq!(self.live.desk.credit, known.after);
             assert_eq!(self.live.desk.credit, self.comparator.desk.credit);
-            assert!(same_pending(&self.live, &self.comparator));
+            assert!(same_pending(&self.live, &self.comparator, None));
         }
         [a, b]
     }
 
-    fn bridge_finish<const N: usize>(
+    fn bridge_finish(
         &mut self,
         mut pending: Option<Ticket>,
         restart: bool,
-    ) -> [[Tick; 2]; N] {
+    ) -> [[Tick; 2]; END - 1] {
         if restart {
-            pending = self.resume(pending);
+            self.live.restart();
         }
-        let trace =
-            std::array::from_fn(|offset| self.take_turn(END - N + offset, &[], pending.take()));
+        let trace = std::array::from_fn(|offset| self.take_turn(1 + offset, &[], pending.take()));
         self.assert_drained();
         trace
     }
+}
+
+fn bridge_jobs() -> [Job; 3] {
+    let mut jobs = burst(0, false);
+    // Either ordinary order can meet both bridge deadlines.
+    for job in &mut jobs[1..] {
+        job.due = END - 1;
+    }
+    jobs
 }
 
 pub(in super::super) fn demo() {

@@ -18,8 +18,8 @@ fn advance(
         }
     }
     h.excess += live.cost() - baseline.cost();
-    h.treatment = live.credit;
-    h.baseline = baseline.credit;
+    h.treatment = live.credit();
+    h.baseline = baseline.credit();
     Some((h, live))
 }
 

@@ -73,7 +73,7 @@ pub(super) fn play(
     live.bridge_start(quiet);
     model.bridge_start(quiet);
     let alignment = if policy == Policy::Rejoin {
-        agree(right, [&model])
+        agree(right, None, [&model])
     } else {
         Err(Refusal::NotRequested)
     };
@@ -89,7 +89,7 @@ pub(super) fn play(
         model.charge(price);
     }
     let bridge = live.bridge_finish(pending, restart);
-    let predicted = model.bridge_finish::<{ END - 1 }>(pending, false);
+    let predicted = model.bridge_finish(pending, false);
     assert!(same_observations(&predicted, &bridge));
     let (fallback, held) = project(&model, Trial::Never, REVIEW);
     let (proposal, tried) = project(&model, Trial::Side, REVIEW);
@@ -140,20 +140,6 @@ fn show(policy: Policy, out: &Outcome) {
     }
 }
 
-fn support_controls() {
-    let (mut a, _, _) = open(Credit::EVEN, EARLY_A, Trial::Side);
-    let (mut b, _, _) = open(LOW, ALTERNATES[1], Trial::Side);
-    a.bridge_start(false);
-    b.bridge_start(false);
-    println!("unresolved comparator: {:?}", agree(true, [&a, &b]));
-    a.live
-        .step_with(EARLY_A, Trial::Never, REPLY_TICK, &[], |_| Some(false));
-    println!(
-        "matching next head but unmatched flight: {:?}",
-        agree(true, [&a])
-    );
-}
-
 const SECOND: usize = 3;
 
 // The first reply identifies the old tape. Both new deadlines remain possible
@@ -172,6 +158,7 @@ pub(super) fn overlap(
     advisory: bool,
     restart: bool,
     second: usize,
+    projected: bool,
     tail: &[bool],
 ) -> [Fork; 2] {
     let end = second + (tail.len() + 1) * SECOND + ACK;
@@ -191,20 +178,24 @@ pub(super) fn overlap(
     });
     assert_eq!(worlds[0].1[0].observed, worlds[1].1[0].observed);
     let first_b = prefix[REPLY_TICK][0].observed.receipts == [Receipt::Probe(Some(true))];
-    let ticket = if right && !advisory && (second > SECOND || !first_b) {
-        Some(agree(true, worlds.iter().map(|(pair, _)| pair)).unwrap())
-    } else {
-        None
-    };
+    let settles = projected.then_some(second + 1);
+    let ticket = agree(
+        right && !advisory,
+        settles,
+        worlds.iter().map(|(pair, _)| pair),
+    )
+    .ok();
     worlds.map(|(mut pair, tick)| {
         if ticket.is_some() {
-            pair.charge(REVIEW);
-            pair.charge(OVERRIDE);
+            pair.charge(REVIEW + OVERRIDE);
         } else if second == SECOND && first_b {
-            assert_eq!(pair.ticket(), Err(Refusal::Outstanding));
+            assert_eq!(agree(true, None, [&pair]), Err(Refusal::Outstanding));
         }
         let sealed = pair.excess();
-        let mut pending = if restart { pair.resume(ticket) } else { ticket };
+        if restart {
+            pair.live.restart();
+        }
+        let mut pending = ticket;
         let mut trace = Vec::with_capacity(end);
         trace.extend_from_slice(&prefix);
         trace.push(tick);
@@ -219,7 +210,7 @@ pub(super) fn overlap(
                 pending.take(),
             ));
             if arrivals.is_some() && ticket.is_none() && (!advisory || first_b) {
-                assert_eq!(pair.ticket(), Err(Refusal::Outstanding));
+                assert_eq!(agree(true, None, [&pair]), Err(Refusal::Outstanding));
             }
         }
         pair.assert_drained();
@@ -232,7 +223,7 @@ pub(super) fn overlap(
     })
 }
 
-fn release(now: usize, group: usize, tight_b: bool) -> [Job; 3] {
+pub(super) fn release(now: usize, group: usize, tight_b: bool) -> [Job; 3] {
     let mut jobs = burst(now, tight_b);
     for (i, job) in jobs.iter_mut().enumerate() {
         job.id = 3 * group + i;
@@ -240,15 +231,16 @@ fn release(now: usize, group: usize, tight_b: bool) -> [Job; 3] {
     jobs
 }
 
-pub(super) fn admit(rights: &[bool], advisory: bool, limit: i64) -> (i64, Trial) {
-    let mut cap = 0;
-    for &right in rights {
-        for first in [EARLY_A, EARLY_B] {
-            for fork in overlap(first, right, advisory, true, SECOND, &[]) {
-                cap = cap.max(fork.peak);
-            }
-        }
-    }
+pub(super) fn admit(rights: &[bool], advisory: bool, projected: bool, limit: i64) -> (i64, Trial) {
+    let cap = rights
+        .iter()
+        .flat_map(|&right| {
+            [EARLY_A, EARLY_B].into_iter().flat_map(move |first| {
+                overlap(first, right, advisory, true, SECOND, projected, &[]).map(|fork| fork.peak)
+            })
+        })
+        .max()
+        .unwrap_or(0);
     let trial = if cap <= limit {
         Trial::Side
     } else {
@@ -263,8 +255,11 @@ pub(super) fn demo() {
         ("possible denial", &[true, false], false),
         ("advisory", &[true, false], true),
     ] {
-        let (reserve, trial) = admit(rights, advisory, CAP);
-        println!("before drain: {name} reserve={reserve} cap={CAP} choose={trial:?}");
+        let (exact, _) = admit(rights, advisory, false, CAP);
+        let (reserve, trial) = admit(rights, advisory, true, CAP);
+        println!(
+            "before drain: {name} exact={exact} projected={reserve} cap={CAP} choose={trial:?}"
+        );
     }
     println!(
         "dispatch rejoin: exact half grants, cap {CAP}, override {OVERRIDE}, review {REVIEW}; refresh unavailable"
@@ -285,5 +280,4 @@ pub(super) fn demo() {
         println!("quiet={quiet} right={right} price={price} last={tape:?}");
         show(policy, &play(policy, quiet, right, price, true, tape));
     }
-    support_controls();
 }

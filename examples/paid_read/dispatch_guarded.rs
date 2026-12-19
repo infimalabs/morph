@@ -35,9 +35,9 @@ const TAPES: [Tape; 6] = [EARLY_A, EARLY_B, LOST_ACK, LATE, MISSING, QUIET];
 const CHANGED: [usize; PHASES] = [2, 0, 1]; // Hidden B tight, A tight, B tight again.
 const RIGHTS: [Option<Trial>; PHASES] = [Some(Trial::Side); PHASES];
 
+#[derive(Debug, PartialEq, Eq)]
 struct Window {
     ticks: [Tick; END],
-    credit: Credit,
 }
 
 impl Window {
@@ -46,16 +46,16 @@ impl Window {
         live.desk.credit = credit;
         let ticks = std::array::from_fn(|now| {
             if restart && now == CHECKPOINT_TICK {
-                let saved = std::mem::replace(&mut live, Run::new()).checkpoint();
-                live = Run::restore(saved);
+                live.restart();
             }
             live.step(tape, trial, now)
         });
         assert!(live.drained());
-        Self {
-            ticks,
-            credit: live.desk.credit,
-        }
+        Self { ticks }
+    }
+
+    fn credit(&self) -> Credit {
+        self.ticks[END - 1].credit
     }
 
     fn cost(&self) -> i64 {
@@ -115,8 +115,8 @@ impl History {
     }
 
     fn settle(&mut self, live: &Window, control: &Window, effort: i64) {
-        self.treatment = live.credit;
-        self.baseline = control.credit;
+        self.treatment = live.credit();
+        self.baseline = control.credit();
         self.excess += effort + live.cost() - control.cost();
     }
 
@@ -243,11 +243,7 @@ const UNSUPPORTED: &str = "unsupported treatment observation history";
 
 fn admit(worlds: &mut Vec<History>, phase: usize, ingress: usize) -> Result<(), &'static str> {
     worlds.retain(|h| released(h.tape[phase]) == ingress);
-    if worlds.is_empty() {
-        Err(UNSUPPORTED)
-    } else {
-        Ok(())
-    }
+    (!worlds.is_empty()).then_some(()).ok_or(UNSUPPORTED)
 }
 
 fn settle(
@@ -270,13 +266,10 @@ fn settle(
         h.settle(live, control, choice.effort);
         true
     });
-    if worlds.is_empty() {
-        Err(UNSUPPORTED)
-    } else {
-        Ok(())
-    }
+    (!worlds.is_empty()).then_some(()).ok_or(UNSUPPORTED)
 }
 
+#[derive(Debug, PartialEq, Eq)]
 struct Phase {
     choice: Choice,
     live: Window,
