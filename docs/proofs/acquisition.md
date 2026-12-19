@@ -454,10 +454,20 @@ with `cargo test --locked --offline --features experimental --example paid_read 
 
 #### Can that cap govern more than one read?
 
-The [guard](https://github.com/infimalabs/morph/blob/HEAD/examples/paid_read/dispatch_guarded.rs) carries credit
-and excess across three drained phases. Review (1) and buy (2) only for
-priced gain and if the no-more-reads continuation fits. Restart and
-revocation do not erase the credit mismatch. Over 216 tapes at cap 3,
+At a drained cut, the [guard](https://github.com/infimalabs/morph/blob/HEAD/examples/paid_read/dispatch_guarded.rs)
+keeps at most four pairs of credit bits. Within a pair, compatible pasts
+have the same next replay for each new tape. Keep their count for expected
+gain and their largest current excess for the cap: weights add, while a
+shared future peak adds to the largest excess. Filter the current menu
+on ingress and then the whole ordered observation before merging successors.
+For the cap, work backward with no further reads: maximize the window peak
+and its final excess plus the successor bound over each fresh tape. Pay for
+review (1) and buy (2) only if the corresponding quote fits; a buy must
+also beat holding after review cost. The tape menu is fresh, uniform and
+independent, rights fixed externally, and both queues drained; an owed
+packet or a past that changes the next menu can invalidate the pair.
+
+Restart and revocation do not erase the credit mismatch. Over 216 tapes at cap 3,
 last-phase-only costs −288 against never, re-quoting +526, and the exact
 causal table ignoring reviews −360. At 27 the guard buys earlier on
 B/A/B, avoiding three misses, but covers a rival with two later misses.
