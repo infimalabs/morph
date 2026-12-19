@@ -883,11 +883,65 @@ block. The posterior is uniform over the notices containing $j$.
 For $d=5,m=3,b=2$, two shared values of probabilities $2/3$ and
 $1/3$ reach $1/6$ instead of the independent $1/5$. Revealing the
 shared value raises the worst posterior to $1/2$ on this schedule.
-The bound counts possible shared values, not entropy or the number
-of fair bits: a single fair coin does not sample these probabilities
-exactly. The [replay](../../../tests/credit/shared_preview.rs) checks
+The bound counts possible shared values, not entropy. A fair shared
+coin also works if the two blocks split a ticket.
+The [replay](../../../tests/credit/shared_preview.rs) checks
 the ordered prefixes, final obligations and exact public weights:
 `cargo test --locked --offline --features experimental-grants --test credit_handbook shared_preview`.
+
+#### Which biases work with a one-bit preview?
+
+Keep the same grants, observation rights and independent private coins.
+When $h<m\le 2h$, the two shared states are enough **exactly when**
+their prescribed probabilities $p,1-p$ satisfy
+$$
+1-h/m\le p\le h/m.
+$$
+For five owners and three early issues the interval is $[1/3,2/3]$;
+for six and four only a fair draw works. When $m\le h$ the one-bit
+preview already suffices without a shared draw.
+
+**Why the heavier state cannot do more.** At the absolute cap, the
+prefix rows $w_v$ above have rank exactly three. Choose three of them
+as a basis. They cover all $d>2h$ owners, so each has a coordinate
+the other two miss. Reading those coordinates shows that every row
+is a nonnegative combination of the basis. Any two basis supports
+together cover more than $h$ owners (the third covers at most $h$).
+Thus each nonzero row is proportional to just one basis row.
+
+Fix one shared state. For each symbol list all directions of prefixes
+the dispatcher may issue in that state, **including randomized
+choices**. A direction can vanish: choose a notice disjoint from its
+support. On that notice the sender cannot use any symbol listing
+that direction, since the dispatcher could still choose its prefix
+and give it positive likelihood. Consequently both symbols must be
+used and their lists cannot intersect. With only three directions,
+one symbol has a single direction. Force it by avoiding any direction
+on the other list. All mass of this state now has to omit from one
+support of size at most $h$. Each eligible owner gets only $1/m$
+across *all* states by the row-sum identity. Hence this state has
+probability at most $h/m$. Fixing the dispatcher's coins in advance
+would not justify this argument: a public prefix can change the
+observer's distribution on the shared state.
+
+**Split the boundary ticket.** Give each outsider one unit of weight.
+Cut this ordered strip at $mp$; each piece touches at most $h$ owners
+since its length is at most $h$ and one end is integral. The shared
+draw chooses the piece in proportion to length. Sample by weight
+within it. On a hit, announce success, lock a prefix avoiding that
+piece's owners, then resample by its weights restricted to $S$ after
+private notice. On a miss use the same common group $G$, prefix and
+uniform fallback as above, regardless of the piece.
+
+For a piece assigning weight $a_j$ to $j\in S$, the joint probability
+of choosing the piece, hitting and then omitting $j$ is $a_j/m$:
+the total hit weight cancels in resampling. Each such path therefore
+has constant likelihood on notices containing $j$, even if the two
+pieces give different public paths for that omission. Fallback still
+has total probability $|G\cap S|/m$. For example with $G$ equal to
+`01`, a fair draw between `223` and `344` splits owner `3` equally.
+The same [replay](../../../tests/credit/shared_preview.rs) checks
+each full path and enumerates the capacity of the two symbol lists.
 
 **Which reservation should move?** Keep four units in their original slots,
 with owners `AABC`, and demand final counts `(1,1,2)` at the same deadline.
