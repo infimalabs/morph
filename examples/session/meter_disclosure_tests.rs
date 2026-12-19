@@ -405,6 +405,25 @@ fn exceeds(mass: &[u64], numerator: u64, denominator: u64) -> bool {
 }
 
 #[test]
+fn meter_disclosure_counts_lose_order_under_stationary_refresh() {
+    // One uniform starting phase per ID, not a fresh phase per label.
+    let draws = [*b"LLRR", *b"LRLR"].map(|cycle| {
+        [0, 1, 2, 3].map(|phase| {
+            let mut word = cycle;
+            word.rotate_left(phase);
+            word
+        })
+    });
+    let counts = draws.map(|row| row.map(|word| word.iter().filter(|&&b| b == b'L').count()));
+    assert_eq!(posterior_mass([1, 1], &counts, &[2], false), [4, 4]);
+    for (row, expected) in draws.iter().zip([[1, 0], [0, 2]]) {
+        for &word in row {
+            assert_eq!(posterior_mass([1, 1], &draws, &[word], false), expected);
+        }
+    }
+}
+
+#[test]
 fn meter_disclosure_posterior_nonuniform_prior_and_finite_violation() {
     let prior = [2, 1, 2];
     let draws = [[0, 0, 0, 1], [0, 0, 0, 1], [0, 1, 1, 1]];

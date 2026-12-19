@@ -1399,20 +1399,19 @@ splits and truncated prefixes with
 
 #### When does drawing a fresh grant plan reveal the notice?
 
-For the [irrevocable prefix](#how-many-demands-defeat-a-grant-made-before-notice),
-the sender knows a uniform $m$-set $S$ among $N=\binom{d}{m}$ notices.
-The public preview comes after $\ell$ binding issues (normally zero);
-the issuer learns $S$ privately after $m$. The observer sees the symbol
-and all $d-1$ grants in order, hence the omission $j\in S$. Fresh reports
-are iid plans given $S$, not new payments. Coins are private.
+**Balance for an unknown horizon; tuning can win at a fixed one.**
+Draw independent plans, not payments, for one uniform [notice](#how-many-demands-defeat-a-grant-made-before-notice)
+$S$ among $N=\binom{d}{m}$, $1\le m<d$. Use one rule with private coins.
+The issuer learns $S$ after $m$ issues. The public plan shows all $d-1$
+grants in order and a preview symbol after $\ell<m$ binding issues.
 
-**Without a fixed deadline, balance wins.** Write $h=d-m+1$.
-Partition notices by [identical trace laws](../../examples/session.md#when-does-refreshing-a-label-force-a-deterministic-alternative).
-One positive-probability trace per class gives an omission common to that
-class. They hit every notice, so at least $h$ are needed (otherwise $m$
-owners are unpicked). A class has size at most $\lfloor N/h\rfloor$.
-Independent reports can concentrate arbitrarily closely on that class,
-yielding a worst posterior of at least $1/\lfloor N/h\rfloor$ over all horizons.
+By the [likelihood test](../../examples/session.md#when-does-refreshing-a-label-force-a-deterministic-alternative),
+projecting to omissions $j\in S$ gives lower bounds, exact here when
+$j$ fixes the plan but not for [arbitrary order](#what-does-the-preview-deadline-cost-in-disclosure).
+For one rule over **all horizons**, choose one possible omission per
+identical-law class. These hit every notice, requiring $h=d-m+1$
+owners. Some class has size at most $\lfloor N/h\rfloor$, so the
+supremum over all words is at least $1/\lfloor N/h\rfloor$.
 
 To attain it, assign each notice an eligible omission among $h$ fixed
 owners. If $p$ has at least two more assignments than $q$, swap their
@@ -1421,36 +1420,35 @@ not assigned to $q$, by injection. If $S=S'$, give it to $q$; otherwise
 move the assignment of $S'$ to $S$ (its owner is in both), then give
 $S'$ to $q$. Squared loads decrease until they differ by at most one:
 $2,2,2$ at $(d,m)=(4,2)$ and $2,2,3,3$ at $(5,2)$.
-Split the $h$ owners into groups of $h-1$ and one. Announce the omission's
-group, issue the first $m$ owners outside it in index order, then finish
-in index order skipping the omission. The omission determines the trace.
+Use the last $h$ owners. Announce which group contains the omission
+(first $h-1$ or last), issue $m$ owners outside it in index order,
+then finish in index order skipping the omission.
 
-**A sealed draw is not a fresh report.** Retain the trace or its omission,
-rule and notice epoch. For $m=2$, sealing a uniform omission keeps the
-cap $1/(d-1)$, better than $1/\lfloor d/2\rfloor$. A new notice or
-authority needs a new decision.
+Sealing the plan (or omission and rule) to the notice epoch keeps the
+one-draw cap. At $m=2$ with full coverage a uniform omission gives
+$1/(d-1)$ instead of $1/\lfloor d/2\rfloor$. Changed authority or
+notice requires a new decision.
 
 [Replay the ordered plans and their exact weights](../../../tests/credit/refresh.rs):
 `cargo test --locked --offline --features experimental-grants --test credit_handbook owner_prefix::refresh`.
 
-**Two fresh reports.** With $b$ symbols, $b(d-m)\ge d$ and $\ell=0$, the optimal cap is
+**Two fresh reports.** For $m\ge2$, $b(d-m)\ge d$ with $b$ symbols
+and $\ell=0$ (full coverage), the optimal cap is
 
 $$
 \frac{1}{\max\bigl(\lfloor N/h\rfloor,\binom{d-2}{m-2}\bigr)}.
 $$
 
 Two distinct omissions have at most $\binom{d-2}{m-2}$ origins;
-without such a pair, balance is optimal. The uniform group rule on
-all owners gives each eligible omission mass $1/m$ and fixes its trace.
-Thus $r$ distinct omissions leave $\binom{d-r}{m-r}$ equal origins.
+without such a pair, balance is optimal. Uniform choice from $S$
+leaves $\binom{d-r}{m-r}$ equal origins after $r$ distinct omissions.
 Balance wins at $m=2,3$ (for three, $\lfloor d(d-1)/6\rfloor\ge d-2$).
 At $(6,4)$ three symbols buy $1/6$ instead of $1/5$.
 
-**One binding issue loses $1/6$ even with three symbols.** Condition both
-draws on the same supported pre-preview order, independent of $S$. Project
-to omissions (averaging cannot worsen the cap). They remain iid on each
-notice, with at most five available owners. At $1/6$ each used mixed
-pair must have the same positive probability product on all six eligible notices.
+**One binding issue loses $1/6$ even with three symbols.** Condition
+both draws on the same supported first owner, independent of $S$.
+Omissions remain iid with at most five choices. At $1/6$ each used
+mixed pair needs equal positive products on all six eligible notices.
 Mixed pairs form a clique: any two fit one notice, forcing every cross pair.
 With four or more members, replace one of four in a notice by the bound
 owner. The other three probabilities are fixed by their pair products
@@ -1479,12 +1477,10 @@ instead give $36/109$ on a mixed word and $2/15$ sealed.
 
 **A third report can restore balance.** If $L=N/h$ is integral and
 $\binom{d-3}{m-3}\le L$ (zero for $m=2$), the optimum is $1/L$.
-For the lower bound, observing just omissions averages the full-trace
-posteriors, even with arbitrary previews or shared coins within a draw.
-A cap below $1/L$ excludes supports of three omissions: a word using
-all three has at most $L$ origins. Let $P$ contain the owners that are
-sole omissions on some notice. Each $j\in P$ needs summed likelihood
-$>L$ on $jjj$ (one row has likelihood one); combined they use at most
+Even with shared coins within a draw, a cap below $1/L$ excludes
+triple supports: three different omissions have at most $L$ origins.
+Let $P$ contain owners forced alone somewhere. Each $j\in P$ needs
+summed likelihood $>L$ on $jjj$ (one row has likelihood one); together they use at most
 one unit per notice. Each used pair outside $P$ needs $>L$ separate rows
 for its mixed word, contributing nothing to those repeated columns.
 The picks in $P$ and one per outside pair hit every notice, so number
@@ -1513,9 +1509,9 @@ exceptional positive likelihood $(1-\delta)^i\delta^{H-i}$: the latter
 is at most $\epsilon^H/H$, whereas $u>\epsilon^H$. All orders thus beat
 $1/8$; marginalization covers shorter horizons. But in $A^{H+1}$,
 $1-(1-\delta)^{H+1}\ge(H+1)\delta(1-H\delta)>8\epsilon^{H+1}$
-since $8\epsilon<8a/3$ and $H\delta\le\epsilon^H$. The next rule
-wins on the same possible words. Sealing stays below $1/8$;
-full-coverage uniform refresh gives $1/4$ at three reports.
+since $8\epsilon<8a/3$ and $H\delta\le\epsilon^H$. Retuning wins on
+the same possible words. Sealing stays below $1/8$; full-coverage
+uniform refresh gives $1/4$ at three reports.
 
 **Precision, not entropy.** If omission chances are multiples of
 $2^{-B}$, strict improvement costs $B=H\log_2(H/a)+\log_2 H+O(1)$.
@@ -1534,8 +1530,8 @@ In that component the event that both letters occur has summed
 likelihood $<1$ after accounting for the two repeated columns,
 so each row's likelihood of that event is $<1/8$. For its minority
 chance $q$, $(1-q)^{H-1}\ge (1-q)^H+q^H>7/8$, hence $q<a/(H-1)$.
-Thus a fixed law cannot win at every horizon: it needs a mixed row even
-as its positive minority chances would have to tend to zero.
+No fixed rule wins forever: a mixed row is required but its positive
+minority chance would have to tend to zero.
 Round each row to its majority. One endpoint wins at most eight
 rows. At least one of those is mixed: otherwise it has at most
 seven pure wins (there are at least nine mixed rows and a pure
