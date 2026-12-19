@@ -4,18 +4,36 @@
 mod clock_correction;
 #[path = "research_witnesses/closure_phase.rs"]
 mod closure_phase;
+#[path = "research_witnesses/coherent_split.rs"]
+mod coherent_split;
 #[path = "research_witnesses/cyclic_placement.rs"]
 mod cyclic_placement;
+#[path = "research_witnesses/digit_discard.rs"]
+mod digit_discard;
+#[path = "research_witnesses/emission_order.rs"]
+mod emission_order;
+#[path = "research_witnesses/hidden_order.rs"]
+mod hidden_order;
+#[path = "research_witnesses/meter_witness.rs"]
+mod meter_witness;
 #[path = "research_witnesses/ordered_convex.rs"]
 mod ordered_convex;
 #[path = "research_witnesses/ordered_trip.rs"]
 mod ordered_trip;
+#[path = "research_witnesses/pair_consensus.rs"]
+mod pair_consensus;
+#[path = "research_witnesses/parity_entropy.rs"]
+mod parity_entropy;
+#[path = "research_witnesses/parity_tick.rs"]
+mod parity_tick;
 #[path = "research_witnesses/planar_trip.rs"]
 mod planar_trip;
 #[path = "research_witnesses/probe_tariff.rs"]
 mod probe_tariff;
 #[path = "research_witnesses/recoupling.rs"]
 mod recoupling;
+#[path = "research_witnesses/swap_mean.rs"]
+mod swap_mean;
 
 #[test]
 fn paired_losses_need_a_boundary_valid_at_every_look() {

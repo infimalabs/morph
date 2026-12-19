@@ -4,6 +4,7 @@
 
 | Use | Work | Cited in |
 | --- | --- | --- |
+| Input | A. J. Daley, H. Pichler, J. Schachenmayer, P. Zoller (2012). [Measuring entanglement growth in quench dynamics of bosons in an optical lattice](https://arxiv.org/abs/1205.1521). arXiv, two-copy measurement. | [reader-shares](../math/ladder/reader-shares.md) |
 | Input | I. Daubechies, C. S. Güntürk, Y. Wang, Ö. Yilmaz (2008). [The Golden Ratio Encoder](https://arxiv.org/abs/0809.1257). arXiv. | [drifting-converter](../research/phase/drifting-converter.md) |
 | Input | H. Davenport (1939). [On the Product of Three Homogeneous Linear Forms (III)](https://doi.org/10.1112/plms/s2-45.1.98). Proceedings of the London Mathematical Society. | [plastic-turn-pairs](../research/phase/plastic-turn-pairs.md) |
 | Input | H. Davenport, K. Mahler (1946). [Simultaneous Diophantine approximation](https://carmamaths.org/resources/mahler/docs/089.pdf). Duke Mathematical Journal. | [flat-fields](../research/phase/flat/fields.md) [plastic-turn-pairs](../research/phase/plastic-turn-pairs.md) |
@@ -110,6 +111,7 @@
 | Input | Yang-Hui He, John McKay (2013). [Eta Products, BPS States and K3 Surfaces](https://arxiv.org/abs/1308.5233). arXiv. | [two-and-three](../math/plastic/two-and-three.md) |
 | Input | Paul Heckbert (1982). [Color Image Quantization for Frame Buffer Display](https://www.cs.cmu.edu/~ph/ciq.ps.gz). SIGGRAPH, pp. 297–307, “The Median Cut Algorithm”; DOI `10.1145/800064.801294`. | [palette](../research/palette.md) |
 | Input | G. Heckman (2018). [Coxeter groups](https://www.math.ru.nl/~heckman/CoxeterGroups.pdf). Radboud University notes. | [lattice](../math/ladder/lattice.md) |
+| Input | M. Hein, J. Eisert, H. J. Briegel (2003). [Multi-party entanglement in graph states](https://arxiv.org/abs/quant-ph/0307130). arXiv. | [after-discard](../research/phase/after-discard.md) |
 | Input | D. Hestenes, H. Li, A. Rockwood (2000). [A Unified Algebraic Framework for Classical Geometry](https://davidhestenes.net/geocalc/html/UAFCG.html). Geometric Computing with Clifford Algebra, Springer (author copy). | [gamma-and-places](../research/recursive/gamma-and-places.md) |
 | Input | Eriko Hironaka (2001). [The Lehmer Polynomial and Pretzel Links](https://doi.org/10.4153/CMB-2001-044-x). Canadian Mathematical Bulletin. | [shell-growth](../research/phase/shell/growth.md) |
 | Input | Daniel S. Hirschberg (1973). [A class of dynamic memory allocation algorithms](https://dl.acm.org/doi/abs/10.1145/362375.362392). Communications of the ACM. | [splits](../research/recursive/two/splits.md) |

@@ -151,6 +151,8 @@ If the desired rule is that multiplying scales should *add actual rotation angle
 
 The [changing-tone filter](switching-notch.md) instead uses the plastic cuts as path lengths: a steady tone cancels when the delay difference is an odd half-period. The [drifting converter](drifting-converter.md) uses overlapping digit choices rather than destructive interference.
 
+For a prepared state rather than a moving tone, start with [what two printed bits hide](after-discard.md). Then follow [which record the preparation leaves](after-discard.md#can-one-pair-rule-prepare-the-state-at-both-resolutions) or [which network predictions a hidden cut can reject](after-discard.md#can-a-network-predict-the-missing-cut).
+
 ### Which turn must survive a finer reading?
 
 A continuous phase can cross a seam while an integer counter advances. [Chistyakov, §3, Definition 2 and Theorem 4](https://arxiv.org/abs/math/0202089) identifies $(1,r)$ with $(0,r+1)$ for $r\in\mathbb Z_p$ in the $p$-adic solenoid. The address alone cannot move continuously along a nonconstant path: every residue modulo $p^n$ would be a continuous function of time into a finite discrete set, hence constant.

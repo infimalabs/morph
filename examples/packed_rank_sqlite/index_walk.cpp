@@ -49,15 +49,16 @@ int main() {
                   << ", halves " << halves.summary(raw) << '\n';
     };
     std::cout << "Read with golden/plastic, then change the query:\n";
-    for (unsigned key : {14u, 15u, 16u}) show(codec, key);
+    constexpr unsigned shared_rank = 14, gap_rank = 15;
+    for (unsigned key : {shared_rank, gap_rank, gap_rank + 1}) show(codec, key);
     std::cout << "Change the decoder instead:\n";
-    show(halves, 14);
+    show(halves, shared_rank);
 
     std::cout << "Two old matches. How many still match parent 1 under halves?\n";
-    for (unsigned second : {15u, 16u}) {
-        const auto matches = (halves.summary(codec.unpack(14)) == 1)
+    for (unsigned second : {gap_rank, gap_rank + 1}) {
+        const auto matches = (halves.summary(codec.unpack(shared_rank)) == 1)
                            + (halves.summary(codec.unpack(second)) == 1);
-        if (matches != 2 - (second == 15)) return 1;
+        if (matches != 2 - (second == gap_rank)) return 1;
         std::cout << "  keys 14 and " << second << " -> " << matches << '\n';
     }
 }

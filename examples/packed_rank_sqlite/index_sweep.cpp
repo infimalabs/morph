@@ -1,4 +1,4 @@
-// c++ -O3 -std=c++17 research/recursive/index_sweep.cpp -o /tmp/morph-sweep
+// c++ -O3 -std=c++17 examples/packed_rank_sqlite/index_sweep.cpp -o /tmp/morph-sweep
 // /tmp/morph-sweep
 #include <algorithm>
 #include <array>
@@ -9,6 +9,9 @@
 #include <vector>
 
 namespace {
+constexpr int alphabet = 256, last_byte = alphabet - 1, target = 180;
+constexpr int max_denominator = 2 * last_byte;
+
 void require(bool ok, const char *why) {
     if (!ok) throw std::runtime_error(why);
 }
@@ -17,12 +20,12 @@ void require(bool ok, const char *why) {
 // them. A toggle names the first piece with the new answer for this row.
 struct Weight { int n, d; };
 struct Dial {
-    int point[511][511]{};
+    int point[max_denominator + 1][max_denominator + 1]{};
     std::vector<Weight> weight;
 
     Dial() {
         std::vector<Weight> ties;
-        for (int d = 2; d <= 510; d += 2)
+        for (int d = 2; d <= max_denominator; d += 2)
             for (int n = 1; n < d; n += 2)
                 if (std::gcd(n, d) == 1) ties.push_back({n, d});
         std::sort(ties.begin(), ties.end(), [](Weight x, Weight y) {
@@ -33,7 +36,7 @@ struct Dial {
         for (auto [n, d] : ties) {
             auto [p, q] = weight.back();
             weight.push_back({p + n, q + d}); // mediant, strictly inside
-            for (int k = 1; k * d <= 510; ++k) point[k*n][k*d] = int(weight.size());
+            for (int k = 1; k * d <= max_denominator; ++k) point[k*n][k*d] = int(weight.size());
             weight.push_back({n, d});
         }
     }
@@ -50,7 +53,7 @@ int parent(int a, int b, int c, int piece) {
 
 // Control: walk each child plateau once for ALL targets. On its interior
 // the parent crosses consecutive half-integers. At the cut read both phases.
-void walk(int a, int b, int c, std::array<Edges, 256> &edges) {
+void walk(int a, int b, int c, std::array<Edges, alphabet> &edges) {
     int y = b;
     auto change = [&](int next, int piece) {
         if (next == y) return;
@@ -176,7 +179,8 @@ struct Survey {
         record(dial.last());
     }
     void report(const char *name, bool full) const {
-        std::array<bool, 511> forced{};
+        constexpr int last_forced = 358, max_complement = 151;
+        std::array<bool, max_denominator + 1> forced{};
         int points = 0, changes = 0, nonempty = 0, silent = 0;
         for (int j = 1; j < dial.last(); ++j) {
             const auto [in, out] = batches[j];
@@ -185,14 +189,14 @@ struct Survey {
             silent += in && in == out;
             if (j % 2) continue;
             const auto [p, d] = dial.weight[j];
-            if (full) require((hits[j] == j) == (d <= 358 && p >= d-151), "forced tie set");
+            if (full) require((hits[j] == j) == (d <= last_forced && p >= d-max_complement), "forced tie set");
             if (hits[j] == j) {
                 ++points;
                 forced[d] = true;
             }
         }
-        for (int d = 1; d <= 510; ++d)
-            require(forced[d] == (d % 2 == 0 && d <= 358), "forced denominator");
+        for (int d = 1; d <= max_denominator; ++d)
+            require(forced[d] == (d % 2 == 0 && d <= last_forced), "forced denominator");
         std::cout << name << ": " << visits << " visits, " << singletons << " singletons at "
                   << points << " weights (denominators 2,4,...,358); " << schedule(hits).size()
                   << " readings, " << schedule(both).size() << " with gaps and endpoints; "
@@ -207,12 +211,12 @@ int main() {
             "lost isolated two");
     Survey full, sparse;
     int peak = 0, peak180 = 0;
-    std::array<Edges, 256> direct;
+    std::array<Edges, alphabet> direct;
     Edges cuts;
     // Subtract the smallest byte from all bytes AND the target. Nothing
     // outside the byte span can hit. At most one translation gives 180.
-    for (int a = 0; a < 256; ++a) for (int b = 0; b < 256; ++b)
-    for (int c = 0; c < 256; ++c) {
+    for (int a = 0; a < alphabet; ++a) for (int b = 0; b < alphabet; ++b)
+    for (int c = 0; c < alphabet; ++c) {
         if (std::min({a,b,c}) != 0) continue;
         const int top = std::max({a,b,c});
         walk(a, b, c, direct);
@@ -223,8 +227,8 @@ int main() {
             direct[t].clear();
             const int visits = (int(cuts.size()) + (b == t) + (c == t))/2;
             peak = std::max(peak, visits);
-            const int shift = 180-t;
-            if (shift < 0 || shift+top > 255) continue;
+            const int shift = target-t;
+            if (shift < 0 || shift+top > last_byte) continue;
             peak180 = std::max(peak180, visits);
             bool live = b == t;
             for (int j : cuts) {
@@ -239,13 +243,17 @@ int main() {
         }
     }
     cuts.clear();
-    crossings(255,111,0,112,cuts);
+    constexpr int most_visits = 32, most_at_target = 30;
+    constexpr int a = 255, b = 111, c = 0, query = 112;
+    crossings(a,b,c,query,cuts);
     const int last = dial.point[65][288];
-    require(peak == 32 && cuts.size() == 64 && cuts[62] == last && cuts[63] == last+1,
+    require(peak == most_visits && cuts.size() == 2 * most_visits &&
+            cuts[2 * most_visits - 2] == last && cuts.back() == last+1,
             "last of 32 visits");
     cuts.clear();
-    crossings(10,208,255,180,cuts);
-    require(peak180 == 30 && cuts.size() == 60, "30 visits to 180");
+    constexpr int first = 10, second = 208, third = 255;
+    crossings(first,second,third,target,cuts);
+    require(peak180 == most_at_target && cuts.size() == 2 * most_at_target, "30 visits to 180");
     std::cout << "Most visits: " << peak << ", at 180: " << peak180 << '\n';
     full.report("all", true);
     sparse.report("sparse", false);
