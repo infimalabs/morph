@@ -105,6 +105,10 @@ Replay the tariff bounds and indicator-matrix ranks independently:
 `cargo test --locked --offline --test research_witnesses reader_placement_minimizes_weighted_pair_capacity`
 and `cargo test --locked --offline --test research_witnesses relay_cut_rank_matches_subgroup_projections`.
 
+The [four-reader digit experiment](../../research/phase/switching-notch.md#can-four-readers-discard-a-digit-before-choosing-a-basis)
+adds a coherent preparation and a choice of basis. The subgroup alone
+does not decide which operations can preserve that later measurement.
+
 ### What must survive between two undos?
 
 **Keep one running sum modulo three, not eleven copies of it.** Take
