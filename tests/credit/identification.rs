@@ -1,6 +1,5 @@
 //! Ordered, truthful payments. Each chosen increment advances the actual credit.
-use super::{cell_width, grid_share};
-use morph::credit::Credit;
+use super::Issuer;
 use std::collections::VecDeque;
 
 fn distance(n: usize, menu: &[usize]) -> Vec<usize> {
@@ -94,21 +93,14 @@ fn honest_menu_capacities_match_every_small_decision_tree() {
 // For powers of two, run both edges of the same physical cell alongside
 // the small integer machine. Other sizes represent an ideal divisible grid.
 fn payer(n: usize, mut x: usize) -> impl FnMut(usize) -> bool {
-    let width = cell_width(n);
-    let tails = [0, width - 1];
-    let mut words = tails.map(|tail| Credit::from_bits(width * x as u64 + tail));
-    move |p| {
-        let paid = x + p >= n;
-        x = (x + p) % n;
-        if n.is_power_of_two() {
-            for (word, tail) in words.iter_mut().zip(tails) {
-                let (winner, next) = word.grant(1, grid_share(n, p));
-                assert_eq!(winner, u64::from(paid));
-                assert_eq!(next.bits(), width * x as u64 + tail);
-                *word = next;
-            }
+    let mut real = n.is_power_of_two().then(|| Issuer::new(n, x, 0));
+    move |p| match &mut real {
+        Some(issuer) => issuer.grant(p),
+        None => {
+            let total = x + p;
+            x = total % n;
+            total >= n
         }
-        paid
     }
 }
 

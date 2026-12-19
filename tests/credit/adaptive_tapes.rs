@@ -1,5 +1,5 @@
 //! One false report; offers and the issuer's credit stay intact.
-use super::{Credit, cell_width, grid_share};
+use super::Issuer;
 
 #[path = "balanced_tapes.rs"]
 mod balanced_tapes;
@@ -69,55 +69,6 @@ impl Reader {
     fn identified(self) -> usize {
         assert_eq!(self.live.count_ones(), 1);
         (self.live.trailing_zeros() as usize + self.n - self.offset) % self.n
-    }
-}
-
-struct Issuer {
-    word: [Credit; 2],
-    original: [u64; 2],
-    n: usize,
-    opening: usize,
-    sum: usize,
-    paid_a: usize,
-    grants: usize,
-    lie_at: usize, // zero means no lie, otherwise one-based
-}
-
-impl Issuer {
-    fn new(n: usize, opening: usize, lie_at: usize) -> Self {
-        let width = cell_width(n);
-        let original = [0, width - 1].map(|lo| opening as u64 * width + lo);
-        Self {
-            word: original.map(Credit::from_bits),
-            original,
-            n,
-            opening,
-            sum: 0,
-            paid_a: 0,
-            grants: 0,
-            lie_at,
-        }
-    }
-
-    fn grant(&mut self, p: usize) -> bool {
-        let share = grid_share(self.n, p);
-        let [(a, low), (b, high)] = self.word.map(|word| word.grant(1, share));
-        self.word = [low, high];
-        self.sum += p;
-        self.grants += 1;
-        self.paid_a += a as usize;
-        // Independent cumulative divmod model on both edges of the opening cell.
-        let (x, n) = (self.opening + self.sum, self.n);
-        let width = cell_width(n);
-        let base = (x % n) as u64 * width;
-        assert_eq!(self.paid_a, x / n);
-        assert_eq!(a, b);
-        assert_eq!(self.word.map(Credit::bits), [base, base + (width - 1)]);
-        (a == 1) ^ (self.grants == self.lie_at)
-    }
-
-    fn assert_returned(&self) {
-        assert_eq!(self.word.map(Credit::bits), self.original);
     }
 }
 
