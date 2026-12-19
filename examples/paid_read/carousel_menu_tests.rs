@@ -1,54 +1,27 @@
 use super::*;
-
-fn literal_reply(bin: u8, gap: u8, n: u8) -> bool {
-    (0..n / 2).any(|offset| (gap + offset) % n == bin)
-}
-
-fn mismatch(bin: u8, log: &[(u8, bool)], n: u8) -> usize {
-    log.iter()
-        .filter(|&&(g, yes)| literal_reply(bin, g, n) != yes)
-        .count()
-}
-
-fn destination(logs: &[&[(u8, bool)]], chutes: &[u8], extra: Option<(u8, bool)>) -> Command {
-    let n = chutes.len() as u8;
-    let mut bins = (0..n).filter(|&bin| {
-        logs.iter().any(|log| {
-            mismatch(bin, log, n)
-                + extra.map_or(0, |(gap, yes)| {
-                    usize::from(literal_reply(bin, gap, n) != yes)
-                })
-                <= 1
-        })
-    });
-    let Some(first) = bins.next() else {
-        return Command::Inconsistent;
-    };
-    let chute = chutes[usize::from(first)];
-    if bins.all(|b| chutes[usize::from(b)] == chute) {
-        Command::Route(chute as char)
-    } else {
-        Command::Hold
-    }
-}
-
-fn legal_reads(logs: &[&[(u8, bool)]], chutes: &[u8]) -> [bool; 3] {
-    [0, 1, chutes.len() as u8 - 1].map(|gap| {
-        let replies = [false, true].map(|yes| destination(logs, chutes, Some((gap, yes))));
-        replies.into_iter().all(|reply| reply != Command::Hold)
-    })
-}
+use crate::carousel::tests::{destination, evidence};
+use crate::ring_oracle::{arc, live, receive, wins};
 
 fn literal(logs: &[&[(u8, bool)]], chutes: &[u8], left: u8) -> Command {
-    let zero = destination(logs, chutes, None);
-    if zero != Command::Hold || left == 0 {
-        return zero;
-    }
-    [0, 1, chutes.len() as u8 - 1]
-        .into_iter()
-        .zip(legal_reads(logs, chutes))
-        .find_map(|(gap, safe)| safe.then_some(gap))
-        .map_or(Command::Hold, Command::Read)
+    crate::carousel::tests::literal(&desk(chutes), logs, left).1
+}
+
+#[test]
+fn carousel_menu_public_half_counts_ranks_not_private_damage_paths() {
+    let clean = [
+        (0, true),
+        (3, true),
+        (3, true),
+        (3, true),
+        (0, true),
+        (0, true),
+    ];
+    let mut damaged = clean;
+    damaged[1].1 = false;
+    let label = evidence(4, &[&damaged, &clean]);
+    assert_eq!(label, [1, -1, -1, -1, -1, -1, -1, -1]);
+    assert!(!wins(label, 3, 0, 2, &[]));
+    assert!(wins(evidence(4, &[&[(0, true); 3]]), 3, 0, 2, &[]));
 }
 
 fn members(set: usize, logs: &[[(u8, bool); 4]]) -> Vec<&[(u8, bool)]> {
@@ -116,7 +89,14 @@ fn carousel_menu_partition_is_minimal_and_not_a_pairwise_test() {
 fn carousel_menu_fastest_requires_three_labels() {
     let optimum = |set| {
         let logs = members(set, &LOGS);
-        (destination(&logs, SPLIT, None), legal_reads(&logs, SPLIT))
+        let left = evidence(SPLIT.len(), &logs);
+        let safe = [0, 1, 3].map(|gap| {
+            [false, true].into_iter().all(|bit| {
+                let next = receive(left, arc(4, 2, gap), bit);
+                destination(SPLIT, live(next)) != Command::Hold
+            })
+        });
+        (destination(SPLIT, live(left)), safe)
     };
     assert_eq!(optimum(1), (Command::Hold, [false, true, true]));
     assert_eq!(optimum(2), (Command::Hold, [true, false, false]));

@@ -1067,11 +1067,11 @@ to 5. `jump` permits any gap. `home` slides but requires a finish at
 zero: three reads can no longer guarantee a route. Use `ABBCDE` with
 `slide` instead and both histories route to B **without another read**.
 
-At each legal gap try both replies. Ignore impossible branches; every
-other branch must finish. Minimize worst remaining reads, breaking ties
-by smaller gap. A hold declines the job, not a stationary read. Empty
-support instead flags inconsistent evidence. The small search is not
-used for the 128-bin sweep.
+Choose one legal scan **before** branching on its reply. Debit each
+disagreeing rank. Empty branches are free; live ones must respect any
+public rank floor. Minimize worst reads, then gap. Hold declines the
+job; empty initial support flags inconsistency. The [small-ring referee](https://github.com/infimalabs/morph/blob/HEAD/examples/paid_read/ring_oracle.rs)
+is independent of the 128-bin sweep.
 
 The [handoff](https://github.com/infimalabs/morph/blob/HEAD/examples/paid_read/carousel_frame.rs) assumes a
 trusted sender and intact transport. The five-byte context gives format,
@@ -1087,10 +1087,10 @@ All three histories settle `AAAA`. On `ABCD`, spent-lie supports
 \(\{0,1\}\) and \(\{1,2\}\) need different reads (1 or 3 versus 0);
 the third settles rank 0. **Two labels suffice within one tick** across
 `AAAA`, `ABCD`, `ABBA`: join the rank-0 history with \(\{0,1\}\).
-Filtering the union of live masks and of clean masks equals filtering
-each history then taking the union, so the common policy must solve
-the union. Check whole groups on every map: three spent singletons
-cannot share, though each pair can.
+With identical motion, head and deadline, keep each rank's largest
+allowance across private histories sharing the label: it admits all
+their suffixes. Test the whole group on every map; three spent
+singletons cannot share, though each pair can.
 
 **Three labels preserve each history's fastest worst-case finish.**
 Rank 0 must route immediately on `ABCD`, so cannot share with either
@@ -1298,11 +1298,10 @@ $t$ reads answer truthfully for that neighbor. Both explanations
 still fit, so even a fully adaptive reader needs another read. An
 earlier stop would fail on the same prefix.
 
-The [replay](https://github.com/infimalabs/morph/blob/HEAD/examples/paid_read/zone.rs) tries all cuts through
-twelve bins and all lie placements through $t=2$. An independent strategy
-search tries even nonboundary scans through six bins, up to rotation.
-On eight bins the same five-read trace rejects both 7 and 0 for the
-zone $[7,1)$ with one possible lie. It cannot locate the mark.
+The [replay](https://github.com/infimalabs/morph/blob/HEAD/examples/paid_read/zone.rs) checks all cuts and lie placements through
+twelve bins and $t=2$; the referee tries all starts through six bins up
+to rotation. On eight bins one five-read trace rejects both 7 and 0
+for $[7,1)$ with one possible lie. It cannot locate the mark.
 Run `cargo test --locked --offline --features experimental --example paid_read ring_inspections_zone`.
 
 #### How late can the operator choose the chute?
@@ -1372,12 +1371,10 @@ cannot locate the parcel ($4(4+1)>2^4$). Read each of the two
 independent half bits twice and break a disagreement with one more
 read. Only one pair can disagree.
 
-The [replay](https://github.com/infimalabs/morph/blob/HEAD/examples/paid_read/late_chute.rs) tries every map
-and all placements of up to two false replies through twelve bins
-for the stated strategies. A separate tiny tree search tries every
-physical question on either side of disclosure and checks the four-bin
-contour, including the zero-suffix control. The last reply can send the
-wrong bit without changing the certified chute.
+The [replay](https://github.com/infimalabs/morph/blob/HEAD/examples/paid_read/late_chute.rs) checks every map and up to two lies through
+twelve bins, including a false last bit. The referee permits disclosure
+only where **every** map has a winning suffix. On four honest bins one
+read per known map suffices, but one blind read with no suffix fails.
 Run `cargo test --locked --offline --features experimental --example paid_read ring_inspections_late_chute`.
 
 #### What has to cross the belt after nine inspections?

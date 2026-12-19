@@ -1,5 +1,6 @@
 use super::frame::{receive, reply, send};
 use super::*;
+use crate::ring_oracle::{Step, arc, first, live};
 
 fn desk(chutes: &[u8], motion: Motion) -> Desk<'_> {
     Desk {
@@ -16,42 +17,68 @@ fn resume(desk: &Desk<'_>, log: &[(u8, bool)], left: u8) -> State {
     state
 }
 
-// Recount contradictions from the entire journal at each node. No mask,
-// transition table or memoization. An impossible answer needs no action.
-fn literal(desk: &Desk<'_>, log: &mut Vec<(u8, bool)>, left: u8) -> (u8, Command) {
-    let mut bins = (0..desk.n()).filter(|&bin| {
-        log.iter()
-            .filter(|&&(g, y)| ((bin + desk.n() - g) % desk.n() < desk.n() / 2) != y)
-            .count()
-            <= 1
-    });
-    let Some(bin) = bins.next() else {
-        return (0, Command::Inconsistent);
-    };
-    let label = desk.chutes[bin as usize];
-    let head = log.last().unwrap().0;
-    if (desk.motion != Motion::Home || head == 0) && bins.all(|b| desk.chutes[b as usize] == label)
+// Only journals sealed under the same head, deadline and motion right can
+// share a label. Count mismatches from scratch before joining their futures.
+pub(super) fn evidence(n: usize, logs: &[&[(u8, bool)]]) -> [i8; 8] {
+    let mut left = [-1; 8];
+    for log in logs {
+        for (rank, allowance) in left[..n].iter_mut().enumerate() {
+            let misses = log
+                .iter()
+                .filter(|&&(g, bit)| ((rank + n - g as usize) % n < n / 2) != bit)
+                .count();
+            *allowance = (*allowance).max(1 - misses as i8);
+        }
+    }
+    left
+}
+
+pub(super) fn destination(chutes: &[u8], ranks: u32) -> Command {
+    if ranks == 0 {
+        return Command::Inconsistent;
+    }
+    let label = chutes[ranks.trailing_zeros() as usize];
+    if chutes
+        .iter()
+        .enumerate()
+        .any(|(i, &c)| ranks & (1 << i) != 0 && c != label)
     {
-        return (0, Command::Route(label as char));
+        Command::Hold
+    } else {
+        Command::Route(label as char)
     }
-    if left == 0 {
-        return (u8::MAX, Command::Hold);
+}
+
+pub(super) fn literal(desk: &Desk<'_>, logs: &[&[(u8, bool)]], ticks: u8) -> (u8, Command) {
+    let n = desk.chutes.len();
+    let left = evidence(n, logs);
+    if live(left) == 0 {
+        return (0, Command::Inconsistent);
     }
-    let n = desk.n();
-    let nearby = [head, (head + 1) % n, (head + n - 1) % n];
-    (0..n)
-        .filter(|g| desk.motion == Motion::Jump || nearby.contains(g))
-        .filter_map(|gap| {
-            let costs = [true, false].map(|yes| {
-                log.push((gap, yes));
-                let result = literal(desk, log, left - 1).0;
-                log.pop();
-                result
-            });
-            costs[0].max(costs[1]).checked_add(1).map(|t| (t, gap))
-        })
-        .min()
-        .map_or((u8::MAX, Command::Hold), |(t, g)| (t, Command::Read(g)))
+    let head = logs[0].last().unwrap().0 as usize;
+    assert!(
+        logs.iter()
+            .all(|log| log.last().unwrap().0 as usize == head)
+    );
+    let mut scans = [0; 8];
+    for (g, scan) in scans[..n].iter_mut().enumerate() {
+        *scan = arc(n, n / 2, g);
+    }
+    let legal = |from: usize, to| {
+        desk.motion == Motion::Jump || [from, (from + 1) % n, (from + n - 1) % n].contains(&to)
+    };
+    let stop = |at, ranks, _| {
+        (desk.motion != Motion::Home || at == 0) && destination(desk.chutes, ranks) != Command::Hold
+    };
+    // Increasing horizons minimize worst time; physical menu order breaks ties.
+    for t in 0..=ticks {
+        match first(left, head, t.into(), &scans[..n], 1, &legal, &stop) {
+            Some(Step::Stop) => return (t, destination(desk.chutes, live(left))),
+            Some(Step::Read(g)) => return (t, Command::Read(g as u8)),
+            None => {}
+        }
+    }
+    (u8::MAX, Command::Hold)
 }
 
 #[test]
@@ -68,7 +95,7 @@ fn carousel_break_after_every_reply_keeps_the_next_move_and_chute() {
                         let left = (ticks - log.len()) as u8;
                         let state = resume(&desk, &log, left);
                         let plan = desk.solve(state, &mut memo);
-                        assert_eq!(plan, literal(&desk, &mut log, left));
+                        assert_eq!(plan, literal(&desk, &[&log], left));
                         match plan.1 {
                             Command::Route(label) => {
                                 assert_eq!(label as u8, labels[bin as usize]);
@@ -96,7 +123,7 @@ fn carousel_gap_lie_allowance_and_home_are_independent() {
         assert_eq!(state.support, (6, 6));
         for desk in [&singleton, &home, &grouped] {
             let actual = desk.solve(state, &mut HashMap::new());
-            assert_eq!(actual, literal(desk, &mut log.to_vec(), 3));
+            assert_eq!(actual, literal(desk, &[&log], 3));
         }
         assert_eq!(
             singleton.solve(state, &mut HashMap::new()),
@@ -114,9 +141,11 @@ fn carousel_gap_lie_allowance_and_home_are_independent() {
         let state = resume(&four, &log, 1);
         assert_eq!(state.support, (3, clean));
         assert_eq!(four.solve(state, &mut HashMap::new()).1, next);
-        assert_eq!(literal(&four, &mut log.to_vec(), 1).1, next);
+        assert_eq!(literal(&four, &[&log], 1).1, next);
     }
-    let impossible = resume(&four, &[(0, true), (0, false), (0, true), (0, false)], 3);
+    let log = [(0, true), (0, false), (0, true), (0, false)];
+    let impossible = resume(&four, &log, 3);
+    assert_eq!(literal(&four, &[&log], 3), (0, Command::Inconsistent));
     assert_eq!(
         four.solve(impossible, &mut HashMap::new()).1,
         Command::Inconsistent

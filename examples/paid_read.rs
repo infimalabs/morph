@@ -203,6 +203,9 @@ fn previews() {
 #[path = "paid_read/jumping.rs"]
 mod jumping;
 #[cfg(test)]
+#[path = "paid_read/ring_oracle.rs"]
+mod ring_oracle;
+#[cfg(test)]
 #[path = "paid_read/starts.rs"]
 mod starts;
 
