@@ -1,19 +1,13 @@
-use super::{Owners, Plan, balanced_tape, mask, notices, ratio, tapes, tickets, worst};
+use super::{
+    Owners, Plan, balanced_tape, check_uniform, mask, notices, ratio, tapes, tickets, worst,
+};
 use std::collections::BTreeMap;
 
 fn check_enough_symbols<const D: usize>() {
     for m in 2..D as u32 {
-        let (fresh, sealed) = tapes::<D, 2>(m, |s| tickets(s, mask::<D>()));
-        let rows = notices::<D>(m);
-        let [one, two] =
-            [1, 3].map(|forced| rows.iter().filter(|&&s| s & forced == forced).count() as u128);
-        for ([a, b], origins) in &fresh {
-            assert_eq!(origins.len() as u128, if a == b { one } else { two });
-        }
-        ratio(worst(&fresh, |_| true), 1, two);
-        ratio(worst(&sealed, |_| true), 1, one);
+        let two = check_uniform::<D, 2>(m);
         if m == 3 {
-            assert!((rows.len() / (D - 2)) as u128 >= two);
+            assert!((notices::<D>(m).len() / (D - 2)) as u128 >= two);
         }
     }
 }
