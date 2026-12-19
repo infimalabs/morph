@@ -243,6 +243,8 @@ open whole warm 10 price 16: min 1019987818, 100 least; none 1019987818, PP 1019
 
 Counting the growth minutes whose chosen limit falls between the two roots measures occupancy, not what either limit costs. Two different limits can produce the same whole-worker command. If they do so at every tick from the same initial state on the same arrivals, the queues and service bills remain equal by induction. That is what the narrow-grant comparison above checks; it does not show where freely learned limits settle. To choose a setting, compare the service and cost of the commands it actually changes.
 
+For the same check on an announced unit price rather than a worker count, [group the settings by their local replies](posted-price.md#what-does-a-station-change).
+
 ## What still changes service?
 
 `flux -- --soaked` checks every candidate command on the reached open states: five spares and 25 pairs of growth/shrink limits at each minute. With a common initial state, every candidate gives the same next headcount on the narrow range. This covers even a chooser that switches settings every tick. A different clock, memory or shadow price can still change the cost of *deciding*. It cannot change service by choosing among identical commands.
