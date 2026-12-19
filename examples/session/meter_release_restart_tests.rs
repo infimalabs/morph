@@ -263,12 +263,6 @@ fn literal_totals(worlds: &[(u8, Log)], seen: &Log, through: Tick) -> u8 {
     )
 }
 
-fn check_prefixes(worlds: &[(u8, Log)]) {
-    for (actuals, totals) in super::prefix_totals(worlds) {
-        assert!(totals & actuals == actuals && totals.count_ones() >= FLOOR);
-    }
-}
-
 #[test]
 fn meter_release_certificate_restart_cannot_readmit_a_publicly_excluded_total() {
     use Memory::*;
@@ -309,7 +303,7 @@ fn meter_release_certificate_restart_charges_current_stale_and_late_receipts() {
         (DEADLINE + 1, Flight::Complete),
     ] {
         for removed in [0, 5] {
-            check_prefixes(&histories(OPEN, removed, OPEN, 2, |offers| {
+            check_floor(&histories(OPEN, removed, OPEN, 2, |offers| {
                 run(OPEN, removed, offers, Memory::Retained, (arrival, flight))
             }));
         }
@@ -337,7 +331,7 @@ fn meter_release_certificate_restart_one_extra_offer_breaks_the_short_checkpoint
         let worlds = histories(open, removed, open, 2, |offers| {
             trace(offers, Memory::Retained)
         });
-        check_prefixes(&worlds);
+        check_floor(&worlds);
         let log = trace(&[3, 5], Memory::Retained);
         let replay = trace(&[3, 5], Memory::Replay);
         for at in [DEADLINE, DEADLINE + SLOT] {
@@ -383,7 +377,7 @@ fn meter_release_certificate_restart_pending_delivery_displaces_archive_proof() 
                 let worlds = histories(OPEN, removed, OPEN, 1, |offers| {
                     play(memory, offers, pending_at)
                 });
-                check_prefixes(&worlds);
+                check_floor(&worlds);
                 let retained = matches!(memory, Retained);
                 for target in sums(OPEN) {
                     let offers = [target];

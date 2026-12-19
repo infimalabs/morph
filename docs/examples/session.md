@@ -359,8 +359,10 @@ not a bound on inference from other evidence, or a cryptographic guarantee.
 
 Each complete deliverable answer word names an atom of the surviving
 totals. Include queued and in-flight answers as well as the candidate.
-Every nonempty atom must meet the floor: delivery exposes that atom,
-and an earlier prefix is a union of such atoms. Refusal also discloses:
+Every nonempty atom must meet the floor. Full timed observations through
+a common paid drain refine every earlier prefix, including silent turns.
+So the minimum occurs on a complete tape, but that cannot certify what
+was known at an earlier deadline. Refusal also discloses:
 on \(\{0,1,2\}\), answer `sum ≥ 1` with “yes” or refuse only on “no”
 and the refusal identifies 0. Replay checks actual bytes and timing,
 including charged replies too late for the receiver.
@@ -817,8 +819,8 @@ to act. At one per frame and three per saved byte, either cold arm saves
 one when idle. Below two per byte, the full checkpoint wins.
 
 The [certificate tape](../../examples/session/meter_release_certificate.rs)
-checks the ordered service traffic and a literal observer counts distinct
-actuals after each public prefix, including silence and charged drain:
+compares public events through drain and tests specific earlier cuts,
+including the difference between a same-turn event and the ensuing silence:
 `cargo test --locked --offline --features experimental --example session meter_release_certificate`.
 
 ## Can a warm checkpoint accept a newly legal command?

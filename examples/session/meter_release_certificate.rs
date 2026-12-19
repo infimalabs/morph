@@ -449,29 +449,13 @@ fn matching_totals<L: AsRef<[(Tick, Visible)]>>(
     events: usize,
 ) -> u8 {
     let seen = public_prefix(seen, tick, events);
-    worlds
-        .into_iter()
-        .filter(|(_, log)| public_prefix(log.as_ref(), tick, events) == seen)
-        .fold(0, |totals, (actuals, _)| totals | actuals)
+    super::tests::possible_totals(worlds, |log| {
+        public_prefix(log.as_ref(), tick, events) == seen
+    })
 }
 
-fn prefix_totals(worlds: &[(u8, Log)]) -> impl Iterator<Item = (u8, u8)> {
-    let drain = worlds
-        .iter()
-        .filter_map(|(_, log)| log.last())
-        .map(|(t, _)| *t)
-        .max()
-        .unwrap();
-    worlds.iter().flat_map(move |(actuals, log)| {
-        (0..=drain).flat_map(move |tick| {
-            let events =
-                public_prefix(log, tick, usize::MAX).len() - public_prefix(log, tick, 0).len();
-            (0..=events).chain([usize::MAX]).map(move |count| {
-                let candidates = worlds.iter().map(|(other, trace)| (*other, trace));
-                (*actuals, matching_totals(candidates, log, tick, count))
-            })
-        })
-    })
+fn check_floor(worlds: &[(u8, Log)]) {
+    assert!(super::tests::minimum_totals(worlds.iter().map(|(h, log)| (*h, log))) >= 2);
 }
 
 fn privacy(initial: u8, arm: Arm, tape: Tape<'_>) {
@@ -486,7 +470,7 @@ fn privacy(initial: u8, arm: Arm, tape: Tape<'_>) {
         let first = &logs[0].1;
         assert_eq!(first[..pre_ack_len(first)], log[..pre_ack_len(log)]);
     }
-    assert!(prefix_totals(&logs).all(|(_, totals)| totals.count_ones() >= 2));
+    check_floor(&logs);
 }
 
 const STAGED: Arm = Arm::Read(Service::Membership);
@@ -615,6 +599,11 @@ fn meter_release_certificate_prices_equal_rights_and_drains_unused_traffic() {
             declined.trace.last(),
             Some(&(LAST + 1, Visible::ServiceTraffic))
         );
+        let late_other = run(SPARSE, 4, arm, late);
+        let worlds = [(1 << 3, &timely.trace), (1 << 4, &late_other.trace)];
+        let in_turn = |events| matching_totals(worlds, &late_other.trace, LAST, events);
+        assert_eq!(in_turn(1), ABOVE); // Both have acknowledged high.
+        assert_eq!(in_turn(usize::MAX), 1 << 4); // Only the late world stays silent.
         assert_eq!(run(SPARSE, 1, arm, BASE).messages, 4); // Prebook unused on low.
         assert_eq!(run(SPARSE, 3, arm, after_ack).decision, Decision::Hold);
     }
