@@ -325,8 +325,7 @@ fn paired_dispatch_restart_retains_credit_flights_and_receipts() {
     assert!(saved.flights.iter().all(Option::is_some));
     assert_eq!(saved.receipts, [(3, Receipt::Probe(Some(false)))]);
     let mut restarted = Run::restore(saved);
-    let Evidence { compatible, next } = live_evidence.clone();
-    let mut restored_evidence = Evidence { compatible, next };
+    let mut restored_evidence = live_evidence.clone();
     let mut erased = restarted.clone();
     erased.desk.credit = Credit::EVEN;
     assert_ne!(

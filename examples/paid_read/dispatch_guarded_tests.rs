@@ -3,14 +3,8 @@ use super::*;
 
 fn literal(tape: Tape, trial: Trial, credit: Credit) -> Window {
     let start = usize::from(credit != Credit::EVEN);
-    let (ticks, favored) = reference_from(tape, trial, start);
     Window {
-        ticks,
-        credit: if favored == 0 {
-            Credit::EVEN
-        } else {
-            Credit::from_bits(0)
-        },
+        ticks: reference_from(tape, trial, start).0,
     }
 }
 
@@ -22,10 +16,8 @@ fn independent_prefixes(tape: [usize; PHASES], got: &[Phase], cap: i64) {
         let baseline = literal(TAPES[tape[i]], Trial::Never, baseline_start);
         assert_eq!(phase.live.ticks, truth.ticks);
         assert_eq!(phase.baseline.ticks, baseline.ticks);
-        assert_eq!(phase.live.credit, truth.credit);
-        assert_eq!(phase.baseline.credit, baseline.credit);
-        start = truth.credit;
-        baseline_start = baseline.credit;
+        start = truth.credit();
+        baseline_start = baseline.credit();
         balance += phase.choice.effort;
         assert!(balance <= cap);
         let mut peak = balance;
@@ -101,54 +93,36 @@ fn guarded_dispatch_restart_and_revocation_do_not_recredit() {
     let (live, baseline) = agrees_now.windows(&book, 0, Trial::Side);
     assert_eq!(live.ticks[1].observed.sent, baseline.ticks[1].observed.sent);
     assert_eq!(live.cost() - baseline.cost() + REVIEW, CAP);
-    assert_ne!(live.credit, baseline.credit);
+    assert_ne!(live.credit(), baseline.credit());
     assert_eq!(
         quote(&book, &[agrees_now], 0, Trial::Side, REVIEW),
         WIDE_CAP
     );
-    let chosen = run(&book, CHANGED, RIGHTS, Policy::Guarded, WIDE_CAP, true).unwrap();
-    let uninterrupted = run(&book, CHANGED, RIGHTS, Policy::Guarded, WIDE_CAP, false).unwrap();
-    for (a, b) in chosen.iter().zip(uninterrupted) {
-        assert_eq!(a.choice, b.choice);
-        assert_eq!(a.live.ticks, b.live.ticks);
-        assert_eq!(a.balance, b.balance);
-    }
+    let guarded = |tape, rights, cap, restart| {
+        run(&book, tape, rights, Policy::Guarded, cap, restart).unwrap()
+    };
+    let chosen = guarded(CHANGED, RIGHTS, WIDE_CAP, true);
+    assert_eq!(chosen, guarded(CHANGED, RIGHTS, WIDE_CAP, false));
     assert_eq!(chosen[0].choice.trial, Trial::Side);
     assert_eq!(chosen[0].peak, CAP);
     assert_ne!(
         chosen[0].live.ticks[1].observed.sent,
         chosen[0].baseline.ticks[1].observed.sent
     );
-    let revoked = run(
-        &book,
-        CHANGED,
-        [RIGHTS[0], None, None],
-        Policy::Guarded,
-        WIDE_CAP,
-        true,
-    )
-    .unwrap();
+    let revoked = guarded(CHANGED, [RIGHTS[0], None, None], WIDE_CAP, true);
     assert_eq!(revoked[1].choice.why, "no acquisition right");
     assert_ne!(revoked[0].balance, 0);
     independent_prefixes(CHANGED, &revoked, WIDE_CAP);
     let unshielded = run(&book, CHANGED, RIGHTS, Policy::Unshielded, 0, false).unwrap();
     assert!(unshielded[0].peak > 0);
     let final_only = [None, None, RIGHTS[2]];
-    let equality = run(&book, CHANGED, final_only, Policy::Guarded, CAP, true).unwrap();
+    let equality = guarded(CHANGED, final_only, CAP, true);
     assert_eq!(equality[2].choice.trial, Trial::Side);
     assert_eq!(equality[2].peak, CAP);
-    let tight = run(&book, CHANGED, RIGHTS, Policy::Guarded, CAP, true).unwrap();
+    let tight = guarded(CHANGED, RIGHTS, CAP, true);
     assert_eq!(tight[2].choice.why, "prefix cap");
     assert!(tight[1].balance > 0);
-    let quiet = run(
-        &book,
-        [TAPES.len() - 1; PHASES],
-        RIGHTS,
-        Policy::Guarded,
-        CAP,
-        true,
-    )
-    .unwrap();
+    let quiet = guarded([TAPES.len() - 1; PHASES], RIGHTS, CAP, true);
     assert!(
         quiet
             .iter()

@@ -195,6 +195,11 @@ impl Run {
         }
     }
 
+    fn restart(&mut self) {
+        let saved = std::mem::replace(self, Self::new()).checkpoint();
+        *self = Self::restore(saved);
+    }
+
     fn settle(&mut self, now: usize, tape: Tape, delivered: Job) {
         let late = now > delivered.due;
         self.bill.misses += usize::from(late);

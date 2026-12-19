@@ -454,81 +454,76 @@ rights and evidence; changing the queue invalidates the snapshot quote.
 
 ### Can you cap a trial that changes the queue?
 
-**Replay two queues, not two actions on one queue.** On each compatible
-tape \(w\in W_k\), track independent FIFOs, credit, sends and receipts.
-Reserve \(\max_{w\in W_k}\max_{k\le s\le\mathrm{drain}}E_w(s)\) for their
-prefix bill difference \(E_w\), charging misses on delivery even without
-an ACK. This covers today and every future prefix; empty support refuses,
-and changed commitments need a fresh quote, not a reset.
-
-One two-byte job due at 2 is enough: a shared read delays sending from
-0 to 1. Reusing the treated queue for the comparator wrongly quotes 2
-instead of \(2+1+12=15\); the side read leaves the slot but learns
-nothing useful. The [literal replay](../../examples/paid_read/dispatch_paired_tests.rs)
-checks bytes, slots, bills and restart with late, absent, repeated and reordered receipts.
-Run `cargo test --locked --offline --features experimental --example paid_read paired_dispatch`.
+**Replay two queues, not two actions on one queue.** Reserve
+\(\max_{w\in W_k}\max_{k\le s\le\mathrm{drain}}E_w(s)\), where
+\(E_w(s)\) is excess on compatible tape \(w\) through prefix \(s\).
+Track independent FIFOs, credit, sends and receipts; charge on delivery
+even without ACK. Empty support refuses; changed commitments need a new
+quote. A two-byte job due at 2 exposes the error: a shared read delays
+send 0 to 1. Reusing its queue for the comparator quotes 2 rather
+than \(2+1+12=15\). A side read leaves the slot but learns nothing useful.
+The [literal replay](../../examples/paid_read/dispatch_paired_tests.rs)
+checks restart with late, absent, repeated and reordered receipts
+(`cargo test --locked --offline --features experimental --example paid_read paired_dispatch`).
 
 #### Can that cap govern more than one read?
 
-```sh
-cargo run --locked --offline --features experimental --example paid_read -- --guarded-dispatch
-cargo test --locked --offline --features experimental --example paid_read guarded_dispatch
-```
-
 The [guard](../../examples/paid_read/dispatch_guarded.rs) carries credit
-and exposure across three drained phases with phase-local IDs. Quote
-from ingress counts and observed histories, permitting late or absent
-replies and restart with live flights. Buy only if the whole no-further-read
-continuation fits and equally weighted compatible tapes predict a gain
-after review (1) and read (2). Credit can change even when this bill
-doesn't; revocation cannot erase that liability.
+and exposure over three drained phases with phase-local IDs. Review (1)
+and buy (2) only when the forecast pays and the no-more-reads continuation
+fits the cap. Quality of reply and live flights survive restart; revocation
+does not erase the credit mismatch. At cap 3 over 216 equally weighted
+tapes, last-phase-only costs −288 against never, versus +526 to re-quote
+or −360 for the exact causal table without review fees. At cap 27 the
+guard acts earlier on B/A/B and avoids three misses, covering a rival
+tape where the read changes only credit and causes two later misses.
 
-Against never buying, over 216 equally weighted tapes at cap 3, reading
-only in the last phase costs −288 in summed excess, versus +526 for
-re-quoting and −360 for an exhaustive causal table without review fees.
-At cap 27 the guard acts earlier on B/A/B and avoids three misses; the
-wide cap covers a rival tape where the read changes only credit and
-causes two later misses. The replay also keeps the unguarded quote.
+Run `cargo run --locked --offline --features experimental --example paid_read -- --guarded-dispatch`
+or `cargo test --locked --offline --features experimental --example paid_read guarded_dispatch`.
 
 #### Can one matching send also restore the ordinary credit?
 
-Run `cargo run --locked --offline --features experimental --example paid_read -- --dispatch-rejoin`.
-**Reserve \(\max(4,2+12(n-2))\) at three-tick spacing for \(n\ge2\)
-bursts and guaranteed ticket rights; possible denial needs \(2+12(n-1)\).**
-Both senders start `EVEN`. Each burst has unique IDs, one express and
-two ordinary jobs, either lane tight, with two-tick flight. Pay 2 once
-to bind the first ordinary send. After each later express send, a ticket
-costs 1 to compare and 1 to seal. It requires equal queues, flights and
-pending receipts in each compatible pair, and one common next packet
-and successor. Keep it across restart; no new observation of deadlines.
+At three-tick spacing, **reserve 4 for any \(n\ge2\) bursts** if a ticket
+may compare sending state **after** the next compulsory delivery. Each
+burst has an express job and two ordinary jobs; either lane can be
+tight. Flight takes two ticks. Pay 2 to bind the first ordinary send.
+At the second express send (tick 3), pay 1 to compare and 1 to bind
+one common next packet and credit across both possible new deadlines.
 
-* **First A.** Both send A, but only the ordinary grant toggles.
-  Outstanding work matches at the second seal. Force the comparator's B:
-  credit agrees thereafter, at peak 4. Without a ticket, the two credits
-  pick opposite orders in each later burst and both toggle once, preserving
-  the mismatch. Tighten the comparator's first lane each time: each costs
-  12. Known denial and denial revealed after purchase have the same cap.
-* **First B.** Opposite ordinary orders leave different last packets in
-  flight at every subsequent seal; the same toggle argument forbids all
-  tickets. The first saving of 12 settles at tick 4, before the next
-  possible loss. Thus peak is \(\max(2,2+12(n-2))\).
+If A was first, the probe changed only credit. Both rights can force
+B next and restore credit. If B was first, different old packets
+remain in flight. Both settle at tick 4; their immediate ACKs do not
+select the next lane. Project only these flights before comparing,
+without seeing either actual receipt. The same ticket then works;
+queues, flights and credit agree after the send, so later excess
+cannot grow. Keep both ordered receipts and bills. This argument
+does not apply if old misses affect the next quote or a flight
+survives settlement. A→B needs the full 4: declining its ticket
+costs a miss (12) on top of the probe.
 
-**Delay both release schedules by one tick at burst two** (then keep
-three-tick spacing). Old delivery and ACK now precede the second seal.
-First B can buy the common ticket out of the settled saving; first A
-still needs 4. No extra queue wait under matched shifted deadlines,
-but completion is one wall tick later. Withholding only the live express
-at the original release costs at least 1 wait and 12 late delivery and
-does not match the comparator's flight. A different right to seal after
-old delivery but before the next tie would avoid changing releases.
+| Right or control | Worst reserve for \(n\ge2\) |
+|---|---:|
+| Compare at seal with permission | \(\max(4,2+12(n-2))\) |
+| Permission can be denied | \(2+12(n-1)\) |
+| Shift both later releases by one tick | \(4\) |
 
-Advisory can ignore agreeing A: cap 2 at two bursts. Never wins on
-agreement; B then A saves 22. On the separate **already paid** drained
-bridge, a second trial needs 7 vs 17; missing A peaks at 7 vs 14.
-On B, repair saves 5 but a fixed last read saves 10. A lone head
-cannot toggle; denied, mismatching or overpriced tickets don't reset credit.
-`cargo test --locked --offline --features experimental --example paid_read dispatch_rejoin`
-compares two and three bursts with an independent FIFO and bit toggle.
+Without repair, opposite credits persist and later tight deadlines
+can charge a miss each. First B settles a saving of 12 before that
+growth. That saving buys the shifted ticket (peak 2 on B), but has
+not landed at the projected seal (peak 4 if bought). For two bursts
+B can skip repair; never buying wins on A agreement, and B→A without
+repair saves 22. Shifting delays completion; delaying only the live
+express costs wait and a miss, and does not align flights.
+
+Advisory may ignore agreeing A (two-burst cap 2). On the separate
+already-paid drained bridge, rejoining prices the next read at 7
+instead of 17 (missing reply: 7 vs 14). On B, repair saves 5 versus
+10 for a fixed last read. Lone heads, denial, surviving mismatches and
+overpriced tickets do not reset credit.
+
+`cargo run --locked --offline --features experimental --example paid_read -- --dispatch-rejoin`
+prints the quotes. `cargo test --locked --offline --features experimental --example paid_read dispatch_rejoin`
+checks restart and both bills against an independent FIFO and bit toggle.
 
 ### Compare the quote with a direct calculation
 
