@@ -901,28 +901,9 @@ For five owners and three early issues the interval is $[1/3,2/3]$;
 for six and four only a fair draw works. When $m\le h$ the one-bit
 preview already suffices without a shared draw.
 
-**Why the heavier state cannot do more.** At the absolute cap, the
-prefix rows $w_v$ above have rank exactly three. Choose three of them
-as a basis. They cover all $d>2h$ owners, so each has a coordinate
-the other two miss. Reading those coordinates shows that every row
-is a nonnegative combination of the basis. Any two basis supports
-together cover more than $h$ owners (the third covers at most $h$).
-Thus each nonzero row is proportional to just one basis row.
-
-Fix one shared state. For each symbol list all directions of prefixes
-the dispatcher may issue in that state, **including randomized
-choices**. A direction can vanish: choose a notice disjoint from its
-support. On that notice the sender cannot use any symbol listing
-that direction, since the dispatcher could still choose its prefix
-and give it positive likelihood. Consequently both symbols must be
-used and their lists cannot intersect. With only three directions,
-one symbol has a single direction. Force it by avoiding any direction
-on the other list. All mass of this state now has to omit from one
-support of size at most $h$. Each eligible owner gets only $1/m$
-across *all* states by the row-sum identity. Hence this state has
-probability at most $h/m$. Fixing the dispatcher's coins in advance
-would not justify this argument: a public prefix can change the
-observer's distribution on the shared state.
+The individual ceiling follows from the
+[minimum-support argument below](#can-equal-shared-states-replace-a-short-block).
+For two states it is also sufficient.
 
 **Split the boundary ticket.** Give each outsider one unit of weight.
 Cut this ordered strip at $mp$; each piece touches at most $h$ owners
@@ -942,6 +923,85 @@ has total probability $|G\cap S|/m$. For example with $G$ equal to
 `01`, a fair draw between `223` and `344` splits owner `3` equally.
 The same [replay](../../../tests/credit/shared_preview.rs) checks
 each full path and enumerates the capacity of the two symbol lists.
+
+#### Can equal shared states replace a short block?
+
+**Not one ticket short with three or more states.** For the binary
+preview let \(q=\lceil m/h\rceil\), and allow exactly \(q\) shared values
+of masses \(p_s>0\). Every value must satisfy \(p_s\le h/m\), even with
+independent private coins at the dispatcher. But if \(m=qh-1\),
+\(q\ge3\) and \(h\ge2\), the uniform law fails despite satisfying that
+ceiling. A biased law of \(q\) states works: take \(q-1\) blocks of size
+\(h\) and one of size \(h-1\), sampled in proportion to size.
+For \(q=2\) the equal law works by splitting the boundary ticket; if
+\(m=qh\) the equal law works by packing full blocks.
+
+**The individual ceiling.** The prefix rows at the absolute cap
+have rank \(q+1\). Choose a basis from the rows with supports \(T_i\).
+They cover \(d>qh\) owners, so each has an exclusive owner, and the
+union of any two supports exceeds \(h\). The exclusive coordinates
+make the coefficients of every nonnegative row in the basis
+nonnegative; the size bound then forces each row onto one direction.
+Sum rows along each direction, and multiply by \(m\) to obtain
+\(u_{ij}\), with \(\sum_i u_{ij}=1\) for each owner \(j\).
+The public direction probabilities are \(y_i(S)=\sum_{j\in S}u_{ij}/m\).
+Swapping exclusive owners in a notice shows that the affine span of
+\(y\) is the entire probability hyperplane.
+
+In state \(s\), let \(a_s,b_s\) be the dispatcher's distributions on
+directions conditional on the two symbols. They do not depend on the
+notice. Each direction can vanish, by omitting its entire support
+from a notice. Hence each symbol must be used somewhere and the two
+distributions have disjoint supports. If \(f_s\) is the sender's
+probability of choosing the \(a_s\) symbol, then
+\[
+y=\sum_s p_s[b_s+(a_s-b_s)f_s].
+\]
+The \(q\) difference vectors must be independent, since \(y\) spans
+dimension \(q\). Thus \(f_s=c\cdot y\) for an affine functional (its
+constant can be added to every coefficient of \(c\)). In particular,
+\(c\cdot(a_s-b_s)=1/p_s\). On any notice avoiding an \(a_s\) direction,
+\(f_s=0\). Choose such a notice with the exclusive owner of any other
+direction, then exchange that owner for the exclusive owner of the
+avoided direction. Nonnegativity of \(f_s\) shows that the coefficient
+of the avoided direction is maximal. The \(b_s\) directions likewise
+have minimal coefficients, by using \(f_s\le1\). The two extrema
+therefore differ by \(1/p_s\). Any two notices differ by at most \(h\)
+owner exchanges. Going from a notice forcing zero to one forcing one
+changes \(c\cdot y\) by at most \(h/(mp_s)\), proving the ceiling.
+
+**Why the equal law fails.** With one ticket short, the \(q+1\) supports
+are either disjoint with one short support, or all full with one owner
+shared by two supports. A full unshared direction has \(h\) tickets.
+If both arms of a state contain one such direction, compare the notices
+avoiding those full supports. Each avoided owner lies at the respective
+coefficient extreme, so the change from zero to one is exactly
+\(h/(mp_s)\). This would force \(p_s=h/m>1/q\).
+The same argument applies if one arm contains both overlapping
+directions and the other contains a full unshared direction: the
+shared owner's ticket is split only among coefficients at one extreme.
+
+So each state has a singleton arm on a deficient direction. Its
+ticket mass must be at least \(m/q=h-1/q\), because some notice
+forces the whole state onto that arm. At most one deficient direction
+has this much: two overlapping directions together have \(2h-1\)
+tickets, strictly less than \(2m/q\) when \(q>2\). In the disjoint
+case the short direction is already too small. In the overlap case
+all states must share the same singleton arm. Avoid any other
+direction: every state that lists it must send its entire mass onto
+the common arm. Since \(2m/q>h\), at most one state can list it.
+There are \(q\) other directions and \(q\) nonempty other arms,
+so each direction has just one provider. Any full unshared direction
+needs \(h/m\) probability when its entire support is in the notice,
+more than its only provider's \(1/q\).
+
+At seven owners with five early issues, the necessary per-state
+ceiling is \(2/5\). Three equal states each pass that ceiling but
+fail together; masses \(2/5,2/5,1/5\) reach posterior \(1/15\).
+The [ordered replay](../../../tests/credit/shared_preview.rs) checks
+the biased installation and uses a separate finite arm-capacity check
+for the obstruction. The shared-state support bound is not a bound
+on the number of fresh private coins or on shared entropy.
 
 **Which reservation should move?** Keep four units in their original slots,
 with owners `AABC`, and demand final counts `(1,1,2)` at the same deadline.
