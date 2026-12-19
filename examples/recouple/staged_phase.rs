@@ -1,4 +1,4 @@
-//! The encoder sees only the total; the decoder already has the balanced chart.
+//! Phase-only openings against the receiver's admissible old charts.
 use super::{Details, Four, check, predict};
 
 pub(super) const MASS: Four = [28, 20, 10, 6];
@@ -7,8 +7,6 @@ pub(super) const WITNESS: [Four; 2] = [[-1, 0, 0, 0], [6, 5, 2, 2]];
 const LOW: u8 = PERIOD / 2;
 const LABELS: usize = 13;
 const MIN_OFFSET: i64 = -3;
-const NESTED: [[usize; 3]; 3] = check::OTHERS[1];
-const RIGHT: [[usize; 3]; 3] = check::OTHERS[2];
 const BALANCED: [[usize; 3]; 3] = check::OTHERS[3];
 
 pub(super) fn offset(total: i64) -> i64 {
@@ -19,27 +17,22 @@ fn offset_label(phase: u8) -> u8 {
     (offset(i64::from(phase)) - MIN_OFFSET) as u8
 }
 
-#[derive(Clone, Copy, Default)]
-struct Group {
-    phases: [u8; 4],
-    count: usize,
-}
-
-type Groups = [Group; LABELS];
+type Groups = [u32; LABELS];
 
 fn groups() -> Groups {
-    let mut groups = [Group::default(); LABELS];
+    let mut groups = [0; LABELS];
     for phase in 0..PERIOD {
-        let group = &mut groups[usize::from(offset_label(phase))];
-        group.phases[group.count] = phase;
-        group.count += 1;
+        groups[usize::from(offset_label(phase))] |= 1 << phase;
     }
     groups
 }
 
-// Each phase in a root class has a different joint response.
-fn first_labels(groups: &Groups, suffixes: usize) -> usize {
-    groups.iter().map(|g| g.count.div_ceil(suffixes)).sum()
+// Common charts: incompatible roots separate; each bucket has distinct suffix responses.
+fn first_labels(groups: &Groups, suffixes: u32) -> u32 {
+    groups
+        .iter()
+        .map(|g| g.count_ones().div_ceil(suffixes))
+        .sum()
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -63,11 +56,7 @@ impl Scheme {
         let (label, held) = match self {
             Self::Offset => {
                 let label = offset_label(phase);
-                let group = &groups[usize::from(label)];
-                let rank = group.phases[..group.count]
-                    .iter()
-                    .position(|&s| s == phase)
-                    .unwrap();
+                let rank = (groups[usize::from(label)] & ((1 << phase) - 1)).count_ones();
                 (label, Some(rank as u8))
             }
             Self::LowResidue => (phase % LOW, Some(phase / LOW)),
@@ -124,7 +113,13 @@ impl First {
         };
         let phase = match self.scheme {
             Scheme::Upfront => self.label,
-            Scheme::Offset => groups[usize::from(self.label)].phases[usize::from(suffix()?)],
+            Scheme::Offset => {
+                let mut group = groups[usize::from(self.label)];
+                for _ in 0..suffix()? {
+                    group &= group - 1;
+                }
+                group.trailing_zeros() as u8
+            }
             Scheme::LowResidue => self.label + LOW * suffix()?,
         };
         Ok(-(-contrast(i64::from(phase), old)).div_euclid(3))
@@ -139,12 +134,68 @@ pub(super) fn contrast(phase: i64, [v, u, w]: Details) -> i64 {
     b - 2 * c
 }
 
+const TOTALS: [i64; 5] = [24, 26, 35, 53, 57];
+
+#[derive(Clone, Copy)]
+struct Band {
+    lo: i64,
+    hi: i64,
+    root: i64,
+    exact: i64, // subtract 2w at chart w
+}
+
+fn bounded(s: i64) -> Band {
+    let u = 6;
+    let cd = s - predict(s, 3, 4) - u;
+    let base = predict(cd, 5, 8);
+    Band {
+        lo: (cd - 2).max(0) - base,
+        hi: cd.min(7) - base,
+        root: (7 * u + offset(s)).div_euclid(12),
+        exact: contrast(s, [0, u, 0]),
+    }
+}
+
+// The prefix holds the latest component per suffix color. Merge a live
+// equal response, otherwise reuse an expired color or start a new one.
+fn suffixes(bands: &mut [Band]) -> Option<usize> {
+    bands.sort_unstable_by_key(|b| b.lo);
+    let mut used = 0;
+    for i in 0..bands.len() {
+        let band = bands[i];
+        let colors = &mut bands[..used];
+        if colors
+            .iter()
+            .any(|c| c.hi >= band.lo && c.root != band.root)
+        {
+            return None;
+        }
+        if let Some(c) = colors
+            .iter_mut()
+            .find(|c| c.hi >= band.lo && c.exact == band.exact)
+        {
+            c.hi = c.hi.max(band.hi);
+        } else if let Some(c) = colors.iter_mut().find(|c| c.hi < band.lo) {
+            *c = band;
+        } else {
+            bands[used] = band;
+            used += 1;
+        }
+    }
+    Some(used)
+}
+
+fn bounded_layout() -> [usize; 3] {
+    let [a, b, c, d, e] = TOTALS.map(bounded);
+    [&mut [a, e][..], &mut [b, c][..], &mut [d][..]].map(|group| suffixes(group).unwrap())
+}
+
 const SCHEMES: [Scheme; 3] = [Scheme::Offset, Scheme::LowResidue, Scheme::Upfront];
 
 pub(super) fn report() {
     let groups = groups();
-    let small = groups.iter().filter(|g| g.count == 2).count();
-    let large = groups.iter().filter(|g| g.count == 4).count();
+    let small = groups.iter().filter(|g| g.count_ones() == 2).count();
+    let large = groups.iter().filter(|g| g.count_ones() == 4).count();
     let split = first_labels(&groups, 2);
     println!(
         "{small} size-two groups and {large} size-four groups: {LABELS}..{} first labels still need two later bits; {split} labels need one.",
@@ -157,7 +208,7 @@ pub(super) fn report() {
         println!(
             "{scheme:?}: {first}+{extra} packed bits ({both} for both), {start_bytes} initial/{end_bytes} completed separately aligned bytes"
         );
-        let labels = WITNESS.map(|sums| {
+        for sums in WITNESS {
             let total = sums.iter().sum();
             let old = check::encode(MASS, sums, BALANCED);
             let (packet, held) = scheme.encode(total, &groups);
@@ -166,30 +217,24 @@ pub(super) fn report() {
             let timely = read(1);
             let missing = packet.inner(old, None, 1, &groups);
             let late = read(2);
-            assert_eq!(old, [0; 3]);
-            assert_eq!(root, 0);
-            assert_eq!(root, check::encode(MASS, sums, RIGHT)[0]);
-            assert_eq!(timely, Ok(check::encode(MASS, sums, NESTED)[1]));
-            if held.is_some() {
-                assert_eq!(missing, Err(Unanswered::NoReply));
-                assert_eq!(late, Err(Unanswered::Late));
-            } else {
-                assert_eq!(missing, timely);
-                assert_eq!(late, timely);
-            }
             println!(
                 "  S={total}: label={} root={root}; no reply {missing:?}, late {late:?}, timely {timely:?}",
                 packet.label
             );
-            packet.label
-        });
-        assert_eq!(labels[0] == labels[1], extra != 0);
+        }
     }
+    println!(
+        "Bounded totals {TOTALS:?}: three opening labels with {:?} suffix symbols; 2+1 packed bits, two separately aligned bytes.",
+        bounded_layout()
+    );
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const NESTED: [[usize; 3]; 3] = check::OTHERS[1];
+    const RIGHT: [[usize; 3]; 3] = check::OTHERS[2];
 
     #[test]
     fn staged_phase_matches_direct_signed_leaf_reads() {
@@ -215,16 +260,38 @@ mod tests {
     #[test]
     fn staged_phase_group_boundary_and_deadline_change_the_price() {
         let groups = groups();
-        assert!(
-            groups
-                .iter()
-                .filter(|g| g.count == 4)
-                .map(|g| g.phases)
-                .eq([[0, 1, 16, 17], [12, 13, 28, 29], [8, 9, 24, 25]])
-        );
-        assert_eq!(groups.iter().filter(|g| g.count == 2).count(), 10);
+        let mask = |a: u32, b: u32| (3 << a) | (3 << b);
+        assert!(groups.iter().copied().filter(|g| g.count_ones() == 4).eq([
+            mask(0, 16),
+            mask(12, 28),
+            mask(8, 24)
+        ]));
+        assert_eq!(groups.iter().filter(|g| g.count_ones() == 2).count(), 10);
         assert_eq!([4, 2, 1].map(|m| first_labels(&groups, m)), [13, 16, 32]);
-        report();
+        for scheme in SCHEMES {
+            let labels = WITNESS.map(|sums| {
+                let old = check::encode(MASS, sums, BALANCED);
+                let (packet, held) = scheme.encode(sums.iter().sum(), &groups);
+                let timely = check::encode(MASS, sums, NESTED)[1];
+                assert_eq!(old, [0; 3]);
+                assert_eq!(packet.root(old), check::encode(MASS, sums, RIGHT)[0]);
+                let late = held.map(|r| (r, 2));
+                assert_eq!(
+                    packet.inner(old, held.map(|r| (r, 1)), 1, &groups),
+                    Ok(timely)
+                );
+                assert_eq!(
+                    packet.inner(old, None, 1, &groups),
+                    held.map_or(Ok(timely), |_| Err(Unanswered::NoReply))
+                );
+                assert_eq!(
+                    packet.inner(old, late, 1, &groups),
+                    held.map_or(Ok(timely), |_| Err(Unanswered::Late))
+                );
+                packet.label
+            });
+            assert_eq!(labels[0] == labels[1], scheme.widths().1 != 0);
+        }
         assert_eq!(SCHEMES.map(|s| s.bill(false)), [(4, 1), (4, 1), (5, 1)]);
         assert_eq!(SCHEMES.map(|s| s.bill(true)), [(6, 2), (5, 2), (5, 1)]);
     }
@@ -238,5 +305,90 @@ mod tests {
             contrast(sums.iter().sum(), check::encode(MASS, sums, BALANCED))
         });
         assert_eq!(values, [1, 2]);
+    }
+
+    fn literal_charts(s: i64) -> [Option<[i64; 3]>; 3] {
+        let mut rows = [None; 3];
+        for a in 0..=60 {
+            for c in 0..=7 {
+                for d in 0..=2 {
+                    let b = s - a - c - d;
+                    let sums = [a, b, c, d];
+                    let [v, u, w] = check::encode(MASS, sums, BALANCED);
+                    if (0..=60).contains(&b) && (v, u) == (0, 6) {
+                        let value = [
+                            check::encode(MASS, sums, RIGHT)[0],
+                            check::encode(MASS, sums, NESTED)[1],
+                            b - 2 * c,
+                        ];
+                        assert!(
+                            rows[w as usize]
+                                .replace(value)
+                                .is_none_or(|old| old == value)
+                        );
+                    }
+                }
+            }
+        }
+        rows
+    }
+
+    #[test]
+    fn staged_phase_bounded_charts_need_a_common_opening() {
+        let rows = TOTALS.map(literal_charts);
+        for (row, band) in rows.iter().zip(TOTALS.map(bounded)) {
+            assert!(
+                row.iter()
+                    .zip(0..)
+                    .filter_map(|(r, w)| r.map(|[root, _, exact]| (w, root, exact)))
+                    .eq((band.lo..=band.hi).map(|w| (w, band.root, band.exact - 2 * w)))
+            );
+        }
+        assert_eq!(bounded_layout(), [1, 2, 1]);
+
+        // Try actual codeword assignments against direct leaf replies, not interval colors.
+        let fits = |openings: usize,
+                    suffix: usize,
+                    query: usize,
+                    omit,
+                    charts: std::ops::Range<usize>| {
+            let radix = openings * suffix;
+            (0..radix.pow(TOTALS.len() as u32)).any(|mut word| {
+                let codes = TOTALS.map(|_| {
+                    let tag = word % radix;
+                    word /= radix;
+                    tag
+                });
+                charts.clone().all(|w| {
+                    (0..TOTALS.len()).filter(|&i| Some(i) != omit).all(|i| {
+                        (0..i)
+                            .filter(|&j| Some(j) != omit && codes[i] / suffix == codes[j] / suffix)
+                            .all(|j| {
+                                rows[i][w].zip(rows[j][w]).is_none_or(|(a, b)| {
+                                    a[0] == b[0] && (codes[i] != codes[j] || a[query] == b[query])
+                                })
+                            })
+                    })
+                })
+            })
+        };
+        assert!(!fits(2, 2, 2, None, 0..3));
+        assert!(fits(3, 2, 2, None, 0..3));
+        assert!(fits(3, 1, 2, None, 0..3));
+        assert!(fits(2, 2, 1, None, 0..3));
+        for (i, _) in TOTALS.iter().enumerate() {
+            assert!(fits(2, 2, 2, Some(i), 0..3));
+        }
+        assert!((0..3).all(|w| fits(2, 2, 2, None, w..w + 1)));
+        assert!(!fits(1, 2, 2, None, 1..2));
+        let band = |lo, hi, exact| Band {
+            lo,
+            hi,
+            root: 0,
+            exact,
+        };
+        // Equal-response runs can bridge at an endpoint without taking a third color.
+        let mut overlap = [band(0, 1, 0), band(1, 2, 0), band(0, 2, 1)];
+        assert_eq!(suffixes(&mut overlap), Some(2));
     }
 }

@@ -309,18 +309,20 @@ Replay the signed leaf comparisons and jump count with
 
 ### What if the receiver asks for the inner split later?
 
-**Price the reply by what it must distinguish.** For a finite phase
-set, group phases that give the same root answer for every admissible
-old chart. Inside each group $G$, let $n_G$ count distinct responses
-to the whole authorized menu, again as functions of the old details.
-The sender sees only the phase; one refinement must support that menu.
-With at most $M\ge1$ refinement symbols the minimum initial label count is
-$$\sum_G\lceil n_G/M\rceil.$$
-The first label cannot cross root groups and each label can name at
-most $M$ joint responses. Pack each group's responses in batches of
-$M$ and send the batch, then the index within it. This assumes common
-possible details at all phases, not an encoder that sees them or gets
-to choose a different refinement for each query.
+**Price one opening against all admitted old charts.** The sender knows
+the total and the stamped bounds, not the receiver's chart. Two totals
+with no common chart never conflict. If a chart needs different roots,
+they cannot share an opening. Within a root-compatible opening, join
+two totals when a common chart needs different authorized suffix
+answers. Color that graph with the available suffix symbols: each
+color then leaves one answer at every admitted chart. One code must
+work across charts, even if each chart alone admits a cheaper code.
+
+When every chart is possible at every phase, root compatibility groups
+equal functions of the chart. Within each root group $G$, the distinct
+joint suffix responses form a clique. Pack its $n_G$ responses in
+batches of $M$: the exact opening count is $\sum_G\lceil n_G/M\rceil$.
+This is for one held refinement, not a new encoder chosen per query.
 
 At $(28,20,10,6)$ write the balanced details as $(v,u,w)$ in boundary
 order. Put $p=\lfloor3S/4\rfloor$, $q=\lfloor7S/16\rfloor$ and $j=7p-12q$.
@@ -350,10 +352,34 @@ to the sender, leaving one at the receiver. Five bits upfront need
 no return trip. Separately aligned, each message costs one byte;
 a paid but missing or late refinement leaves the inner query unanswered.
 
+**Bounded charts can reverse the price.** Fix $(v,u)=(0,6)$ and allow
+$A,B\in[0,60]$, $C\in[0,7]$, $D\in[0,2]$. For each total, $Q=S-U$
+fixes the interval $\max(0,Q-2)\le C\le\min(7,Q)$, hence an interval
+for $w=C-\lfloor5Q/8\rfloor$. The exact response is a constant minus
+$2w$. In one root-compatible opening, join overlapping intervals of
+equal constants into connected runs. The maximum number of different
+active constants is a lower bound on the suffix count. Greedy interval
+coloring of the runs achieves it: reuse a color only after its run
+ends. Rounded answers need a separate check; equality can change
+within an overlap.
+
+For totals $24,26,35,53,57$, the respective chart intervals are
+$[0,0],[0,1],[0,2],[1,2],[2,2]$ and roots are $4,3,3,3,4$.
+With two suffix symbols, chart 0 forces 26 and 35 to share the
+opening opposite 24; chart 2 forces 35 and 53 opposite 57. With only
+two openings, all three must then share at chart 1, but their exact
+answers there are $9,10,7$. Three openings suffice: $\{24,57\}$,
+$\{26,35\}$ and $\{53\}$. Any single deletion permits two. So does
+disclosing the chart to the sender before opening, or asking only for
+rounded answers (9 and 7 both round up to 3 after division by 3).
+Exact recovery can instead use two packed bits upfront; the staged
+code uses two plus one, or two bytes if separately aligned, versus
+one byte upfront. Neither count includes framing.
+
 `cargo run --locked --offline --example recouple -- --staged-phase`
-replays totals −1 and 15: same zero details and root, inner 0 versus 1.
-Run `cargo test --locked --offline --example recouple staged_phase` for
-signed leaves and prices; use `requesting_the_inner` for every phase pair.
+also replays totals −1 and 15: same zero details and root, inner 0
+versus 1. Tests `staged_phase` and `requesting_the_inner` use signed
+leaf sums to check the replies and prices independently.
 
 ### Can a separate receipt repair a damaged detail?
 
@@ -388,16 +414,11 @@ leaf sums. The bit counts exclude stamps and framing.
 ### Does one reply tell us how to code a batch?
 
 **No. The same one-record conflicts can cost five or eight labels for
-two records.** Suppose the sender knows the totals and the receiver has
-the exact old details. The allowed leaf moments are a public finite
-set, and the receiver wants just the new root of each record. On totals
-let $H$ mean that two totals can share an old packet, and let $G$ mean
-that they can share a packet and require different roots. Include the
-diagonal in $H$, not $G$. A one-record label must separate every pair
-in $G$. For independently supported records, two total words conflict
-exactly when every coordinate pair lies in $H$ and at least one lies
-in $G$: the receiver needs a common old packet in every coordinate,
-but a single changed root already makes the two answers different.
+two records.** For the [same phase-only encoder](#what-if-the-receiver-asks-for-the-inner-split-later),
+let $H$ mark pairs that share an old packet, and $G$ mark those that
+require different roots at a shared packet. Include the diagonal in
+$H$, not $G$. For independent records, a word pair conflicts exactly
+when all coordinate pairs lie in $H$ and at least one lies in $G$.
 
 Use masses $(1,4,1)$ and totals $1,\dots,5$ with conflicts along the
 five-cycle in that order. Give each unordered pair a different old
