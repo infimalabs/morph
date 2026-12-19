@@ -32,6 +32,8 @@ mod planar_trip;
 mod probe_tariff;
 #[path = "research_witnesses/recoupling.rs"]
 mod recoupling;
+#[path = "research_witnesses/spin_edge.rs"]
+mod spin_edge;
 #[path = "research_witnesses/swap_mean.rs"]
 mod swap_mean;
 
