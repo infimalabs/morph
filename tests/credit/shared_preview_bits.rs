@@ -1,5 +1,5 @@
 //! Fixed fair tapes: peers share the bucket, not the sender's draw.
-use super::{Masses, Owners, Trace, audit, install, interval, literal, notices, order, shared};
+use super::{Masses, Owners, audit, installed, interval, notices, shared};
 
 const BLOCK_COUNT: usize = 3;
 const BLOCKS: u8 = (1 << BLOCK_COUNT) - 1;
@@ -40,19 +40,7 @@ fn fair_tapes<const D: usize>(width: usize) {
                 let hit = s & (1 << (start + sender)) != 0;
                 for receiver in 0..width {
                     let (group, omit) = finish::<D>(s, bucket, hit, receiver);
-                    let word = order::<D>(m, group, omit);
-                    let prefix = word[..m].iter().fold(0, |mask, i| mask | (1 << i));
-                    let paid = word[..D - 1].iter().fold(0, |mask, i| mask | (1 << i));
-                    assert_eq!(prefix & group, 0);
-                    let required = interval(0, D) ^ s;
-                    assert!(literal::<D>(prefix, (h - 1) as u32, &|p| {
-                        p == paid && p & required == required
-                    }));
-                    install(word, s);
-                    let trace = Trace {
-                        symbol: usize::from(hit),
-                        word,
-                    };
+                    let trace = installed(m, s, group, omit, usize::from(hit));
                     paths
                         .entry((seed, trace))
                         .or_insert_with(|| vec![0; rows.len()])[row] += 1;

@@ -15,6 +15,67 @@ struct Trace<const D: usize> {
 
 type Masses<const D: usize> = BTreeMap<(usize, Trace<D>), Vec<usize>>;
 
+fn installed<const D: usize>(
+    m: usize,
+    s: Owners,
+    group: Owners,
+    omit: usize,
+    symbol: usize,
+) -> Trace<D> {
+    let word = order::<D>(m, group, omit);
+    let owners = |issues: &[usize]| issues.iter().fold(0, |mask, i| mask | (1 << i));
+    let prefix = owners(&word[..m]);
+    let paid = owners(&word[..D - 1]);
+    assert_eq!(prefix & group, 0);
+    assert!(literal::<D>(prefix, (D - 1 - m) as u32, &|result| {
+        result == paid && result | s == mask::<D>()
+    }));
+    install(word, s);
+    Trace { symbol, word }
+}
+
+// Project only the observer's seed label; the installed word stays ordered.
+fn project<const D: usize, const K: usize>(
+    paths: &Masses<D>,
+    tags: impl Fn(usize) -> [usize; K],
+) -> Masses<D> {
+    let mut public = Masses::new();
+    for (&(seed, trace), counts) in paths {
+        for (tag, weight) in tags(seed).into_iter().enumerate().filter(|&(_, w)| w > 0) {
+            let totals = public
+                .entry((tag, trace))
+                .or_insert_with(|| vec![0; counts.len()]);
+            for (total, count) in totals.iter_mut().zip(counts) {
+                *total += count * weight;
+            }
+        }
+    }
+    public
+}
+
+fn balanced<const D: usize>(rows: &[Owners], paths: &Masses<D>) -> bool {
+    paths.iter().all(|((_, tr), counts)| {
+        let omit = 1 << tr.word[D - 1];
+        let weight = *counts.iter().max().unwrap();
+        weight != 0
+            && rows
+                .iter()
+                .zip(counts)
+                .all(|(&s, &n)| n == weight * usize::from(s & omit != 0))
+    })
+}
+
+fn seed_mass<const D: usize>(paths: &Masses<D>, seed: usize, row: usize) -> usize {
+    paths
+        .iter()
+        .filter(|((k, _), _)| *k == seed)
+        .map(|(_, counts)| counts[row])
+        .sum()
+}
+
+#[path = "shared_preview_tags.rs"]
+mod tags;
+
 fn interval(start: usize, end: usize) -> Owners {
     (1 << end) - (1 << start)
 }
@@ -59,18 +120,9 @@ fn shared<const D: usize>(m: usize, blocks: &[&[usize]]) -> (Vec<Owners>, Masses
             let choices = menu.iter().copied().filter(|i| s & (1 << i) != 0);
             let weight = scale / choices.clone().count();
             for omit in choices {
-                let word = order::<D>(m, group, omit);
-                assert!(!word[..m].iter().any(|i| group & (1 << i) != 0));
-                let prefix = word[..m].iter().fold(0, |mask, i| mask | (1 << i));
-                let paid = word[..D - 1].iter().fold(0, |mask, i| mask | (1 << i));
-                // Enumerate literal issues from the locked prefix without
-                // using the selected omission to define the obligations.
-                assert!(literal::<D>(prefix, (D - 1 - m) as u32, &|result| {
-                    result == paid && (0..D).all(|i| result & (1 << i) != 0 || s & (1 << i) != 0)
-                }));
-                install(word, s);
+                let trace = installed(m, s, group, omit, symbol);
                 paths
-                    .entry((seed, Trace { symbol, word }))
+                    .entry((seed, trace))
                     .or_insert_with(|| vec![0; notices.len()])[row] += weight;
                 mass += weight;
             }
@@ -87,7 +139,6 @@ fn audit<const D: usize>(
     split: Option<usize>,
 ) -> (usize, usize) {
     let mut prefixes = BTreeMap::new();
-    let mut public = BTreeMap::<_, Vec<usize>>::new();
     let mut revealed = (0, 1);
     for (&(seed, trace), masses) in paths {
         let prefix = &trace.word[..m];
@@ -100,23 +151,16 @@ fn audit<const D: usize>(
         if largest * revealed.1 > total * revealed.0 {
             revealed = (largest, total);
         }
-        let public_masses = public
-            .entry(trace)
-            .or_insert_with(|| vec![0; notices.len()]);
-        for (total, path) in public_masses.iter_mut().zip(masses) {
-            *total += path;
-        }
     }
+    let public = project(paths, |_| [1]);
+    assert!(balanced(notices, &public));
     let mut totals = [0; D];
     let mut histories = [0; D];
-    for (tr, counts) in public {
+    for ((_, tr), counts) in public {
         let j = tr.word[D - 1];
         let weight = *counts.iter().max().unwrap();
         totals[j] += weight;
         histories[j] += 1;
-        for (&s, &count) in notices.iter().zip(&counts) {
-            assert_eq!(count, if s & (1 << j) != 0 { weight } else { 0 });
-        }
     }
     for j in 0..D {
         assert_eq!(histories[j], 1 + usize::from(split == Some(j)));
@@ -230,27 +274,16 @@ fn shared_preview_short_block_uses_bias_but_full_blocks_use_equal_mass() {
     fn check<const D: usize>(m: usize, blocks: &[&[usize]], posterior_denominator: usize) {
         let (rows, paths) = shared::<D>(m, blocks);
         audit(m, &rows, &paths, None);
-        let mut seed_mass = vec![0; blocks.len()];
-        let mut trace_mass = BTreeMap::<_, Vec<usize>>::new();
-        for (&(seed, trace), weights) in &paths {
-            seed_mass[seed] += weights[0];
-            let combined = trace_mass
-                .entry(trace)
-                .or_insert_with(|| vec![0; rows.len()]);
-            for (out, w) in combined.iter_mut().zip(weights) {
-                *out += w;
-            }
+        let total = paths.values().map(|counts| counts[0]).sum::<usize>();
+        for (seed, block) in blocks.iter().enumerate() {
+            assert_eq!(seed_mass(&paths, seed, 0) * m, total * block.len());
         }
-        let total: usize = seed_mass.iter().sum();
-        for (mass, block) in seed_mass.into_iter().zip(blocks) {
-            assert_eq!(mass * m, total * block.len());
-        }
-        for weights in trace_mass.into_values() {
-            assert_eq!(
-                weights.iter().sum::<usize>(),
-                posterior_denominator * weights.iter().max().unwrap()
-            );
-        }
+        assert!(paths.keys().all(|(_, tr)| {
+            rows.iter()
+                .filter(|&&s| s & (1 << tr.word[D - 1]) != 0)
+                .count()
+                == posterior_denominator
+        }));
     }
 
     check::<7>(5, &[&[2, 3], &[4, 5], &[6]], 15);
