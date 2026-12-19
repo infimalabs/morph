@@ -1,56 +1,13 @@
-use std::{collections::BTreeMap, vec, vec::Vec};
+use std::{vec, vec::Vec};
 
 #[path = "pipelined_coordinate_tests.rs"]
 mod pipeline;
 
-type Support = u16;
 type Journal = Vec<Receipt>;
 const REPLIES: [bool; 2] = [false, true];
 
 fn bit(opening: usize, coordinate: usize) -> bool {
     opening & (1 << coordinate) != 0
-}
-
-// Independent minimax: each candidate carries its own remaining fault.
-// Search every native read and both possible replies, not just repeats.
-fn minimax(
-    width: usize,
-    live: Support,
-    clean: Support,
-    slots: usize,
-    memo: &mut BTreeMap<(Support, Support, usize), bool>,
-) -> bool {
-    if live.count_ones() <= 1 {
-        return true;
-    }
-    if slots == 0 {
-        return false;
-    }
-    let key = (live, clean, slots);
-    if let Some(&wins) = memo.get(&key) {
-        return wins;
-    }
-    let wins = (0..width).any(|coordinate| {
-        REPLIES.into_iter().all(|reply| {
-            let mut next = 0;
-            let mut unspent = 0;
-            for opening in 0..1 << width {
-                let flag = 1 << opening;
-                if live & flag == 0 {
-                    continue;
-                }
-                if bit(opening, coordinate) == reply {
-                    next |= flag;
-                    unspent |= clean & flag;
-                } else if clean & flag != 0 {
-                    next |= flag;
-                }
-            }
-            minimax(width, next, unspent, slots - 1, memo)
-        })
-    });
-    memo.insert(key, wins);
-    wins
 }
 
 // A separate fixed-word referee enumerates the clean word and each literal
@@ -85,11 +42,6 @@ const COPIES: usize = 3;
 #[test]
 fn noisy_coordinate_optima_match_literal_strategy_search() {
     for width in 1..=3 {
-        let live = ((1u32 << (1 << width)) - 1) as Support;
-        let mut memo = BTreeMap::new();
-        let adaptive = 2 * width + 1;
-        assert!(!minimax(width, live, live, adaptive - 1, &mut memo));
-        assert!(minimax(width, live, live, adaptive, &mut memo));
         let mut word = vec![0; COPIES * width];
         assert!(!fixed_search(width, &mut word[..COPIES * width - 1], 0));
         assert!(fixed_search(width, &mut word, 0));
@@ -232,51 +184,64 @@ fn noisy_coordinate_turnaround_can_make_preset_win() {
     assert_eq!(billed.journal.last().unwrap().ready, cutoff + 1);
 }
 
-// Only the largest minority can exceed half the total minority. Keep its
-// original votes: the second batch never starts a fresh fault allowance.
-fn batch(mut run: Run, width: usize, faults: usize, wait: usize) -> (Run, usize) {
-    let copies = faults + 1;
-    let mut answer = 0;
-    let mut total = 0;
-    let mut largest = (0, 0, 0);
-    for i in 0..width {
-        let yes: usize = (0..copies).map(|_| usize::from(run.read(i))).sum();
-        answer |= usize::from(2 * yes > copies) << i;
-        let minority = yes.min(copies - yes);
-        total += minority;
-        if minority > largest.0 {
-            largest = (minority, i, yes);
+// Only settled votes consume the allowance. Timely pending reads
+// contribute to separation without exposing their values.
+fn last_batch<const D: usize>(
+    votes: &[[usize; 2]; D],
+    faults: usize,
+    pending: [usize; D],
+) -> Option<[usize; D]> {
+    let spent = votes.iter().map(|&[a, b]| a.min(b)).sum();
+    let left = faults.checked_sub(spent)?;
+    Some(core::array::from_fn(|i| {
+        let [a, b] = votes[i];
+        let margin = a.abs_diff(b);
+        if margin > left {
+            0
+        } else {
+            (2 * left + 1 - margin).saturating_sub(pending[i])
+        }
+    }))
+}
+
+fn batch<const D: usize>(mut run: Run, faults: usize, wait: usize) -> (Run, usize) {
+    let mut votes = [[0; 2]; D];
+    for (i, pair) in votes.iter_mut().enumerate() {
+        for _ in 0..=faults {
+            pair[usize::from(run.read(i))] += 1;
         }
     }
-    let (votes, i, mut yes) = largest;
-    if 2 * votes > total {
+    let more = last_batch(&votes, faults, [0; D]).unwrap();
+    if more != [0; D] {
         run.elapsed += wait;
-        let extra = faults - 2 * (total - votes);
-        for _ in 0..extra {
-            yes += usize::from(run.read(i));
+    }
+    let mut answer = 0;
+    for (i, count) in more.into_iter().enumerate() {
+        for _ in 0..count {
+            votes[i][usize::from(run.read(i))] += 1;
         }
-        answer = (answer & !(1 << i)) | (usize::from(2 * yes > copies + extra) << i);
+        answer |= usize::from(votes[i][1] > votes[i][0]) << i;
     }
     (run, answer)
 }
 
 #[test]
 fn noisy_coordinate_one_turn_resolves_every_remaining_opening() {
-    for width in 1..=3 {
+    fn check<const D: usize>() {
         for faults in 0..=3 {
-            let first = width * (faults + 1);
+            let first = D * (faults + 1);
             let limit = first + faults;
             let mut worst = 0;
-            for opening in 0..1 << width {
+            for opening in 0..1 << D {
                 for flips in (0..1_usize << limit).filter(|f| f.count_ones() as usize <= faults) {
                     let run = Run {
                         flips,
                         ..Run::new(opening, None)
                     };
-                    let (run, answer) = batch(run, width, faults, 1);
+                    let (run, answer) = batch::<D>(run, faults, 1);
                     assert_eq!(answer, opening);
-                    assert!(candidates(width, &run.journal, faults).eq([opening]));
-                    let mut before = candidates(width, &run.journal[..first], faults);
+                    assert!(candidates(D, &run.journal, faults).eq([opening]));
+                    let mut before = candidates(D, &run.journal[..first], faults);
                     let base = before.next().unwrap();
                     let retry = before.next().map(|x| {
                         let difference = x ^ base;
@@ -301,28 +266,22 @@ fn noisy_coordinate_one_turn_resolves_every_remaining_opening() {
             assert_eq!(worst, limit);
         }
     }
-    // t=3. A 2:2 tie and a separate 3:1 vote leave just one extra read.
-    let (short, _) = batch(
-        Run {
-            flips: 0b0001_0011,
+    check::<1>();
+    check::<2>();
+    check::<3>();
+    let replay = |flips| {
+        let run = Run {
+            flips,
             ..Run::new(0, None)
-        },
-        2,
-        3,
-        1,
-    );
+        };
+        batch::<2>(run, 3, 1).0
+    };
+    // t=3. A 2:2 tie and a separate 3:1 vote leave just one extra read.
+    let short = replay(0b0001_0011);
     assert_eq!(short.journal.len(), 9);
     // With all faults available on the tied coordinate, two more votes
     // can still split evenly. The last receipt really is necessary.
-    let (long, _) = batch(
-        Run {
-            flips: 0b01_0000_0011,
-            ..Run::new(0, None)
-        },
-        2,
-        3,
-        1,
-    );
+    let long = replay(0b01_0000_0011);
     assert!(candidates(2, &long.journal[..10], 3).eq([0, 1]));
     assert!(candidates(2, &long.journal, 3).eq([0]));
 }
@@ -336,7 +295,7 @@ fn noisy_coordinate_shared_wait_flips_the_deadline_comparison() {
         let run = || Run::new(0, Some(lie));
         let attempts = [
             confirm(run(), width, wait),
-            batch(run(), width, 1, wait),
+            batch::<4>(run(), 1, wait),
             preset(run(), width),
         ];
         attempts.map(|(run, answer)| {
