@@ -29,6 +29,9 @@ fn matches_literal_truth_and_fault_histories() {
     for pulse in 0..=1 {
         let cells = cells(pulse);
         let clean = std::array::from_fn::<_, 3, _>(|i| meter.frame(i, &cells));
+        // Even a quiet authorized supplier can be faulty without disagreeing.
+        let sealed = Evidence::seal(&meter, &clean[..EXTRA]);
+        assert_eq!(sealed.0, 0b0101_0101 << pulse);
         for failed in [None, Some(0), Some(1), Some(2)] {
             for replacement in [0, 1, u8::MAX] {
                 let mut frames = clean;

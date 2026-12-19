@@ -252,8 +252,9 @@ sources. Otherwise split their differing sources into two sets of at
 most $t$ each and take one world's replies on each set: either world
 could have sent the result. Conversely, two explanations of the same
 replies agree outside their combined fault sets. For a particular
-delivery, keep all fitting totals after each allowed source omission.
-No fits means inconsistent evidence; conflicting actions mean hold.
+delivery, every disagreeing source must be omitted together; a trusted
+disagreement rules out the world. No fits means inconsistent evidence;
+conflicting actions mean hold.
 
 The [meter replay](../../../examples/atlas/report_bank/tariff.rs)
 uses seven bytes per receipt: meter, epoch, acquisition, source, start,
@@ -356,12 +357,9 @@ cargo test --locked --offline --features experimental --example atlas receipt_wi
 
 **Count separating sources along a feasible policy, not reports in
 its eventual transcript.** Fix two frozen meter worlds that require
-different actions. A delivered transcript is compatible with a world
-if at most \(t\) distinct source domains disagree with one or more of
-its payloads. An honest source must match every delivered payload; a
-damaged one can replace each independently. Stamps are immutable,
-trusted reads cannot disagree, and erasure does not count as a
-payload replacement.
+different actions. Each world fits if its admitted replies force at most
+\(t\) source omissions. A damaged source can replace each of its payloads
+independently, not its stamps. An erasure is not a payload disagreement.
 
 To keep both worlds possible against an adaptive buyer, wait until a
 source first receives a request whose truthful results differ across
