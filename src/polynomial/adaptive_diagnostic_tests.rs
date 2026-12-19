@@ -1,5 +1,6 @@
 use super::{
-    A, B, COMMANDS, Command, MOD, Phase, Q, RAW, RECORD, STATES, Word, packed, tick, word,
+    A, B, COMMANDS, Command, MOD, Phase, Q, RAW, RECORD, STATES, Word, packed, packed_tick, tick,
+    word,
 };
 
 #[path = "adaptive_diagnostic_replay.rs"]
