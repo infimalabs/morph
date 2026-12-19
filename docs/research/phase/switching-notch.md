@@ -522,6 +522,85 @@ their exact Gram matrices. The same filter checks the sign through the
 actual tag gates and trace. These are finite checks of the model, not
 measurements of a carrier or proofs for larger moduli.
 
+### Can a network predict the missing cut?
+
+**For the unsigned four-level source, every network that fits the visible
+cuts predicts four bits. The missing cut has only two.** With a sign on
+the very same printed words, two networks can fit everything visible
+and disagree on the answer.
+
+Label four terminals \(a,b,c,d\). A network assigns a subset the least
+total edge capacity one must cut to separate it from the other terminals.
+Use **one** finite undirected graph with nonnegative real capacities in
+bits. Hidden vertices can fall on either side of each cut. The complement
+gives the same number, so withhold **both** \(ab\) and \(cd\).
+
+**Predict before revealing the source.** Give the fitter only the four
+singleton values \(s\) and the cuts \(p_{ad}=s,\ p_{ac}=s+t\), with
+\(0\le t\le s\). No phase, preparation family or meter tables. Then
+\[
+                     2s-t\ \le\ p_{ab}\ \le\ 2s .
+\]
+The upper bound uses the union of two minimum singleton cuts. The lower
+bound is the known **monogamy of mutual information** inequality for
+graph cuts, \(p_{ab}+p_{ac}+p_{ad}\ge 4s\). Here is the
+[contraction argument of Bao et al.](https://arxiv.org/abs/1505.07839)
+in these labels. Mark each vertex by its three membership bits in minimum
+cuts for \(ab,ac,ad\), choosing the sides containing \(a\). The terminals
+have distinct odd strings \(111,100,010,001\). Use each string's entire
+class as a candidate cut for its singleton. Two strings differing in one
+bit change exactly one of these four class indicators: one string is odd,
+the other even. Along a shortest bit path the indicators therefore change
+in at most as many positions as the input strings differ. Each edge costs
+no more across the four candidates than across the three original cuts.
+Sum with nonnegative weights and minimize the singletons.
+
+**Which assumption buys uniqueness?** With terminals alone, every edge
+crosses two of the three pair cuts and contributes to two singleton
+degrees. The lower bound is then equality. With even one hidden vertex
+every value in the interval is possible. Use the direct edges and star
+of the [graph model](https://arxiv.org/abs/2102.07535): for any proposed
+\(p_{ab}\) in the interval, put capacity \(s-p_{ij}/2\) on each edge
+\(ij\), using equal values for complementary pairs. Join each terminal
+to the hub with capacity
+\[
+            u=(p_{ab}+p_{ac}+p_{ad}-4s)/2 .
+\]
+All capacities are nonnegative. Each terminal has direct degree \(s-u\);
+the hub adds \(u\) to its cut. A pair pays two direct degrees minus twice
+its internal edge, plus \(2u\) on either placement of the hub, exactly
+\(p_{ij}\). At the lower endpoint the hub disappears.
+
+**Now score the prediction.** Use the [pure emission states](#which-emission-order-fits-the-same-coherent-memory)
+with phase \(\exp(2\pi i kbc/m)\). Their reduced spectra are flat on
+their support, so their von Neumann entropies are log ranks. Write
+\(r=m/\gcd(k,m)\), \(s=\log_2 m\), \(t=\log_2 r\). The hidden split
+has entropy \(s+t\). Thus a graph fits all cuts exactly when
+\(2t\ge s\), or **\(r^2\ge m\)**. Without a hub or other hidden
+vertices it takes equality.
+
+| \(m=4\) | Visible \(ac,ad\) (bits) | Terminals alone | Hidden vertices allowed | Withheld \(ab\) |
+| --- | --- | ---: | ---: | ---: |
+| \(k=0\) | 2, 2 | 4 | 4 | 2 |
+| \(k=2\) | 3, 2 | 3 | 3 to 4 | 3 |
+| \(k=1\) | 4, 2 | 2 | 2 to 4 | 4 |
+
+At \(k=1\) revealing the last cut rejects the terminal-only model,
+not all networks. At \(k=2\) the correct point forecast relied on
+forbidding hidden vertices. A fit does not turn capacities into spatial
+distances. These entropies assume the specified pure preparations.
+They are not measured data. A rank bound or a [swap mean](../../math/ladder/reader-shares.md#does-the-source-use-least-memory-or-leave-greatest-uncertainty)
+alone does not supply the spectrum in general. With uncertain entropies,
+reject by monogamy only if the upper bounds on the three pairs sum to
+less than the lower bounds on the four singles. Overlap leaves this
+test inconclusive.
+
+Replay `cargo test --locked --offline --test research_witnesses withheld_cut`.
+The [integer check](../../../tests/research_witnesses/emission_order.rs)
+infers the spectra from amplitudes, tries both hub placements in half-bit
+networks and scores the hidden pair last. The construction, not that
+finite sample, covers the full interval.
+
 ### When does a parity reduction need to know the tick?
 
 **Wait one full turn of the parity clock. If the fine clock has also

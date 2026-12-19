@@ -117,3 +117,86 @@ fn emission_order_matches_literal_amplitudes_and_cut_spectra() {
         }
     }
 }
+
+// Infer the nonzero eigenvalue from tr(G²)/tr(G), then verify flatness
+// before interpreting the rank as a power of two worth of entropy.
+fn entropy_bits(k: usize, order: Order, cut: usize) -> i32 {
+    let g = gram(&literal(4, k, order), 4, cut);
+    let trace: i32 = g.iter().enumerate().map(|(i, row)| row[i][0]).sum();
+    let square_trace: i32 = g.iter().flatten().map(|[x, y]| x * x + y * y).sum();
+    let weight = square_trace / trace;
+    let rank = (trace / weight) as usize;
+    assert_spectrum(&g, rank, weight);
+    assert!(rank.is_power_of_two());
+    rank.ilog2() as i32
+}
+
+// Only the six visible cuts enter. In half-bits, split the remaining
+// singleton capacity between the ab,cd edges and the hub spokes.
+fn forecasts(singletons: [i32; SITES], ac: i32, ad: i32) -> [i32; 2] {
+    let s = singletons[0];
+    assert_eq!(singletons, [s; SITES]);
+    let v = 2 * s - ac;
+    let w = 2 * s - ad;
+    let remaining = 2 * s - v - w;
+    assert!(v >= 0 && w >= 0 && remaining >= 0);
+    let mut bounds = [0; 2];
+    for spoke in 0..=remaining {
+        let u = remaining - spoke;
+        let links = [
+            (0, 1, u),
+            (2, 3, u),
+            (0, 2, v),
+            (1, 3, v),
+            (0, 3, w),
+            (1, 2, w),
+        ];
+        let cut = |side: &[usize]| {
+            let direct: i32 = links
+                .iter()
+                .filter(|(i, j, _)| side.contains(i) != side.contains(j))
+                .map(|&(_, _, capacity)| capacity)
+                .sum();
+            let cost = |hub| {
+                direct + spoke * (0..SITES).filter(|i| side.contains(i) != hub).count() as i32
+            };
+            let half_bits = cost(false).min(cost(true));
+            assert_eq!(half_bits % 2, 0);
+            half_bits / 2
+        };
+        for (i, bits) in singletons.iter().enumerate() {
+            assert_eq!(cut(&[i]), *bits);
+        }
+        assert_eq!([cut(&[0, 2]), cut(&[1, 3])], [ac; 2]);
+        assert_eq!([cut(&[0, 3]), cut(&[1, 2])], [ad; 2]);
+        let hidden = cut(&[0, 1]);
+        assert_eq!(hidden, cut(&[2, 3]));
+        if spoke == 0 {
+            bounds[0] = hidden;
+        }
+        assert_eq!(hidden, bounds[0] + spoke);
+        bounds[1] = hidden;
+    }
+    bounds
+}
+
+#[test]
+fn withheld_cut_rejects_the_unsigned_fit_but_not_every_signed_fit() {
+    for (k, interval, actual) in [(0, [4, 4], 2), (2, [3, 4], 3), (1, [2, 4], 4)] {
+        let singletons = std::array::from_fn(|site| {
+            let mut order = [0, 1, 2, 3];
+            order.swap(0, site);
+            entropy_bits(k, order, 1)
+        });
+        let ac = entropy_bits(k, [0, 2, 1, 3], 2);
+        let ad = entropy_bits(k, [0, 3, 1, 2], 2);
+        let [low, high] = forecasts(singletons, ac, ad);
+        assert_eq!([low, high], interval);
+
+        let ab = entropy_bits(k, [0, 1, 2, 3], 2);
+        assert_eq!(ab, entropy_bits(k, [2, 3, 0, 1], 2));
+        assert_eq!(ab, actual);
+        assert_eq!((low..=high).contains(&ab), k != 0);
+        assert_eq!(ab == low, k == 2); // No hidden vertex.
+    }
+}
