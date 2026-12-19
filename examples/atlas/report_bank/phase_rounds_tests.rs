@@ -249,8 +249,12 @@ fn record<const D: usize>(run: &mut Run, wave: Order<D>, tape: Order<D>, turn: u
 }
 
 fn opening_reply<const D: usize>(run: &Run) -> Order<D> {
+    reply_by(run, ISSUE + 1)
+}
+
+fn reply_by<const D: usize>(run: &Run, by: u8) -> Order<D> {
     let mut received = [0; D];
-    for &[_, _, _, source, axis, _, sign] in run.delivered(ISSUE + 1) {
+    for &[_, _, _, source, axis, _, sign] in run.delivered(by) {
         received[usize::from(axis)] |= u16::from(sign) << source;
     }
     received

@@ -609,6 +609,55 @@ delayed decisive frame can settle the product through drain but not
 in time to issue. Run both the staggered control and three-sign case:
 `cargo test --locked --offline --features experimental --example atlas phase_purchase`.
 
+##### Can three orders match the sequential receipt bill?
+
+**Yes: three orders are necessary and sufficient to spend at most
+19 receipts.** Start by asking five suppliers for \(xy\), without
+ordering any \(z\). Let \(a\) be the largest \(xy\) multiplicity.
+If \(a=5\), \(xy\) is known: order nine \(z\) receipts and stop.
+Otherwise the middle order buys \(z\) from \(a\) of the other four
+suppliers. This leaves up to \(9-a\) receipts for a final order.
+
+When the middle replies agree, reversing \(z\) would cost at least
+\((5-a)+a=5\) faults. For two surviving \(xy\) values of opposite
+parity with counts \(m,n\), read their differing bit from \(m+n-1\)
+suppliers outside the first five. These suppliers have not been
+charged in either world. Take the largest requirement per axis.
+One axis needs at most four receipts; with two axes, the two
+maximizing edges meet at a corner of count \(c\le a\), so the sum
+is at most \(c+3\). This fits \(9-a\) for \(a\le3\); at \(a=4\)
+there are only two distinct \(xy\) values. The \(3,1,1\) split into
+a corner and its two neighbors can require all six remaining receipts.
+
+When the middle replies split, any \(xy\) singleton is ruled out:
+it spends four faults on \(xy\) and at least one on \(z\).
+
+- At \(a=4\) only the modal \(xy\) survives. Three more \(z\) reads
+  from that modal group exceed the two remaining fault budgets combined.
+- At \(a=3\) that group can have either \(z\); a runner-up of count
+  two can have only the two-vote \(z\). Read \(z\) from one modal
+  \(xy\) supplier and the wholly unused supplier. These separate the
+  two values of \(z\) at the modal corner. If the runner-up is an
+  adjacent corner, also read the differing \(xy\) bit from the two
+  suppliers in the \(z\) majority. If it is the opposite corner,
+  its only opposite-parity rival differs on all three axes. Their
+  charged sets cover every supplier except the unused one, so that
+  supplier's \(z\) read already separates them. Two \(z\) reads
+  confined to the modal \(xy\) group cannot substitute for it.
+- At \(a=2\) the \(z\) split spends one fault in every surviving
+  world. Each surviving \(xy\) value occurred twice, so every world
+  has spent all four faults. Buy all three signs at one wholly unused
+  supplier; it must answer truthfully regardless of which world holds.
+
+The [three-order replay](../../../examples/atlas/report_bank/phase_three_waves_tests.rs)
+checks every feasible prefix against all opposite-product pairs and
+uses literal fixed-source reply enumeration on tight and antipodal
+branches. With delivery one turn after each order, spending 19
+instead of 20 needs the additional order and actuation one turn
+later than the two-order deadline. A deciding frame arriving only
+through drain does not authorize that actuation.
+`cargo test --locked --offline --features experimental --example atlas phase_purchase`.
+
 #### How much backup does a pipelined product need?
 
 **One reserved backup can verify a whole source, not just one sign.**
