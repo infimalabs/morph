@@ -342,6 +342,105 @@ The replay approximates that parameter, checks the ambiguous spectra
 and lottery, and compares within \(2\cdot10^{-13}\), not by an exact
 floating-point sign test. This is a finite model, not a device result.
 
+### Can exchange decide the same sum for a mixed source?
+
+**Saving all four exchange signs is not enough. A second setting on
+the same meters is.** Keep the uniform diagonal on the eight even
+words, but allow any fixed density matrix on that support. Use
+independent preparations, also within each pair. The question is
+whether \(S_{ab}+S_{ac}+S_{ad}\ge4\); for mixed sources this is not
+the pure-state tripartite-information or graph test.
+
+**The entire first table can tie.** Pair each word \(x\) with its
+complement and write \([x]\) for the class. Set
+\(\rho_{xy}=G_{[x],[y]}/8\) on the even words. The real Gram matrix
+\(G\) has diagonal 1, entry \(a\) from the `0000` class to the
+other three, and entry \(b\) between those three. Compare
+\((a,b)=(1/\sqrt2,1)\) and \((\sqrt3/2,\sqrt3/2)\). The first uses three
+copies of one unit vector and a fourth at overlap \(1/\sqrt2\); the
+second has \(G=(1-b)I+b\,\mathbf1\mathbf1^\mathsf T\). Thus both states
+are positive and trace one: their matrix on the normalized complement
+pairs is \(G/4\), with zero on the orthogonal subspace.
+
+By the [exchange identity](https://arxiv.org/abs/1205.1521),
+the mean of a product of signs is the purity on that subset.
+The empty product is 1 and each singleton is \(I/2\). Each pair has
+even and odd blocks with diagonal \(1/4\) and off-diagonal \(a/4,b/4\)
+respectively: each surviving off-diagonal adds two entries of \(\rho\).
+Each triple has two parity blocks, each a reordered \(G/8\), since
+fixing the discarded bit selects exactly one word per class. The full
+purity is \(\operatorname{tr}(G^2)/16\). In both sources
+\(\operatorname{tr}(G^2)=4+6(a^2+b^2)=13\); the means by subset size
+are therefore \(1,1/2,7/16,13/32,13/16\). Expanding the indicator for
+any four-sign word as a product of four factors \((1\pm s_i)/2\)
+shows why all sixteen probabilities tie, not just the three pair means.
+
+The entropy sums do not tie. Each cut contributes
+\(1+[h_2((1+a)/2)+h_2((1+b)/2)]/2\). The first sum is in
+\((3.90,3.91)\) bits and the second in \((4.06,4.07)\). These strict
+brackets can also be obtained from
+\(\ln v=2\sum_{j\ge0}z^{2j+1}/(2j+1)\), \(z=(v-1)/(v+1)\):
+after 128 terms the absolute remainder is bounded by
+\(2|z|^{257}/(257(1-z^2))\). Use the zero-probability entropy term
+by continuity. These are two fixed mixed sources, not a hidden draw
+shared by the copies.
+
+**Change the phase on copy two.** For any supported source, a pair
+has the same parity blocks and diagonal, with possibly complex
+off-diagonals \(u/4,v/4\). Apply \(\operatorname{diag}(1,i)\) at all
+four sites of copy two, then repeat the local exchanges. On the pair
+the phase is \(\operatorname{diag}(1,i,i,-1)\) in bit order:
+it negates the even coherence and leaves the odd one alone. On the
+discarded sites its effect cancels in the trace. The ordinary and
+rotated pair means \(P,R\) are therefore the purity and the overlap
+with the rotated pair state:
+\[
+P=\tfrac14+(|u|^2+|v|^2)/8,\qquad
+R=\tfrac14+(-|u|^2+|v|^2)/8 .
+\]
+In particular \(R=5/16\) on the first source and \(1/4\) on the second.
+For every source in the promise the squared magnitudes are
+\(4(P-R),\,4(P+R)-2\). The four eigenvalues are
+\((1\pm|u|)/4,\,(1\pm|v|)/4\); the phases need not be recovered.
+
+**If only single-copy meters are available**, use `XXXX`, `YYYY`,
+`XYYY` and `YXXX` with \(a\) first, and retain the *pair* means with
+site \(a\), not the four-site products. With the usual convention
+\(Y|0\rangle=i|1\rangle\), the pair means give
+\[
+u=\langle XX\rangle-\langle YY\rangle
+  -i(\langle XY\rangle+\langle YX\rangle),\qquad
+v=\langle XX\rangle+\langle YY\rangle
+  +i(\langle XY\rangle-\langle YX\rangle).
+\]
+This recovers more than the spectra but requires four settings rather
+than two. At \(N\) independent attempts per setting both use \(4N\)
+preparations. Exchange uses \(8N\) local two-copy measurements and
+\(4N\) phase turns on second copies. The other route uses \(16N\)
+single-site Pauli measurements and no two-copy coupling. Compare with
+the same support, source and calibration budget; these counts do not
+rank devices or optimize over other meters.
+
+**With uncertainty, bound the decision.** Use the all-attempt
+missing-sign bounds from the [pure test](#price-the-decision-not-three-exact-numbers).
+For \(m\) scored means use radius \(\sqrt{2\ln(2m/\delta)/N}\)
+on the lower and upper streams, plus their calibration allowances
+(\(m=6\) for exchange, \(12\) for Pauli). The two exchange intervals
+propagate linearly into squared magnitudes; the Pauli intervals give
+rectangles in the complex plane whose nearest and farthest distances
+bound magnitudes. Intersect with the physical ranges and bound the
+entropy: it decreases as either magnitude increases. Report
+**inconclusive** when the bounds straddle four. For instance with
+centers at the first source's exchange means and total allowance
+\(1/16\) per mean, the same intervals contain both sources.
+
+Run `cargo test --locked --offline --test research_witnesses mixed_parity_entropy`.
+The [replay](../../../tests/research_witnesses/mixed_parity_entropy.rs)
+projects both density matrices onto the local two-copy eigenbasis,
+checks every subset moment by partial traces, and compares spectra
+from both readout routes against direct diagonalization, including a
+complex-coherence control. These are model predictions, not measurements.
+
 ### What must survive between two undos?
 
 **Keep one running sum modulo three, not eleven copies of it.** Take

@@ -2,6 +2,9 @@
 
 use std::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_2, FRAC_PI_3, FRAC_PI_4, FRAC_PI_6};
 
+#[path = "mixed_parity_entropy.rs"]
+mod mixed_parity_entropy;
+
 const WORDS: usize = 1 << 4;
 const COMPLEMENT: usize = WORDS - 1;
 const CUTS: [usize; 3] = [0b0011, 0b0101, 0b1001];
