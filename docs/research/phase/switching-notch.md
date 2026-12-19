@@ -468,3 +468,133 @@ builds the triple lifts by following one nonzero character around its
 orbit, compares every local matrix unit in both phases and projects the
 four-site amplitudes onto the pure target times the equal-tag state.
 It checks the four examples, not physical clocks or the general lower bound.
+
+## Which separate meters rule out a smaller mixed-state rival?
+
+**Keep `ZZZZ`, `XXZX` and `XZXX`.** At the ideal tables, together they
+rule out Schmidt number at most \(m\) across \(ab|cd\): the target has
+rank 4 for \(m=2\), rank 8 for \(m=4\). Omit **any** of these three
+settings and a state of Schmidt number \(m\) gives both surviving tables,
+cell for cell. This is a minimum within this menu, not over all product bases.
+
+Use fresh independent copies of one fixed, possibly mixed state on
+four \(m\)-level sites, with trusted local basis measurements and
+calibrated Fourier phases. The target has amplitude
+\(m^{-3/2}\omega^{kbc}\) on \(a+b+c+d=0\bmod m\) and zero elsewhere,
+where \(\omega=e^{2\pi i/m}\) and \(k=m/2\). Let \(X|x\rangle=|x+1\rangle\)
+and \(Z|x\rangle=\omega^x|x\rangle\). Report the eigenlabel \(x\) of
+\(\omega^{-x}\) for \(X\), and that of \(\omega^x\) for \(Z\).
+Each shot gives four labels \(u_a,u_b,u_c,u_d\), all arithmetic modulo \(m\).
+
+| Setting | Pass if | Target joint probability per passing word |
+|---|---|---:|
+| `ZZZZ` | \(u_a+u_b+u_c+u_d=0\) | \(1/m^3\) |
+| `XXZX` | \(u_a=u_d,\quad u_b=u_a+k u_c\) | \(1/m^2\) |
+| `XZXX` | \(u_a=u_d,\quad u_c=u_d+k u_b\) | \(1/m^2\) |
+
+All other words have probability zero on the target. Add the missing
+setting if you have the other two: `ZZZZ` tests the sum sector, and each
+mixed setting reads a shift conditioned on the residue at its Z site.
+Neither a second analysis of the same shots nor the [first-outcome
+instrument comparison](../../math/readouts.md#does-the-outcome-tell-what-the-measurement-did)
+supplies those missing measurements. Unlike the digit-discard experiment
+above, certification here does not assume the source is promised.
+
+### Why the settings suffice
+
+Let \(P_0,P_1,P_2\) be the pass projectors, obtained by summing outcome
+projectors in the table. The first tests \(Z_a Z_b Z_c Z_d=1\) in
+eigenvalues. The other two each test \(X_a X_d^{-1}\) and respectively
+\(X_b X_d^{-1}Z_c^k\) or \(X_c X_d^{-1}Z_b^k\), all for eigenvalue 1.
+Conjugating the three bare shifts by the diagonal phase
+\(D|abcd\rangle=\omega^{kbc}|abcd\rangle\) gives exactly these dressed
+shifts; each bare shift preserves the sum. Thus the pass projectors commute.
+In the sum-zero sector the three bare shifts connect every word, so their
+common fixed space is the uniform vector there. Dressing yields the target
+\(\psi\), hence \(P_0P_1P_2=|\psi\rangle\langle\psi|\). In a joint
+eigenbasis, a vector outside that line fails at least one test. If
+\(e_j=1-\operatorname{Tr}(\rho P_j)\) are the failure probabilities,
+the target fidelity obeys \(F=\langle\psi|\rho|\psi\rangle\ge1-\sum_j e_j\).
+
+Across \(ab|cd\), block the coefficient matrix by \(a+b=s,\ c+d=-s\).
+Each block, with coordinates \(b,c\), is \((-1)^{bc}/m^{3/2}\).
+The block Gram has entries \(1/m^2\) for equal row parity and zero
+otherwise. Each of the two parity classes has \(m/2\) rows, so the
+squared Schmidt coefficients are \(1/(2m)\), repeated \(2m\) times.
+For a rank-\(r\) pure rival, project the target on the rival's left
+support of dimension \(r\); its squared norm there is at most \(r/(2m)\),
+which bounds the squared overlap by Cauchy–Schwarz. A state of Schmidt
+number at most \(m\) is a mixture of pure states of rank at most \(m\).
+By linearity such a state has \(F\le1/2\), even without any preparation
+promise. **Certify only when an upper bound on \(\sum_j e_j\) is strictly
+below \(1/2\).** Equality gives no certificate.
+
+The commuting-projector step follows the witness construction of
+[Tóth and Gühne](https://arxiv.org/abs/quant-ph/0405165).
+[Szczepaniak, Makuta and Augusiak](https://arxiv.org/html/2508.13734v1)
+develop stabilizer-subspace witnesses for genuine multipartite entanglement
+using prime local dimension in their stabilizer construction. Neither
+source gives this fixed-cut Schmidt-number threshold; the block and
+shift arguments above apply directly also at composite \(m=4\).
+
+### Why neither two-table record is enough
+
+Mix \(\psi\) and \(U\psi\) with equal probabilities. For the omitted
+setting below, \(U\) is diagonal in **both** surviving product bases,
+so the mixture retains their full tables. On the missing table
+the two branches have disjoint supports: the sum shifts by \(k\), or
+one Fourier label shifts by \(k\).
+
+| Omit | \(U\) | What the unrecorded sign projection selects |
+|---|---|---|
+| `ZZZZ` | \(X_a^k\) | One sign in each pair of left sum sectors \(s,s+k\) |
+| `XXZX` | \(Z_b^k\) | One parity of \(b\) on the left |
+| `XZXX` | \(Z_c^k\) | One parity of \(c\) on the right |
+
+Equivalently the mixture is the sum of the two unnormalized pure
+projections \((I\pm U)\psi/2\). On the relevant side the target support
+has one uniform vector for each sum and each parity. The first involution
+pairs sums without changing the parity of \(b\); the other two split by
+parity. Either sign leaves exactly \(m\) support dimensions with nonzero
+Schmidt coefficients. These are valid fixed mixed sources; each fails its
+missing setting with probability \(1/2\), attaining the certificate cutoff.
+
+### What to charge, and what the claim buys
+
+For example, assign 1,024 preparation attempts to each setting
+independently of the source, using one fresh copy per attempt (3,072
+attempts total). Charge any incomplete word as a failure in the same
+denominator; never normalize by coincidences. Under independent shots
+within each setting, the one-sided Hoeffding bound and a union bound
+cover all three failure frequencies with probability at least 95% using
+\(\sqrt{\log(60)/(2\cdot1024)}<0.045\) per setting. Suppose independent
+calibration supplies an additional upper bias allowance of 0.010 per
+setting for the ideal failure probability minus the actual all-attempt
+one. Missing-as-failure cannot by itself undercount failures, but wrong
+labels can. Without a valid bias allowance or a common fixed source, do
+not use this certificate.
+
+In two synthetic tables of counts, spread complete words uniformly over
+the target support in each setting and record 64 or 128 incomplete words
+per setting. With 64, the upper bound is
+\(3(64/1024+0.045+0.010)=0.3525\), which certifies. With 128 it is
+\(0.54\): **inconclusive**, not evidence of small Schmidt number.
+These counts price preparations, including losses, not hardware time or
+calibration labor. No lab data were taken.
+
+A grouped device on \(ab\) or \(cd\) can instead measure joint Schmidt
+bases, which may require gates between sites and do not count as these
+separate meters. The rank bound is about the state across a cut, not a
+preparation device's memory. It gives a sequential carrier lower bound
+only in a specified architecture: emit \(a,b\) first and leave them
+untouched, with a single carrier as the only quantum link to later
+emissions and no other shared entanglement across the cut. Each pure
+branch then has Schmidt rank at most the carrier dimension; local
+discards and classical mixing preserve that bound on Schmidt number.
+The product tables alone do not verify this architecture or the meters.
+
+Run `cargo test --locked --offline --test research_witnesses meter_witness`
+for exact Fourier-amplitude tables, all three omitted-setting controls
+in both dimensions, and the synthetic count decision. The replay takes
+the squared norms of amplitude sums independently of the projector proof
+and checks the branch spectra from the actual coefficient matrices.
