@@ -1,0 +1,187 @@
+//! Three binary signs, nine suppliers, four fixed bad domains.
+use super::*;
+
+type Triple = Order<3>;
+const MENU: u16 = (1 << 9) - 1;
+const XY: u16 = (1 << 5) - 1;
+const BLOCK: Triple = [XY, XY, MENU ^ XY];
+const DISPUTE: Triple = [1 << 3, 1 << 4, 0];
+const FAULTS: u32 = 4;
+const SEQUENTIAL: u32 = 3 * (FAULTS + 1) + FAULTS;
+const EVEN: [usize; 4] = [0, 3, 5, 6];
+
+fn conflicts(first: Triple, prefix: Triple) -> [u16; 8] {
+    std::array::from_fn(|i| forced_bad(first, prefix, i as u8))
+}
+
+// Enumerate every legal per-axis order. Ignoring the four antipodal
+// pairs relaxes the lower bound; check them separately for sufficiency.
+fn single_flips(first: Triple, bad: [u16; 8]) -> Triple {
+    let spare = excluding(MENU, first);
+    std::array::from_fn(|axis| {
+        let rules = EVEN.map(|i| demand(bad[i], bad[i ^ (1 << axis)], FAULTS));
+        buy_axis(spare[axis], rules).unwrap()
+    })
+}
+
+fn separates_opposites(bad: [u16; 8], [x, y, z]: Triple) -> bool {
+    EVEN.into_iter().all(|i| {
+        let (fresh, need) = demand(bad[i], bad[i ^ 7], FAULTS);
+        ((x | y | z) & fresh).count_ones() >= need
+    })
+}
+
+// Sorted counts x >= y >= z. Every witness is a legal corruption of 000.
+fn witness([x, y, z]: Triple) -> Triple {
+    let [a, b, c] = [x, y, z].map(u16::count_ones);
+    let clean = |n| if n <= FAULTS { 9 } else { n };
+    if clean(a) + clean(b) + clean(c) > SEQUENTIAL {
+        return [0; 3];
+    }
+    if a > 5 {
+        return [0, 0, keep(z, c - FAULTS)];
+    }
+    if c <= 3 {
+        return [keep(x, 1), 0, 0];
+    }
+    if c == 4 {
+        if x & z != 0 {
+            return [keep(x & z, 1), 0, 0];
+        }
+        if y & z != 0 {
+            return [0, keep(y & z, 1), 0];
+        }
+    }
+    let banks = [x, y, z];
+    for (i, j) in [(0, 1), (0, 2), (1, 2)] {
+        let both = banks[i] & banks[j];
+        if both.count_ones() >= 2 {
+            let mut reply = [0; 3];
+            reply[i] = keep(both, 1);
+            reply[j] = keep(both ^ reply[i], 1);
+            return reply;
+        }
+    }
+    unreachable!("five-source banks must overlap twice")
+}
+
+// A multiset of nine source menus (including the empty menu) describes
+// every first order up to source permutation. Never permute after replies.
+fn openings(mut first: Triple, source: u32, start: u8) -> usize {
+    if source == 9 {
+        if count(first) <= SEQUENTIAL {
+            first.sort_by_key(|row| std::cmp::Reverse(row.count_ones()));
+            let reply = witness(first);
+            assert_eq!(
+                std::array::from_fn::<_, 3, _>(|i| reply[i] & !first[i]),
+                [0; 3]
+            );
+            let bad = conflicts(first, reply);
+            assert!(bad[0].count_ones() <= FAULTS);
+            let last = single_flips(first, bad);
+            assert!(
+                count(first) + count(last) > SEQUENTIAL,
+                "{first:?} {reply:?}"
+            );
+        }
+        return 1;
+    }
+    (start..8)
+        .map(|axes| {
+            let add = observed(axes, [1 << source; 3]);
+            openings(std::array::from_fn(|i| first[i] | add[i]), source + 1, axes)
+        })
+        .sum()
+}
+
+#[test]
+fn phase_purchase_nineteen_fails_on_every_two_wave_opening() {
+    assert_eq!(openings([0; 3], 0, 0), 11_440); // C(9+8-1,8-1)
+}
+
+#[test]
+fn phase_purchase_twenty_covers_the_block() {
+    let mut worst = 0;
+    for prefix in replies(BLOCK) {
+        let bad = conflicts(BLOCK, prefix);
+        if bad.iter().all(|b| b.count_ones() > FAULTS) {
+            continue;
+        }
+        let second = single_flips(BLOCK, bad);
+        assert!(separates_opposites(bad, second));
+        worst = worst.max(count(BLOCK) + count(second));
+    }
+    assert_eq!(worst, 20);
+    for (prefix, extra) in [([0; 3], 5), (DISPUTE, 6)] {
+        let second = single_flips(BLOCK, conflicts(BLOCK, prefix));
+        assert_eq!(count(second), extra);
+        assert!(literal_suffices(FAULTS, BLOCK, prefix, second));
+        for i in 0..3 {
+            let mut smaller = second;
+            for source in 0..9 {
+                if second[i] & (1 << source) != 0 {
+                    smaller[i] = second[i] ^ (1 << source);
+                    assert!(!literal_suffices(FAULTS, BLOCK, prefix, smaller));
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn phase_purchase_two_axes_at_one_supplier_do_not_separate_antipodes() {
+    let first = [source_mask(7); 3];
+    let prefix = [source_mask(3); 3];
+    let bad = conflicts(first, prefix);
+    assert_eq!(single_flips(first, bad), [0; 3]);
+    for (y, wins) in [(7, false), (8, true)] {
+        let last = [1 << 7, 1 << y, 0];
+        assert_eq!(separates_opposites(bad, last), wins);
+        assert_eq!(literal_suffices(FAULTS, first, prefix, last), wins);
+    }
+}
+
+fn product(run: &Run, by: u8) -> Option<u8> {
+    let mut products = 0_u8;
+    for truth in 0_u8..8 {
+        let mut bad = 0_u16;
+        for &[_, _, _, source, axis, _, bit] in run.delivered(by) {
+            if (truth >> axis) & 1 != bit {
+                bad |= 1 << source;
+            }
+        }
+        if bad.count_ones() <= FAULTS {
+            products |= 1 << (truth.count_ones() % 2);
+        }
+    }
+    (products.count_ones() == 1).then(|| products.trailing_zeros() as u8)
+}
+
+#[test]
+fn phase_purchase_three_sign_stamps_must_arrive_before_actuation() {
+    for (prefix, cost) in [([0; 3], 19), (DISPUTE, 20)] {
+        let mut run = Run::default();
+        record(&mut run, BLOCK, prefix, ISSUE);
+        let received = opening_reply(&run);
+        assert_eq!(product(&run, ISSUE + 1), None);
+        let second = single_flips(BLOCK, conflicts(BLOCK, received));
+        // Truth 000. On dispute two first suppliers and two fresh y
+        // suppliers lie; until the last y, truth 010 also fits.
+        let mut tape = [0; 3];
+        if prefix == DISPUTE {
+            tape[1] = second[1] ^ keep(second[1], 1);
+        }
+        record(&mut run, second, tape, ISSUE + 1);
+        run.issued = product(&run, CLOSE - 1).map(|p| (CLOSE, p));
+        assert_eq!(run.issued, Some((CLOSE, 0)));
+        assert_eq!(run.bill(), (cost, 7 * cost, 9 * cost as u32));
+        if prefix == DISPUTE {
+            let last = run.log.last_mut().unwrap();
+            assert_eq!((last.ordered, last.release), (ISSUE + 1, Some(CLOSE - 1)));
+            last.release = Some(CLOSE + 1);
+            run.issued = product(&run, CLOSE - 1).map(|p| (CLOSE, p));
+            assert_eq!(run.issued, None);
+            assert_eq!(product(&run, CLOSE + 1), Some(0));
+        }
+    }
+}
