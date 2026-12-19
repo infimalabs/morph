@@ -1,5 +1,5 @@
 // Independent, exhaustive check of the search key. From the repository root:
-// c++ -std=c++17 -O3 research/recursive/index_codec_check.cpp -o /tmp/morph-codec-check
+// c++ -std=c++17 -O3 examples/packed_rank_sqlite/index_codec_check.cpp -o /tmp/morph-codec-check
 // /tmp/morph-codec-check
 #include "changed_query.hpp"
 
@@ -16,6 +16,8 @@ using morph_bench::Plan;
 using morph_bench::Scan;
 using Word = std::uint32_t;
 constexpr Word domain = 1u << 24;
+constexpr int alphabet = 256, last_byte = alphabet - 1;
+constexpr int target = 180;
 
 void require(bool ok, const char* error) {
     if (!ok) throw std::runtime_error(error);
@@ -24,7 +26,7 @@ void require(bool ok, const char* error) {
 // Independent of the header's exact threshold search. Isolate each share
 // between consecutive millionths and certify the same round on both endpoints.
 constexpr std::int64_t den = 1000000;
-using Shifts = std::array<int, 511>;
+using Shifts = std::array<int, 2 * last_byte + 1>;
 Shifts reference_shifts(bool golden) {
     const std::int64_t low = golden ? 381966 : 430159;
     auto sign = [golden](std::int64_t n) {
@@ -33,12 +35,12 @@ Shifts reference_shifts(bool golden) {
     };
     require(sign(low) > 0 && sign(low+1) < 0, "share isolation failed");
     Shifts shifts{};
-    for (int gap = -255; gap <= 255; ++gap) {
+    for (int gap = -last_byte; gap <= last_byte; ++gap) {
         auto nearest = [gap](std::int64_t n) {
-            return static_cast<int>((256*den + gap*n + den/2)/den) - 256;
+            return static_cast<int>((alphabet*den + gap*n + den/2)/den) - alphabet;
         };
         require(nearest(low) == nearest(low+1), "inconclusive rounding interval");
-        shifts[gap + 255] = nearest(low);
+        shifts[gap + last_byte] = nearest(low);
     }
     return shifts;
 }
@@ -61,9 +63,10 @@ struct Runs {
 // A band [first,170] witnesses the lower bound: the first request in it
 // must retain every other answer in the band that lies in its envelope.
 struct Waiting {
+    static constexpr unsigned last = 170;
     unsigned first;
     int total = 0, band = 0;
-    std::array<int, 256> left{}, right{}, hits{}, inside{};
+    std::array<int, alphabet> left{}, right{}, hits{}, inside{};
 
     void visit(Word k, unsigned t, morph_bench::Span span, bool present) {
         if (k == span.first) {
@@ -73,7 +76,7 @@ struct Waiting {
         if (present) {
             ++total;
             ++hits[t];
-            band += first <= t && t <= 170;
+            band += first <= t && t <= last;
         }
         if (k + 1 == span.second) {
             right[t] = total;
@@ -83,11 +86,11 @@ struct Waiting {
 
     void report(const char *unit) const {
         int delivered = 0, ascending = 0, lower = total;
-        std::array<int, 256> worst{};
+        std::array<int, alphabet> worst{};
         for (unsigned i = 0; i < hits.size(); ++i) {
             delivered += hits[i];
             ascending = std::max(ascending, right[i] - delivered);
-            if (first <= i && i <= 170) lower = std::min(lower, inside[i] - hits[i]);
+            if (first <= i && i <= last) lower = std::min(lower, inside[i] - hits[i]);
             // Sort any prefix set by target. Only its last interval can
             // cover more than the previous rightmost interval already did.
             worst[i] = right[i] - left[i] - hits[i];
@@ -161,7 +164,8 @@ void late_threshold(int n, int hits, int prefix, int tail_hits) {
         require(blocks*stride + std::min(rest, stride) <= labels16, "label budget");
     }
     const int tail = n+1-labels16;
-    require(hits == 5771 && hits/2 == (hits-1)/2, "last hit decides high-bit tie");
+    constexpr int sparse_matches = 5771;
+    require(hits == sparse_matches && hits/2 == (hits-1)/2, "last hit decides high-bit tie");
     require(hits+labels16 <= n, "low bits should leave another possible count");
     // Read the very same tail for either the residue or the prefix count.
     // Even an empty or full prefix must decode without an extra probe.
@@ -179,16 +183,15 @@ void late_threshold(int n, int hits, int prefix, int tail_hits) {
 }
 
 void changed_queries(const Codec &old, const Shifts &golden, const Shifts &plastic) {
-    constexpr unsigned target = 180;
     const auto labels = [&](Word raw) {
-        const int a = raw >> 16, b = (raw >> 8) & 255, c = raw & 255;
-        const int m = b + golden[a - b + 255], h = (a + b + 1) / 2;
-        return std::array<int, 4>{c + plastic[m - c + 255], c + plastic[h - c + 255],
+        const int a = raw >> 16, b = (raw >> 8) & last_byte, c = raw & last_byte;
+        const int m = b + golden[a - b + last_byte], h = (a + b + 1) / 2;
+        return std::array<int, 4>{c + plastic[m - c + last_byte], c + plastic[h - c + last_byte],
                                   (m + c + 1) / 2, (h + c + 1) / 2};
     };
     std::array<Runs, 4> packed;
-    std::array<std::array<Runs, 4>, 256> clustered;
-    std::array<Plan, 256> joined;
+    std::array<std::array<Runs, 4>, alphabet> clustered;
+    std::array<Plan, alphabet> joined;
     Plan exact;
     const auto ranges = morph_bench::changed_envelopes(old);
     Waiting sparse{113}, full{125};
@@ -203,9 +206,10 @@ void changed_queries(const Codec &old, const Shifts &golden, const Shifts &plast
         }
         const unsigned f = by_rank[1];
         require(morph_bench::changed_parent(old, raw) == f, "wrong residual filter");
-        const bool stored = (raw * 2654435761u & (domain - 1)) < domain / 16;
+        constexpr unsigned sparse_stride = 16;
+        const bool stored = (raw * 2654435761u & (domain - 1)) < domain / sparse_stride;
         sparse.visit(k, f, ranges[f], stored);
-        if (f == 181 && k < ranges[180].second) {
+        if (f == target + 1 && k < ranges[target].second) {
             ++covered181;
             stored181 += stored;
         }
@@ -217,13 +221,13 @@ void changed_queries(const Codec &old, const Shifts &golden, const Shifts &plast
         if (f == target) {
             if (full.hits[target] < labels16) prefix180 += stored;
             else tail180 += stored;
-            require(k < ranges[179].second || k >= ranges[181].first,
+            require(k < ranges[target - 1].second || k >= ranges[target + 1].first,
                     "a possible 180 lies outside both neighbors");
             if (exact.empty() || exact.back().second != k) exact.emplace_back(k, k + 1);
             else exact.back().second = k + 1;
         }
     }
-    for (unsigned t = 0; t < 256; ++t) {
+    for (unsigned t = 0; t < alphabet; ++t) {
         require(changed_plan(old, t, Scan::bridge_one) == joined[t], "wrong one-gap plan");
         const auto [lo, hi] = ranges[t];
         require(lo == joined[t].front().first && hi == joined[t].back().second,
@@ -238,22 +242,23 @@ void changed_queries(const Codec &old, const Shifts &golden, const Shifts &plast
 
     // A threshold fixed before scanning 180 needs only a remaining deficit
     // for 181. Try the actual extension, no more hits and every possible hit.
-    const int unread = full.hits[181] - covered181;
-    const int added = sparse.hits[181] - stored181;
-    require(stored181 == 5674 && added == 10 && unread >= added, "partial 181");
+    const int unread = full.hits[target + 1] - covered181;
+    const int added = sparse.hits[target + 1] - stored181;
+    constexpr int expected_prefix = 5674, expected_added = 10;
+    require(stored181 == expected_prefix && added == expected_added && unread >= added, "partial 181");
     auto deficit = [](int k, int seen, int left) { return std::clamp(k - seen, 0, left + 1); };
-    for (int k = 0; k <= full.hits[181] + 1; ++k) {
+    for (int k = 0; k <= full.hits[target + 1] + 1; ++k) {
         const int d = deficit(k, stored181, unread);
-        require((d <= added) == (sparse.hits[181] >= k) && (d == 0) == (stored181 >= k) &&
+        require((d <= added) == (sparse.hits[target + 1] >= k) && (d == 0) == (stored181 >= k) &&
                 (d <= unread) == (stored181 + unread >= k),
                 "wrong threshold after extension");
     }
-    const int n = full.hits[180];
+    const int n = full.hits[target];
     int bits = 0;
     while ((1 << bits) <= n) ++bits;
     std::cout << "After 179 and 181, bits for 180 (existence, count, identities): "
               << deficit(1, 0, 0) - deficit(1, n, 0) << ' ' << bits << ' ' << n << '\n';
-    late_threshold(n, sparse.hits[180], prefix180, tail180);
+    late_threshold(n, sparse.hits[target], prefix180, tail180);
 
     require(changed_plan(old, target, Scan::exact) == exact &&
             changed_plan(old, target, Scan::envelope) == Plan{{exact.front().first, exact.back().second}},
@@ -272,17 +277,19 @@ void changed_queries(const Codec &old, const Shifts &golden, const Shifts &plast
         std::cout << std::array{"none", "first", "last", "both"}[i] << ' ' << hits << ' '
                   << packed[i].starts << ' ' << runs << '\n';
     }
-    require(old.pack(0xb9b1b4) + 1 == old.pack(0xbab1b4) &&
-            labels(0xb9b1b4)[1] == target && labels(0xbab1b4)[1] == target + 1,
+    constexpr Word before = 0xb9b1b4, after = 0xbab1b4;
+    require(old.pack(before) + 1 == old.pack(after) &&
+            labels(before)[1] == target && labels(after)[1] == target + 1,
             "neighboring first-change split");
     // A third instead of a half permits two consecutive misses in one block.
-    const auto start = old.pack(0xc8a8b4);
+    constexpr Word third_share_start = 0xc8a8b4;
+    const auto start = old.pack(third_share_start);
     for (int i = 0; i < 4; ++i) {
         const auto raw = old.unpack(start + i);
-        const int a = raw >> 16, b = (raw >> 8) & 255, c = raw & 255;
+        const int a = raw >> 16, b = (raw >> 8) & last_byte, c = raw & last_byte;
         const int h = (a + 2 * b + 1) / 3;
-        require(b + golden[a - b + 255] == 180 && c == 180 &&
-                c + plastic[h - c + 255] == (i == 0 || i == 3 ? 180 : 179),
+        require(b + golden[a - b + last_byte] == target && c == target &&
+                c + plastic[h - c + last_byte] == (i == 0 || i == 3 ? target : target - 1),
                 "third-share gap");
     }
 }
@@ -295,19 +302,19 @@ int mix(int a, int b, int n, int d) {
 
 void moving_query(const Codec &old, const Shifts &plastic) {
     for (int c : {0, 124, 179, 180, 181, 255}) {
-        int lo = 256, hi = -1;
-        for (int h = 0; h < 256; ++h)
-            if (old.parent(h, c) == 180) {
+        int lo = alphabet, hi = -1;
+        for (int h = 0; h < alphabet; ++h)
+            if (old.parent(h, c) == target) {
                 lo = std::min(lo, h);
                 hi = h;
             }
-        for (int a = 0; a < 256; ++a) for (int b = 0; b < 256; ++b) {
+        for (int a = 0; a < alphabet; ++a) for (int b = 0; b < alphabet; ++b) {
             const int lower = 2 * (lo - b) - 1, upper = 2 * (hi - b) + 1;
             auto check = [&](int n, int d) {
                 const int x = 2 * (a - b) * n;
                 const bool hit = lower * d <= x && x < upper * d;
                 const int h = mix(a, b, n, d);
-                require(hit == (c + plastic[h - c + 255] == 180), "moving child edge");
+                require(hit == (c + plastic[h - c + last_byte] == target), "moving child edge");
             };
             check(0, 1);
             check(1, 1);
@@ -319,11 +326,12 @@ void moving_query(const Codec &old, const Shifts &plastic) {
         }
     }
     // Same count on either side, but a different packed row. Both hit at the tie.
-    const auto first = old.pack(0xb5b4b3), second = old.pack(0xb4b5b3);
+    constexpr Word rising = 0xb5b4b3, falling = 0xb4b5b3;
+    const auto first = old.pack(rising), second = old.pack(falling);
     for (int n : {1, 2, 3}) {
         auto hit = [&](Word k) {
             const auto r = old.unpack(k);
-            return old.parent(mix(r >> 16, (r >> 8) & 255, n, 4), r & 255) == 180;
+            return old.parent(mix(r >> 16, (r >> 8) & last_byte, n, 4), r & last_byte) == target;
         };
         require(hit(first) == (n >= 2) && hit(second) == (n <= 2), "identity swap");
     }
@@ -340,8 +348,8 @@ void moving_query(const Codec &old, const Shifts &plastic) {
             ++state.next;
             state.live = !state.live;
         }
-        const int child = mix(181, 179, end, 8);
-        require(state.live == (mix(child, 179, 8 - end, 8) == 180), "lost rounded visit");
+        const int child = mix(target + 1, target - 1, end, 8);
+        require(state.live == (mix(child, target - 1, 8 - end, 8) == target), "lost rounded visit");
         return state;
     };
     Feed feed{0, false};
@@ -362,14 +370,14 @@ int main() {
         auto ascending = codec.cursor(), scattered = codec.cursor();
         unsigned shared = 0, agreed = 0;
         std::array<int,3> previous{-1,0,0};
-        std::array<Word,256> populations{};
+        std::array<Word, alphabet> populations{};
         for (Word key = 0; key < domain; ++key) {
             const Word raw = ascending.unpack(key);
             require(raw < domain && codec.pack(raw) == key, "round trip failed");
-            const int left = raw >> 16, right = (raw >> 8) & 255, third = raw & 255;
+            const int left = raw >> 16, right = (raw >> 8) & last_byte, third = raw & last_byte;
             const int detail = left-right;
-            const int mean = right + golden[detail+255];
-            const int parent = third + plastic[mean-third+255];
+            const int mean = right + golden[detail+last_byte];
+            const int parent = third + plastic[mean-third+last_byte];
             const int half_child = (left+right+1)/2;
             const int half_parent = (half_child+third+1)/2;
             const int expected = weights == Weights::morphic ? parent : half_parent;
@@ -385,17 +393,18 @@ int main() {
             previous = tuple;
             ++populations[expected];
             agreed += parent == half_parent;
-            shared += parent == 180 && half_parent == 180;
+            shared += parent == target && half_parent == target;
 
             // The same rank can pass both parent checks with different bytes.
-            if (key == 14) {
+            constexpr Word shared_rank = 14, gap_rank = 15;
+            if (key == shared_rank) {
                 const Word original = weights == Weights::morphic ? 0x010101 : 0x000300;
                 require(raw == original && parent == 1 && half_parent == 1,
                         "ambiguous rank changed");
             }
-            if (weights == Weights::morphic && (key == 15 || key == 16)) {
-                require(raw == (key == 15 ? 0x020101u : 0x020001u) && parent == 1 &&
-                        half_parent == (key == 15 ? 2 : 1), "half-mean range gap changed");
+            if (weights == Weights::morphic && (key == gap_rank || key == gap_rank + 1)) {
+                require(raw == (key == gap_rank ? 0x020101u : 0x020001u) && parent == 1 &&
+                        half_parent == (key == gap_rank ? 2 : 1), "half-mean range gap changed");
             }
 
             // Odd multiplier permutes the full 24-bit alphabet.
@@ -409,13 +418,16 @@ int main() {
             require(codec.begin(t) == next, "wrong bin edge");
             next += populations[t];
         }
-        require(next == domain && codec.begin(256) == domain, "incomplete partition");
-        require(shared == 4182 && agreed == 762877, "control predicate changed");
+        require(next == domain && codec.begin(alphabet) == domain, "incomplete partition");
+        constexpr unsigned common_hits = 4182, equal_means = 762877;
+        require(shared == common_hits && agreed == equal_means, "control predicate changed");
+        constexpr Word sample = 0x7f81dc, rank = 14136748, first = 14103270;
+        constexpr Word morphic_hits = 90927, half_hits = 87599;
         if (weights == Weights::morphic)
-            require(codec.pack(0x7f81dc) == 14136748 && codec.begin(180) == 14103270 &&
-                    populations[180] == 90927, "documented golden/plastic example changed");
+            require(codec.pack(sample) == rank && codec.begin(target) == first &&
+                    populations[target] == morphic_hits, "documented golden/plastic example changed");
         else
-            require(populations[180] == 87599, "half-control population changed");
+            require(populations[target] == half_hits, "half-control population changed");
         std::cout << (weights == Weights::morphic ? "golden/plastic" : "half/half")
                   << ": all " << domain << " keys, summaries, reference ranks and 257 edges verified.\n";
         if (weights == Weights::morphic) changed_queries(codec, golden, plastic);

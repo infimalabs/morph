@@ -1,5 +1,5 @@
 // Native SQLite comparison for a query on the rounded mean of three bytes.
-// Build with c++ -O3 -DNDEBUG -std=c++17 index_benchmark.cpp -lsqlite3 -o /tmp/morph-index
+// Build with c++ -O3 -DNDEBUG -std=c++17 examples/packed_rank_sqlite/index_benchmark.cpp -lsqlite3 -o /tmp/morph-index
 // With no arguments, prints one JSON report. --smoke runs a small setup/verification.
 // --changed keeps the original sparse keys and changes the first mix only.
 // --probe prices longer scans from two pairs of reads on that same query.
@@ -34,6 +34,9 @@ using Clock = std::chrono::steady_clock;
 using Raw = uint32_t;
 constexpr Raw universe = 1u << 24;
 constexpr std::array<unsigned, 4> targets = {0, 32, 128, 180};
+constexpr int measured_passes = 13;
+constexpr unsigned shuffle_seed = 73151;
+constexpr unsigned sparse_stride = 16;
 
 void require(bool ok, const std::string &reason) {
     if (!ok)
@@ -252,38 +255,39 @@ unsigned fitted_gap(Sample narrow, Sample wide) {
     return unsigned(std::clamp(s / b, 1.0, double(universe)));
 }
 
+constexpr std::size_t probe_group = 16;
+
 template<class Read>
 unsigned probe_scan(const Plan &plan, Read read) {
-    constexpr std::size_t group = 16;
     const auto n = plan.size();
-    if (n <= 4 * group) {
+    if (n <= 4 * probe_group) {
         for (auto [lo, hi] : plan) read(lo, hi);
         return 1;
     }
     // Alternate which side of each cut pays for the extra keys. All four
     // groups contribute to the result; only three untouched stretches remain.
-    const auto first = plan.begin() + (n / 4 - group);
-    const auto second = plan.begin() + (3 * n / 4 - group);
+    const auto first = plan.begin() + (n / 4 - probe_group);
+    const auto second = plan.begin() + (3 * n / 4 - probe_group);
     Sample narrow, wide;
     auto pair = [&](auto start, bool wide_first) {
         for (bool bridge : {wide_first, !wide_first}) {
             auto &sample = bridge ? wide : narrow;
             const auto before = Clock::now();
-            join_gaps(start, start + group, bridge ? universe : 1, [&](Raw lo, Raw hi) {
+            join_gaps(start, start + probe_group, bridge ? universe : 1, [&](Raw lo, Raw hi) {
                 ++sample.starts;
                 sample.keys += hi - lo;
                 read(lo, hi);
             });
             sample.seconds += elapsed(before);
-            start += group;
+            start += probe_group;
         }
     };
     pair(first, false);
     pair(second, true);
     const auto gap = fitted_gap(narrow, wide);
     join_gaps(plan.begin(), first, gap, read);
-    join_gaps(first + 2 * group, second, gap, read);
-    join_gaps(second + 2 * group, plan.end(), gap, read);
+    join_gaps(first + 2 * probe_group, second, gap, read);
+    join_gaps(second + 2 * probe_group, plan.end(), gap, read);
     return gap;
 }
 
@@ -338,11 +342,11 @@ Recovery compare_scans(Store &store, const Codec &old, const std::vector<Raw> &r
         Nanos time{};
         unsigned starts = 0, keys = 0, rows = 0, gap = 0;
     };
-    std::array<std::array<Run, 13>, N> timings{};
-    std::mt19937 random(73151);
+    std::array<std::array<Run, measured_passes>, N> timings{};
+    std::mt19937 random(shuffle_seed);
     std::cout << "plan starts keys rows matches plan+read_us(median)"
               << (second ? "\n" : " gap\n");
-    for (int pass = -1; pass < 13; ++pass) {
+    for (int pass = -1; pass < measured_passes; ++pass) {
         std::shuffle(order.begin(), order.end(), random);
         for (auto i : order) {
             const auto &trial = trials[i];
@@ -404,17 +408,17 @@ Recovery compare_scans(Store &store, const Codec &old, const std::vector<Raw> &r
 
 void probe_study() {
     require(fitted_gap({2, 10, 11}, {1, 5, 5}) == 1, "indistinguishable prices");
-    require(fitted_gap({2, 10, 266}, {1, 200, 328}) == 128, "wrong gap price");
+    require(fitted_gap({2, 10, 266}, {1, 200, 328}) == gap128.gap, "wrong gap price");
     require(fitted_gap({2, 10, 1}, {1, 200, 21}) == 1 &&
             fitted_gap({2, 10, 3}, {1, 200, 1}) == universe, "nonpositive price");
     const Plan edges{{0, 1}, {129, 130}, {259, 260}};
     Plan joined;
-    join_gaps(edges.begin(), edges.end(), 128,
+    join_gaps(edges.begin(), edges.end(), gap128.gap,
               [&](Raw lo, Raw hi) { joined.emplace_back(lo, hi); });
     require(joined == Plan{{0, 130}, {259, 260}}, "half-open gap boundary");
     // The first plan with room to sample leaves just the final span.
     Plan tiny;
-    std::array<unsigned, 65> visits{};
+    std::array<unsigned, 4 * probe_group + 1> visits{};
     for (unsigned i = 0; i < visits.size(); ++i) tiny.emplace_back(3 * i, 3 * i + 1);
     probe_scan(tiny, [&](Raw lo, Raw hi) {
         for (auto k = lo; k < hi; ++k)
@@ -424,7 +428,7 @@ void probe_study() {
 
     Scratch tmp;
     const Codec old(Weights::morphic);
-    const auto rows = population(16);
+    const auto rows = population(sparse_stride);
     constexpr std::array trials{one, gap128, gap512, envelope, probe};
     for (bool memory : {true, false}) {
         Store store(Layout::Packed, tmp, old, rows, memory);
@@ -439,9 +443,9 @@ void probe_study() {
 void reuse_study() {
     Scratch tmp;
     const Codec old(Weights::morphic);
-    const auto rows = population(16);
+    const auto rows = population(sparse_stride);
     Store store(Layout::Packed, tmp, old, rows);
-    using Buckets = std::array<std::vector<Raw>, 256>;
+    using Buckets = std::array<std::vector<Raw>, morph_bench::byte_values>;
     Buckets truth;
     for (auto raw : rows) truth[reference_parent(raw)].push_back(raw);
     auto &stmt = *store.reads[Recover];
@@ -453,7 +457,7 @@ void reuse_study() {
         auto start = Clock::now();
         morph_bench::Envelopes ranges;
         if (route == Keep || route == Discard) ranges = morph_bench::changed_envelopes(old);
-        std::array<bool, 256> answered{};
+        std::array<bool, morph_bench::byte_values> answered{};
         Buckets pending;
         unsigned requests = 0, starts = 0, read = 0, delivered = 0, peak = 0;
         Nanos time = elapsed_ns(start);
@@ -497,22 +501,24 @@ void reuse_study() {
                 std::cout << "  target " << t << ": saved " << saved << " of " << answer.size()
                           << ", read " << read - prior << " more rows\n";
         }
-        if (route == Keep && order.size() == 256)
+        if (route == Keep && order.size() == truth.size())
             require(read == rows.size() && read == delivered, "incomplete or repeated scan");
         return std::pair{starts, peak};
     };
-    std::vector<unsigned> all(256);
+    std::vector<unsigned> all(truth.size());
     std::iota(all.begin(), all.end(), 0);
     for (auto route : {Probe, Discard, Keep, Eager}) {
         run("adjacent", {180, 181, 182, 183, 184, 185, 186, 187}, route);
         run("spread", {180, 52, 116, 244, 20, 84, 148, 212}, route);
         auto [starts, peak] = run("ascending", all, route);
-        if (route == Keep) require(starts == 256 && peak == 92399, "wrong ascending scan");
+        constexpr unsigned ascending_peak = 92399;
+        if (route == Keep) require(starts == all.size() && peak == ascending_peak, "wrong ascending scan");
     }
     require(run("covered", {179, 181, 180}, Keep).first == 2, "redundant covered read");
     const auto high = run("high", {2, 5, 9, 17, 28, 47, 73, 99, 126, 153, 179, 205, 225,
                                    237, 245, 250, 253, 255}, Keep);
-    require(high.second == 1006836, "wrong high-water mark");
+    constexpr unsigned worst_peak = 1006836;
+    require(high.second == worst_peak, "wrong high-water mark");
     // Same requests on an empty snapshot: the two completed scans still
     // certify the third answer. Discard all evidence from the prior snapshot.
     store.db.exec("COMMIT; BEGIN; DELETE FROM records");
@@ -538,7 +544,7 @@ static_assert(!payback(1ns, 1ns, 19ns, 0ns) && !payback(1ns, 2ns, 19ns, 0ns));
 void changed_study() {
     Scratch tmp;
     const Codec old(Weights::morphic);
-    const auto rows = population(16);
+    const auto rows = population(sparse_stride);
     Store store(Layout::Packed, tmp, old, rows);
     constexpr unsigned target = 180;
     auto &db = store.db;
@@ -594,8 +600,8 @@ void fetch_rows(Statement &query, Emit emit) {
 
 template<class Read>
 void ordered_read(const std::vector<Record> &truth, bool timed, Read read) {
-    std::array<double, 13> times{};
-    for (int pass = -1; pass < (timed ? 13 : 0); ++pass) {
+    std::array<double, measured_passes> times{};
+    for (int pass = -1; pass < (timed ? measured_passes : 0); ++pass) {
         const auto before = Clock::now();
         std::vector<Record> result;
         read(result);
@@ -613,11 +619,12 @@ void ordered_read(const std::vector<Record> &truth, bool timed, Read read) {
 void ordered_study(bool skewed) {
     Scratch tmp;
     std::vector<Raw> rows;
-    for (Raw i = 0; i < 8192; ++i) {
+    constexpr Raw fixture_rows = 8192, duplicates = 16, duplicate_stride = 73, replacements = 64;
+    for (Raw i = 0; i < fixture_rows; ++i) {
         Raw word = (i * 529229 + 17) % universe;
         rows.push_back(skewed ? 0xb4b400 | (word >> 16) : word);
     }
-    for (unsigned i = 0; i < 16; ++i) rows.push_back(rows[73 * i]);
+    for (unsigned i = 0; i < duplicates; ++i) rows.push_back(rows[duplicate_stride * i]);
     rows.insert(rows.end(), {0, universe - 1, 0x7f81dc, 0xb4b4b4});
     auto start = Clock::now();
     Codec codec(Weights::morphic);
@@ -650,7 +657,7 @@ void ordered_study(bool skewed) {
                 std::optional<Statement> drop;
                 if (replace) drop.emplace(db, erase);
                 auto key = [&](Raw raw) { return rank ? codec.pack(raw) : raw; };
-                const auto end = replace ? 65 : data.size();
+                const auto end = replace ? replacements + 1 : data.size();
                 for (unsigned id = replace ? 1 : 0; id < end; ++id) {
                     if (replace) {
                         drop->bind(1, key(rows[id]));
@@ -676,7 +683,7 @@ void ordered_study(bool skewed) {
         std::cout << layout << " build_us " << built * 1e6 << " bytes " << std::filesystem::file_size(path);
         for (bool replace : {false, true}) {
             if (replace) {
-                for (unsigned i = 1; i <= 64; ++i) data[i] ^= 0x400001;
+                for (unsigned i = 1; i <= replacements; ++i) data[i] ^= 0x400001;
                 start = Clock::now();
                 db.exec("BEGIN");
                 write(true);
@@ -750,8 +757,9 @@ void study(const char *weight_name, Weights weights, unsigned stride, int repeti
                 oracle[j].add(raw);
             }
     }
+    constexpr unsigned full_matches_180 = 90927;
     if (stride == 1 && weights == Weights::morphic)
-        require(truth.back().size() == 90927, "reference T=180 output differs");
+        require(truth.back().size() == full_matches_180, "reference T=180 output differs");
     std::vector<std::unique_ptr<Store>> stores;
     for (auto layout : layouts)
         stores.push_back(std::make_unique<Store>(layout, tmp, codec, rows));
@@ -771,12 +779,13 @@ void study(const char *weight_name, Weights weights, unsigned stride, int repeti
         for (int j = 0; j < 4; ++j)
             for (int m = 0; m < 3; ++m)
                 cases.emplace_back(k, j, m);
-    std::mt19937 random(73151);
+    std::mt19937 random(shuffle_seed);
     Timings times;
     for (int pass = -1; pass < repetitions; ++pass) {
         std::shuffle(cases.begin(), cases.end(), random);
         for (auto [k, j, m] : cases) {
-            const int batch = m == Seek ? 256 : (oracle[j].count < 256 ? 64 : 1);
+            constexpr int seek_batch = 256, small_batch = 64, small_result = 256;
+            const int batch = m == Seek ? seek_batch : (oracle[j].count < small_result ? small_batch : 1);
             const auto start = Clock::now();
             for (int i = 0; i < batch; ++i) {
                 const Result got = query(*stores[k], codec, targets[j], m);
@@ -851,20 +860,21 @@ int main(int argc, char **argv) {
             return 0;
         }
         require(argc == 1 || smoke, "usage: index_benchmark [--smoke|--changed|--probe|--reuse|--ordered]");
-        const int reps = smoke ? 3 : 13;
+        const int reps = smoke ? 3 : measured_passes;
         std::cout << std::setprecision(8) << "{\"sqlite\":" << json(sqlite3_libversion())
                   << ",\"compiler\":" << json(__VERSION__) << ",\"repetitions\":" << reps
                   << ",\"studies\":[";
+        constexpr unsigned smoke_stride = 4096;
         if (smoke)
-            study("morphic", Weights::morphic, 4096, reps);
+            study("morphic", Weights::morphic, smoke_stride, reps);
         else {
             study("morphic", Weights::morphic, 1, reps);
             std::cout << ",\n";
             study("half", Weights::half, 1, reps);
             std::cout << ",\n";
-            study("morphic", Weights::morphic, 16, reps);
+            study("morphic", Weights::morphic, sparse_stride, reps);
             std::cout << ",\n";
-            study("half", Weights::half, 16, reps);
+            study("half", Weights::half, sparse_stride, reps);
         }
         std::cout << "]}\n";
     } catch (const std::exception &e) {

@@ -8,26 +8,27 @@
 namespace morph_bench {
 
 inline unsigned half_child(std::uint32_t raw) {
-    return ((raw >> 16) + ((raw >> 8) & 255) + 1) / 2;
+    return ((raw >> 16) + ((raw >> 8) & byte_max) + 1) / 2;
 }
 
 inline unsigned changed_parent(const Codec &old, std::uint32_t raw) {
-    return old.parent(half_child(raw), raw & 255);
+    return old.parent(half_child(raw), raw & byte_max);
 }
 
 enum class Scan { exact, bridge_one, envelope };
 using Span = std::pair<std::uint32_t, std::uint32_t>;  // half open
 using Plan = std::vector<Span>;
-using Envelopes = std::array<Span, 256>;
+using Envelopes = std::array<Span, byte_values>;
 
 // Holding c fixed orders pairs by old child, then first-minus-second,
 // independently of c. Only the two extreme pairs per new child can set
 // an endpoint, so find them once at c = 0.
 inline Envelopes changed_envelopes(const Codec &old) {
     Envelopes pairs, ranges;
-    pairs.fill({1u << 24, 0});
-    ranges.fill({1u << 24, 0});
-    for (unsigned raw = 0; raw < (1u << 24); raw += 256) {
+    constexpr unsigned end = 1u << 24;
+    pairs.fill({end, 0});
+    ranges.fill({end, 0});
+    for (unsigned raw = 0; raw < end; raw += byte_values) {
         auto &[lo, hi] = pairs[half_child(raw)];
         const auto k = old.pack(raw);
         lo = std::min(lo, k);
@@ -35,7 +36,7 @@ inline Envelopes changed_envelopes(const Codec &old) {
     }
     for (unsigned h = 0; h < pairs.size(); ++h) {
         const auto first = old.unpack(pairs[h].first), last = old.unpack(pairs[h].second - 1);
-        for (unsigned c = 0; c < 256; ++c) {
+        for (unsigned c = 0; c < byte_values; ++c) {
             auto &[lo, hi] = ranges[old.parent(h, c)];
             lo = std::min(lo, old.pack(first | c));
             hi = std::max(hi, old.pack(last | c) + 1);
@@ -46,7 +47,7 @@ inline Envelopes changed_envelopes(const Codec &old) {
 
 // Distinct requests on one snapshot. Both endpoint lists are increasing.
 // An answered neighbor covers a prefix or suffix even if it found no rows.
-inline Span unread(const Envelopes &ranges, const std::array<bool, 256> &answered, unsigned t) {
+inline Span unread(const Envelopes &ranges, const std::array<bool, byte_values> &answered, unsigned t) {
     auto [lo, hi] = ranges[t];
     for (unsigned i = t; i > 0; --i)
         if (answered[i - 1]) {
@@ -80,13 +81,13 @@ inline Plan changed_plan(const Codec &old, unsigned target, Scan scan) {
     Plan spans;
     constexpr Span empty{1u << 24, 0};
     Span whole = empty;
-    for (int c = 0; c < 256; ++c) {
-        std::array<Span, 256> block;
+    for (int c = 0; c < byte_values; ++c) {
+        std::array<Span, byte_values> block;
         if (scan == Scan::bridge_one) block.fill(empty);
-        for (int h = 0; h < 256; ++h) {
+        for (int h = 0; h < byte_values; ++h) {
             if (old.parent(h, c) != target) continue;
             for (int sum : {2 * h - 1, 2 * h}) {
-                for (int a = std::max(0, sum - 255); a <= std::min(sum, 255); ++a) {
+                for (int a = std::max(0, sum - byte_max); a <= std::min(sum, byte_max); ++a) {
                     const auto raw = (a << 16) | ((sum - a) << 8) | c;
                     const auto k = old.pack(raw);
                     if (scan == Scan::exact) {
