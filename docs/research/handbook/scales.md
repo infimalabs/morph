@@ -441,16 +441,14 @@ other payload truthful. No fifth order is possible, so the product
 cannot be issued reliably.
 
 The [replay](../../../examples/atlas/report_bank/phase_purchase_tests.rs)
-encodes negative as one. Orders at turns 6 and 7 release complete
-seven-byte receipts in parallel one turn later, before the next
-decision. Turn 9 is reserved for output. A first frame released at 8
-misses the second order; a necessary last reply arriving after output
-cannot change the decision even when the final evidence is identical.
-At the prices above, five attempts cost 45 against 54 for six. A trusted
-direct product, if authorized, costs 22; holding immediately costs 32
-but delivers no answer. Erasing a necessary reply after five attempts
-costs 77 including the hold. The comparison counts receipts, not an
-assumed serial link with enough time to carry them.
+and [pipeline](../../../examples/atlas/report_bank/phase_pipeline_tests.rs)
+share one seven-byte receipt history. Its release cutoff selects the
+private evidence; publication separately selects what the observer sees.
+A first reply arriving at turn 8 misses the second order at 7. A reply
+arriving at turn 9 cannot enter the turn-9 verdict either: draining
+it may settle the product without recovering the issue right. The bill
+counts every order: 45 for five, 54 for six, 22 for an authorized direct
+product. Holding costs 32; erasing a required fifth reply still costs 77.
 
 ```sh
 cargo test --locked --offline --features experimental --example atlas phase_purchase
@@ -844,9 +842,8 @@ For \(d=3,w=4\), raising \(c\) from one to two moves the issue limit
 from nine to eight with the same fault allowance. Both reach the
 product after the same four-slot drain; the best genuine two-wave
 schedule issues through eleven, while preset needs nine and three
-C rights. The [stamped replay](../../../examples/atlas/report_bank/phase_pipeline_tests.rs)
-checks actual issues and deliveries, including multiple replacements
-from one stamp and the receipt that just meets the cutoff.
+C rights. The stamped replay checks multiple corruptions by one source
+and the backup that becomes usable exactly at the delivery cutoff.
 
 ```sh
 cargo test --locked --offline --features experimental --example atlas phase_purchase

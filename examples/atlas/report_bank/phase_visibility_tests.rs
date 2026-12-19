@@ -85,10 +85,10 @@ fn record(bus: &Bus, opening: usize, signs: usize, product: u8) -> Run {
     };
     let mut paid = 0;
     let mut honest = true;
-    for (id, receipt) in bus.paid.iter().enumerate() {
-        let Some(r) = receipt else { continue };
-        assert_eq!(r.ready, r.issued + LAG);
-        trace.slots[id] = r.issued as u8;
+    for r in &bus.receipts.log {
+        let id = usize::from(r.frame[2]);
+        assert_eq!(r.release, Some(r.ordered + LAG as u8));
+        trace.slots[id] = r.ordered;
         paid |= 1 << id;
         let value = r.frame[6];
         honest &= value == (opening >> (id / SOURCES) & 1) as u8;

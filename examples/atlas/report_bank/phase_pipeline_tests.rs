@@ -1,4 +1,5 @@
 //! One issue per slot. Source stamps survive every payload replacement.
+use super::phase_purchase::{Receipt, Run as ReceiptLog};
 use super::*;
 
 const MAX_SIGNS: usize = 3;
@@ -8,13 +9,6 @@ const PAYLOADS: usize = 3; // Two signs and one off-alphabet representative.
 #[path = "phase_visibility_tests.rs"]
 mod visibility;
 
-#[derive(Clone, Copy)]
-struct Receipt {
-    frame: Frame,
-    issued: usize,
-    ready: usize,
-}
-
 struct Bus {
     meter: Meter,
     cells: Cells,
@@ -22,7 +16,7 @@ struct Bus {
     replacement: [u8; MAX_SIGNS],
     lag: usize,
     last: usize,
-    paid: [Option<Receipt>; SOURCES * MAX_SIGNS],
+    receipts: ReceiptLog,
 }
 
 impl Bus {
@@ -40,54 +34,42 @@ impl Bus {
             replacement,
             lag,
             last: 0,
-            paid: [None; SOURCES * MAX_SIGNS],
+            receipts: ReceiptLog::default(),
         }
     }
 
     fn issue(&mut self, slot: usize, sign: usize, source: usize) {
         let id = sign * SOURCES + source;
-        assert!(slot > self.last && self.paid[id].is_none());
+        assert!(slot > self.last && self.receipt(id).is_none());
         let mut frame = self.meter.frame(id, &self.cells);
         if usize::from(frame[3]) == self.source {
             frame[6] = self.replacement[sign];
         }
-        self.paid[id] = Some(Receipt {
-            frame,
-            issued: slot,
-            ready: slot + self.lag,
-        });
+        self.receipts
+            .record(frame, slot as u8, Some((slot + self.lag) as u8));
         self.last = slot;
     }
 
-    fn reply(&self, sign: usize, source: usize, by: usize) -> Option<u8> {
-        let receipt = self.paid[sign * SOURCES + source]?;
-        (receipt.ready <= by).then_some(receipt.frame[6])
+    fn receipt(&self, id: usize) -> Option<&Receipt> {
+        self.receipts
+            .log
+            .iter()
+            .find(|r| usize::from(r.frame[2]) == id)
     }
 
-    // Independent of the routing policy: keep all worlds that can generate
-    // the delivered tape by corrupting payloads at at most one source stamp.
+    fn reply(&self, sign: usize, source: usize, by: usize) -> Option<u8> {
+        let r = self.receipt(sign * SOURCES + source)?;
+        (usize::from(r.release?) <= by).then_some(r.frame[6])
+    }
+
     fn products(&self, signs: usize, by: usize) -> u8 {
-        let mut products = 0;
-        for opening in 0..1_usize << signs {
-            let mut disagreeing = 0_u8;
-            for receipt in self.paid.iter().flatten().filter(|r| r.ready <= by) {
-                let frame = receipt.frame;
-                let sign = usize::from(frame[4]);
-                if frame[6] != (opening >> sign & 1) as u8 {
-                    disagreeing |= 1 << frame[3];
-                }
-            }
-            if disagreeing.count_ones() <= 1 {
-                products |= 1 << (opening.count_ones() % 2);
-            }
-        }
-        products
+        self.receipts.products(signs, by as u8, 1)
     }
 
     fn backup_issues(&self) -> usize {
-        self.paid
+        self.receipts
+            .log
             .iter()
-            .flatten()
             .filter(|r| usize::from(r.frame[3]) == C)
             .count()
     }
@@ -210,10 +192,10 @@ fn phase_purchase_pipeline_capacity_changes_the_deadline() {
     let mut bus = Bus::new(0, B, [1, 0, 0], lag);
     assert_eq!(bus.buy(signs, 1), 0);
     assert_eq!(bus.backup_issues(), 2);
-    let last = bus.paid[C].unwrap();
-    assert_eq!((last.issued, last.ready), (8, 12));
-    assert_eq!(bus.products(signs, last.ready - 1), 0b11);
-    assert_eq!(bus.products(signs, last.ready), 0b01);
+    let last = bus.receipt(C).unwrap();
+    assert_eq!((last.ordered, last.release), (8, Some(12)));
+    assert_eq!(bus.products(signs, 11), 0b11);
+    assert_eq!(bus.products(signs, 12), 0b01);
 }
 
 #[test]

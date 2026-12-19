@@ -46,17 +46,12 @@ impl Meter {
 
     fn frame(&self, id: usize, cells: &Cells) -> Frame {
         let offer = self.offers[id];
-        let (a, b) = offer.span;
         let value = offer.read(id, cells).total;
-        [
-            METER,
-            offer.epoch,
-            id as u8,
-            self.source[id],
-            a as u8,
-            b as u8,
-            value as u8,
-        ]
+        Self::stamp(offer.epoch, id, self.source[id], offer.span, value as u8)
+    }
+
+    fn stamp(epoch: u8, id: usize, source: u8, (a, b): Span, value: u8) -> Frame {
+        [METER, epoch, id as u8, source, a as u8, b as u8, value]
     }
 
     fn admit(&self, expected: usize, arrival: u8, frame: Frame) -> Option<Packet> {

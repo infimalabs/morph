@@ -148,8 +148,8 @@ fn phase_purchase_three_waves_buy_a_turn_not_a_free_drain() {
         } else {
             SEQUENTIAL as usize
         };
-        assert_eq!(product(&run, CLOSE - 1), None);
-        run.issued = product(&run, FINAL_ISSUE - 1).map(|p| (FINAL_ISSUE, p));
+        assert_eq!(run.product(3, CLOSE - 1, FAULTS), None);
+        run.issue_at(3, FINAL_ISSUE, FAULTS);
         assert_eq!(run.issued, Some((FINAL_ISSUE, expected)));
         assert_eq!(run.bill(), (cost, cost * 7, cost as u32 * 9));
 
@@ -166,8 +166,8 @@ fn phase_purchase_three_waves_buy_a_turn_not_a_free_drain() {
             .unwrap();
         assert_eq!(frame.release, Some(FINAL_ISSUE - 1));
         frame.release = Some(FINAL_ISSUE + 1);
-        run.issued = product(&run, FINAL_ISSUE - 1).map(|p| (FINAL_ISSUE, p));
+        run.issue_at(3, FINAL_ISSUE, FAULTS);
         assert_eq!(run.issued, None);
-        assert_eq!(product(&run, FINAL_ISSUE + 1), Some(expected));
+        assert_eq!(run.product(3, FINAL_ISSUE + 1, FAULTS), Some(expected));
     }
 }
