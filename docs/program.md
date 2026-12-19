@@ -62,6 +62,8 @@ A [licensed standby](research/recursive/counterflow.md#a-transfer-price-cannot-b
 
 **Skip only the work the caller cannot observe.** The [rim example](../examples/rim_return.rs) can skip laps when the caller wants only a mark’s final rank under repeated `ABC → CBA`. For `N` slots, the actual integer endpoints must satisfy `0 < e1 < e2 < N` and `e2 = 2(N − e1)`. Check again when the cuts change. Neither the name “golden” nor a return to the starting rank justifies skipping intermediate contacts or distance traveled. Keep this shortcut in the example, not the partition API. [Proof, rounding counterexample, timing and replay command](research/phase/reciprocal-rims.md#can-the-exact-return-save-computation)
 
+On the [traffic ring](research/recursive/ring/traffic-shift.md), separated cars let the next occupancy row be read as a shift. Pull one car back and that shift can get the next contact wrong. A gap scan gives the exact wait until the shortcut is safe again.
+
 With [moving cuts](research/recursive/ring/refinements.md#move-the-cuts-while-a-mark-is-traveling), two schedules give the same total flow through each branch but carry rank 69 to 63 and 60. Totals alone cannot locate the mark. [`Partition::locate` and `rank`](../src/partition.rs) exchange a rank for a `(cell, offset)` pair and back only on the same ordered ends.
 
 ## Which reading should the host buy?
