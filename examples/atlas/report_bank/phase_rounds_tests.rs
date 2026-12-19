@@ -226,23 +226,13 @@ fn phase_purchase_staggered_policy_survives_every_fixed_fault_assignment() {
 
 fn record<const D: usize>(run: &mut Run, wave: Order<D>, tape: Order<D>, turn: u8) {
     for (axis, mask) in wave.into_iter().enumerate() {
-        let axis = axis as u8;
-        for source in 0..u16::BITS as u8 {
+        for source in 0..u16::BITS {
             let bit = 1 << source;
             if mask & bit != 0 {
-                run.log.push(Receipt {
-                    frame: [
-                        METER,
-                        EPOCH,
-                        axis * u16::BITS as u8 + source,
-                        source,
-                        axis,
-                        axis + 1,
-                        u8::from(tape[usize::from(axis)] & bit != 0),
-                    ],
-                    ordered: turn,
-                    release: Some(turn + 1),
-                });
+                let id = axis * u16::BITS as usize + source as usize;
+                let value = u8::from(tape[axis] & bit != 0);
+                let frame = Meter::stamp(EPOCH, id, source as u8, (axis, axis + 1), value);
+                run.record(frame, turn, Some(turn + 1));
             }
         }
     }
@@ -265,7 +255,7 @@ fn replay(faults: u32, first: Wave, tape: Wave, follow: impl FnOnce(Wave) -> Wav
     record(&mut run, first, tape, ISSUE);
     let wave = follow(opening_reply(&run));
     record(&mut run, wave, tape, ISSUE + 1);
-    run.issue_at(CLOSE, faults);
+    run.issue_at(2, CLOSE, faults);
     run
 }
 
@@ -291,7 +281,7 @@ fn phase_purchase_followup_uses_received_stamps_before_the_issue_turn() {
         let mut run = replay(faults, first, disputed, follow);
         let disputed_count = (3 * faults) as usize;
         assert_eq!(run.issued, Some((CLOSE, 0)));
-        assert_eq!(run.product(ISSUE + 1, faults), None);
+        assert_eq!(run.product(2, ISSUE + 1, faults), None);
         assert_eq!(
             run.bill(),
             (
@@ -304,9 +294,9 @@ fn phase_purchase_followup_uses_received_stamps_before_the_issue_turn() {
         assert_eq!((last.ordered, last.release), (ISSUE + 1, Some(CLOSE - 1)));
         // Delay an indispensable receipt beyond the only issue slot.
         last.release = Some(CLOSE + 1);
-        run.issue_at(CLOSE, faults);
+        run.issue_at(2, CLOSE, faults);
         assert_eq!(run.issued, None);
-        assert_eq!(run.product(CLOSE + 1, faults), Some(0));
+        assert_eq!(run.product(2, CLOSE + 1, faults), Some(0));
     }
 
     // Both coordinates each contain one zero and one one. Swapping the y
@@ -316,8 +306,8 @@ fn phase_purchase_followup_uses_received_stamps_before_the_issue_turn() {
     let mut crossed = Run::default();
     record(&mut same, order, [0b01, 0b01], ISSUE);
     record(&mut crossed, order, [0b01, 0b10], ISSUE);
-    same.issue_at(CLOSE, 1);
-    crossed.issue_at(CLOSE, 1);
+    same.issue_at(2, CLOSE, 1);
+    crossed.issue_at(2, CLOSE, 1);
     assert_eq!(same.issued, Some((CLOSE, 0)));
     assert_eq!(crossed.issued, Some((CLOSE, 1)));
 }

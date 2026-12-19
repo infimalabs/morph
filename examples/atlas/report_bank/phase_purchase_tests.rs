@@ -102,19 +102,27 @@ enum Purchase {
 }
 
 #[derive(Clone, Copy)]
-struct Receipt {
-    frame: Frame,
-    ordered: u8,
-    release: Option<u8>,
+pub(super) struct Receipt {
+    pub(super) frame: Frame,
+    pub(super) ordered: u8,
+    pub(super) release: Option<u8>,
 }
 
 #[derive(Default)]
-struct Run {
-    log: Vec<Receipt>,
+pub(super) struct Run {
+    pub(super) log: Vec<Receipt>,
     issued: Option<(u8, u8)>,
 }
 
 impl Run {
+    pub(super) fn record(&mut self, frame: Frame, ordered: u8, release: Option<u8>) {
+        self.log.push(Receipt {
+            frame,
+            ordered,
+            release,
+        });
+    }
+
     fn bill(&self) -> (usize, usize, u32) {
         let bytes = self.log.len() * size_of::<Frame>();
         let mut cost = bytes as u32;
@@ -137,33 +145,36 @@ impl Run {
             .filter_map(move |r| r.release.filter(|&turn| turn <= by).map(|_| &r.frame))
     }
 
-    fn product(&self, by: u8, faults: u32) -> Option<u8> {
+    pub(super) fn products(&self, signs: usize, by: u8, faults: u32) -> u8 {
         let mut answers = 0;
-        for [x, y] in SIGNS {
-            let mut bad = 0_u8;
-            let fits = self.delivered(by).all(|frame| {
-                let source = frame[3];
+        for truth in 0..1_u8 << signs {
+            let parity = (truth.count_ones() % 2) as u8;
+            let mut bad = 0_u16;
+            let fits = self.delivered(by).all(|&[_, _, _, source, axis, _, bit]| {
                 if source == TRUSTED {
-                    return frame[6] == x ^ y;
+                    return bit == parity;
                 }
-                if frame[6] != [x, y][usize::from(frame[4])] {
+                if bit != (truth >> axis) & 1 {
                     bad |= 1 << source;
                 }
                 bad.count_ones() <= faults
             });
             if fits {
-                answers |= 1_u8 << (x ^ y);
+                answers |= 1 << parity;
             }
         }
+        answers
+    }
+
+    fn product(&self, signs: usize, by: u8, faults: u32) -> Option<u8> {
+        let answers = self.products(signs, by, faults);
         (answers.count_ones() == 1).then(|| answers.trailing_zeros() as u8)
     }
 
-    fn issue_at(&mut self, turn: u8, faults: u32) {
-        self.issued = if turn <= CLOSE {
-            self.product(turn - 1, faults).map(|value| (turn, value))
-        } else {
-            None
-        };
+    fn issue_at(&mut self, signs: usize, turn: u8, faults: u32) {
+        self.issued = self
+            .product(signs, turn - 1, faults)
+            .map(|value| (turn, value));
     }
 }
 
@@ -185,34 +196,25 @@ fn purchase(
     delay: Option<(usize, Option<u8>)>,
     output_turn: u8,
 ) -> Run {
-    let mut meter = Meter::independent();
-    let cells = [x.into(), y.into(), (x ^ y).into(), 0, 0];
     let mut run = Run::default();
-    let mut order = |run: &mut Run, batch: u8, turn| {
-        for id in 0..=PRODUCT {
+    let order = |run: &mut Run, batch: u8, turn| {
+        let payloads = tape.into_iter().chain([x ^ y]);
+        for (id, value) in payloads.enumerate() {
             if batch & (1 << id) == 0 {
                 continue;
             }
-            let cell = id / 3;
-            meter.offers[id].span = (cell, cell + 1);
-            meter.source[id] = if id == PRODUCT {
+            let axis = id / 3;
+            let source = if id == PRODUCT {
                 TRUSTED
             } else {
                 (id % 3) as u8
             };
-            let mut frame = meter.frame(id, &cells);
-            if let Some(&payload) = tape.get(id) {
-                frame[6] = payload;
-            }
+            let frame = Meter::stamp(EPOCH, id, source, (axis, axis + 1), value);
             let release = match delay {
                 Some((late, at)) if late == id => at,
                 _ => Some(turn + 1),
             };
-            run.log.push(Receipt {
-                frame,
-                ordered: turn,
-                release,
-            });
+            run.record(frame, turn, release);
         }
     };
     match policy {
@@ -230,7 +232,9 @@ fn purchase(
         Purchase::Trusted => order(&mut run, 1 << PRODUCT, ISSUE),
         Purchase::Hold => {}
     }
-    run.issue_at(output_turn, 1);
+    if output_turn <= CLOSE {
+        run.issue_at(2, output_turn, 1);
+    }
     run
 }
 
@@ -271,12 +275,14 @@ fn phase_purchase_preserves_the_output_turn() {
     assert_eq!(erased.issued, None);
     assert_eq!(erased.bill(), (5, 35, 77));
     let missed = purchase(policy, signs, dispute, None, CLOSE + 1);
-    assert_eq!(missed.product(DEADLINE, 1), Some(0));
+    assert_eq!(missed.product(2, DEADLINE, 1), Some(0));
     assert_eq!(missed.issued, None);
-    let drained = purchase(policy, signs, dispute, Some((3, Some(CLOSE + 1))), CLOSE);
-    assert_eq!(drained.issued, None);
-    assert_eq!(drained.product(CLOSE + 1, 1), Some(0));
-    assert_eq!(drained.bill(), erased.bill());
+    for release in [CLOSE, CLOSE + 1] {
+        let drained = purchase(policy, signs, dispute, Some((3, Some(release))), CLOSE);
+        assert_eq!(drained.issued, None);
+        assert_eq!(drained.product(2, release, 1), Some(0));
+        assert_eq!(drained.bill(), erased.bill());
+    }
     assert_eq!(
         purchase(Purchase::Hold, signs, dispute, None, CLOSE).bill(),
         (0, 0, 32)

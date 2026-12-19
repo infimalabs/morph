@@ -168,29 +168,13 @@ fn phase_purchase_two_axes_at_one_supplier_do_not_separate_antipodes() {
     }
 }
 
-fn product(run: &Run, by: u8) -> Option<u8> {
-    let mut products = 0_u8;
-    for truth in 0_u8..8 {
-        let mut bad = 0_u16;
-        for &[_, _, _, source, axis, _, bit] in run.delivered(by) {
-            if (truth >> axis) & 1 != bit {
-                bad |= 1 << source;
-            }
-        }
-        if bad.count_ones() <= FAULTS {
-            products |= 1 << (truth.count_ones() % 2);
-        }
-    }
-    (products.count_ones() == 1).then(|| products.trailing_zeros() as u8)
-}
-
 #[test]
 fn phase_purchase_three_sign_stamps_must_arrive_before_actuation() {
     for (prefix, cost) in [([0; 3], 19), (DISPUTE, 20)] {
         let mut run = Run::default();
         record(&mut run, BLOCK, prefix, ISSUE);
         let received = opening_reply(&run);
-        assert_eq!(product(&run, ISSUE + 1), None);
+        assert_eq!(run.product(3, ISSUE + 1, FAULTS), None);
         let second = single_flips(BLOCK, conflicts(BLOCK, received));
         // Truth 000. On dispute two first suppliers and two fresh y
         // suppliers lie; until the last y, truth 010 also fits.
@@ -199,16 +183,16 @@ fn phase_purchase_three_sign_stamps_must_arrive_before_actuation() {
             tape[1] = second[1] ^ keep(second[1], 1);
         }
         record(&mut run, second, tape, ISSUE + 1);
-        run.issued = product(&run, CLOSE - 1).map(|p| (CLOSE, p));
+        run.issue_at(3, CLOSE, FAULTS);
         assert_eq!(run.issued, Some((CLOSE, 0)));
         assert_eq!(run.bill(), (cost, 7 * cost, 9 * cost as u32));
         if prefix == DISPUTE {
             let last = run.log.last_mut().unwrap();
             assert_eq!((last.ordered, last.release), (ISSUE + 1, Some(CLOSE - 1)));
             last.release = Some(CLOSE + 1);
-            run.issued = product(&run, CLOSE - 1).map(|p| (CLOSE, p));
+            run.issue_at(3, CLOSE, FAULTS);
             assert_eq!(run.issued, None);
-            assert_eq!(product(&run, CLOSE + 1), Some(0));
+            assert_eq!(run.product(3, CLOSE + 1, FAULTS), Some(0));
         }
     }
 }

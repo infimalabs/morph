@@ -232,8 +232,8 @@ fn phase_purchase_outage_cannot_spend_the_drain_turn() {
     // Truth 000. Two opening suppliers, the middle one and one final one lie.
     let lie = keep(last[0], 1);
     record(&mut run, last, [lie, 0, 0], ISSUE + 2);
-    assert_eq!(product(&run, ISSUE + 2), None);
-    run.issued = product(&run, FINAL_ISSUE - 1).map(|p| (FINAL_ISSUE, p));
+    assert_eq!(run.product(3, ISSUE + 2, FAULTS), None);
+    run.issue_at(3, FINAL_ISSUE, FAULTS);
     assert_eq!(run.issued, Some((FINAL_ISSUE, 0)));
     assert_eq!(run.bill(), (19, 19 * 7, 19 * 9));
 
@@ -245,8 +245,8 @@ fn phase_purchase_outage_cannot_spend_the_drain_turn() {
         (ISSUE + 2, Some(FINAL_ISSUE - 1))
     );
     frame.release = Some(FINAL_ISSUE + 1);
-    run.issued = product(&run, FINAL_ISSUE - 1).map(|p| (FINAL_ISSUE, p));
+    run.issue_at(3, FINAL_ISSUE, FAULTS);
     assert_eq!(run.issued, None);
-    assert_eq!(product(&run, FINAL_ISSUE + 1), Some(0));
+    assert_eq!(run.product(3, FINAL_ISSUE + 1, FAULTS), Some(0));
     assert_eq!(run.bill(), (19, 19 * 7, 19 * 9 + HOLD_LOSS));
 }
