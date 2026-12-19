@@ -611,6 +611,78 @@ fixture, either repair uses two late slots: two issues after
 deferral, or one transfer and one issue. With only one late slot,
 neither suffices on the hard input.
 
+**A bit can arrive on time for service but too late for privacy.** Use
+the six equally likely two-owner notices on four owners. The observer
+sees the preview bit, when it arrives, and the ordered grants. The
+controller sees the full notice privately only after the early grants;
+before the bit it has no information about the notice. Delivery and
+silence follow a fixed schedule, and private coins are not published.
+Measure the largest conditional probability of any one notice over
+all possible public traces, including completion.
+
+| Preview right | Bit arrives | Early / late issues | Best worst posterior |
+|---|---|---:|---:|
+| Recodable | Before first grant | 2 / 1 | $1/3$ |
+| Recodable | Between grants | 2 / 1 | $1/2$ |
+| Either | After both grants | 2 / 1 | No exact policy |
+| Native `A in S` | Before first grant | 2 / 1 | $2/3$ |
+| Native `A in S` | Between grants | 2 / 1 | $2/3$ |
+| Native `A in S` | Before first grant | 1 / 2 | $1/2$ |
+
+An omitted owner $j$ belongs to only three notices, giving the
+unconditional lower bound $1/3$. Before the first grant, split the
+owners into AB and CD. The source samples a uniform member of $S$
+and sends its group; install the other group in a fixed order. On
+private notice omit a uniform member of $S$ in the named group.
+Each $j\in S$ has probability $1/2$ of omission, and $j$ determines
+the whole trace. Publishing the group draw does not mean publishing
+the sampled member or the coin.
+
+Between grants, condition on the first public owner, say D. This
+owner is independent of $S$. The three notices AD, BD and CD each
+force a different omission, so their total probability $1/2$ is
+mass of three distinct notices on disjoint sets of traces. On these
+sets a posterior cap below $1/2$ would require more than unit total
+trace probability. To attain $1/2$, use omissions A for AB and AD,
+B for BC and BD, and C for AC and CD. Send the group bit after D:
+install C when the omission is A or B and A when it is C. Each full
+trace has two equally likely notices. After two owners are installed
+without a bit, the notice equal to the installed pair defeats every
+second-stage decision.
+
+For the native predicate, condition on the negative bit and any
+public ordered prefix on that branch. The controller has only the
+bit, so the triangle BC, BD, CD is still uniform. A viable prefix
+includes A and one triangle owner; each of the latter owner's two
+incident notices forces a different omission. Their mass $2/3$ on
+disjoint outputs gives the $2/3$ lower bound even for a randomly
+selected public prefix. Install AB on this branch and split the
+remaining notice CD equally between C and D. On the positive
+branch install BC and omit A. A deterministic split (or exposing the
+split coin) leaves a singleton trace on the negative branch.
+The same \(2/3\) remains attainable if the bit arrives between grants:
+issue B first on both branches, then A or C as before.
+
+Deferring a grant costs a second late issue slot. With the bit before
+the first grant, install A for a negative bit, B otherwise. In the
+negative triangle omit a uniform endpoint; each omission has two
+equally likely notices. The positive branch still omits A. Two
+notices per negative omission also bound any scheme below by $1/2$.
+If the preview arrives only after the one early grant, that grant
+must be independent of the notice. For first owner A, the positive
+notices force three distinct omissions; for any other first owner
+the negative triangle has two forced omissions and a split, again
+costing $2/3$, which is attained with first owner B. One late slot
+cannot finish a deferred grant, regardless of the bit. Order the
+late recipients by a fixed rule conditional on the public prefix
+and omission. After A with omission C, issue B then D on both BC
+and CD. Issuing D then B only on CD reveals the notice without
+changing the final allocation.
+
+[Replay the locked restart, exact notice weights, slot failures, and
+ordered output](../../../tests/credit/preview_slots.rs):
+`cargo test --locked --offline --features experimental-grants --test credit_handbook preview_slots`.
+
 **Divisible relaxation.** Let $0\le p_i\le1$ be installed amounts
 with sum $m$. On the hard family, a history $S$ is feasible exactly when
 $\sum_{i\notin S}p_i\ge1$. Otherwise filling the complement requires
