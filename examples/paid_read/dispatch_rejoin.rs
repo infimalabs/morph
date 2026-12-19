@@ -8,24 +8,12 @@ mod replay;
 mod tests;
 
 const LOW: Credit = Credit::from_bits(0);
-const BASE: Tape = Tape {
-    single: false,
-    urgent_b: false,
-    tail: false,
-    probe_at: Some(REPLY_TICK),
-    first_ack_lag: Some(0),
-    repeat_ack: false,
-    order: [0; 2],
-};
 const ALTERNATES: [Tape; 3] = [
-    BASE,
-    Tape {
-        urgent_b: true,
-        ..BASE
-    },
+    EARLY_A,
+    EARLY_B,
     Tape {
         probe_at: None,
-        ..BASE
+        ..EARLY_A
     },
 ];
 
@@ -126,13 +114,27 @@ impl Pair {
         self.peak = self.peak.max(self.excess());
     }
 
+    fn step(
+        &mut self,
+        tape: Tape,
+        trial: Trial,
+        now: usize,
+        arrivals: &[Job],
+        decide: impl FnOnce(Option<bool>) -> Option<bool>,
+    ) -> [Tick; 2] {
+        let a = self.live.step_with(tape, trial, now, arrivals, decide);
+        let b = self
+            .comparator
+            .step_with(tape, Trial::Never, now, arrivals, |_| None);
+        self.sample();
+        [a, b]
+    }
+
     fn phase(&mut self, tape: Tape, trial: Trial) -> [[Tick; 2]; END] {
         self.assert_drained();
+        let opening = burst(0, tape.urgent_b);
         let trace = std::array::from_fn(|now| {
-            let t = self.live.step(tape, trial, now);
-            let b = self.comparator.step(tape, Trial::Never, now);
-            self.sample();
-            [t, b]
+            self.step(tape, trial, now, tape.releases(now, &opening), |r| r)
         });
         self.assert_drained();
         trace
@@ -150,33 +152,25 @@ impl Pair {
             job.due = END - 1;
         }
         let arrivals = &jobs[..jobs.len() - usize::from(quiet)];
-        for arm in [&mut self.live, &mut self.comparator] {
-            arm.step_with(BASE, Trial::Never, 0, arrivals, None);
-        }
-        self.sample();
+        self.step(EARLY_A, Trial::Never, 0, arrivals, |_| None);
     }
 
-    fn bridge_finish(&mut self, pending: Option<Ticket>, restart: bool) -> [[Tick; 2]; END - 1] {
-        // The queued instruction is checkpoint state along with the live FIFO,
-        // exact credit, express packet in flight and any unreported receipts.
-        let pending = if restart {
+    // Both experiments have exactly one remaining intervention, on the next tick.
+    fn bridge_finish<const N: usize>(
+        &mut self,
+        mut pending: Option<Ticket>,
+        restart: bool,
+    ) -> [[Tick; 2]; N] {
+        if restart {
             let live = std::mem::replace(&mut self.live, Run::new());
-            let saved = (live.checkpoint(), pending);
+            let saved = (live.checkpoint(), pending.take());
             self.live = Run::restore(saved.0);
-            saved.1
-        } else {
-            pending
-        };
+            pending = saved.1;
+        }
         let trace = std::array::from_fn(|offset| {
-            let now = offset + REPLY_TICK;
-            let force = pending.filter(|_| now == REPLY_TICK);
-            let a = self
-                .live
-                .step_with(BASE, Trial::Never, now, &[], force.map(|p| p.lane_b));
-            let b = self
-                .comparator
-                .step_with(BASE, Trial::Never, now, &[], None);
-            self.sample();
+            let now = END - N + offset;
+            let force = pending.take();
+            let [a, b] = self.step(EARLY_A, Trial::Never, now, &[], |_| force.map(|p| p.lane_b));
             if let Some(known) = force {
                 assert_eq!(a.observed.sent, Some(known.packet));
                 assert_eq!(a.observed.sent, b.observed.sent);

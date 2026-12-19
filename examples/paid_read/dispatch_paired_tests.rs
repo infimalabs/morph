@@ -3,12 +3,7 @@ use super::*;
 
 const SINGLE: Tape = Tape {
     single: true,
-    urgent_b: false,
-    tail: false,
-    probe_at: Some(REPLY_TICK),
-    first_ack_lag: Some(0),
-    repeat_ack: false,
-    order: [0; 2],
+    ..EARLY_A
 };
 
 // Use a flat list of released payloads and a literal alternating tie-break,
@@ -84,12 +79,28 @@ fn reference(tape: Tape, trial: Trial) -> [Tick; END] {
     reference_from(tape, trial, A).0
 }
 
-pub(super) fn reference_from(tape: Tape, trial: Trial, mut favored: usize) -> ([Tick; END], usize) {
+pub(super) fn reference_from(tape: Tape, trial: Trial, favored: usize) -> ([Tick; END], usize) {
     let opening = burst(0, tape.urgent_b);
+    ledger(
+        tape,
+        trial,
+        favored,
+        |t| tape.releases(t, &opening),
+        |_, r| r,
+    )
+}
+
+pub(super) fn ledger<'a>(
+    tape: Tape,
+    trial: Trial,
+    mut favored: usize,
+    release: impl Fn(usize) -> &'a [Job],
+    priority_at: impl Fn(usize, Option<bool>) -> Option<bool>,
+) -> ([Tick; END], usize) {
     let mut waiting = Vec::new();
     let mut wire: Vec<(usize, Job)> = Vec::new();
     let ticks = std::array::from_fn(|now| {
-        let arrivals = tape.releases(now, &opening);
+        let arrivals = release(now);
         waiting.extend_from_slice(arrivals);
         let delivered = wire
             .iter()
@@ -104,7 +115,7 @@ pub(super) fn reference_from(tape: Tape, trial: Trial, mut favored: usize) -> ([
         let sent = if now == 0 && trial == Trial::Shared {
             None
         } else {
-            pick(&waiting, &mut favored, priority).map(|i| waiting.remove(i))
+            pick(&waiting, &mut favored, priority_at(now, priority)).map(|i| waiting.remove(i))
         };
         if let Some(job) = sent {
             wire.push((now, job));
@@ -128,6 +139,11 @@ pub(super) fn reference_from(tape: Tape, trial: Trial, mut favored: usize) -> ([
             },
             delivered,
             bill,
+            credit: if favored == A {
+                Credit::EVEN
+            } else {
+                Credit::from_bits(0)
+            },
         }
     });
     assert!(waiting.is_empty());

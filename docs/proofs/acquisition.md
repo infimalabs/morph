@@ -88,36 +88,25 @@ window, not proof that unobserved outcomes cannot occur.
 ### What if the read takes a dispatch slot?
 
 Run `cargo run --quiet --locked --offline --features experimental --example paid_read -- --dispatch`.
-Unlike the snapshot review, the answer changes which bytes actually
-leave the queue. Each six-tick burst brings an express job and a second
-job in lane zero, plus one job in lane one. The receiver accepts a sent
-job two ticks later. Express is due at tick two of the burst. Of the
-other two, one is due at three and the other at five. The tighter
-deadline belongs to lane zero for two bursts, then lane one for four,
-then lane zero again. The dispatcher doesn't get those phase labels.
+Each six-tick burst brings express and ordinary A jobs plus one ordinary B.
+Delivery takes two ticks. Express is due at offset 2, the tighter ordinary
+job at 3 and the other at 5. The dispatcher doesn't see the tight lane
+schedule: two A bursts, four B, then four A.
 
-Without a reply, serve express first, then use `Credit` at half share
-when both lanes compete. `Side` and `Shared` quote one miss penalty if
-any acceptance in the previous burst was late, zero otherwise. They
-buy only if that quote exceeds the fee.
-The answer one tick later selects the earlier ordinary job's lane for
-one grant, without skipping a FIFO head or changing a committed send.
-`Side` uses a separate sensor; `Shared` spends the send slot on the
-request. `Earliest` has stronger rights: both head deadlines are visible
-for free. `Fifo` uses only submission time and ID.
+Serve express first, then split ties with half-share `Credit`. After a
+miss, `Side` buys the tight lane on a separate port; `Shared` pays the same
+fee **and** gives up that send slot. Both quote the last burst's penalty
+and buy only above the fee. The reply one tick later forces one lane,
+never skipping its FIFO head or recalling a send. `Fifo` uses submission
+time and ID; `Earliest` sees head deadlines for free.
 
-Each miss costs 12, a read costs two, and each tick waiting to send
-costs one. Count requests, answers, sends and acknowledgements as
-messages; `sends` counts actual service moves. At tick 12 `Side` sends
-job 6 while requesting the tighter deadline. The answer at 13 sends
-job 8 before 7; `Half` would have sent 7. Job 8 is accepted at 15,
-just in time. When the half-share grant would miss the tighter
-deadline, a separate read can
-save ten. The same read on the shared link leaves only one send before
-the two early deadlines and adds three waiting ticks. Reusing the
-separate channel's on-time labels would also suppress the shared
-channel's next purchase. These are chosen prices and logical slots,
-not measured network latency. Replay the [ledger and restart checks](../../examples/paid_read/dispatch_tests.rs)
+Charge 12 per miss, 2 per read and 1 per tick until send. Count requests,
+answers, sends and acknowledgments as messages. At tick 12 `Side` sends
+job 6 and requests the tight lane; at 13 it sends 8 before 7, beating
+`Half` by 10 when 8 arrives just in time at 15. `Shared` has only one
+send for the two early deadlines and adds three waiting ticks. Borrowing
+`Side`'s on-time labels would even suppress its next purchase.
+These are chosen prices and logical slots. Check the [ledger and restart](../../examples/paid_read/dispatch_tests.rs)
 with `cargo test --locked --offline --features experimental --example paid_read dispatch::`.
 
 ### When does a first read buy access to a useful second read?
@@ -537,50 +526,27 @@ replay; the paired-snapshot certificate is refused.
 
 ### Can you cap a trial that changes the queue?
 
-**Replay two queues, not two actions on one queue.** Declare a finite
-public family of exogenous releases, deadlines and receipt schedules,
-the no-trial comparator, and the treatment commitment: this read now
-and the specified fallback thereafter, through the last delivery.
-For each common tape \(w\), the two policies run separately, with their
-own FIFO queues, grant credit, sends and outstanding receipts. Score
-actual sends and delivery in each world; a lost acknowledgment is
-not a lost payload. Let \(E_w(s)\) be treatment bill minus comparator
-bill through prefix \(s\). At prefix \(k\), keep only tapes \(W_k\)
-whose treatment action and delivered evidence history agree with the
-observed one. The smallest uniform remaining-prefix cap is
+**Replay two queues, not two actions on one queue.** For each tape of
+releases, deadlines and receipt schedules, run the trial and its fallback
+against never buying, each with its own FIFO, credit, sends and receipts.
+Let \(E_w(s)\) be their bill difference through prefix \(s\), charging
+misses at delivery even for lost acknowledgments. Among tapes \(W_k\)
+matching the trial's actions and delivered evidence through \(k\), reserve
 
 $$
 U_k = \max_{w\in W_k}\ \max_{k\le s\le \mathrm{drain}} E_w(s).
 $$
 
-Include the current balance and the tail even if no more reads are
-allowed. Every actual remaining prefix is represented in the maximum.
-Conversely, a compatible tape attaining the maximum is indistinguishable
-at issue, so any smaller cap can fail. A receipt can narrow compatible
-tapes but cannot change an already issued action. With no compatible
-tape, refuse the certificate rather than assuming zero exposure.
-The bound depends on the stated support, prices, transport and fixed
-commitment; it is not an expected return or a right to change policy
-without requoting.
+This includes the current balance. Every possible prefix is covered;
+a maximizing tape defeats any smaller cap. Refuse an empty support.
+Changing the commitment requires a new quote, not a reset of the bill.
 
-The minimal collision has one two-byte job due at tick 2 and two
-ticks of delivery lag. The baseline sends it at tick 0. A shared-slot
-read takes that opportunity, leaving the fallback to send at tick 1,
-so the delivery is late at tick 3. Restarting the *baseline comparison*
-on that waiting queue wrongly charges both arms the same wait and
-miss: it quotes just the read fee 2 against a true excess of 15.
-Returning to the same scheduling rule at tick 1 does not undo the
-lost slot or its pending liability. A side read leaves that slot
-intact and fits cap 2 exactly; in the burst where it delivers the
-urgent lane at tick 1, it can avert a miss, but on the quiet single
-job it only adds the fee.
-
-The [paired dispatch replay](../../examples/paid_read/dispatch_paired_tests.rs)
-independently rebuilds literal send and delivery histories on short
-tapes and accounts for attempted reads, displaced slots, bytes, wait
-at send, and misses at delivery through drain. It includes late,
-absent, repeated and reordered receipts and resumes with live work
-and the retained set of compatible schedules.
+One two-byte job due at tick 2 suffices. A shared read delays its send
+from 0 to 1. Starting the comparator on that waiting queue charges both
+arms the wait and late delivery, quoting 2 instead of \(2+1+12=15\).
+A side read leaves the slot intact but buys nothing useful here.
+The [literal replay](../../examples/paid_read/dispatch_paired_tests.rs)
+checks bytes, slots, bills and restart with late, absent, repeated and reordered receipts.
 Run `cargo test --locked --offline --features experimental --example paid_read paired_dispatch`.
 
 #### Can that cap govern more than one read?
@@ -590,40 +556,22 @@ cargo run --locked --offline --features experimental --example paid_read -- --gu
 cargo test --locked --offline --features experimental --example paid_read guarded_dispatch
 ```
 
-The [guarded dispatch replay](../../examples/paid_read/dispatch_guarded.rs)
-gives each arm the same arrivals and separately runs its FIFO lanes,
-credit and receipt queue. A phase permits one request before the first
-send. Its later read may select the other lane, arrive too late, or
-never arrive. The phases join only after delivery and acknowledgments
-drain; credit and cumulative exposure cross that boundary. Within a
-phase the receiver restarts with outstanding deliveries and receipts
-intact. Job IDs are local to the phase; the wire trace identifies both.
+The [guard](../../examples/paid_read/dispatch_guarded.rs) carries credit and
+exposure across three drained phases. IDs are phase-local. Each phase
+offers one read before the first send; its reply can be late or absent.
+Restart inside a phase preserves flights and outstanding receipts.
 
-At issue, condition on the delivered ingress count and earlier wire
-histories, not the hidden choice of tight lane or the comparator's
-actual bill. Price the proposed read against holding on each
-compatible tape with equal weight. It must repay both the two-unit
-acquisition fee and one unit of review effort. The shield first
-checks whether review and fallback fit; it then checks the maximum
-paired prefix loss with the proposed read and no more acquisitions
-through the last drain. A new decision may replace this commitment
-only after a new check against the original comparator. A revoked
-port does not forgive exposure. An unsupported wire history stops
-the replay rather than clearing the cap.
+Use ingress count and delivered trial histories, never private deadlines
+or the comparator's realized bill. First require room for review (1)
+and fallback through final drain. Buy only if the equally weighted
+compatible tapes predict a saving this phase after review and read (2),
+and the **whole** continuation with no more reads fits. A forced grant
+can change later credit without changing this phase's cost. Losing a
+port does not erase that liability.
 
-Equal cost this phase need not mean equal fallback cost: a forced
-grant can leave different credit, changing the first ordinary
-delivery in the next phase. The shield can therefore decline a read
-even when its own phase alone fits the cap.
-
-A side read can redirect a packet without consuming a send slot; a
-shared read cannot. A single waiting job has no lane choice to
-improve. The replay compares the same local quote without the cap,
-never buying, and the cheapest safe precommitted schedule. The
-separate exhaustive decision table groups equal observed histories
-before choosing an action. It reports a reference for exact decisions
-on this finite support without repeated model-review charges, not
-a promise about timing, fees or safety outside the declared tapes.
+Compare the unguarded quote, never buying, fixed schedules and an
+exhaustive causal table grouping equal observations before choosing.
+The table omits repeated review charges; its guarantee is tape-specific.
 
 At cap 3 the fixed **last-phase read** is cheaper than re-quoting
 at every phase: over the 216 equally weighted tapes, its summed
@@ -638,36 +586,38 @@ misses the next two deadlines.
 #### Can one matching send also restore the ordinary credit?
 
 Run `cargo run --locked --offline --features experimental --example paid_read -- --dispatch-rejoin`.
-First buy the side read when its reported head is the ordinary winner.
-The forced endpoint share sends the same bytes but keeps its credit;
-the ordinary one-unit half share toggles between the two credit words
-`0` and `2^63`. Starting from one of these words, any further common
-half or endpoint shares preserve the difference between the words.
+**Reserve 4 before the first binding side read if repair is guaranteed,
+14 if it can be denied.** Start both senders at `Credit::EVEN` (\(2^{63}\)).
+Packet IDs 0–2 arrive at tick 0 and 3–5 at tick 3; either lane may be tight
+in either burst. Pay 2 at issue. The timely reply forces the first
+ordinary send at 1. No further sensor or initial review fee.
 
-At a later ordinary tie, the baseline sends A from `2^63` or B from `0`.
-An authorized endpoint share can send that same head without changing
-the live credit. This aligns the credit exactly when the live word is
-the baseline's successor. Require the same FIFO descriptors and matching
-flights and pending receipts in every compatible comparator, and consensus
-on the packet and successor. A lone eligible head does not toggle the
-baseline. A similar next packet with a different queue or flight does
-not prove rejoin. The host saves the instruction with the sender's
-credit and in-flight express packet before executing it after restart.
+* **A tight:** both send A, but only the ordinary half grant toggles to
+  zero. Common half or endpoint grants preserve this difference. After
+  the second express send at 3, spend 1 to compare and 1 to commit to B
+  at 4. That endpoint preserves the live credit while the comparator
+  toggles back to even. Without repair, B tight next costs an extra miss
+  at delivery: \(2+12\). Denial revealed at 3 therefore needs the same
+  reserve as known denial. Neither outcome can be priced from the second
+  hidden deadline.
+* **B tight:** the old packets still in flight differ. Don't buy a ticket.
+  The comparator's miss settles only at 4; it covers at most one later
+  extra miss. The fee alone is the peak. An **advisory** read can ignore
+  an agreeing A reply and so needs only 2 on all four tapes. Never buying
+  wins on agreement; B then A saves 22 with the read.
 
-The replay starts from the paid fork, not a claim that it would have
-been safe to buy that first read under this cap. With cap 7, paying 1
-each for override and comparison permits a later side read. The later
-trial's worst projected prefix excess is 7 including both reads and
-both comparisons. Without override the quoted trial needs 17, so it
-is refused. On the A-tight tape with a missing reply the unrepaired
-fallback actually peaks at 14; the repaired run stays at 7.
-The charges stay on the ledger. On the B-tight tape, rejoin saves
-5 relative to ordinary dispatch, but the fixed last-phase trial
-from the ordinary opening saves 10. Denied, one-head and expensive controls
-preserve the distinction between a possible repair and a permitted,
-affordable one. No direct phase refresh is authorized in this fixture.
-These are prices of the finite replay and a binary, single-unit credit
-test, not a guarantee for arbitrary shares, rights or arrival models.
+These are least prefix caps, not expected returns. Exact rejoin requires
+equal queues, flights and pending receipts within every compatible pair,
+plus agreement on packet and successor across pairs. Save the ticket
+alongside the flights before restart. A lone head cannot toggle credit.
+
+The separate **already paid** A fork has a drained bridge and one more
+read opportunity. With two comparisons, two reads and one override the
+trial needs 7 versus 17 without override. On a missing A-tight reply
+the unrepaired fallback peaks at 14; repair stays at 7. On B tight,
+repair saves 5 but the fixed last read from an ordinary opening saves 10.
+Denied and expensive overrides cannot restore credit by fiat. Neither
+experiment permits a direct reset or assumes general shares.
 
 `cargo test --locked --offline --features experimental --example paid_read dispatch_rejoin`
 compares the actual paired sender and receiver with a literal FIFO and

@@ -1,71 +1,38 @@
-use super::replay::{Policy, play};
+use super::super::tests::ledger;
+use super::replay::{Policy, admit, overlap, play};
 use super::*;
 
-fn literal(mut lanes: [VecDeque<Job>; 2], mut first_a: bool, force_b: Option<bool>) -> Vec<Job> {
-    let mut order = Vec::new();
-    let mut force = force_b;
-    loop {
-        let lane = match (lanes[0].front(), lanes[1].front()) {
-            (None, None) => return order,
-            (Some(_), None) => 0,
-            (None, Some(_)) => 1,
-            (Some(a), Some(_)) if a.express => 0,
-            (Some(_), Some(_)) => match force.take() {
-                Some(b) => usize::from(b),
-                None => {
-                    let lane = usize::from(!first_a);
-                    first_a = !first_a;
-                    lane
-                }
-            },
-        };
-        order.push(lanes[lane].pop_front().unwrap());
-    }
-}
-
-fn check(trace: &[[Tick; 2]], start: usize, orders: [&[Job]; 2]) {
-    for (arm, order) in orders.into_iter().enumerate() {
-        for (offset, pair) in trace.iter().enumerate() {
-            let tick = &pair[arm];
-            let now = start + offset;
-            assert_eq!(
-                tick.observed.sent,
-                order.get(now).copied().map(Packet::from)
-            );
-            assert_eq!(
-                tick.delivered,
-                now.checked_sub(ACK).and_then(|i| order.get(i)).copied()
-            );
-            let ack = tick
-                .observed
-                .receipts
-                .iter()
-                .find_map(|receipt| match receipt {
-                    Receipt::Ack {
-                        id,
-                        delivered,
-                        late,
-                    } => Some((*id, *delivered, *late)),
-                    Receipt::Probe(_) => None,
-                });
-            assert_eq!(ack, tick.delivered.map(|job| (job.id, now, now > job.due)));
+fn check(trace: &[[Tick; 2]], jobs: &[Job], first_a: bool, trial: Trial) {
+    let (expected, _) = ledger(
+        ALTERNATES[usize::from(!first_a)],
+        trial,
+        usize::from(!first_a),
+        |t| if t == 0 { jobs } else { &[] },
+        |_, r| r,
+    );
+    for ([live, base], tick) in trace.iter().zip(&expected[END - trace.len()..]) {
+        assert_eq!(live.observed, tick.observed);
+        assert_eq!(live.delivered, tick.delivered);
+        assert_eq!(base.observed.sent, tick.observed.sent);
+        assert_eq!(base.delivered, tick.delivered);
+        if trial == Trial::Never {
+            assert_eq!(live.credit, tick.credit);
+            assert_eq!(base.credit, tick.credit);
+            assert_eq!(base.observed, tick.observed);
         }
     }
-}
-
-fn opening(jobs: [Job; 3]) -> [VecDeque<Job>; 2] {
-    [
-        VecDeque::from([jobs[0], jobs[1]]),
-        VecDeque::from([jobs[2]]),
-    ]
 }
 
 fn fork(first_a: bool) -> Pair {
     let start = if first_a { Credit::EVEN } else { LOW };
     let tape = ALTERNATES[usize::from(!first_a)];
     let mut p = Pair::new(start);
-    let expected = literal(opening(burst(0, !first_a)), first_a, None);
-    check(&p.phase(tape, Trial::Side), 0, [&expected, &expected]);
+    check(
+        &p.phase(tape, Trial::Side),
+        &burst(0, !first_a),
+        first_a,
+        Trial::Side,
+    );
     assert_eq!(p.live.desk.credit, start);
     assert_ne!(p.live.desk.credit, p.comparator.desk.credit);
     assert_eq!(p.excess(), FEE as i64);
@@ -79,17 +46,20 @@ fn dispatch_rejoin_matches_literal_fifo_in_both_directions_and_after_restart() {
         p.bridge_start(false);
         let ticket = agree(true, [&p]).unwrap();
         let mut no_restart = p.clone();
-        let resumed = p.bridge_finish(Some(ticket), true);
+        let resumed = p.bridge_finish::<{ END - 1 }>(Some(ticket), true);
         assert_eq!(resumed, no_restart.bridge_finish(Some(ticket), false));
         let mut jobs = burst(0, false);
         for job in &mut jobs[1..] {
             job.due = END - 1;
         }
-        let expected = literal(opening(jobs), !first_a, None);
-        check(&resumed, REPLY_TICK, [&expected, &expected]);
+        check(&resumed, &jobs, !first_a, Trial::Never);
         assert_eq!(p.live.desk.credit, p.comparator.desk.credit);
-        let next = literal(opening(burst(0, false)), first_a, None);
-        check(&p.phase(BASE, Trial::Never), 0, [&next, &next]);
+        check(
+            &p.phase(EARLY_A, Trial::Never),
+            &burst(0, false),
+            first_a,
+            Trial::Never,
+        );
         assert_eq!(p.excess(), FEE as i64);
     }
 }
@@ -107,7 +77,7 @@ fn dispatch_rejoin_refuses_an_unmatched_queue_flight_or_comparator() {
     assert_eq!(agree(true, [&single]), Err(Refusal::NoTie));
     let send = a
         .live
-        .step_with(BASE, Trial::Never, REPLY_TICK, &[], Some(false));
+        .step_with(EARLY_A, Trial::Never, REPLY_TICK, &[], |_| Some(false));
     assert_eq!(send.observed.sent.unwrap().id, 1);
     // The remaining live B head matches the next ordinary B, but an extra
     // earlier A packet is now in flight and the queue is not the same.
@@ -122,7 +92,7 @@ fn dispatch_rejoin_refuses_an_unmatched_queue_flight_or_comparator() {
     flight.comparator.desk.receive(ACK);
     assert_eq!(flight.live.desk.lanes, flight.comparator.desk.lanes);
     assert_eq!(agree(true, [&flight]), Err(Refusal::Outstanding));
-    b.bridge_finish(None, false);
+    b.bridge_finish::<{ END - 1 }>(None, false);
     assert_ne!(b.live.desk.credit, b.comparator.desk.credit);
 }
 
@@ -146,7 +116,8 @@ fn dispatch_rejoin_requotes_remaining_exposure_without_refunding_the_fork() {
         (5, 7, 3, 7, -5)
     );
     let wait = play(Policy::SameShare, false, true, 1, false, changed);
-    assert!(!wait.bought && wait.proposal > repaired.proposal);
+    assert!(!wait.bought);
+    assert_eq!(wait.proposal, 17);
     let fixed = play(Policy::FixedLast, false, true, 1, false, changed);
     assert!(fixed.excess < repaired.excess);
     for tape in ALTERNATES {
@@ -169,5 +140,66 @@ fn dispatch_rejoin_requotes_remaining_exposure_without_refunding_the_fork() {
         assert_eq!(refused.alignment.err(), reason);
         assert!(!refused.bought);
         assert!(refused.applied.is_none());
+    }
+}
+
+#[test]
+fn dispatch_rejoin_prices_the_first_commitment_before_the_old_delivery() {
+    for (rights, advisory, cap) in [
+        (&[true][..], false, 4),
+        (&[false], false, 14),
+        (&[true, false], false, 14),
+        (&[true, false], true, 2),
+    ] {
+        assert_eq!(admit(rights, advisory, cap), (cap, Trial::Side));
+        assert_eq!(admit(rights, advisory, cap - 1), (cap, Trial::Never));
+        let mut peak = 0;
+        for &right in rights {
+            for first in [EARLY_A, EARLY_B] {
+                let forks = overlap(first, right, advisory, true);
+                assert_eq!(forks, overlap(first, right, advisory, false));
+                for (i, fork) in forks.iter().enumerate() {
+                    let repair = right && !advisory && !first.urgent_b;
+                    assert_eq!(fork.ticket.map(|t| t.packet.id), repair.then_some(5));
+                    assert_eq!(fork.sealed, if repair { 4 } else { 2 });
+                    let old = burst(0, first.urgent_b);
+                    let mut new = burst(3, i == 1);
+                    for (id, job) in (3..).zip(&mut new) {
+                        job.id = id;
+                    }
+                    let releases = |t| match t {
+                        0 => &old[..],
+                        3 => &new[..],
+                        _ => &[],
+                    };
+                    let (live, _) = ledger(first, Trial::Side, A, releases, |t, reply| match t {
+                        1 if advisory && !first.urgent_b => None,
+                        4 if repair => Some(true),
+                        _ => reply,
+                    });
+                    let (base, _) = ledger(first, Trial::Never, A, releases, |_, _| None);
+                    let mut worst = 0;
+                    for (t, pair) in fork.prefix.iter().chain(&fork.suffix).enumerate() {
+                        assert_eq!((&pair[0], &pair[1]), (&live[t], &base[t]));
+                        let misses = live[t].bill.misses as i64 - base[t].bill.misses as i64;
+                        let excess = 2 + 12 * misses + if repair && t >= 3 { 2 } else { 0 };
+                        worst = worst.max(excess);
+                    }
+                    assert_eq!(worst, fork.peak);
+                    peak = peak.max(worst);
+                    assert_eq!(base[3].bill.misses, 0);
+                    assert_eq!(base[4].bill.misses, usize::from(first.urgent_b));
+                    assert_eq!(live[4].bill.misses, 0);
+                    assert_eq!(live[4].delivered == base[4].delivered, !first.urgent_b);
+                    let excess = live[END - 1].bill.cost() - base[END - 1].bill.cost();
+                    if i == 0 && first.urgent_b {
+                        assert_eq!(excess, -22);
+                    } else if !first.urgent_b && i == 1 {
+                        assert_eq!(excess, if advisory || repair { 2 } else { 14 });
+                    }
+                }
+            }
+        }
+        assert_eq!(peak, cap);
     }
 }

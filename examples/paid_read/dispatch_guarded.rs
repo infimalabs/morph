@@ -11,19 +11,6 @@ const WIDE_CAP: i64 = CAP + (PHASES as i64 - 1) * MISS as i64;
 const CHECKPOINT_TICK: usize = 3;
 const TRIALS: [Trial; 3] = [Trial::Never, Trial::Side, Trial::Shared];
 
-const EARLY_A: Tape = Tape {
-    single: false,
-    urgent_b: false,
-    tail: false,
-    probe_at: Some(REPLY_TICK),
-    first_ack_lag: Some(0),
-    repeat_ack: false,
-    order: [0; 2],
-};
-const EARLY_B: Tape = Tape {
-    urgent_b: true,
-    ..EARLY_A
-};
 const LOST_ACK: Tape = Tape {
     first_ack_lag: None,
     ..EARLY_B
@@ -337,48 +324,22 @@ fn run(
 
 fn show(phases: &[Phase], log: bool) {
     for (i, phase) in phases.iter().enumerate() {
-        let Phase {
-            choice,
-            live,
-            baseline,
-            balance,
-            peak,
-        } = phase;
-        let Bill {
-            attempts,
-            slots_taken,
-            sends,
-            bytes,
-            wait,
-            misses,
-        } = live.ticks[END - 1].bill;
+        let choice = phase.choice;
         println!(
-            "  phase {i}: {:?} ({}) reviews={} reads={attempts} slots={slots_taken} sends={sends} bytes={bytes} wait={wait} misses={misses}, cost={} baseline={} excess={balance} peak={peak}",
+            "  phase {i}: {:?} ({}) reviews={} {:?}, cost={} baseline={} excess={} peak={}",
             choice.trial,
             choice.why,
             choice.effort,
-            live.cost() + choice.effort,
-            baseline.cost()
+            phase.live.ticks[END - 1].bill,
+            phase.live.cost() + choice.effort,
+            phase.baseline.cost(),
+            phase.balance,
+            phase.peak
         );
         if log {
-            for (t, (step, control)) in live.ticks.iter().zip(&baseline.ticks).enumerate() {
-                if step.observed.sent.is_some()
-                    || step.delivered.is_some()
-                    || !step.observed.receipts.is_empty()
-                    || control.observed.sent.is_some()
-                    || control.delivered.is_some()
-                    || !control.observed.receipts.is_empty()
-                {
-                    println!(
-                        "    {i}:{t} sent={:?} delivered={:?} receipts={:?} control-sent={:?} control-delivered={:?} control-receipts={:?}",
-                        step.observed.sent,
-                        step.delivered.map(Packet::from),
-                        step.observed.receipts,
-                        control.observed.sent,
-                        control.delivered.map(Packet::from),
-                        control.observed.receipts
-                    );
-                }
+            let ticks = phase.live.ticks.iter().zip(&phase.baseline.ticks);
+            for (t, (step, control)) in ticks.enumerate() {
+                show_tick(i, t, step, control);
             }
         }
     }
@@ -388,41 +349,23 @@ pub(in super::super) fn demo() -> Result<(), &'static str> {
     let book = Book::new(|tape, trial, credit| Window::play(tape, trial, credit, false));
     let (fixed, fixed_total) = oracle::best_fixed(&book, RIGHTS, CAP);
     println!("prefix cap={CAP}; review={REVIEW}; purchased read={FEE}; known rights={RIGHTS:?}");
-    for policy in [
-        Policy::Hold,
-        Policy::Fixed(fixed),
-        Policy::Unshielded,
-        Policy::Guarded,
-    ] {
+    use Policy::*;
+    let replay = |tape, rights, policy, cap| run(&book, tape, rights, policy, cap, true);
+    for policy in [Hold, Fixed(fixed), Unshielded, Guarded] {
         println!("hidden B/A/B, {policy:?}:");
         show(
-            &run(&book, CHANGED, RIGHTS, policy, CAP, true)?,
-            matches!(policy, Policy::Guarded),
+            &replay(CHANGED, RIGHTS, policy, CAP)?,
+            matches!(policy, Guarded),
         );
     }
     println!("hidden B/A/B, guarded with room for two later deadline misses (cap={WIDE_CAP}):");
-    show(
-        &run(&book, CHANGED, RIGHTS, Policy::Guarded, WIDE_CAP, true)?,
-        true,
-    );
+    show(&replay(CHANGED, RIGHTS, Guarded, WIDE_CAP)?, true);
     println!("quiet control, guarded:");
-    show(
-        &run(
-            &book,
-            [TAPES.len() - 1; PHASES],
-            RIGHTS,
-            Policy::Guarded,
-            CAP,
-            false,
-        )?,
-        false,
-    );
+    let quiet = [TAPES.len() - 1; PHASES];
+    show(&replay(quiet, RIGHTS, Guarded, CAP)?, false);
     let restricted = [Some(Trial::Side), Some(Trial::Shared), None];
     println!("side, shared, then revoked, guarded:");
-    show(
-        &run(&book, CHANGED, restricted, Policy::Guarded, WIDE_CAP, true)?,
-        false,
-    );
+    show(&replay(CHANGED, restricted, Guarded, WIDE_CAP)?, false);
     let feasible = oracle::best_policy(&book, RIGHTS, CAP).unwrap();
     let mut guarded_total = 0;
     for world in histories() {

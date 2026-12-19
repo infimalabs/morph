@@ -43,6 +43,20 @@ struct Tape {
     order: [usize; 2], // even ticks: <=2 receipts; odd ticks: <=3
 }
 
+const EARLY_A: Tape = Tape {
+    single: false,
+    urgent_b: false,
+    tail: false,
+    probe_at: Some(REPLY_TICK),
+    first_ack_lag: Some(0),
+    repeat_ack: false,
+    order: [0; 2],
+};
+const EARLY_B: Tape = Tape {
+    urgent_b: true,
+    ..EARLY_A
+};
+
 impl Tape {
     fn releases(self, now: usize, opening: &[Job; 3]) -> &[Job] {
         match now {
@@ -116,6 +130,23 @@ struct Tick {
     observed: Observation,
     delivered: Option<Job>,
     bill: Bill,
+    credit: Credit,
+}
+
+fn show_tick(phase: usize, now: usize, a: &Tick, b: &Tick) {
+    if [a, b].iter().any(|t| {
+        t.observed.sent.is_some() || t.delivered.is_some() || !t.observed.receipts.is_empty()
+    }) {
+        println!(
+            "  {phase}:{now} issue {:?}/{:?} delivered {:?}/{:?} receipts {:?}/{:?}",
+            a.observed.sent,
+            b.observed.sent,
+            a.delivered.map(Packet::from),
+            b.delivered.map(Packet::from),
+            a.observed.receipts,
+            b.observed.receipts
+        );
+    }
 }
 
 #[derive(Clone)]
@@ -204,7 +235,7 @@ impl Run {
     fn step(&mut self, tape: Tape, trial: Trial, now: usize) -> Tick {
         let opening = burst(0, tape.urgent_b);
         let arrivals = tape.releases(now, &opening);
-        self.step_with(tape, trial, now, arrivals, None)
+        self.step_with(tape, trial, now, arrivals, std::convert::identity)
     }
 
     fn step_with(
@@ -213,7 +244,7 @@ impl Run {
         trial: Trial,
         now: usize,
         arrivals: &[Job],
-        override_b: Option<bool>,
+        decide: impl FnOnce(Option<bool>) -> Option<bool>,
     ) -> Tick {
         for &job in arrivals {
             self.desk.lanes[job.lane].push_back(job);
@@ -239,7 +270,7 @@ impl Run {
             self.bill.slots_taken += 1;
             None
         } else {
-            self.desk.send(now, override_b.or(priority))
+            self.desk.send(now, decide(priority))
         };
         if let Some(job) = sent {
             self.bill.sends += 1;
@@ -254,6 +285,7 @@ impl Run {
             },
             delivered,
             bill: self.bill,
+            credit: self.desk.credit,
         }
     }
 
