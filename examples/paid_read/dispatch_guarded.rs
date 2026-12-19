@@ -54,6 +54,10 @@ impl Window {
         Self { ticks }
     }
 
+    fn word(&self) -> impl Iterator<Item = &Observation> + Clone {
+        self.ticks.iter().map(|t| &t.observed)
+    }
+
     fn credit(&self) -> Credit {
         self.ticks[END - 1].credit
     }
@@ -123,14 +127,12 @@ fn outgoing(live: &Window, base: &Window) -> usize {
 }
 
 #[derive(Clone, Copy)]
-struct Weight {
-    mass: i64,
+struct Cut {
+    pair: usize,
     excess: i64,
 }
 
-// None means no compatible prefix, not a prefix with a zero bill.
-type Buckets = [Option<Weight>; 4];
-const OPEN: Buckets = [Some(Weight { mass: 1, excess: 0 }), None, None, None];
+const OPEN: Cut = Cut { pair: 0, excess: 0 };
 
 fn released(tape: usize) -> usize {
     TAPES[tape].releases(0, &burst(0, false)).len()
@@ -138,14 +140,6 @@ fn released(tape: usize) -> usize {
 
 fn menu(ingress: usize) -> impl Iterator<Item = usize> {
     (0..TAPES.len()).filter(move |&tape| released(tape) == ingress)
-}
-
-fn cases(buckets: &Buckets, ingress: usize) -> impl Iterator<Item = (usize, usize, Weight)> + '_ {
-    buckets
-        .iter()
-        .enumerate()
-        .filter_map(|(pair, w)| Some((pair, (*w)?)))
-        .flat_map(move |(pair, w)| menu(ingress).map(move |tape| (pair, tape, w)))
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -165,7 +159,7 @@ struct Choice {
 
 fn choose(
     book: &Book,
-    buckets: &Buckets,
+    cut: Cut,
     ingress: usize,
     left: usize,
     right: Option<Trial>,
@@ -198,8 +192,8 @@ fn choose(
         return choice;
     }
     let peak = |trial| {
-        cases(buckets, ingress)
-            .map(|(pair, tape, w)| w.excess + book.peak(tape, pair, trial, REVIEW, left))
+        menu(ingress)
+            .map(|tape| cut.excess + book.peak(tape, cut.pair, trial, REVIEW, left))
             .max()
             .unwrap()
     };
@@ -208,14 +202,12 @@ fn choose(
         return choice;
     }
     choice.effort = REVIEW;
-    // Equal mass per declared tape; all unobserved outcomes remain in the sum.
-    let value: i64 = cases(buckets, ingress)
-        .map(|(pair, tape, w)| {
-            let credit = CREDITS[pair / 2];
-            w.mass
-                * (book.get(tape, Trial::Never, credit).cost()
-                    - book.get(tape, trial, credit).cost()
-                    - REVIEW)
+    // Past multiplicity cancels. Count each fresh tape, even on a shared word.
+    let credit = CREDITS[cut.pair / 2];
+    let value: i64 = menu(ingress)
+        .map(|tape| {
+            let cost = |action| book.get(tape, action, credit).cost();
+            cost(Trial::Never) - cost(trial) - REVIEW
         })
         .sum();
     if value <= 0 {
@@ -235,39 +227,22 @@ fn admit(ingress: usize) -> Result<(), &'static str> {
     menu(ingress).next().map(|_| ()).ok_or(UNSUPPORTED)
 }
 
-fn merge(dst: &mut Option<Weight>, mut w: Weight) {
-    if let Some(old) = *dst {
-        w.mass += old.mass;
-        w.excess = w.excess.max(old.excess);
-    }
-    *dst = Some(w);
-}
-
-fn settle(
+// On this menu every match has the same successor and bill difference.
+fn settle<'a>(
     book: &Book,
-    buckets: &Buckets,
+    cut: Cut,
     ingress: usize,
     choice: Choice,
-    actual: &Window,
-) -> Result<Buckets, &'static str> {
-    let mut next = [None; 4];
-    for (pair, tape, mut w) in cases(buckets, ingress) {
-        let (live, control) = book.pair(tape, pair, choice.trial);
-        if live
-            .ticks
-            .iter()
-            .zip(&actual.ticks)
-            .any(|(predicted, observed)| predicted.observed != observed.observed)
-        {
-            continue;
-        }
-        w.excess += choice.effort + live.cost() - control.cost();
-        merge(&mut next[outgoing(live, control)], w);
-    }
-    next.iter()
-        .any(Option::is_some)
-        .then_some(next)
-        .ok_or(UNSUPPORTED)
+    word: impl Iterator<Item = &'a Observation> + Clone,
+) -> Result<Cut, &'static str> {
+    let (live, base) = menu(ingress)
+        .map(|t| book.pair(t, cut.pair, choice.trial))
+        .find(|(live, _)| live.word().eq(word.clone()))
+        .ok_or(UNSUPPORTED)?;
+    Ok(Cut {
+        pair: outgoing(live, base),
+        excess: cut.excess + choice.effort + live.cost() - base.cost(),
+    })
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -287,7 +262,7 @@ fn run(
     cap: i64,
     restart: bool,
 ) -> Result<Vec<Phase>, &'static str> {
-    let mut buckets = OPEN;
+    let mut cut = OPEN;
     let mut credits = [Credit::EVEN; 2];
     let mut balance = 0;
     let mut output = Vec::with_capacity(PHASES);
@@ -295,11 +270,11 @@ fn run(
         let plant = TAPES[tape[i]];
         let ingress = plant.releases(0, &burst(0, plant.urgent_b)).len();
         admit(ingress)?;
-        let choice = choose(book, &buckets, ingress, PHASES - 1 - i, right, policy, cap);
+        let choice = choose(book, cut, ingress, PHASES - 1 - i, right, policy, cap);
         // Only the literal plant driver and scorekeeper see the realized tape.
         let live = Window::play(plant, choice.trial, credits[0], restart);
         let baseline = Window::play(plant, Trial::Never, credits[1], false);
-        buckets = settle(book, &buckets, ingress, choice, &live)?;
+        cut = settle(book, cut, ingress, choice, live.word())?;
         let exposure = live.exposure(&baseline, choice.effort);
         credits = [live.credit(), baseline.credit()];
         let peak = balance + exposure.peak;

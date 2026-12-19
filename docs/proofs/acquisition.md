@@ -454,18 +454,20 @@ with `cargo test --locked --offline --features experimental --example paid_read 
 
 #### Can that cap govern more than one read?
 
-At a drained cut, the [guard](https://github.com/infimalabs/morph/blob/HEAD/examples/paid_read/dispatch_guarded.rs)
-keeps at most four pairs of credit bits. Within a pair, compatible pasts
-have the same next replay for each new tape. Keep their count for expected
-gain and their largest current excess for the cap: weights add, while a
-shared future peak adds to the largest excess. Filter the current menu
-on ingress and then the whole ordered observation before merging successors.
-For the cap, work backward with no further reads: maximize the window peak
-and its final excess plus the successor bound over each fresh tape. Pay for
-review (1) and buy (2) only if the corresponding quote fits; a buy must
-also beat holding after review cost. The tape menu is fresh, uniform and
-independent, rights fixed externally, and both queues drained; an owed
-packet or a past that changes the next menu can invalidate the pair.
+At drain the [guard](https://github.com/infimalabs/morph/blob/HEAD/examples/paid_read/dispatch_guarded.rs)
+infers both credits and excess from the opening, action and ordered treatment
+word. Quiet has one job; tails release at 2; the lost ACK never arrives.
+An early probe or the second ordinary ACK’s late flag separates A and B.
+Unprobed tails coincide but settle identically. After a side read on A,
+holding on A versus B leaves equal credits but adds −12 versus +12:
+drop the late flag and inference fails.
+
+With fixed rights and independent uniform tapes, past multiplicity cancels.
+Count every tape matching ingress. Before review (1) or purchase (2), cap
+both the window peak and final excess plus the worst no-read continuation.
+Buy only for net gain after review. For ambiguous outcomes, sum weights and
+keep maximum excess per pair; pending packets or correlated menus can
+require more state.
 
 Restart and revocation do not erase the credit mismatch. Over 216 tapes at cap 3,
 last-phase-only costs −288 against never, re-quoting +526, and the exact

@@ -105,11 +105,22 @@ fn guarded_dispatch_restart_and_revocation_do_not_recredit() {
     let next = |tape| {
         let a = literal(TAPES[tape], Trial::Never, live.credit());
         let b = literal(TAPES[tape], Trial::Never, baseline.credit());
-        a.cost() - b.cost()
+        (a.cost() - b.cost(), outgoing(&a, &b), a)
     };
     // A correlated next menu restricted to quiet tapes would not owe the loss on B.
-    assert_eq!(next(TAPES.len() - 1), 0);
-    assert_eq!(next(1), MISS as i64);
+    assert_eq!(next(TAPES.len() - 1).0, 0);
+    let (saved, ac, a) = next(0);
+    let (lost, bc, mut b) = next(1);
+    assert_eq!((saved, lost), (-(MISS as i64), MISS as i64));
+    assert_eq!(ac, bc);
+    // Remove only the ordinary ACK's late bit: opposite bills now look alike.
+    assert!(!a.word().eq(b.word()));
+    let [Receipt::Ack { late, .. }] = b.ticks[4].observed.receipts.as_mut_slice() else {
+        panic!("expected the second ordinary delivery");
+    };
+    assert!(*late);
+    *late = false;
+    assert!(a.word().eq(b.word()));
     assert_eq!(book.peak(0, 0, Trial::Side, REVIEW, 2), WIDE_CAP);
     assert_eq!(book.peak(1, pair, Trial::Never, 0, 0), MISS as i64);
     let guarded = |tape, rights, cap, restart| {
@@ -148,7 +159,7 @@ fn guarded_dispatch_restart_and_revocation_do_not_recredit() {
 fn guarded_dispatch_refuses_an_unsupported_ingress_or_receipt() {
     let book = model();
     assert_eq!(admit(2), Err(UNSUPPORTED));
-    let choice = choose(&book, &OPEN, 3, PHASES - 1, RIGHTS[0], Policy::Guarded, CAP);
+    let choice = choose(&book, OPEN, 3, PHASES - 1, RIGHTS[0], Policy::Guarded, CAP);
     let mut tampered = Window::play(EARLY_B, choice.trial, Credit::EVEN, true);
     tampered.ticks[0].observed.receipts.push(Receipt::Ack {
         id: 999,
@@ -156,7 +167,7 @@ fn guarded_dispatch_refuses_an_unsupported_ingress_or_receipt() {
         late: false,
     });
     assert!(matches!(
-        settle(&book, &OPEN, 3, choice, &tampered),
+        settle(&book, OPEN, 3, choice, tampered.word()),
         Err(UNSUPPORTED)
     ));
 
@@ -166,7 +177,7 @@ fn guarded_dispatch_refuses_an_unsupported_ingress_or_receipt() {
         why: "buy",
     };
     let mut reordered = literal(LATE, choice.trial, Credit::EVEN);
-    assert!(settle(&book, &OPEN, 3, choice, &reordered).is_ok());
+    assert!(settle(&book, OPEN, 3, choice, reordered.word()).is_ok());
     let (word, earlier) = reordered
         .ticks
         .iter_mut()
@@ -178,28 +189,28 @@ fn guarded_dispatch_refuses_an_unsupported_ingress_or_receipt() {
         .unwrap();
     word.swap(earlier, earlier + 1);
     assert!(matches!(
-        settle(&book, &OPEN, 3, choice, &reordered),
+        settle(&book, OPEN, 3, choice, reordered.word()),
         Err(UNSUPPORTED)
     ));
 }
 
 #[test]
-fn guarded_dispatch_equal_credits_keep_mass_and_highest_sunk_excess() {
-    let book = model();
-    let mut buckets = OPEN;
-    merge(&mut buckets[0], Weight { mass: 2, excess: 2 });
-    let choose_final = |prior| choose(&book, prior, 3, 0, RIGHTS[2], Policy::Guarded, CAP + 1);
-    assert_eq!(choose_final(&OPEN).trial, Trial::Side);
-    let choice = choose_final(&buckets);
-    assert_eq!(
-        (choice.trial, choice.effort, choice.why),
-        (Trial::Never, REVIEW, "prefix cap")
-    );
-    let played = literal(EARLY_B, Trial::Never, Credit::EVEN);
-    let next = settle(&book, &buckets, 3, choice, &played).unwrap();
-    let w = next[outgoing(&played, &played)].unwrap();
-    let matching = (0..TAPES.len())
-        .filter(|&t| literal(TAPES[t], Trial::Never, Credit::EVEN) == played)
-        .count() as i64;
-    assert_eq!((w.mass, w.excess), (3 * matching, 2 + REVIEW));
+fn guarded_dispatch_public_word_determines_both_credits_and_excess() {
+    let book = Book::new(literal);
+    for pair in 0..4 {
+        for trial in TRIALS {
+            for i in 0..TAPES.len() {
+                let (a, b) = book.pair(i, pair, trial);
+                for j in 0..i {
+                    let (c, d) = book.pair(j, pair, trial);
+                    if a.word().eq(c.word()) {
+                        assert_eq!((a.credit(), b.credit()), (c.credit(), d.credit()));
+                        assert_eq!(a.cost() - b.cost(), c.cost() - d.cost());
+                    }
+                }
+            }
+        }
+    }
+    let held = |tape| literal(tape, Trial::Never, Credit::EVEN);
+    assert!(held(LATE).word().eq(held(MISSING).word()));
 }
