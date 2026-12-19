@@ -30,6 +30,7 @@
 | Input | O. Knill (2009). [Probability Theory and Stochastic Processes with Applications](https://people.math.harvard.edu/~knill/books/KnillProbability.pdf). Overseas Press. | [conditioning](../research/recursive/conditioning.md) |
 | Input | Kenneth C. Knowlton (1965). [A fast storage allocator](https://dl.acm.org/doi/10.1145/365628.365655). Communications of the ACM. | [splits](../research/recursive/two/splits.md) |
 | Input | D. E. Knuth (1998). [The Art of Computer Programming 3: Sorting and Searching](https://www-cs-faculty.stanford.edu/~knuth/taocp.html). Addison-Wesley, 2nd ed.. | [identities/turns](../research/identities/turns.md) |
+| Input | Ryohei Kobayashi, Haruki Watanabe (2025). [Projective Representations, Bogomolov Multiplier, and Their Applications in Physics](https://arxiv.org/html/2507.12515v1). arXiv. | [switching-notch](../research/phase/switching-notch.md#what-can-an-exchange-reveal-about-a-repeated-split) |
 | Input | Biswajit Koley, A. Satyanarayana Reddy (2020). [Survey on irreducibility of trinomials](https://arxiv.org/abs/2012.07568). arXiv. | [degree](../proofs/pump/degree.md) [rauzy-tiles](../research/phase/rauzy-tiles.md) |
 | Input | J. Kominek, A. W. Black (2003). [CMU ARCTIC Databases](http://www.festvox.org/cmuarctic). CMU, FestVox. | [shape](../math/sensing/shape.md) |
 | Input | Jens Köplinger (2026). [An order on the Leech lattice from a $\mathbb{Z}_3$-symmetric triple-octonion product](https://arxiv.org/html/2611.28058v1). arXiv. | [shell](../math/leech/shell.md) |

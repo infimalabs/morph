@@ -441,6 +441,88 @@ squared amplitudes, and compares all two-site matrix units. The model
 supplies the coherent pair operation, fresh records and Born measurement
 rule; it does not derive any of them or report a device experiment.
 
+### What can an exchange reveal about a repeated split?
+
+Two paths put \(u=(1,0)\) and \(v=(0,1)\) in opposite output slots. A
+word read sees the same probabilities whether the two amplitudes agree
+or have opposite signs. A joint meter projects onto
+\((|u,v\rangle+|v,u\rangle)/\sqrt2\): it adds the amplitudes before
+squaring, so equal signs contribute to this outcome and opposite signs
+cancel. A four-level cyclic clock cannot produce this order effect by
+repeating one regrouping-invariant split. Two independent bits can, with
+the same four labels per slot.
+
+Use the blank-child interaction above as an ordered isometry, now
+allowing a complex coefficient \(f(x,y)\) on each legal pair:
+\(W|s\rangle=\sum_{x+y=s} f(x,y)|x,y\rangle\), for a finite abelian
+group \(G\). The same complex-linear \(W\) acts at every fork, keeps no
+other record, and measurements use the Born rule. Exact regrouping
+\((W\otimes I)W=(I\otimes W)W\) on every input says
+\[
+f(x,y) f(x+y,z)=f(y,z) f(x,y+z).
+\]
+
+**Full support forces equal weights.** Put \(p(x,y)=|f(x,y)|^2>0\)
+and let \(h(x)\) be the uniform mean of \(\log p(x,z)\) over \(z\).
+Take logs of the squared-magnitude identity and average over \(z\).
+Translation preserves the mean, so
+\(\log p(x,y)=h(x)+h(y)-h(x+y)\). With \(q=e^h\), column
+normalization gives \(q*q=q\). Summing gives \(\sum_x q(x)=1\);
+at a point \(s\) of maximum mass, \(q(s)=\sum_x q(x)q(s-x)\)
+is an average with every weight positive, so every mass equals the
+maximum. Thus \(p(x,y)=1/|G|\). Allow zeros and the conclusion fails:
+on the four-level clock, split uniformly over even left labels and
+let the right label take the remainder. In either three-output
+bracketing the first two labels must be even, and the two allowed
+forks have the same product. This is still an isometry.
+
+**Regrouping constrains the phases, not just the word law.** The unit
+phase \(\alpha=\sqrt{|G|}\,f\) obeys the ordinary 2-cocycle identity.
+Rephasing \(|x\rangle\) by \(\beta(x)\) changes its coordinates by
+\(\beta(x+y)/(\beta(x)\beta(y))\), which is symmetric in \(x,y\).
+This is the change by a coboundary in standard projective
+representation theory; see [Kobayashi and Watanabe, §II.1 and
+Example 1](https://arxiv.org/html/2507.12515v1#S2.SS1).
+For a cyclic group, first remove the common phase
+\(\alpha(0,x)=\alpha(x,0)=\alpha(0,0)\), which follows from the identity.
+In the associative formal product \(e_x e_y=\alpha(x,y)e_{x+y}\)
+with unit \(e_0\), a generator \(e_g\) has
+\(e_g^{|G|}=\lambda e_0\) with \(|\lambda|=1\). Multiply it by
+an \(|G|\)-th root of \(\lambda^{-1}\). The powers of this rescaled
+generator give a consistently rephased basis whose multiplication
+has no phases. In the original basis the repeated split differs
+from uniform amplitudes by identical one-slot phases and a root
+phase, so the four-output vector is permutation symmetric at every
+fixed total. Reordering leaves it unchanged: it cannot prepare the
+[\((-1)^{bc}\) source below](#which-emission-order-fits-the-same-coherent-memory).
+For the four-bit source, swapping \(a,b\) in \((0,1,1,0)\)
+changes the sign; the same obstruction holds on cyclic four-level
+labels, for \((0,1,1,2)\).
+
+On two bits, \(\alpha((r,y),(r',y'))=(-1)^{r y'}\) obeys the
+identity by bilinearity over the bits. The ratio of amplitudes when
+two neighbors \(x,x'\) are swapped is
+\((-1)^{r y'+r' y}\), since contributions from all other slots cancel.
+In particular the two opening paths have ratio \(-1\), unchanged
+by the allowed common rephasing. At total zero the original two
+neighbor labels are independently uniform: choosing them and one
+other slot fixes the last. Six of the sixteen ordered neighbor
+pairs are distinct nonzero labels, and exactly these have ratio
+\(-1\). The same symmetric-subspace meter \((I+\mathrm{SWAP})/2\)
+therefore reports symmetric with probability \(5/8\), instead of
+\(1\) for the unsigned two-bit split or any regrouping-invariant
+cyclic split. This uses coherent access to both slots and a fixed
+identification of their bases, not two separate word reads. The
+signed and unsigned two-bit splits agree on every word probability;
+the cyclic and two-bit groups themselves have different legal words.
+
+Run `cargo test --locked --offline --test research_witnesses coherent_split`.
+The [literal replay](../../../tests/research_witnesses/coherent_split.rs)
+checks all five bracketings, including a sign change that preserves
+isometry but breaks regrouping, and applies the same swap projector to
+the total-zero amplitudes. This is a model comparison, not a device
+experiment or a derivation of complex linearity or the Born rule.
+
 ### Which emission order fits the same coherent memory?
 
 With a carrier of dimension \(m\), emit \(a,d,b,c\), not \(a,b,c,d\),
