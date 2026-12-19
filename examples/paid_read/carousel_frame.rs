@@ -63,18 +63,32 @@ pub(super) fn reply(n: u8, bin: u8, gap: u8, tick: usize, damage: usize) -> bool
 }
 
 #[derive(Default, Debug)]
-struct Bill {
-    moves: usize,
-    stationary_reads: usize,
-    missed: usize,
-    routed: usize,
+pub(super) struct Bill {
+    pub(super) moves: usize,
+    pub(super) parked: usize,
+    pub(super) routed: usize,
+    pub(super) held: usize,
 }
 
-fn replay(desk: &Desk<'_>, log: &[(u8, bool)], start: State) -> Bill {
+#[derive(Clone, Copy)]
+pub(super) enum Trace {
+    Frame,
+    Menu,
+}
+
+pub(super) fn replay(
+    desk: &Desk<'_>,
+    log: &[(u8, bool)],
+    left: u8,
+    record: impl Fn(u8) -> Option<State>,
+    verdict: Option<char>,
+    trace: Option<Trace>,
+) -> Bill {
     let mut bill = Bill::default();
     let mut memo = HashMap::new();
-    let end = log.len() + start.left as usize;
+    let end = log.len() + usize::from(left);
     for bin in 0..desk.n() {
+        // The end index represents no damage to any purchased read.
         for damage in 0..=end {
             if !log
                 .iter()
@@ -83,13 +97,30 @@ fn replay(desk: &Desk<'_>, log: &[(u8, bool)], start: State) -> Bill {
             {
                 continue;
             }
-            let mut state = start;
+            let Some(mut state) = record(bin) else {
+                if let Some(chute) = verdict {
+                    assert_eq!(chute as u8, desk.chutes[usize::from(bin)]);
+                    bill.routed += 1;
+                } else {
+                    bill.held += 1;
+                }
+                continue;
+            };
             let mut tick = log.len();
-            let trace = bill.routed + bill.missed == 0;
+            let show = trace.filter(|_| bill.routed + bill.held == 0);
             loop {
                 let (_, command) = desk.solve(state, &mut memo);
-                if trace {
-                    println!("  gap={} left={} next={command:?}", state.gap, state.left);
+                match show {
+                    Some(Trace::Frame) => {
+                        println!("  gap={} left={} next={command:?}", state.gap, state.left);
+                    }
+                    Some(Trace::Menu) => {
+                        println!(
+                            "    head={} ticks={} command={command:?}",
+                            state.gap, state.left
+                        );
+                    }
+                    None => {}
                 }
                 match command {
                     Command::Route(c) => {
@@ -99,19 +130,19 @@ fn replay(desk: &Desk<'_>, log: &[(u8, bool)], start: State) -> Bill {
                         break;
                     }
                     Command::Hold => {
-                        bill.missed += 1;
+                        bill.held += 1;
                         break;
                     }
                     Command::Inconsistent => unreachable!("the true bin must survive"),
                     Command::Read(gap) => {
                         assert!(state.left > 0 && desk.legal(state.gap, gap));
                         if state.gap == gap {
-                            bill.stationary_reads += 1;
+                            bill.parked += 1;
                         } else {
                             bill.moves += 1;
                         }
                         let yes = reply(desk.n(), bin, gap, tick, damage);
-                        if trace {
+                        if matches!(show, Some(Trace::Frame)) {
                             println!("  reply={yes}");
                         }
                         state = desk.step(state, gap, yes);
@@ -134,7 +165,15 @@ pub(super) fn compare(desk: &Desk<'_>, left: u8, log: &[(u8, bool)]) -> Result<(
             return Err("inconsistent carousel replies");
         }
         println!("{name}: {} bytes {bytes:?}", bytes.len());
-        println!("  suffix totals: {:?}", replay(desk, log, start));
+        let Bill {
+            moves,
+            parked: stationary_reads,
+            routed,
+            held: missed,
+        } = replay(desk, log, left, |_| Some(start), None, Some(Trace::Frame));
+        println!(
+            "  suffix totals: Bill {{ moves: {moves}, stationary_reads: {stationary_reads}, missed: {missed}, routed: {routed} }}"
+        );
     }
     Ok(())
 }
