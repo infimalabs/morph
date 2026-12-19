@@ -8,6 +8,8 @@ mod closure_phase;
 mod cyclic_placement;
 #[path = "research_witnesses/digit_discard.rs"]
 mod digit_discard;
+#[path = "research_witnesses/emission_order.rs"]
+mod emission_order;
 #[path = "research_witnesses/ordered_convex.rs"]
 mod ordered_convex;
 #[path = "research_witnesses/ordered_trip.rs"]

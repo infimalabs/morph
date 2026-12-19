@@ -53,6 +53,7 @@
 | Input | R. D. Schafer (1966). [An Introduction to Nonassociative Algebras](https://www.gutenberg.org/ebooks/25156). Academic Press. | [representations](../math/representations.md) |
 | Input | A. Schief (1994). [Separation properties for self-similar sets](https://doi.org/10.1090/s0002-9939-1994-1191872-1). Proc. Amer. Math. Soc.. [also](https://www.ams.org/journals/proc/1994-122-01/S0002-9939-1994-1191872-1/) | [rauzy-tiles](../research/phase/rauzy-tiles.md) |
 | Input | Sebastian J. Schlecht (2020). [Allpass Feedback Delay Networks](https://arxiv.org/abs/2007.07337). arXiv. | [ladder/trees](../math/ladder/trees.md) |
+| Input | C. Schön, E. Solano, F. Verstraete, J. I. Cirac, M. M. Wolf (2005). [Sequential generation of entangled multi-qubit states](https://arxiv.org/abs/quant-ph/0501096). arXiv. | [switching-notch](../research/phase/switching-notch.md) |
 | Input | Thomas Schreiber (2000). [Measuring Information Transfer](https://doi.org/10.1103/PhysRevLett.85.461). Physical Review Letters. | [transfer](../research/recursive/ring/transfer.md) |
 | Input | A. Schulz, C. GoGwilt (2010). [Advanced Data Structures, lecture 4](https://courses.csail.mit.edu/6.851/spring10/scribe/lec04b.pdf). MIT 6.851. | [scales](../research/handbook/scales.md) |
 | Input | Ernst S. Selmer (1956). [On the irreducibility of certain trinomials](https://doi.org/10.7146/math.scand.a-10478). MATHEMATICA SCANDINAVICA. | [arithmetic](../research/handbook/arithmetic.md) [identities/numbers](../research/identities/numbers.md) |
