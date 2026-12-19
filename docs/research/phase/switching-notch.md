@@ -453,6 +453,101 @@ sums the squared amplitudes separately for each discarded tag word,
 checking every Z and X outcome at two, four and six sites without
 grouping by prefixes. These are model predictions, not device tests.
 
+### What does a saved bit buy before or after pooling?
+
+**One pooled bit can double X unanimity; one raw bit cannot.** In the
+[ordered binary chain above](#how-much-interference-survives-dropping-one-of-two-binary-labels),
+keep the same \(N=2L\), residue rule, source, and trusted X and Z
+meters. Allow the local discard instruments to send classical
+outcomes. The only saved data are a \(B\)-bit record, broadcast before
+local diagonal corrections. With pooling an encoder can see all the
+outcomes before choosing those bits. With raw storage at most \(B\)
+predetermined sites send one bit each; no other outcomes leave a
+site. Neither has communication during discard, shared auxiliary
+systems, retries, postselection, or joint quantum access to tags.
+
+| Record | Best probability all X results agree |
+| --- | ---: |
+| None, or independent coins only | \(2^{1-L}\) |
+| \(B\) pooled bits | \(\min(1,2^{B+1-L})\) |
+| \(B\) raw bits | \(\min(1,2^{\lfloor B/2\rfloor+1-L})\) |
+
+**What the encoder actually saves.** Apply the sign at every even
+site from the no-record rule, then read the tags in Z. The sign
+remaining on residue word \(r\) in a trial is
+\[
+(-1)^{\sum_{j=1}^{L-1} t_j(r_1+\cdots+r_{2j})},\qquad
+t_j=y_{2j}\mathbin{\oplus} y_{2j+1}.
+\]
+For each parity \(t_j\) saved, the reader cancels its sign by applying
+Z through site \(2j\) if that parity is one. The parities are independent
+fair bits: the pairs are disjoint and the last tag can absorb the
+even-total constraint. On every fixed tag word the corrected residue
+state is the uniform even state with a product of Z signs. Its X
+distribution is supported on one word and its complement. It is
+unanimous precisely when all uncanceled parities vanish: a nonzero
+parity puts a sign boundary between two adjacent pairs. No trial is
+discarded. Each added correction leaves the entire Z law unchanged.
+
+To keep \(k=\min(B,L-1)\) pooled bits in this policy, the encoder
+collects \(2k\) raw outcomes at the selected pairs, stores \(k\) XORs,
+then broadcasts that record for correction. The collection and its
+deadline are separate costs from storage. Raw storage instead needs
+two sites' bits to obtain each XOR, so keep
+\(k=\min(\lfloor B/2\rfloor,L-1)\) parities using \(2k\) raw bits.
+An independent coin guessed in place of the first parity has the
+same no-record success rate. It carries no information about the
+discarded tags.
+
+**Why the storage bounds hold for other instruments too.** For
+pooled storage, fix one of the at most \(2^B\) record values and apply
+its correction on every attempt while ignoring the outputs. This
+is a no-record product channel. The probability of both that record
+and success under the prescribed correction cannot exceed its
+no-record success probability \(2^{1-L}\). Sum the bound over record
+values and cap it at one. This reasoning does not assume Z tag reads.
+
+For raw storage, join the sites into a cycle for the counting
+argument only. If the bound is below one, select \(s\ge
+L-\lfloor B/2\rfloor\) silent sites with no neighbors in the selection.
+With no reported sites choose every other site. Otherwise the silent
+runs are paths and alternating within each run selects at least half the
+silent sites, rounded up. Fix the residues on those \(s\) sites.
+The tag X strings on them lie in the span of the restricted prefix
+word \(p\) and its complement. The class of \(p\) modulo complement
+is specified by the \(s\) parity differences between successive
+selected sites around the cycle. They sum to zero. Every gap contains
+at least one free residue, so each parity can be chosen independently
+except for that constraint, with equally many \(r\)'s per class.
+There are \(h=2^{s-1}\) classes, with disjoint tag supports on the
+selected sites.
+
+Dilate each exact-residue instrument to a residue-controlled isometry.
+For fixed selected residues the isometries on those sites are the
+same, so the class supports stay orthogonal there. No report
+projector acts on those sites. Conditioning a report elsewhere,
+discarding its other outcomes, and applying record-dependent phases
+cannot connect those supports. More explicitly, for each residue
+word \(r\), combine its environment vectors across record values in a
+direct sum, with the prescribed phase in each summand. Call the
+result \(v_r\). Its squared norm is one when all attempts are kept.
+Within a fixed selected-residue group, \(v_r\)'s from distinct
+classes are orthogonal. If a class has \(m\) words, its vector sum
+has norm at most \(m\). Thus the norm for this group is at most
+\(m\sqrt h\), compared with \(mh\) words. The triangle inequality
+across groups gives \(\|\sum_r v_r\|/2^{N-1}\le1/\sqrt h\).
+As in the no-record case, its square is X unanimity: both unanimous
+X words add the same amplitudes on even residue support. The bound
+\(2^{1-s}\) holds even after using every available report.
+
+Run `cargo test --locked --offline --test research_witnesses saved_tag_bits`.
+The [literal replay](../../../tests/research_witnesses/digit_discard.rs)
+applies the record corrections to fine amplitudes at two, four
+and six sites, adds squared norms over all tag words, and compares
+both X unanimity and the full Z law across budgets and the coin
+control. These bounds price operations in a trusted model, not
+readout timing or loss on a device.
+
 ### Can one pair rule prepare the state at both resolutions?
 
 **Yes, in a rooted outward schedule that records only differences.**

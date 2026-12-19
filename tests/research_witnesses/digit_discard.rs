@@ -424,14 +424,19 @@ fn calibration_never_changes_a_basis_residue() {
 // Two binary labels per site, not one cyclic digit. Site 1 is the low bit.
 // For each fixed tag word y, read a whole vector of residue amplitudes.
 // Adding probabilities (not amplitudes) across y traces out the tags.
-fn chain_tables<const W: usize>(signed: bool, flip_sites: usize) -> ([i32; W], [i32; W]) {
+fn chain_tables<const W: usize>(
+    signed: bool,
+    flip_sites: usize,
+    correction: impl Fn(usize) -> usize,
+) -> ([i32; W], [i32; W]) {
     let mut z = [0; W];
     let mut x = [0; W];
     let sites = W.ilog2() as usize;
     for y in (0..W).filter(|y| y.count_ones().is_multiple_of(2)) {
+        let correction_sites = correction(y);
         let mut row = [0; W];
         for r in (0..W).filter(|r| r.count_ones().is_multiple_of(2)) {
-            let mut flips = (r & y & flip_sites).count_ones();
+            let mut flips = (r & y & flip_sites).count_ones() + (r & correction_sites).count_ones();
             if signed {
                 for i in 0..sites {
                     if r & (1 << i) != 0 {
@@ -452,12 +457,16 @@ fn chain_tables<const W: usize>(signed: bool, flip_sites: usize) -> ([i32; W], [
     (z, x)
 }
 
+fn even_site_mask(sites: u32) -> usize {
+    (1..sites).step_by(2).map(|i| 1usize << i).sum()
+}
+
 fn check_chain<const W: usize>() {
     let pairs = W.ilog2() / 2;
-    let even_sites = (1..W.ilog2()).step_by(2).map(|i| 1usize << i).sum();
-    let (z, unsigned) = chain_tables::<W>(false, 0);
-    let (bare_z, bare) = chain_tables::<W>(true, 0);
-    let (fixed_z, fixed) = chain_tables::<W>(true, even_sites);
+    let even_sites = even_site_mask(W.ilog2());
+    let (z, unsigned) = chain_tables::<W>(false, 0, |_| 0);
+    let (bare_z, bare) = chain_tables::<W>(true, 0, |_| 0);
+    let (fixed_z, fixed) = chain_tables::<W>(true, even_sites, |_| 0);
     assert_eq!(bare_z, z);
     assert_eq!(fixed_z, z);
     let norm = (W / 2).pow(2) as i32;
@@ -479,4 +488,64 @@ fn ordered_binary_tags_leave_agreement_within_pairs() {
     check_chain::<{ 1 << 2 }>();
     check_chain::<{ 1 << 4 }>();
     check_chain::<{ 1 << 6 }>();
+}
+
+fn interior_tag_parities(tags: usize, pairs: u32) -> usize {
+    (0..pairs).fold(0, |record, j| {
+        let two_tags = (tags >> (2 * j)) & 3;
+        record | ((two_tags.count_ones() as usize & 1) << j)
+    })
+}
+
+fn prefix_corrections(mut record: usize) -> usize {
+    let mut sites = 0;
+    while record != 0 {
+        let j = record.trailing_zeros();
+        sites ^= (1 << (2 * j + 2)) - 1;
+        record &= record - 1;
+    }
+    sites
+}
+
+fn check_saved_records<const W: usize>() {
+    let sites = W.ilog2();
+    let missing = sites / 2 - 1;
+    let alternate = even_site_mask(sites);
+    let (reference_z, _) = chain_tables::<W>(false, 0, |_| 0);
+    let scale = (W / 2).pow(2) as i32 * W as i32;
+    let unanimous = |x: [i32; W]| x[0] + x[W - 1];
+    for budget in 0..=sites {
+        let pooled = budget.min(missing);
+        let raw = (budget / 2).min(missing);
+        let (pooled_z, pooled_x) = chain_tables::<W>(true, alternate, |y| {
+            let record = interior_tag_parities(y >> 1, pooled);
+            prefix_corrections(record)
+        });
+        let (raw_z, raw_x) = chain_tables::<W>(true, alternate, |y| {
+            let record = (y >> 1) & ((1 << (2 * raw)) - 1);
+            // Decode only the two bits sent by each selected pair.
+            prefix_corrections(interior_tag_parities(record, raw))
+        });
+        assert_eq!(pooled_z, reference_z);
+        assert_eq!(raw_z, reference_z);
+        assert_eq!(unanimous(pooled_x), scale >> (missing - pooled));
+        assert_eq!(unanimous(raw_x), scale >> (missing - raw));
+    }
+
+    let coin_sum = (0..=1)
+        .map(|coin| {
+            let guessed_first = if missing == 0 { 0 } else { coin };
+            let (z, x) = chain_tables::<W>(true, alternate, |_| prefix_corrections(guessed_first));
+            assert_eq!(z, reference_z);
+            unanimous(x)
+        })
+        .sum::<i32>();
+    assert_eq!(coin_sum, 2 * (scale >> missing));
+}
+
+#[test]
+fn saved_tag_bits_price_pooled_collection_separately_from_raw_reporting() {
+    check_saved_records::<{ 1 << 2 }>();
+    check_saved_records::<{ 1 << 4 }>();
+    check_saved_records::<{ 1 << 6 }>();
 }
