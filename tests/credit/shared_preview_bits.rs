@@ -1,8 +1,7 @@
 //! Fixed fair tapes: peers share the bucket, not the sender's draw.
-use super::{Masses, Owners, audit, installed, interval, notices, shared};
+use super::{Masses, Owners, arms, audit, can_serve, installed, interval, notices, shared};
 
 const BLOCK_COUNT: usize = 3;
-const BLOCKS: u8 = (1 << BLOCK_COUNT) - 1;
 const TWELVE_OWNERS: usize = 12;
 const SIX_OWNERS: usize = 6;
 const PAIR: usize = 2;
@@ -78,17 +77,12 @@ fn shared_preview_unrestricted_local_draws_make_one_shared_bit_sufficient() {
 
 type Arms = [u8; 2];
 
-fn allows_missing(states: [Arms; 2], missing: u8) -> bool {
-    let [a, b] = states.map(|arms| arms.map(|arm| if arm & missing == 0 { arm } else { 0 }));
-    let (left, right) = (a[0] | a[1], b[0] | b[1]);
-    let required = BLOCKS ^ missing;
-    left != 0
-        && right != 0
-        && (left | right) == required
-        // Both surviving blocks need half of the probability. If one
-        // dispatcher is forced to a single block, the other must avoid it.
-        && (!left.is_power_of_two() || b.contains(&(required ^ left)))
-        && (!right.is_power_of_two() || a.contains(&(required ^ right)))
+fn allows_missing(states: [Arms; 2], missing: usize) -> bool {
+    can_serve(
+        states,
+        [1; 2],
+        std::array::from_fn::<_, BLOCK_COUNT, _>(|i| usize::from(i != missing)),
+    )
 }
 
 fn isolated_arm(states: [Arms; 2]) -> bool {
@@ -103,18 +97,14 @@ fn isolated_arm(states: [Arms; 2]) -> bool {
 
 #[test]
 fn shared_preview_one_bit_must_leave_one_block_on_its_own_arm() {
-    let arms = (1..=BLOCKS).flat_map(|a| {
-        (1..=BLOCKS)
-            .filter(move |&b| a & b == 0)
-            .map(move |b| [a, b])
-    });
+    let arms = arms(BLOCK_COUNT as u8);
     let [a, b, c] = std::array::from_fn(|i| 1 << i);
-    assert!((0..BLOCK_COUNT).all(|i| allows_missing([[a, b], [a, c]], 1 << i)));
-    assert!(!allows_missing([[a, b | c], [a, b | c]], b));
+    assert!((0..BLOCK_COUNT).all(|i| allows_missing([[a, b], [a, c]], i)));
+    assert!(!allows_missing([[a, b | c], [a, b | c]], 1));
     for a in arms.clone() {
         for b in arms.clone() {
             let states = [a, b];
-            if (0..BLOCK_COUNT).all(|i| allows_missing(states, 1 << i)) {
+            if (0..BLOCK_COUNT).all(|i| allows_missing(states, i)) {
                 assert!(isolated_arm(states), "{states:?}");
             }
         }
