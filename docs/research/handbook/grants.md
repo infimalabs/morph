@@ -943,6 +943,77 @@ has total probability $|G\cap S|/m$. For example with $G$ equal to
 The same [replay](../../../tests/credit/shared_preview.rs) checks
 each full path and enumerates the capacity of the two symbol lists.
 
+#### What if both sides must finish sampling on a fixed fair tape?
+
+**At twelve owners with eight early issues, bounded private sampling
+raises the minimum from one shared fair bit to two.** The public preview
+is still one bit. The sender sees the notice before choosing that symbol;
+the dispatcher sees only the symbol and the shared bits until all eight
+early issues are locked. Local tapes are independent and only the notice
+arrives at that point, not the sender's tape. Bound the number of bits
+read on every path, not just the expected number.
+
+**Why one shared bit fails.** At the absolute cap, the three basis
+supports must cover all twelve owners, with at most four per support.
+They are therefore disjoint four-owner blocks. Every positive prefix
+row lies on one of those directions, and the total probability of
+prefixes in block \(B\)'s direction is \(|S\cap B|/8\) by the row-sum
+identity. Such a prefix serves precisely the complement of \(B\).
+
+For each shared value, the two symbols have nonempty, disjoint lists
+of directions, even if the dispatcher randomizes its prefix. If both
+values use singleton lists only, some block occurs on just one arm
+among the four. Otherwise one value has a mixed arm for blocks \(B,C\)
+and a singleton arm for \(A\). At the notice missing \(B\), the mixed
+arm is unusable. The forced \(A\) arm now supplies the full required
+half of the probability on \(A\); the other shared value must use only
+\(C\), so it needs a singleton \(C\) arm. Missing \(C\) similarly forces
+a singleton \(B\) arm for that other value. Thus \(A\) occurs on just
+one arm and that arm serves its complement in every possible order.
+
+Choose a notice hitting exactly three owners of the isolated block.
+Across **all** early orders, its arm has mass \(3/8\); each of the
+three omissions has mass \(1/8\). Thus the dispatcher's conditional
+output on that shared value and symbol must be uniform over three.
+The arm was selected by the sender, independently of the dispatcher's
+private tape given the shared value and notice. Presampling the tape
+does not change that independence. Conditioning instead on an ordered
+prefix could bias the tape, which is why the calculation sums over
+prefixes first. A deterministic function of a fixed finite fair tape
+has dyadic output probabilities, so it cannot produce \(1/3\).
+With unbounded local draws, a one-bit choice between two four-owner
+blocks works by the preceding construction: rejecting one of four
+equiprobable outcomes can sample a third, but has no fixed bit limit.
+
+**How two shared bits suffice.** Keep a common group \(G\) of four
+owners and pair the eight outsiders. The shared bits choose a pair,
+and the sender's private bit selects a member. It sends only whether
+that member is in the notice. On a hit, lock a prefix avoiding the
+pair; after the notice, the dispatcher's own bit selects uniformly
+among its one or two hits. Each hit in a pair gets mass \(1/8\).
+On a miss, lock the same fallback prefix avoiding \(G\) for every
+pair. After the notice, resample uniformly among the one or two
+misses in the selected pair. Match that miss by its rank among *all*
+outsiders missing from the notice to the equally ranked member of
+\(S\cap G\). These sets have equal size because there are eight
+outsiders and the notice has size eight. Each miss has mass \(1/8\)
+and the rank matching is a bijection. The public symbol and the
+ordered issues are fixed by the omitted owner, and each full trace
+has mass \(1/8\) on exactly the notices containing that owner.
+
+At six owners and four issues, two outsider pairs require just one
+shared bit and the same local draws. At twelve, three shared bits
+can name a single outsider directly, replacing both local draws.
+Conversely, if \(m\) is not a power of two (for example, three
+early issues at five owners), the required marginal \(1/m\) for
+each eligible omission is not dyadic: no number of bounded fair bits
+reaches the absolute cap, regardless of how many are shared.
+The [bounded-tape replay](../../../tests/credit/shared_preview_bits.rs)
+installs the ordered grants on every notice, counts the full traces
+with integer ticket masses, and checks the obstruction by enumerating
+the possible direction lists for one shared bit. Use the same
+`shared_preview` test filter.
+
 **Which reservation should move?** Keep four units in their original slots,
 with owners `AABC`, and demand final counts `(1,1,2)` at the same deadline.
 Initially no unit is locked and every destination is eligible. Price movement
