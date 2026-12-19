@@ -9,6 +9,7 @@ pub(super) mod link;
 type Result<T, E = Box<dyn Error>> = std::result::Result<T, E>;
 type Rows = [[i32; 3]; 64];
 const MASS: Four = [28, 20, 10, 6];
+const ENDS: [u64; 4] = [28, 48, 58, 64];
 const PERIOD: u8 = 32;
 const CHANNELS: &[u8] = b"V1,V2,V3";
 const SCALE: i64 = 100_000;
@@ -83,12 +84,13 @@ fn generated() -> Rows {
 }
 
 fn moments(rows: &Rows, channel: usize) -> Four {
-    ranges(&[28, 48, 58, 64]).map(|span| rows[span].iter().map(|r| i64::from(r[channel])).sum())
+    ranges(&ENDS).map(|span| rows[span].iter().map(|r| i64::from(r[channel])).sum())
 }
 
 const RELATIVE: u8 = 0;
 const MOMENTS: u8 = 1;
 const SAMPLES: u8 = 2;
+const B_SUMS: u8 = 4;
 
 fn header(address: Address, format: u8) -> Vec<u8> {
     let mut bytes = CHANNELS.to_vec();
@@ -98,38 +100,77 @@ fn header(address: Address, format: u8) -> Vec<u8> {
     bytes
 }
 
-fn send(address: Address, format: u8, rows: &Rows) -> Result<Vec<u8>> {
-    let mut bytes = header(address, format);
-    for channel in 0..3 {
-        if format == SAMPLES {
-            for row in rows {
-                bytes.extend(row[channel].to_le_bytes());
+#[derive(Clone, Copy, Debug)]
+enum Offer {
+    Relative,
+    Upgrade,
+    Moments,
+    Raw,
+}
+
+struct Capture {
+    packet: Vec<u8>,
+    retained: Option<Vec<u8>>,
+}
+
+impl Capture {
+    fn seal(rows: &Rows, address: Address, offer: Offer) -> Result<Self> {
+        let format = match offer {
+            Offer::Relative | Offer::Upgrade => RELATIVE,
+            Offer::Moments => MOMENTS,
+            Offer::Raw => SAMPLES,
+        };
+        let mut retained = matches!(offer, Offer::Upgrade).then(|| header(address, B_SUMS));
+        let mut bytes = header(address, format);
+        for channel in 0..3 {
+            if format == SAMPLES {
+                for row in rows {
+                    bytes.extend(row[channel].to_le_bytes());
+                }
+                continue;
             }
-            continue;
+            let sums = moments(rows, channel);
+            if format == RELATIVE {
+                if let Some(reply) = &mut retained {
+                    reply.extend(i32::try_from(sums[1])?.to_le_bytes());
+                }
+                bytes.push(sums.iter().sum::<i64>().rem_euclid(i64::from(PERIOD)) as u8);
+                for detail in check::encode(MASS, sums, check::OTHERS[3]) {
+                    bytes.extend(i32::try_from(detail)?.to_le_bytes());
+                }
+            } else {
+                for sum in sums {
+                    bytes.extend(i32::try_from(sum)?.to_le_bytes());
+                }
+            }
         }
-        let sums = moments(rows, channel);
-        if format == RELATIVE {
-            bytes.push(sums.iter().sum::<i64>().rem_euclid(i64::from(PERIOD)) as u8);
-            for detail in check::encode(MASS, sums, check::OTHERS[3]) {
-                bytes.extend(i32::try_from(detail)?.to_le_bytes());
-            }
-        } else {
-            for sum in sums {
-                bytes.extend(i32::try_from(sum)?.to_le_bytes());
-            }
-        }
+        Ok(Self {
+            packet: bytes,
+            retained,
+        })
     }
-    Ok(bytes)
 }
 
-fn take<const N: usize>(bytes: &mut &[u8]) -> Result<[u8; N]> {
-    let mut field = [0; N];
-    bytes.read_exact(&mut field)?;
-    Ok(field)
+type Values = [i64; 3];
+
+struct Window {
+    contrast: Values,
+    mean: Option<Values>,
+    first: Option<Values>,
 }
 
-fn word(bytes: &mut &[u8]) -> Result<i64> {
-    Ok(i64::from(i32::from_le_bytes(take(bytes)?)))
+fn channels<const N: usize>(body: &[u8]) -> Result<&[[u8; N]; 3]> {
+    if body.len() > 3 * N {
+        return Err("trailing voltage data".into());
+    }
+    body.as_chunks::<N>()
+        .0
+        .first_chunk()
+        .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::UnexpectedEof).into())
+}
+
+fn word(bytes: [u8; 4]) -> i64 {
+    i64::from(i32::from_le_bytes(bytes))
 }
 
 // (AB)(CD) -> A(B(CD)) -> A((BC)D). In the last chart retain
@@ -145,75 +186,65 @@ fn contrast(phase: u8, mut details: [i64; 3]) -> i64 {
     3 * left - 2 * bc
 }
 
-#[derive(Clone, Copy)]
-enum Query {
-    Contrast,
-    Mean,
-    First,
+fn unpack(bytes: &[u8], address: Address) -> Result<(u8, &[u8])> {
+    let stamped = bytes.strip_prefix(CHANNELS).ok_or("wrong channel order")?;
+    let payload = stamped
+        .strip_prefix(&address.epoch.to_le_bytes())
+        .and_then(|p| p.strip_prefix(&address.tick.to_le_bytes()))
+        .ok_or("wrong voltage window")?;
+    let (&format, body) = payload.split_first().ok_or("missing voltage format")?;
+    Ok((format, body))
 }
 
-fn read_channel(bytes: &mut &[u8], format: u8, query: Query) -> Result<Option<i64>> {
-    let sums = match format {
+fn receive(bytes: &[u8], address: Address) -> Result<Window> {
+    let (format, body) = unpack(bytes, address)?;
+    let (b, c, first) = match format {
         RELATIVE => {
-            let [phase] = take(bytes)?;
-            if phase >= PERIOD {
+            let data = channels::<{ 1 + size_of::<[i32; 3]>() }>(body)?;
+            if data.iter().any(|ch| ch[0] >= PERIOD) {
                 return Err("invalid relative phase".into());
             }
-            let details = [word(bytes)?, word(bytes)?, word(bytes)?];
-            return Ok(matches!(query, Query::Contrast).then(|| contrast(phase, details)));
+            let contrast = data.each_ref().map(|ch| {
+                let details = ch[1..].as_chunks::<4>().0;
+                contrast(ch[0], std::array::from_fn(|i| word(details[i])))
+            });
+            return Ok(Window {
+                contrast,
+                mean: None,
+                first: None,
+            });
         }
-        MOMENTS => [word(bytes)?, word(bytes)?, word(bytes)?, word(bytes)?],
+        MOMENTS => {
+            let data = channels::<{ size_of::<[i32; 4]>() }>(body)?
+                .each_ref()
+                .map(|ch| ch.as_chunks::<4>().0);
+            (data.map(|ch| word(ch[1])), data.map(|ch| word(ch[2])), None)
+        }
         SAMPLES => {
-            let mut sums = [0; 4];
-            let mut first = None;
-            for (count, sum) in MASS.into_iter().zip(&mut sums) {
-                for _ in 0..count {
-                    let value = word(bytes)?;
-                    first.get_or_insert(value);
-                    *sum += value;
-                }
-            }
-            if matches!(query, Query::First) {
-                return Ok(first);
-            }
-            sums
+            let data = channels::<{ size_of::<Rows>() / 3 }>(body)?
+                .each_ref()
+                .map(|ch| ch.as_chunks::<4>().0);
+            let sum = |span: std::ops::Range<usize>| {
+                data.map(|ch| ch[span.clone()].iter().copied().map(word).sum::<i64>())
+            };
+            let [_, b, c, _] = ranges(&ENDS);
+            (sum(b), sum(c), Some(data.map(|ch| word(ch[0]))))
         }
         _ => return Err("unknown voltage format".into()),
     };
-    Ok(match query {
-        Query::Contrast => Some(sums[1] - 2 * sums[2]),
-        Query::Mean => Some(sums[1]),
-        Query::First => None,
+    Ok(Window {
+        contrast: std::array::from_fn(|i| b[i] - 2 * c[i]),
+        mean: Some(b),
+        first,
     })
 }
 
-fn unpack(mut bytes: &[u8], address: Address) -> Result<(u8, &[u8])> {
-    if !bytes.starts_with(CHANNELS) {
-        return Err("wrong channel order".into());
-    }
-    bytes = &bytes[CHANNELS.len()..];
-    if u64::from_le_bytes(take(&mut bytes)?) != address.epoch
-        || i32::from_le_bytes(take(&mut bytes)?) != address.tick
-    {
-        return Err("wrong voltage window".into());
-    }
-    let [format] = take(&mut bytes)?;
-    Ok((format, bytes))
-}
-
-fn receive(bytes: &[u8], address: Address, query: Query) -> Result<[Option<i64>; 3]> {
-    let (format, mut bytes) = unpack(bytes, address)?;
-    let mut answers = [None; 3];
-    for answer in &mut answers {
-        *answer = read_channel(&mut bytes, format, query)?;
-    }
-    if !bytes.is_empty() {
-        return Err("trailing voltage data".into());
-    }
-    Ok(answers)
-}
-
-fn answer(address: Address, name: &str, query: Query) -> Result<()> {
+fn answer(
+    address: Address,
+    name: &str,
+    mass: i64,
+    query: impl FnOnce(Window) -> Option<Values>,
+) -> Result<()> {
     // One extra byte suffices to reject overlong frames.
     const LIMIT: u64 = (CHANNELS.len() + 8 + 4 + 1 + size_of::<Rows>() + 1) as u64;
     let mut bytes = Vec::new();
@@ -221,20 +252,16 @@ fn answer(address: Address, name: &str, query: Query) -> Result<()> {
         .lock()
         .take(LIMIT)
         .read_to_end(&mut bytes)?;
-    let answers = receive(&bytes, address, query)?;
-    let denominator = if matches!(query, Query::First) {
-        SCALE
-    } else {
-        MASS[1] * SCALE
-    };
+    let answers = query(receive(&bytes, address)?);
+    let denominator = mass * SCALE;
     println!(
         "epoch={} tick={} bytes={} {name}",
         address.epoch,
         address.tick,
         bytes.len()
     );
-    for (i, answer) in answers.into_iter().enumerate() {
-        match answer {
+    for i in 0..3 {
+        match answers.as_ref().map(|values| values[i]) {
             Some(n) => println!("V{} {n}/{denominator} V", i + 1),
             None => println!("V{} unavailable", i + 1),
         }
@@ -249,10 +276,10 @@ pub(super) fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
     let address = Address::parse(&args.next().ok_or(usage)?, &args.next().ok_or(usage)?)?;
     match operation.as_str() {
         "send" => {
-            let format = match name.as_str() {
-                "relative" => RELATIVE,
-                "moments" => MOMENTS,
-                "samples" => SAMPLES,
+            let offer = match name.as_str() {
+                "relative" => Offer::Relative,
+                "moments" => Offer::Moments,
+                "samples" => Offer::Raw,
                 _ => return Err(usage.into()),
             };
             let rows = match args.next() {
@@ -262,20 +289,19 @@ pub(super) fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
                 None => generated(),
                 _ => return Err(usage.into()),
             };
-            let wire = send(address, format, &rows)?;
-            std::io::stdout().lock().write_all(&wire)?;
+            let capture = Capture::seal(&rows, address, offer)?;
+            std::io::stdout().lock().write_all(&capture.packet)?;
         }
         "read" => {
             if args.next().is_some() {
                 return Err(usage.into());
             }
-            let query = match name.as_str() {
-                "contrast" => Query::Contrast,
-                "mean" => Query::Mean,
-                "first" => Query::First,
+            match name.as_str() {
+                "contrast" => answer(address, &name, MASS[1], |w| Some(w.contrast))?,
+                "mean" => answer(address, &name, MASS[1], |w| w.mean)?,
+                "first" => answer(address, &name, 1, |w| w.first)?,
                 _ => return Err(usage.into()),
-            };
-            answer(address, &name, query)?;
+            }
         }
         _ => return Err(usage.into()),
     }
