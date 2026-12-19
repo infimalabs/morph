@@ -547,7 +547,7 @@ Two changes separate the claims:
   \((1,0,0)\), but sends \((1,0,1)\) to \((3,2,1)\): the next B reads
   three instead of one. A branch that restores its own openings need
   not restore others. This is why [feedback can save a tick on raw
-  return](#when-does-feedback-shorten-a-restoring-diagnosis).
+  return](#can-live-diagnosis-put-the-clock-back).
 
 The [replay](../../../src/polynomial/affine_feedback_tests.rs) compares
 literal traces, kernel sizes and legal feedback trees:
@@ -741,40 +741,63 @@ executes the paid controls. Run
 
 ### Can live diagnosis put the clock back?
 
-**Six fixed ticks recover and restore the current continuation record;
-eight recover it and restore the raw state.** Start at Q with only the
-old \(x\) label, permission to use the expanded A/B menu, and no retained
-parity report. `AAB AAB` and `AAB AABBB` (spaces are not commands) both
-finish at Q. The first A of each pair reports \(x+2y\) and \(x+2(y+z)\)
-respectively, modulo four. Their differences from the opening \(x\)
-give both missing parities. Each AA pair restores \(x\).
+**Returning the continuation record takes six ticks in the worst case.
+Returning the raw clock takes eight preset ticks or seven with one
+decision.** Start at Q with only the old \(x\) label and the expanded A/B
+menu. Let \(p=y\bmod 2\) and \(q=(y+z)\bmod 2\).
+An A after \(b\) Bs adds \(2(y+bz)\) to \(x\) modulo four; B repeats \(x\).
+Reading A at both parities of \(b\) is necessary to learn \(p,q\).
 
-For a fixed word, let \(b\) count the preceding Bs at an A. The increment
-read at that A is \(2(y+bz)\); B itself repeats the current \(x\).
-Both even and odd \(b\) must occur to distinguish the parities. Write
-\(a_e,a_o\) for the counts of those As. Universal restoration of \(x\)
-requires \(a_o\) and \(a_e+a_o\) even, so each kind must occur at least
-twice. With \(k\) total Bs, the final \(y\) is \(y+kz\). Restoring its
-parity needs \(k\) positive and even; restoring raw \(y\) needs a
-positive multiple of four. At least four As and two or four Bs are
-therefore necessary, respectively. The words meet those bounds and
-finish with B.
+A fixed tape that restores \(x\) for every opening needs an even count
+of each kind of A. An odd \(z\) also forces a positive even number of
+Bs for the record or a multiple of four for raw \(y\). `AABAAB` and
+`AABAABBB` meet these bounds and finish at Q. On odd \(z\), record
+return can leave \(y\) shifted by two: the next A or B agrees in reply
+and successor label, but a later direct \(y\) read distinguishes it.
 
-With odd \(z\), the six-tick run leaves \(y\) shifted by two: the next A
-or B gives the same read and successor label, but a later admitted
-direct read of \(y\) distinguishes it. The eight-tick run leaves even
-that read unchanged. Both runs still execute and settle every command
-and receipt; matching an endpoint does not undo external effects. In
-the comparison, a separately authorized same-opening seal ready by the
-deadline costs two fixture units, versus one per live tick. It is
-cheaper when available and does not move the clock. If the full chosen
-tape cannot run legally by the deadline, hold rather than execute a
-non-restoring prefix. The seal is old evidence, not a fresh probe.
+**Raw feedback:** issue `ABA` without consulting the replies. The
+first A's increment over opening \(x\) gives \(2p\); the second's
+increment over B's reply gives \(2q\). \(x\) has moved by \(2(p\mathbin{\rm xor}q)\).
+After one decision append `B` if \(z\) is even, `ABBB` if \(z\) is odd
+and \(q=1\), or `BABB` otherwise. Even \(z\) needs both kinds of A and
+two Bs to end at Q, so four is optimal. Odd \(z\) needs four Bs and a
+third A to cancel the sole nonzero increment, so seven is optimal.
 
-The [replay](../../../src/polynomial/diagnostic_return_tests.rs) compares
-every fixed word through length eight against literal ticks on all 64
-openings and checks the next commands, direct read and receipt charges.
-Run `cargo test --locked --offline -p morph --lib clock_diagnostic_return`.
+For the record alone, repeat each A that moved \(x\) immediately in
+`ABAB`; the serial policy uses \(4+p+q\) ticks and two decisions.
+Five cannot suffice in the worst case: with \(p=1\), the odd-\(z\)
+branch must place two As before the first B to restore \(x\) in five
+ticks. Putting the correction after the second B would require a
+third B to end at Q. The even-\(z\) opening follows the same prefix
+until the odd-position A, which moves \(x\) again and needs another A
+and the final B.
+
+Charge a nonoverlapping wait \(w\) for each reply-dependent choice,
+including when to stop but not final decoding. Until the first such
+choice the tape is fixed for all openings with that \(x\); therefore
+any strategy that branches pays at least one wait on the odd-\(z\)
+path too. The optimal raw elapsed time is \(\min(8,7+w)\); at one wait
+slot feedback ties the preset at eight, and above one the preset wins.
+For the record the preset still guarantees six. Hold rather than start
+a tape that cannot meet its promised return by the deadline.
+
+A separately authorized old seal for this opening can supply both
+parities without moving the clock. It costs two even if missing,
+late or mismatched; advance notice of ineligibility can instead justify
+holding before issue for zero. Each live tick emits and settles its own
+receipt; restoring the clock does not undo those effects.
+
+The [fixed-word referee](../../../src/polynomial/diagnostic_return_tests.rs)
+enumerates words through eight ticks. The
+[adaptive referee](../../../src/polynomial/adaptive_diagnostic_tests.rs)
+branches on literal replies from all 64 openings, independently of
+the parity calculation. The stamped settlement replay checks costs,
+reply order and time, next ticks, and the direct-\(y\) boundary.
+
+```sh
+cargo test --locked --offline -p morph --lib clock_diagnostic_return
+cargo test --locked --offline -p morph --lib clock_adaptive_diagnostic
+```
 
 ### When does one false reply make feedback cheaper?
 
@@ -951,51 +974,5 @@ The [pending-reply game](../../../src/polynomial/pipelined_coordinate_tests.rs)
 checks both sides of the deadline, reverses the queue and replays
 the twelve issues under every allowed flip pattern:
 `cargo test --locked --offline -p morph --lib noisy_coordinate`.
-
-### When does feedback shorten a restoring diagnosis?
-
-**Feedback cuts the worst raw restore from eight ticks to seven,
-but does not cut the six-tick worst continuation-record restore.**
-Use the same expanded A/B menu and opening \(x\). Starting at Q, issue
-one A to learn \(p=y\bmod 2\); if it moved \(x\), issue A again to
-restore \(x\). Issue B, then A to learn \(q=(y+z)\bmod 2\); again repeat
-A only if it moved \(x\). A final B returns to Q. The missing \(z\)
-parity is \(p\mathbin{\mathrm{xor}}q\). For raw return, when \(z\) is
-odd, issue two further Bs. No choice needs an unsettled reply.
-
-Two openings with the same observed \(x\) and odd \(y\), one even and one
-odd in \(z\), rule out five ticks for the record. On the odd-\(z\) branch,
-restoring \(y\) parity requires a positive even number of Bs. With only
-five ticks there must be exactly two Bs, the last tick must be B to finish
-at Q, and both kinds of A (before and after the first B) must be observed.
-Only the first kind moves \(x\); it must occur at least twice to restore
-\(x\). Those two As must also be issued on the even-\(z\) branch because no
-odd-position A has distinguished them yet. There the first odd-position A
-also moves \(x\); the third A cannot finish the restore without a fourth
-and a final B. For raw return the odd-\(z\) branch requires at least four
-Bs. It needs two As of its moving kind and one of the other kind to learn
-both parities, so six ticks cannot suffice.
-
-Each live tick emits one receipt. In order \((y\bmod 2,z\bmod 2)=
-(0,0),(0,1),(1,0),(1,1)\), feedback delivers respectively **4, 5, 6, 5**
-ticks for the record and **4, 7, 6, 7** for raw return. With seven unit
-slots, both feedback policies can commit, but the raw preset must hold.
-Charging one slot at each of the two feedback decisions changes the
-worst elapsed times to eight and nine; the preset then meets an earlier
-deadline at either quality. At eight elapsed slots this feedback policy
-cannot guarantee raw restoration and holds before issuing. A separately
-authorized, matched opening seal can supply both parities without moving
-the clock; an attempted read costs two units, and late or mismatched advice
-does not certify the opening. With neither available advice nor time to
-finish legally, hold before the first tick.
-
-Record return on odd \(z\) still permits a raw shift in \(y\), visible if
-a subsequent menu admits a direct \(y\) read. The
-[replay](../../../src/polynomial/adaptive_diagnostic_tests.rs) checks all
-64 openings. For each budget it tests whether **some** command has a
-winning continuation for **every** possible reply. A separate literal
-evaluation advances the original/live pairs without using the parity
-update or the lower-bound argument. Run
-`cargo test --locked --offline -p morph --lib clock_adaptive_diagnostic`.
 
 [All recurrence and plastic-number proofs](../algebra.md).

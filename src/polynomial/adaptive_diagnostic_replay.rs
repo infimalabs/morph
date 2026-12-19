@@ -1,7 +1,8 @@
 use super::*;
 
 const SEAL_FEE: usize = 2;
-const DECISIONS: usize = 2;
+const RECORD_DECISIONS: usize = 2;
+const RAW_PREFIX: [Command; 3] = [A, B, A];
 const PRESET_MIDDLE: usize = RECORD.len() / 2;
 const TICK_DEADLINE: usize = RAW_LIMIT;
 
@@ -99,7 +100,7 @@ fn parity(x: u8, reply: u8) -> u8 {
     ((MOD + reply - x) % MOD) / 2
 }
 
-fn feedback(clock: &mut Clock, x: u8, quality: Quality, turnaround: usize) -> [u8; 2] {
+fn feedback_record(clock: &mut Clock, x: u8, turnaround: usize) -> [u8; 2] {
     let first = parity(x, clock.command(A));
     clock.elapsed += turnaround;
     if first != 0 {
@@ -112,12 +113,24 @@ fn feedback(clock: &mut Clock, x: u8, quality: Quality, turnaround: usize) -> [u
         clock.command(A);
     }
     clock.command(B);
-    let z = first ^ middle;
-    if matches!(quality, Quality::Raw) && z != 0 {
-        clock.command(B);
-        clock.command(B);
+    [first, first ^ middle]
+}
+
+fn feedback_raw(clock: &mut Clock, x: u8, turnaround: usize) -> [u8; 2] {
+    let [first, before, second] = RAW_PREFIX.map(|command| clock.command(command));
+    let p = parity(x, first);
+    let q = parity(before, second);
+    let z = p ^ q;
+    clock.elapsed += turnaround;
+    let tail: &[Command] = match (z, q) {
+        (0, _) => &[B],
+        (_, 1) => &[A, B, B, B],
+        _ => &[B, A, B, B],
+    };
+    for &command in tail {
+        clock.command(command);
     }
-    [first, z]
+    [p, z]
 }
 
 fn preset(quality: Quality) -> &'static [Command] {
@@ -141,11 +154,16 @@ fn run(opening: Word, method: Method, rights: Rights, offer: Option<Seal>) -> Se
     let mut seal_attempts = 0;
     let mut seal_delivered = 0;
     let parities = match method {
-        Method::Feedback(quality)
+        Method::Feedback(Quality::Record)
             if rights.ticks
-                && quality.limit() + DECISIONS * rights.turnaround <= rights.deadline =>
+                && RECORD_LIMIT + RECORD_DECISIONS * rights.turnaround <= rights.deadline =>
         {
-            Some(feedback(&mut plant, x, quality, rights.turnaround))
+            Some(feedback_record(&mut plant, x, rights.turnaround))
+        }
+        Method::Feedback(Quality::Raw)
+            if rights.ticks && RAW_LIMIT + rights.turnaround <= rights.deadline =>
+        {
+            Some(feedback_raw(&mut plant, x, rights.turnaround))
         }
         Method::Preset(quality) if rights.ticks && preset(quality).len() <= rights.deadline => {
             for &command in preset(quality) {
@@ -183,8 +201,11 @@ fn assert_return(opening: Word, result: &Settlement, quality: Quality) {
     for cmd in COMMANDS {
         let (phase, reply, state) = tick(true, Q, cmd, opening).unwrap();
         let (actual, observed, successor) = tick(true, clock.phase, cmd, clock.state).unwrap();
+        let (resume, read, label) = packed_tick(true, Q, cmd, result.label.unwrap()).unwrap();
+        let expected = (phase as u8, reply, packed(true, phase, state));
+        assert_eq!(expected, (resume as u8, read, label));
         assert_eq!(
-            (phase as u8, reply, packed(true, phase, state)),
+            expected,
             (actual as u8, observed, packed(true, actual, successor))
         );
     }
@@ -193,51 +214,89 @@ fn assert_return(opening: Word, result: &Settlement, quality: Quality) {
     }
 }
 
+fn assert_tape(result: &Settlement, replies: &[u8], delay: impl Fn(usize) -> usize) {
+    let clock = &result.plant;
+    assert_eq!(
+        (clock.ticks, result.fee, result.seal_attempts),
+        (replies.len(), replies.len(), 0)
+    );
+    for (i, (&reply, &received)) in replies.iter().zip(&clock.receipts).enumerate() {
+        assert_eq!(
+            received,
+            Reply {
+                at: i + 1 + delay(i),
+                x: reply
+            }
+        );
+    }
+    assert_eq!(clock.elapsed, replies.len() + delay(replies.len() - 1));
+}
+
+fn assert_hold(result: &Settlement, opening: Word) {
+    assert!(matches!(result.plant.phase, Q));
+    assert_eq!(result.label, None);
+    assert_eq!(result.plant.state, opening);
+    assert_eq!(
+        (
+            result.plant.ticks,
+            result.plant.elapsed,
+            result.seal_attempts,
+            result.fee
+        ),
+        (0, 0, 0, 0)
+    );
+}
+
 #[test]
 fn clock_adaptive_diagnostic_settles_every_opening_at_its_promised_quality() {
-    let fixed_rights = Rights {
-        deadline: RAW.len(),
-        ..LIVE
-    };
     for i in 0..STATES {
         let opening @ [x, y, z] = word(i);
         let p = y % 2;
         let odd = z % 2;
         let q = p ^ odd;
-        let expected_ticks = 4 + usize::from(p + q);
+        let a = (x + 2 * p) % MOD;
+        let b = (x + 2 * q) % MOD;
+        let shifted_y = (y + 2 * z) % MOD;
         for quality in [Quality::Record, Quality::Raw] {
-            let feedback = run(opening, Method::Feedback(quality), LIVE, None);
-            let fixed = run(opening, Method::Preset(quality), fixed_rights, None);
-            for result in [&feedback, &fixed] {
-                assert_return(opening, result, quality);
-            }
-            let restore_tail = if matches!(quality, Quality::Raw) {
-                2 * usize::from(odd)
-            } else {
-                0
+            let rights = Rights {
+                deadline: preset(quality).len(),
+                ..LIVE
             };
-            let end = expected_ticks + restore_tail;
-            assert_eq!(
-                (feedback.plant.ticks, feedback.plant.elapsed, feedback.fee),
-                (end, end, end)
-            );
-            assert_eq!(fixed.plant.ticks, preset(quality).len());
-            let observations = &feedback.plant.receipts[..end];
-            assert_eq!(
-                observations[0],
-                Reply {
-                    at: 1,
-                    x: (x + 2 * p) % MOD
-                }
-            );
-            let middle = 2 + usize::from(p);
-            assert_eq!(observations[middle].x, (x + 2 * q) % MOD);
-            assert_eq!(observations[end - 1], Reply { at: end, x });
-            assert_eq!(feedback.plant.direct_y(false), None);
-            assert_eq!(
-                feedback.plant.direct_y(true),
-                Some((y + 2 * z + restore_tail as u8 * z) % MOD)
-            );
+            let fixed = run(opening, Method::Preset(quality), rights, None);
+            assert_return(opening, &fixed, quality);
+            let tape = [a, x, x, b, x, x, x, x];
+            assert_tape(&fixed, &tape[..preset(quality).len()], |_| 0);
+            if matches!(quality, Quality::Record) {
+                assert_eq!(fixed.plant.direct_y(true), Some(shifted_y));
+            }
+        }
+        let record = run(opening, Method::Feedback(Quality::Record), LIVE, None);
+        assert_return(opening, &record, Quality::Record);
+        let record_tape: &[u8] = match (p, q) {
+            (0, 0) => &[x, x, x, x],
+            (0, _) => &[x, x, b, x, x],
+            (_, 0) => &[a, x, x, x, x],
+            _ => &[a, x, x, b, x, x],
+        };
+        assert_tape(&record, record_tape, |_| 0);
+        assert_eq!(record.plant.direct_y(false), None);
+        assert_eq!(record.plant.direct_y(true), Some(shifted_y));
+
+        let moved = (x + 2) % MOD;
+        let raw_tape: &[u8] = match (odd, q) {
+            (0, _) => &[a, a, x, x],
+            (_, 1) => &[a, a, moved, x, x, x, x],
+            _ => &[a, a, moved, moved, x, x, x],
+        };
+        for turnaround in 0..=1 {
+            let rights = Rights {
+                turnaround,
+                deadline: RAW_LIMIT + turnaround,
+                ..LIVE
+            };
+            let raw = run(opening, Method::Feedback(Quality::Raw), rights, None);
+            assert_return(opening, &raw, Quality::Raw);
+            assert_tape(&raw, raw_tape, |i| turnaround * usize::from(i >= 3));
         }
     }
 }
@@ -263,63 +322,59 @@ fn clock_adaptive_diagnostic_prices_choices_before_the_first_tick() {
         (LIVE.deadline, 0, 1, 1, SEAL_FEE)
     );
 
-    let slow = Rights {
-        turnaround: 1,
+    assert!(early.fee < run(opening, Method::Preset(Quality::Record), LIVE, None).fee);
+    for (turnaround, best_raw) in [7, 8, 8].into_iter().enumerate() {
+        // Odd y, even z is the serial record peak; odd z is the raw peak.
+        for (quality, case, elapsed, best) in [
+            (Quality::Record, [0, 1, 0], 6 + 2 * turnaround, 6),
+            (Quality::Raw, opening, 7 + turnaround, best_raw),
+        ] {
+            let rights = Rights { turnaround, ..LIVE };
+            let mut fastest = usize::MAX;
+            for (method, cutoff) in [
+                (Method::Feedback(quality), elapsed),
+                (Method::Preset(quality), preset(quality).len()),
+            ] {
+                let exact = Rights {
+                    deadline: cutoff,
+                    ..rights
+                };
+                let actual = run(case, method, exact, None);
+                assert_return(case, &actual, quality);
+                assert_eq!(actual.plant.elapsed, cutoff);
+                let short = Rights {
+                    deadline: cutoff - 1,
+                    ..rights
+                };
+                assert_hold(&run(case, method, short, None), case);
+                fastest = fastest.min(actual.plant.elapsed);
+            }
+            assert_eq!(fastest, best);
+        }
+    }
+    let denied = Rights {
+        ticks: false,
         deadline: RAW.len(),
         ..LIVE
     };
-    for (i, (record_elapsed, raw_elapsed)) in
-        [(6, 6), (7, 9), (8, 8), (7, 9)].into_iter().enumerate()
-    {
-        let case = [0, (i / 2) as u8, (i % 2) as u8];
-        let ample = Rights {
-            deadline: RAW_LIMIT + DECISIONS,
-            ..slow
-        };
-        for (quality, elapsed) in [
-            (Quality::Record, record_elapsed),
-            (Quality::Raw, raw_elapsed),
-        ] {
-            let active = run(case, Method::Feedback(quality), ample, None);
-            assert_eq!(active.plant.elapsed, elapsed);
-            assert_return(case, &active, quality);
-            let fixed = run(case, Method::Preset(quality), slow, None);
-            assert_return(case, &fixed, quality);
-            assert!(fixed.plant.elapsed <= ample.deadline);
-        }
+    for method in [
+        Method::Feedback(Quality::Record),
+        Method::Preset(Quality::Raw),
+    ] {
+        assert_hold(&run(opening, method, denied, None), opening);
     }
-
-    for (method, rights) in [
-        (Method::Hold, LIVE),
-        (Method::Feedback(Quality::Raw), slow),
-        (Method::Preset(Quality::Raw), LIVE),
-        (
-            Method::Feedback(Quality::Record),
-            Rights {
-                ticks: false,
-                ..LIVE
-            },
-        ),
-        (
+    assert_hold(
+        &run(
+            opening,
             Method::Seal,
             Rights {
                 read: false,
                 ..LIVE
             },
+            Some(seal),
         ),
-    ] {
-        let result = run(opening, method, rights, Some(seal));
-        assert_eq!(
-            (
-                result.label,
-                result.plant.state,
-                result.plant.ticks,
-                result.plant.elapsed,
-                result.fee
-            ),
-            (None, opening, 0, 0, 0)
-        );
-    }
+        opening,
+    );
 }
 
 #[test]
@@ -330,46 +385,31 @@ fn clock_adaptive_diagnostic_rejects_late_and_wrong_opening_advice() {
         arrival: LIVE.deadline,
         parities: [0, 1],
     };
-    for (bad, delivered) in [
-        (None, 0),
-        (
-            Some(Seal {
-                arrival: timely.arrival + 1,
-                ..timely
-            }),
-            0,
-        ),
-        (
-            Some(Seal {
-                stamp: Stamp {
-                    source: REQUEST.source + 1,
-                    ..REQUEST
-                },
-                ..timely
-            }),
-            1,
-        ),
-        (
-            Some(Seal {
-                stamp: Stamp {
-                    epoch: REQUEST.epoch - 1,
-                    ..REQUEST
-                },
-                ..timely
-            }),
-            1,
-        ),
-        (
-            Some(Seal {
-                stamp: Stamp {
-                    sample: REQUEST.sample - 1,
-                    ..REQUEST
-                },
-                ..timely
-            }),
-            1,
-        ),
-    ] {
+    let late = Seal {
+        arrival: timely.arrival + 1,
+        ..timely
+    };
+    let wrong_stamps = [
+        Stamp {
+            source: REQUEST.source + 1,
+            ..REQUEST
+        },
+        Stamp {
+            epoch: REQUEST.epoch - 1,
+            ..REQUEST
+        },
+        Stamp {
+            sample: REQUEST.sample - 1,
+            ..REQUEST
+        },
+    ];
+    let invalid = [(None, 0), (Some(late), 0)]
+        .into_iter()
+        .chain(wrong_stamps.map(|stamp| (Some(Seal { stamp, ..timely }), 1)));
+    for (bad, delivered) in invalid {
+        // A preannouncement can justify Hold before issue. Blind purchase
+        // uses the same underlying offer without knowing whether it will fit.
+        assert_hold(&run(opening, Method::Hold, LIVE, bad), opening);
         let held = run(opening, Method::Seal, LIVE, bad);
         assert_eq!(
             (
@@ -382,6 +422,7 @@ fn clock_adaptive_diagnostic_rejects_late_and_wrong_opening_advice() {
             ),
             (None, opening, 0, 1, delivered, SEAL_FEE)
         );
+        assert_eq!(held.plant.elapsed, LIVE.deadline);
     }
     let shifted = run(opening, Method::Feedback(Quality::Record), LIVE, None);
     let other_opening = [0, 0, 1];
