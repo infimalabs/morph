@@ -357,15 +357,13 @@ are not two alternatives. This is a finite ambiguity guarantee under the
 declared opening and public issuance, timing and cancellation rules. It is
 not a bound on inference from other evidence, or a cryptographic guarantee.
 
-Partition surviving sums by all queued and in-flight answers that could
-still be delivered, then by the candidate answer. Serve every branch only
-if every resulting nonempty class has at least two sums. If a future class
-is a singleton, delivering that transcript exposes its sum; if none are,
-any earlier prefix is a union of those classes and cannot expose one. A
-public refusal must cover every branch: with sums 0, 1 and 2, sending “yes”
-to `sum ≥ 1` and refusing only “no” identifies 0 just as surely as sending
-“no.” The test enumerates native pairs and compares actual visible bytes
-and timing, including replies too late for the receiver's decision.
+Each complete deliverable answer word names an atom of the surviving
+totals. Include queued and in-flight answers as well as the candidate.
+Every nonempty atom must meet the floor: delivery exposes that atom,
+and an earlier prefix is a union of such atoms. Refusal also discloses:
+on \(\{0,1,2\}\), answer `sum ≥ 1` with “yes” or refuse only on “no”
+and the refusal identifies 0. Replay checks actual bytes and timing,
+including charged replies too late for the receiver.
 
 On sums 0 through 5, `sum ≥ 2` and `sum ≥ 3` are safe alone. Together
 they identify 2. Both requests reach the sender before the first answer;
@@ -385,22 +383,12 @@ for the answer-only client.
 
 #### What survives a certified removal?
 
-**Keep each cell count capped at \(d+2\)** for a fixed threshold menu
-and at most \(d\) certified removals. The declared thresholds partition
-the ordered support into atomic cells. Count distinct sums, not rows.
-Each visible or promised answer class is a union of cells. The release
-test needs to distinguish empty, singleton and at least two in each
-class, not to identify its members.
-
-For a cell with \(n\) possibilities and \(r\le d\) certified removals,
-\(\min(2,\min(n,d+2)-r)=\min(2,n-r)\). Below the cap the subtraction
-is exact; at saturation at least two survive even after all \(d\)
-removals. Capping only at two before a removal is wrong: opening cell
-counts two and three then look alike, but one common removal leaves
-one versus two. Add cell contributions with saturation at two; this
-preserves the three cases for any union. Restrict to the cells still
-visible, then include queued or in-flight cut boundaries just as in the
-unchanged guard.
+**Fixed thresholds need counts capped at \(d+2\)** for at most \(d\)
+certified removals. The declared cuts define original cells; every
+answer atom is a union of cells. After \(r\le d\) removals, count \(n\)
+contributes \(\min(2,\min(n,d+2)-r)=\min(2,n-r)\). Add with saturation
+at two. Capping at two *before* deleting confuses counts two and three
+when one common removal leaves one versus two.
 
 **One cell needs \(d+3\) distinguishable levels in the worst fixed
 menu.** Surround the target cell and its neighboring singleton with
@@ -417,23 +405,13 @@ The first cut alone is safe in all cases because of the sentinel pairs.
 The last level represents \(d+2\) or more. This is a one-cell lower
 bound, not a bound on the sum of storage over all cells.
 
-An external certificate names a distinct member known to be present
-and its original cell. The count cannot authenticate it. Refusal and
-its timing are computed for the whole public support, never by asking
-if the hidden true value matches a proposed removal. A removal can
-itself expose a singleton, including along an already committed reply;
-admission after the update does not revoke that earlier commitment.
-A later model could allow the deletion event to carry its own
-information, which would require guarding the event and its public
-transcript as well as later answers.
-
-The [bounded check](../../examples/session/meter_release_removals.rs)
-replays capped classes against literal distinct sums, with zero to two
-removals and pending cuts. In the wire control, removing sum 3 leaves
-cuts 2 and 4 individually safe but jointly isolates 2. With the first
-reply in flight, the existing shield sends the same refusal bytes at
-turns 9–11 for every survivor. The certificate itself adds no wire
-format or new command.
+A trusted certificate names a distinct present total and its cell;
+the count does not authenticate it. A public removal can already expose
+a singleton, which a later refusal cannot repair. In the
+[wire control](../../examples/session/meter_release_removals.rs),
+removing 3 leaves cuts 2 and 4 safe alone but not together. With the
+first reply in flight, the shield emits identical refusal bytes at
+turns 9–11 for every survivor, with no new wire command.
 
 ```sh
 cargo test --locked --offline --features experimental --example session meter_release_removals
@@ -724,51 +702,42 @@ law keeps a cap below one forever: it would give a fixed assignment.
 
 ### How much support must an archive keep for an unannounced cut?
 
-With at most \(d\) certified removals and **one** new threshold, keep
-the lowest and highest \(d+2\) distinct totals in each cell of the
-declared menu. Count a total appearing in both lists only once. A
-fixed cut uses whole cells; the new cut splits at most one cell into
-a prefix and a suffix. On either side, if more than \(d+2\) totals
-were present, at least two retained ones remain after removals.
-Otherwise the corresponding list contains them all. Cap each count
-at two, and use just the committed and pending cuts that can still
-affect the transcript. This needs no lookup of an arbitrary removed
-identity: the caller already supplies a distinct, known member
-whose removal is authorized. The summary does not enforce that
-promise or make an observer-visible membership test safe.
+**Keep the first and last \(d+k\) totals per original cell** at floor
+\(k\) with at most \(d\) certified deletions and at most one distinct
+new interior boundary **per cell over the public transcript**.
+An answer atom meets each original cell in all of it, a prefix, a
+suffix or nothing. Each relevant end list gives the exact contribution
+up to \(k\): either it included the whole piece or at least \(k\)
+retained totals survive. Count overlaps only once. Different cells'
+cuts commute; a delivered cut still counts against its own cell.
 
-For a cell that starts with at least \(d+4\) possible totals, this
-record is also necessary up to encoding. Isolate the cell with
-declared cuts and leave at least two unchanged totals on each
-outside flank. With surviving ordered totals \(x_1,\ldots,x_n\),
-refuse a new `sum ≥ t` exactly for
-\(x_1<t\le x_2\) or \(x_{n-1}<t\le x_n\): these cuts would make
-one side a singleton. With at least four survivors, the two
-refusal runs are separated and identify both outer pairs.
-If two openings first differ at their \(j\)-th lowest member,
-delete the first \(\max(0,j-2)\) common members. For \(j\le d+2\)
-this is a legal continuation for both and exposes the difference
-in the surviving outer pair. The upper end is symmetric.
-Thus equality of the two retained lists is exactly the condition
-for indistinguishable admission on common continuations in this
-family. With only three survivors the two runs touch:
-\(\{2,3,6\}\) and \(\{2,5,6\}\) both refuse exactly \(2<t\le6\)
-with no removals. The summary still works, but the converse
-does not identify the middle total.
+**Isolated cell, one cut, at least \(d+2k\) opening totals:** the
+exact admission profile is the values at ranks \([1,d+1]\cup[k,k+d]\)
+from each end. After common deletions the first and \(k\)-th survivors
+lie in those bands. Recover them by subtracting the number of deleted
+predecessors from the stored ranks. A cut is refused when one side
+has between 1 and \(k-1\) survivors. With at least \(2k\) survivors
+the two refusal intervals are disjoint and expose the first and
+\(k\)-th survivors from each end. To distinguish a first differing
+rank \(j\) in the first band, delete the \(j-1\) common predecessors.
+If that band agrees, expose rank \(j\) in the second band by deleting
+\(j-k\) from the common first band. At \(k=2\) the bands join, recovering
+the endpoint-list converse for a cell isolated by declared cuts with
+safe exterior flanks. With only three survivors, \(\{2,3,6\}\)
+and \(\{2,5,6\}\) both refuse exactly \(2<t\le6\).
 
-**Two unannounced cuts can require every membership bit.** In
-\(\{0,\ldots,U\}\), fix \(0,1,U-1,U\) as sentinels and let every
-interior total be optional. For any interior \(z\), each of
-`sum ≥ z` and `sum ≥ z+1` is safe alone. Together they isolate
-\(z\) exactly when present, so admitting the second is safe
-if and only if \(z\) is absent. This still applies when the first
-high reply arrives before the second request: the observer keeps
-the first answer. The \(U-3\) optional totals can vary independently,
-so a private checkpoint that cannot reread the opening needs at
-least \(U-3\) bits. This is not a requirement to transmit those bits.
-An authorized, timely membership observation from the same surviving
-support could instead inform the gate just before the second decision.
-No subsequent observation can retract a disclosure already made.
+A neighboring contribution can make a gap rank matter. At \(k=3,d=0\),
+\(\{2,3,6,7,8,9\}\) and \(\{2,4,6,7,8,9\}\) agree in isolation.
+Leave the boundary with the neighboring value 0 unpublished: cut 4
+now puts three totals on the low side in the first case and two in
+the second.
+
+**Two adjacent cuts in one cell can recover every membership bit.**
+At floor two, fix \(0,1,U-1,U\) and vary the \(U-3\) interior totals
+independently. Cuts \(z,z+1\) are safe alone; on the first high branch
+the second isolates \(z\) exactly when present. This needs \(U-3\)
+retained bits without timely access to opening membership, even after
+the first reply drains. It is not a requirement to transmit those bits.
 
 The [offline check](../../examples/session/meter_release_late.rs)
 compares the summaries and separating continuations to literal
@@ -780,12 +749,10 @@ cargo test --locked --offline --features experimental --example session meter_re
 
 #### Can a timely private bit replace a membership table?
 
-**After an acknowledged high on `sum ≥ z`, the cut `sum ≥ z+1`
-is safe exactly when \(z\) is absent.** Keep two sentinels on each
-exterior flank. On low the second answer is already “no”. On high
-it would isolate \(z\) if present. At \(z=2\), actual 3 gives high on
-both \(\{0,1,3,4\}\) and \(\{0,1,2,3,4\}\); only the first permits
-release. Ask about the support, not whether the actual equals \(z\).
+**A timely private membership bit can replace retention after high.**
+At \(z=2\), actual 3 gives high on both \(\{0,1,3,4\}\) and
+\(\{0,1,2,3,4\}\); only the first permits the next cut. Ask whether
+the support contains 2, not whether the protected total equals 2.
 
 The [service tape](../../examples/session/meter_release_certificate.rs)
 books at turn 1 before public acknowledgment at 4; booking at 4 returns

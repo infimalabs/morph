@@ -6,6 +6,24 @@ fn literal_sum([a, b]: [i16; 2]) -> i16 {
     a + b
 }
 
+// Compare complete answer words of distinct totals, not the controller's
+// interval partitions or retained summaries.
+pub(super) fn literal_words(
+    support: u16,
+    cuts: impl Iterator<Item = u8> + Clone,
+    floor: usize,
+) -> bool {
+    let totals = || (0..u16::BITS as u8).filter(|&sum| support & (1 << sum) != 0);
+    support != 0
+        && totals().all(|sum| {
+            totals()
+                .filter(|&other| cuts.clone().all(|cut| (sum >= cut) == (other >= cut)))
+                .take(floor)
+                .count()
+                == floor
+        })
+}
+
 // Referee deliberately uses actual complete stuffed bytes, start and arrival
 // timestamps, not the policy's support bits or predicted answer partitions.
 fn trace(pairs: &[[i16; 2]], tape: &[Query], policy: Policy) -> Vec<(i16, ResultLog)> {
@@ -51,22 +69,16 @@ fn prefix(log: &ResultLog, t: u8, same_turn: usize) -> Vec<(u8, u8, &[u8])> {
 
 #[test]
 fn meter_release_projected_ambiguity_matches_literal_classes() {
+    let totals = PAIRS
+        .into_iter()
+        .fold(0, |seen, row| seen | (1 << literal_sum(row)));
     for first in 0..=6 {
         for second in 0..=6 {
             for third in 0..=6 {
                 let cuts = [first, second, third];
-                let mut groups: [BTreeSet<i16>; 8] = Default::default();
-                for row in PAIRS {
-                    let sum = literal_sum(row);
-                    let index = cuts
-                        .iter()
-                        .fold(0, |state, &cut| 2 * state + usize::from(sum >= cut.into()));
-                    groups[index].insert(sum);
-                }
-                let literal = groups.iter().all(|g| g.is_empty() || g.len() >= 2);
                 assert_eq!(
                     safe(support(&PAIRS), [first, second], third),
-                    literal,
+                    literal_words(totals, cuts.into_iter(), 2),
                     "{cuts:?}"
                 );
             }

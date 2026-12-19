@@ -341,12 +341,9 @@ fn sums(set: u8) -> impl DoubleEndedIterator<Item = u8> {
     (0..u8::BITS as u8).filter(move |&sum| present(set, sum))
 }
 
-// Referee: compare actual two-answer words for each sum in the acknowledged
-// branch, without using a membership predicate or the replay's partitioner.
 fn literal_allows(set: u8, first: bool) -> bool {
-    let branch = || sums(set).filter(|&s| (s >= Z) == first);
-    branch().next().is_some()
-        && branch().all(|s| branch().any(|other| s != other && (s > Z) == (other > Z)))
+    let branch = set & if first { !BELOW } else { BELOW };
+    super::tests::literal_words(branch.into(), std::iter::once(Z + 1), 2)
 }
 
 fn survivors(initial: u8, tape: Tape<'_>) -> u8 {
