@@ -80,6 +80,9 @@ fn issue<const D: usize>(stock: &mut [Owner; D], i: usize, locked: bool) {
     assert_eq!(live_records(stock), before | (1 << i));
 }
 
+#[path = "prefix_posterior.rs"]
+mod posterior;
+
 fn complete<const D: usize>(mut stock: [Owner; D], live: &[Owners], slots: u32) -> Option<u32> {
     let start = live_records(&stock);
     let omit = omitted::<D>(start, live)?;
