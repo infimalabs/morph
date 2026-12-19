@@ -109,6 +109,118 @@ The [four-reader digit experiment](../../research/phase/switching-notch.md#can-f
 adds a coherent preparation and a choice of basis. The subgroup alone
 does not decide which operations can preserve that later measurement.
 
+### Does the source use least memory or leave greatest uncertainty?
+
+**Two copies can separate the predictions, but a hidden coin can erase
+the distinction.** Fix one pure four-qubit preparation. Reading $abcd$
+in the ordinary ($Z$) basis gives each even-parity word with probability
+$1/8$ and nothing else. Also give both rules the same correlation
+$t=\langle X_a X_b\rangle=1/2$, where $X$ flips a bit. Now compare
+two independent emissions. At $a$ measure whether the two local qubits
+are symmetric ($+1$) or antisymmetric ($-1$) under exchange; do the same
+at $b$. Predict the mean **product** of these signs before seeing it:
+
+| Rule at the cut $ab$ versus $cd$ | Predicted mean |
+| --- | ---: |
+| Minimize exact Schmidt rank (coherent memory dimension across this cut) | $1/2$ |
+| Maximize von Neumann entropy of $ab$ | $5/16$ |
+| Neither: one parity block aligned, the other cancelling | $3/8$ |
+
+The printed words have three bits of Shannon entropy in **every** case.
+The whole pure state has zero von Neumann entropy. Neither selects a
+preparation. We are testing rules about a **part** of that state, not
+claiming that nature optimizes either quantity.
+
+**Which states actually fit?** Write the amplitudes as a matrix $M$,
+rows $ab$, columns $cd$. As in the [indicator cut](#what-does-the-cut-rank-see),
+order each side by parity: $(00,11)$ then $(01,10)$. Each matching block
+has four entries of magnitude $1/\sqrt{8}$, now with arbitrary phases.
+Tracing out $cd$ gives $MM^\dagger$ with two blocks
+
+$$
+\rho_j=\frac14\begin{pmatrix}1&\bar z_j\\ z_j&1\end{pmatrix},
+\qquad j=0,1,\qquad \operatorname{Re}(z_0+z_1)=2t.
+$$
+
+Indeed $X_aX_b$ exchanges the two rows in each block. Each $z_j$ is the
+average of the two unit phasors for second-row phase minus first-row
+phase in the same column. Every point $r e^{i\theta}$ of the closed
+unit disk occurs: take those differences to be $\theta\pm\arccos r$.
+Choose the blocks independently. This gives pure sources, not just
+positive matrices passing the observed tests.
+
+The eigenvalues per block are $(1\pm|z_j|)/4$. Their nonzero count
+equals the rank of $M$: an exact factorization through $k$ intermediate
+amplitudes has rank at most $k$, and a singular value decomposition
+attains equality. Both blocks must contribute. **All** minimum-rank
+sources have $|z_0|=|z_1|=1$ subject to the real-sum constraint, and
+conversely. For any $-1\le t\le1$ take both phases $\arccos t$.
+
+For [von Neumann entropy](https://cs.uwaterloo.ca/~watrous/TQI/TQI.5.pdf)
+take the Shannon entropy of these four eigenvalues. It is one bit plus
+the average of $h_2((1+|z_j|)/2)$, with $h_2$ binary entropy. Removing
+any imaginary part strictly improves this score; on the real diameter
+$h_2((1+x)/2)$ is strictly concave and even. Thus **all** maximizers
+have $z_0=z_1=t$, and every phase assignment giving these values wins.
+This fixes the reduced state, not the whole source.
+
+**Check the withheld reading.** The two local exchanges together swap
+$ab$. The [two-copy purity method](https://arxiv.org/abs/1205.1521)
+uses $\operatorname{tr}[S(A\otimes B)]=\operatorname{tr}(AB)$ for
+exchange $S$ (expand in a product basis). With $A=B=\rho_{ab}$ the mean is
+
+$$
+P=\frac14+\frac{|z_0|^2+|z_1|^2}{8}
+\quad\in\quad\left[\frac{1+t^2}{4},\frac12\right].
+$$
+
+Every intermediate value occurs: take $z_0=z_1=t+iy$ from the real
+axis to the circle. The lower bound follows by averaging squares, the
+upper from the unit disks. Equality picks exactly the entropy and rank
+winners respectively. They tie only at $t=\pm1$. At $t=1/2$ the
+interior example $(1,0)$ rules out both. Each single qubit is maximally
+mixed (flipping just one bit leaves the support), so each swap alone
+has mean $1/2$. The joint probabilities in order $++,+-,-+,--$ are
+$(2+P,1-P,1-P,P)/4$.
+
+**What does it cost to decide?** For exact $t$, absolute error strictly
+below half the gap, $(1-t^2)/8$ ($3/32$ here), separates the two
+predictions if one holds. Otherwise compare the uncertainty interval
+with each prediction; it can miss both. Allow for uncertainty in $t$
+as well if estimated. One setting needs two synchronized copies and
+joint operations across them. No such coupling is necessary if the
+source repeats: on fresh single copies add three calibrated product
+settings. With $Y|0\rangle=i|1\rangle$, writing $z_j=x_j+i y_j$,
+
+$$
+(\langle YY\rangle,\langle YX\rangle,\langle XY\rangle)
+=\tfrac12(x_1-x_0,y_0+y_1,y_0-y_1)
+$$
+
+on $ab$. Together with $t$ these recover both complex numbers. The
+vector length is zero for maximum entropy and $\sqrt{1-t^2}$ for
+minimum rank; a Euclidean error below half that distance suffices.
+Neither comparison prices one setting as one exact observation.
+
+**Change only how long a choice lasts.** Multiply every amplitude of
+the unsigned source by $e^{i s a\pi/3}$ with a fair sign $s$. Each
+choice minimizes rank, with both $z_j=e^{i s\pi/3}$. Whether the sign
+is drawn per emission or once per pair, the full one-copy averages
+agree. On $ab$ they match the entropy winner exactly. Redrawing
+independently therefore mimics even its entire paired swap table:
+the two-copy reduction is the product of the averages. Sharing a sign
+within each pair gives $1/2$ instead. More generally equal signs give
+$1/2$ and opposite signs $1/8$ by the overlap identity, so the mimic
+needs agreement probability $1/2$. No meter on $ab$ alone can separate
+the independent lottery from that fixed entropy winner, even across
+copies. This does not say their four-site states agree.
+
+Replay the model, not a device measurement:
+`cargo test --locked --offline --test research_witnesses swap_mean`.
+The test projects the paired amplitudes onto all four sign outcomes,
+including both ties and the hidden-sign controls, without using purity
+to compute the probabilities.
+
 ### What must survive between two undos?
 
 **Keep one running sum modulo three, not eleven copies of it.** Take
