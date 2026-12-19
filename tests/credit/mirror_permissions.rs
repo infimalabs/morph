@@ -36,27 +36,32 @@ impl Dispatch {
             .collect()
     }
 
-    // Literal offer replay, without the two-step word or deadline test.
+    // Literal offer replay, without the shifted word or deadline test.
+    fn replay(self, turns: usize, forced: Tape) -> Result<bool, usize> {
+        let (mut live, mut comparator) = (self.live(), self.comparator);
+        for t in 0..turns {
+            let (expected, next) = self.step(comparator, self.share);
+            let share = if enabled(forced, t) {
+                expected * self.grid
+            } else {
+                self.share
+            };
+            let (winner, next_live) = self.step(live, share);
+            if winner != expected {
+                return Err(t);
+            }
+            (live, comparator) = (next_live, next);
+        }
+        Ok(live == comparator)
+    }
+
     fn offers(self, turns: usize, rights: Tape, rejoin: bool) -> impl Iterator<Item = Tape> {
         (0..1 << turns).filter(move |&forced: &Tape| {
-            if forced & !rights != 0 || forced.count_ones() as usize > self.advance {
-                return false;
-            }
-            let (mut live, mut comparator) = (self.live(), self.comparator);
-            for t in 0..turns {
-                let (expected, next) = self.step(comparator, self.share);
-                let share = if enabled(forced, t) {
-                    expected * self.grid
-                } else {
-                    self.share
-                };
-                let (winner, next_live) = self.step(live, share);
-                if winner != expected {
-                    return false;
-                }
-                (live, comparator) = (next_live, next);
-            }
-            !rejoin || live == comparator
+            forced & !rights == 0
+                && forced.count_ones() as usize <= self.advance
+                && self
+                    .replay(turns, forced)
+                    .is_ok_and(|joined| !rejoin || joined)
         })
     }
 }
@@ -210,49 +215,54 @@ fn preview_checks_both_mismatch_deadlines_and_when_notice_is_wasteful() {
 }
 
 #[test]
-fn larger_advance_permission_lower_bound_grows_with_the_advance() {
-    for advance in 2..=6 {
+fn credit_preview_can_require_almost_twice_the_advance() {
+    for advance in 3..=5 {
         for grid in [16, 32, 64] {
             let k = advance as i128;
             let share = (grid - 1) / k;
             let r = grid - k * share;
-            if share <= r {
+            if share <= 2 * r {
                 continue;
             }
             let dispatch = Dispatch {
                 grid,
                 share,
-                comparator: 2 * r,
+                comparator: 3 * r,
                 advance,
             };
-            let turns = 2 * advance;
+            let turns = 3 * advance - 1;
             let word = dispatch.word(turns);
-            for block in word[..turns].chunks_exact(advance) {
+            for block in word[..turns + 1].chunks_exact(advance) {
                 assert!(block[..advance - 1].iter().all(|&w| w == 0));
                 assert_eq!(block[advance - 1], 1);
             }
+            assert_eq!(dispatch.live(), 2 * r);
             assert!(
                 (1..=k).all(|steps| dispatch.step(dispatch.comparator, steps * share).1
                     != dispatch.comparator)
             );
             let interval = |from, to| (from..to).fold(0, |out, t| out | (1 as Tape) << t);
-            let early = 1 | interval(advance - 1, turns - 2);
-            let last = interval(advance, turns);
-            let late = 1 | last;
+            let early = 1 | (1 << (advance - 1)) | interval(advance + 1, 2 * advance - 1);
+            let last = interval(2 * advance - 1, turns);
+            let missing = 2 * advance - 2;
+            let premature = early ^ (1 << missing);
+            let late = premature | last;
+            assert_eq!((early ^ late).trailing_zeros() as usize, missing);
             assert!(dispatch.offers(turns, early, true).eq([early]));
-            assert!(dispatch.offers(turns, late, true).eq([last]));
+            let mut has_last = false;
+            for path in dispatch.offers(turns, late, true) {
+                assert!(!enabled(path, 0));
+                has_last |= path == last;
+            }
+            assert!(has_last);
+            assert_eq!(dispatch.replay(turns, premature), Err(missing));
             let tapes = [early, late];
-            assert!(!common(dispatch, turns, tapes, |_| advance - 2, true));
-            assert!(common(dispatch, turns, tapes, |_| advance - 1, true));
-            assert!(dispatch.offers(turns - 1, 0, false).eq([0]));
-            assert!(
-                Dispatch {
-                    advance: 0,
-                    ..dispatch
-                }
-                .offers(turns, 0, true)
-                .eq([0])
-            );
+            assert!(!common(dispatch, turns, tapes, |_| missing - 1, true));
+            assert!(common(dispatch, turns, tapes, |_| missing, true));
+
+            // Even this whole horizon costs no repair for service alone.
+            assert_eq!(dispatch.replay(turns, 0), Ok(false));
+            assert_eq!(dispatch.replay(turns + 1, 0), Err(turns));
         }
     }
 }

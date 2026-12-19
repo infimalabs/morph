@@ -139,43 +139,51 @@ on the native 64-bit grid:
 
 ### How far can a larger credit advance push the preview requirement?
 
-For every advance \(k\ge2\), some two permission schedules are
-individually feasible but admit no common policy with preview of
-only the next \(k-2\) turns. Preview of the next \(k-1\) works on
-this pair; this is a lower bound, not a universal sufficient window.
+For any credit advance \(k\ge3\), two individually feasible
+permission schedules can require seeing \(2k-2\) future turns before
+the first offer. This is a lower bound: the preview suffices on this
+pair, not necessarily on every pair. For two freezes, the [one-turn
+rule](#when-does-a-dispatcher-need-the-next-permission-before-sending)
+still suffices.
 
 Choose a power-of-two grid \(D\) large enough that
-\(P=\lfloor(D-1)/k\rfloor>r=D-kP>0\). The ordinary share is
-\(P/D\). Since \(0<\gcd(D,P)=\gcd(r,P)\le r<P\), the rotation
-period exceeds \(k\); starting \(k\) ordinary steps ahead takes
-exactly \(k\) freezes to rejoin with at most \(k\) overrides.
-Start the comparator at credit \(2r\) and the live dispatcher at
-credit \(r\). The comparator produces two blocks \(B^{k-1}A\):
-\((k-1)P+2r<D\) and \(kP+2r=D+r\), then
-\((k-1)P+r<D\) and \(kP+r=D\). The next \(k\) winners are all B,
-because the credit is zero and \(kP<D\).
+\(P=\lfloor(D-1)/k\rfloor>2r>0\), where \(r=D-kP\).
+The period \(D/\gcd(D,P)\) exceeds \(k\), since
+\(\gcd(D,P)=\gcd(r,P)\le r<P\). Start the comparator at \(3r\);
+\(k\) ordinary steps leave the live credit at \(2r\). Each block
+of \(k\) ordinary offers, starting at \(3r\), \(2r\), or \(r\),
+sends \(B^{k-1}A\): the credit stays below \(D\) until the final
+offer and that offer subtracts \(r\) from the opening credit.
+After the third block the credit is zero and the next \(k\) sends are B.
 
-Set the horizon to \(2k\). On the early permission tape
-\(\{1\}\cup[k,2k-2]\), all \(k\) permissions are needed. Freeze
-at one, then send ordinarily until \(k\): the live winner at
-turn \(t\) is now \(w_{t+k-1}\), so all intervening sends are B.
-Freeze at every turn from \(k\) to \(2k-2\); the last two sends
-are ordinary and the credits agree. On the late tape
-\(\{1\}\cup[k+1,2k]\), send ordinarily through the first block
-and freeze through the second. If the dispatcher instead freezes
-at one, its ordinary winner at \(k\) is \(w_{2k-1}=B\), but A
-is due and the late tape gives no permission at \(k\).
+Use horizon \(3k-1\). The early tape gives permission on
+\(\{1,k\}\cup[k+2,2k-1]\). Exactly \(k\) freezes are needed:
+after \(f\) freezes the live dispatcher is still \(k-f\) steps
+ahead, and no nonzero lag at most \(k\) can give equal credit.
+The early tape has only \(k\) permissions, so the first must be used.
 
-The two tapes agree through turn \(k-1\), so no policy can choose
-the required first offer from that observation, even with private
-coins and a guarantee on every run. Permission at \(k\) tells
-which of the two feasible schedules to follow. At \(k=3,D=16\)
-the share numerator is 5 and the word is `BBABBA`: preview of
-one turn loses and preview of two distinguishes the tapes. With
-zero advance the ordinary offer already rejoins. Without rejoin,
-stopping this fixture before its last turn lets ordinary offers
-match at zero preview cost. The [literal offer replay](../../../tests/credit/mirror_permissions.rs)
-checks the same comparison from \(k=2\) on:
+- After freezing at turn 1, ordinary sends match on turns 2 through
+  \(k-1\); at \(k\) the shifted word offers B and the comparator
+  offers A, so freeze again.
+- Turn \(k+1\) matches: live sees \(w_{2k-1}=B\). From \(k+2\)
+  through \(2k-1\), the comparator wants B but live sees \(w_{2k}=A\).
+  Every freeze holds that same live winner. The last freeze removes
+  the lag, and the remaining ordinary sends match.
+- On the late tape, remove permission at \(2k-1\) and add it at
+  every turn from \(2k\) through \(3k-1\). Freezing at 1 still
+  forces the same sequence, but now fails at the missing turn.
+  Instead send ordinarily until \(2k-1\): the two words agree
+  there because both lie in the three repeated blocks. Freeze on
+  each of the final \(k\) turns to restore exact credit.
+
+The tapes agree through turn \(2k-2\); learning the permission at
+\(2k-1\) distinguishes them. At \(k=3,D=16,P=5\), compare
+\(\{1,3,5\}\) and \(\{1,3,6,7,8\}\). Three future bits miss
+the deciding permission; four see it. With no rejoin requirement,
+ordinary offers alone match the whole \(3k-1\) horizon at zero preview
+cost; yet one more ordinary offer sends a different head.
+The [literal offer replay](../../../tests/credit/mirror_permissions.rs)
+checks both rights tapes, the missed turn, and that service-only control:
 `cargo test --locked --offline --test credit_handbook credit_mirror::permissions`.
 
 ## Predicting payments from partial information
