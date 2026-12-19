@@ -309,6 +309,7 @@ fn preview_slots_native_residual_families() {
         _ => assert_eq!(observed, expected),
     };
     assert!(!serve_rows::<2>(0, &[0]));
+    check(native::<2>(0, 0, 0, false), None);
     check(native::<4>(2, 0, 0, false), Some((1, 2)));
     check(native::<4>(2, 1, 1, true), Some((1, 1)));
     check(native::<4>(2, 1, 1, false), Some((2, 3)));
