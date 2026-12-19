@@ -1,4 +1,4 @@
-//! Small ordered failure certificates; the unpruned oracle lives in the parent.
+//! Small ordered failure certificates checked against the full probe menu.
 
 use super::{Row, Site, catalogue, issue, optimum};
 use crate::ordered_trip::Trip;
