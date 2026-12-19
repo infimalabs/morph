@@ -7,15 +7,15 @@ mod block;
 mod three_waves;
 
 type Triple = Order<3>;
-const MENU: u16 = (1 << 9) - 1;
-const XY: u16 = (1 << 5) - 1;
+const MENU: u32 = (1 << 9) - 1;
+const XY: u32 = (1 << 5) - 1;
 const BLOCK: Triple = [XY, XY, MENU ^ XY];
 const DISPUTE: Triple = [1 << 3, 1 << 4, 0];
 const FAULTS: u32 = 4;
 const SEQUENTIAL: u32 = 3 * (FAULTS + 1) + FAULTS;
 const EVEN: [usize; 4] = [0, 3, 5, 6];
 
-fn conflicts(first: Triple, prefix: Triple) -> [u16; 8] {
+fn conflicts(first: Triple, prefix: Triple) -> [u32; 8] {
     std::array::from_fn(|i| forced_bad(first, prefix, i as u8))
 }
 
@@ -23,20 +23,21 @@ fn joined(left: Triple, right: Triple) -> Triple {
     std::array::from_fn(|i| left[i] | right[i])
 }
 
-// Enumerate every legal per-axis order. Ignoring the four antipodal
-// pairs relaxes the lower bound; check them separately for sufficiency.
-fn single_flips(first: Triple, bad: [u16; 8]) -> Triple {
-    let spare = excluding(MENU, first);
+// Edge obligations give a lower bound. Check the actual placement against
+// all opposite products, including antipodes, before using it as a policy.
+fn single_flips(first: Triple, bad: [u32; 8], t: u32) -> Triple {
+    let spare = excluding(source_mask(2 * t + 1), first);
     std::array::from_fn(|axis| {
-        let rules = EVEN.map(|i| demand(bad[i], bad[i ^ (1 << axis)], FAULTS));
+        let rules = EVEN.map(|i| demand(bad[i], bad[i ^ (1 << axis)], t));
         buy_axis(spare[axis], rules).unwrap()
     })
 }
 
-fn separates_opposites(bad: [u16; 8], [x, y, z]: Triple) -> bool {
+fn separates_all(bad: [u32; 8], [x, y, z]: Triple, t: u32) -> bool {
     EVEN.into_iter().all(|i| {
-        let (fresh, need) = demand(bad[i], bad[i ^ 7], FAULTS);
-        ((x | y | z) & fresh).count_ones() >= need
+        [(1, x), (2, y), (4, z), (7, x | y | z)]
+            .into_iter()
+            .all(|(diff, sites)| covers(demand(bad[i], bad[i ^ diff], t), sites, 0))
     })
 }
 
@@ -46,7 +47,7 @@ fn optimum(t: u32) -> u32 {
 
 // Sorted counts x >= y >= z. Every witness is a legal corruption of 000.
 fn witness(first @ [_, y, z]: Triple, t: u32, bound: u32) -> Triple {
-    let n = first.map(u16::count_ones);
+    let n = first.map(u32::count_ones);
     let full = 2 * t + 1;
     if n[1] <= t || n[2] == full {
         return [0; 3];
@@ -102,7 +103,7 @@ fn openings(mut first: Triple, source: u32, start: u8, t: u32) -> usize {
                     "{first:?} {reply:?} {losses}"
                 );
                 if t == FAULTS && losses == 0 {
-                    assert!(count(first) + count(single_flips(first, bad)) > SEQUENTIAL);
+                    assert!(count(first) + count(single_flips(first, bad, t)) > SEQUENTIAL);
                 }
             }
         }
@@ -134,13 +135,13 @@ fn phase_purchase_twenty_covers_the_block() {
         if bad.iter().all(|b| b.count_ones() > FAULTS) {
             continue;
         }
-        let second = single_flips(BLOCK, bad);
-        assert!(separates_opposites(bad, second));
+        let second = single_flips(BLOCK, bad, FAULTS);
+        assert!(separates_all(bad, second, FAULTS));
         worst = worst.max(count(BLOCK) + count(second));
     }
     assert_eq!(worst, 20);
     for (prefix, extra) in [([0; 3], 5), (DISPUTE, 6)] {
-        let second = single_flips(BLOCK, conflicts(BLOCK, prefix));
+        let second = single_flips(BLOCK, conflicts(BLOCK, prefix), FAULTS);
         assert_eq!(count(second), extra);
         assert!(literal_suffices(FAULTS, BLOCK, prefix, second));
         for i in 0..3 {
@@ -160,10 +161,10 @@ fn phase_purchase_two_axes_at_one_supplier_do_not_separate_antipodes() {
     let first = [source_mask(7); 3];
     let prefix = [source_mask(3); 3];
     let bad = conflicts(first, prefix);
-    assert_eq!(single_flips(first, bad), [0; 3]);
+    assert_eq!(single_flips(first, bad, FAULTS), [0; 3]);
     for (y, wins) in [(7, false), (8, true)] {
         let last = [1 << 7, 1 << y, 0];
-        assert_eq!(separates_opposites(bad, last), wins);
+        assert_eq!(separates_all(bad, last, FAULTS), wins);
         assert_eq!(literal_suffices(FAULTS, first, prefix, last), wins);
     }
 }
@@ -175,7 +176,7 @@ fn phase_purchase_three_sign_stamps_must_arrive_before_actuation() {
         record(&mut run, BLOCK, prefix, ISSUE);
         let received = opening_reply(&run);
         assert_eq!(run.product(3, ISSUE + 1, FAULTS), None);
-        let second = single_flips(BLOCK, conflicts(BLOCK, received));
+        let second = single_flips(BLOCK, conflicts(BLOCK, received), FAULTS);
         // Truth 000. On dispute two first suppliers and two fresh y
         // suppliers lie; until the last y, truth 010 also fits.
         let mut tape = [0; 3];

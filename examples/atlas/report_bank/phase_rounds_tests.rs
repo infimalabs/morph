@@ -4,14 +4,14 @@ use super::*;
 #[path = "phase_three_tests.rs"]
 mod three;
 
-type Order<const D: usize> = [u16; D];
+type Order<const D: usize> = [u32; D];
 type Wave = Order<2>;
 
-fn subsets(mask: u16) -> impl Iterator<Item = u16> {
+fn subsets(mask: u32) -> impl Iterator<Item = u32> {
     std::iter::successors(Some(mask), move |&s| (s != 0).then(|| (s - 1) & mask))
 }
 
-fn source_mask(n: u32) -> u16 {
+fn source_mask(n: u32) -> u32 {
     (1 << n) - 1
 }
 
@@ -30,10 +30,10 @@ fn opening_orders(n: u32) -> impl Iterator<Item = Wave> {
 }
 
 fn count<const D: usize>(wave: Order<D>) -> u32 {
-    wave.into_iter().map(u16::count_ones).sum()
+    wave.into_iter().map(u32::count_ones).sum()
 }
 
-fn excluding<const D: usize>(menu: u16, first: Order<D>) -> Order<D> {
+fn excluding<const D: usize>(menu: u32, first: Order<D>) -> Order<D> {
     first.map(|row| menu & !row)
 }
 
@@ -57,12 +57,14 @@ fn observed<const D: usize>(truth: u8, wave: Order<D>) -> Order<D> {
     })
 }
 
-fn forced_bad<const D: usize>(wave: Order<D>, answers: Order<D>, truth: u8) -> u16 {
+fn forced_bad<const D: usize>(wave: Order<D>, answers: Order<D>, truth: u8) -> u32 {
     let predicts = observed(truth, wave);
     (0..D).fold(0, |bad, i| bad | (answers[i] ^ predicts[i]))
 }
 
-fn demand(a: u16, b: u16, faults: u32) -> (u16, u32) {
+// A supplier outside both blame sets can spend one residual fault, even
+// if it sells multiple differing signs. Dead pairs impose no obligation.
+fn demand(a: u32, b: u32, faults: u32) -> (u32, u32) {
     let (left, right) = (a.count_ones(), b.count_ones());
     if left > faults || right > faults {
         (0, 0)
@@ -71,9 +73,13 @@ fn demand(a: u16, b: u16, faults: u32) -> (u16, u32) {
     }
 }
 
+fn covers((fresh, need): (u32, u32), sources: u32, erasures: u32) -> bool {
+    need == 0 || (sources & fresh).count_ones() >= need + erasures
+}
+
 // For each axis, the two pairs of opposite parities that differ in that bit.
 // The mask contains fresh separating sources, and the count is their minimum.
-fn demands(first: Wave, answers: Wave, faults: u32) -> Option<[[(u16, u32); 2]; 2]> {
+fn demands(first: Wave, answers: Wave, faults: u32) -> Option<[[(u32, u32); 2]; 2]> {
     let bad = [0, 1, 2, 3].map(|v| forced_bad(first, answers, v));
     if bad.iter().all(|b| b.count_ones() > faults) {
         return None;
@@ -82,22 +88,26 @@ fn demands(first: Wave, answers: Wave, faults: u32) -> Option<[[(u16, u32); 2]; 
     Some([[pair(0, 1), pair(2, 3)], [pair(0, 2), pair(1, 3)]])
 }
 
-fn buy_axis<const N: usize>(available: u16, rules: [(u16, u32); N]) -> Option<u16> {
+fn buy_axis<const N: usize>(available: u32, rules: [(u32, u32); N]) -> Option<u32> {
+    let mut live = rules.into_iter().filter(|&(_, need)| need != 0);
+    let Some((fresh, need)) = live.next() else {
+        return Some(0);
+    };
+    if live.next().is_none() {
+        let sites = fresh & available;
+        return (sites.count_ones() >= need).then(|| keep(sites, need));
+    }
     subsets(available)
-        .filter(|&order| {
-            rules
-                .iter()
-                .all(|&(fresh, need)| (order & fresh).count_ones() >= need)
-        })
+        .filter(|&order| rules.iter().all(|&rule| covers(rule, order, 0)))
         .min_by_key(|order| order.count_ones())
 }
 
-fn second_order(menu: u16, first: Wave, rules: [[(u16, u32); 2]; 2]) -> Option<Wave> {
+fn second_order(menu: u32, first: Wave, rules: [[(u32, u32); 2]; 2]) -> Option<Wave> {
     let spare = excluding(menu, first);
     Some([buy_axis(spare[0], rules[0])?, buy_axis(spare[1], rules[1])?])
 }
 
-fn meets_bound(menu: u16, faults: u32, first: Wave, bound: u32) -> bool {
+fn meets_bound(menu: u32, faults: u32, first: Wave, bound: u32) -> bool {
     count(first) <= bound
         && replies(first).all(|answers| {
             demands(first, answers, faults).is_none_or(|rules| {
@@ -112,7 +122,7 @@ fn staggered_opening(faults: u32) -> Wave {
     [x, source_mask(2 * faults + 1) & !x]
 }
 
-fn majority_sources(bought: u16, ones: u16) -> u16 {
+fn majority_sources(bought: u32, ones: u32) -> u32 {
     let zeros = bought & !ones;
     if ones.count_ones() > zeros.count_ones() {
         ones
@@ -121,7 +131,7 @@ fn majority_sources(bought: u16, ones: u16) -> u16 {
     }
 }
 
-fn keep(mut sources: u16, count: u32) -> u16 {
+fn keep(mut sources: u32, count: u32) -> u32 {
     while sources.count_ones() > count {
         sources &= sources - 1;
     }
@@ -210,6 +220,41 @@ fn phase_purchase_exact_disputed_followups_match_literal_fault_assignments() {
 }
 
 #[test]
+fn phase_purchase_bind_before_one_erasure_costs_an_extra_supplier() {
+    // y = 011 forces A bad for both x values. Exhaust every physical x
+    // order and every possible missing supplier, not just the cheapest.
+    let first = [0, 0b111];
+    let prefix = [0, 0b110];
+    let rules = demands(first, prefix, 1).unwrap()[0];
+    let wins = |order: u32, lost: u32| literal_suffices(1, first, prefix, [order & !lost, 0]);
+    for order in subsets(first[1]) {
+        for k in 0..=1 {
+            let literal = subsets(first[1])
+                .filter(|lost| lost.count_ones() <= k)
+                .all(|lost| wins(order, lost));
+            assert_eq!(rules.iter().all(|&r| covers(r, order, k)), literal);
+            assert_eq!(literal, (order & 0b110).count_ones() > k);
+        }
+    }
+    for lost in [0b010, 0b100] {
+        for blind in [false, true] {
+            let order = if blind { 0b110 } else { 0b110 ^ lost };
+            let mut run = Run::default();
+            record(&mut run, first, prefix, ISSUE);
+            record(&mut run, [order, 0], [0; 2], ISSUE + 1);
+            for receipt in &mut run.log {
+                if receipt.ordered == ISSUE + 1 && lost & (1 << receipt.frame[3]) != 0 {
+                    receipt.release = None;
+                }
+            }
+            run.issue_at(2, CLOSE, 1);
+            assert_eq!(run.issued, Some((CLOSE, 1)));
+            assert_eq!(run.bill(), if blind { (5, 35, 45) } else { (4, 28, 36) });
+        }
+    }
+}
+
+#[test]
 fn phase_purchase_staggered_policy_survives_every_fixed_fault_assignment() {
     for faults in 0..=3 {
         let first = staggered_opening(faults);
@@ -224,6 +269,8 @@ fn phase_purchase_staggered_policy_survives_every_fixed_fault_assignment() {
     }
 }
 
+// Stamped replays use the original 16 source slots per sign. The wider
+// masks above also cover the unstamped, larger-budget sweeps.
 fn record<const D: usize>(run: &mut Run, wave: Order<D>, tape: Order<D>, turn: u8) {
     for (axis, mask) in wave.into_iter().enumerate() {
         for source in 0..u16::BITS {
@@ -245,7 +292,7 @@ fn opening_reply<const D: usize>(run: &Run) -> Order<D> {
 fn reply_by<const D: usize>(run: &Run, by: u8) -> Order<D> {
     let mut received = [0; D];
     for &[_, _, _, source, axis, _, sign] in run.delivered(by) {
-        received[usize::from(axis)] |= u16::from(sign) << source;
+        received[usize::from(axis)] |= u32::from(sign) << source;
     }
     received
 }
