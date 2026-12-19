@@ -105,7 +105,7 @@ Replay the tariff bounds and indicator-matrix ranks independently:
 `cargo test --locked --offline --test research_witnesses reader_placement_minimizes_weighted_pair_capacity`
 and `cargo test --locked --offline --test research_witnesses relay_cut_rank_matches_subgroup_projections`.
 
-The [four-reader digit experiment](../../research/phase/switching-notch.md#can-four-readers-discard-a-digit-before-choosing-a-basis)
+The [four-reader digit experiment](../../research/phase/after-discard.md#can-four-readers-discard-a-digit-before-choosing-a-basis)
 adds a coherent preparation and a choice of basis. The subgroup alone
 does not decide which operations can preserve that later measurement.
 
@@ -224,61 +224,67 @@ to compute the probabilities.
 ### Can one paired measurement decide the entropy inequality?
 
 **Yes, for a fixed pure source with equal probabilities on the eight
-even words.** Measure exchange on the two copies at each of \(a,b,c,d\).
-Keep only the three means \(P_{ab},P_{ac},P_{ad}\) of the products of
-local signs with \(a\). They decide whether the three pair entropies sum
+even words.** Measure exchange on the two copies at each of $a,b,c,d$.
+Keep only the three means $P_{ab},P_{ac},P_{ad}$ of the products of
+local signs with $a$. They decide whether the three pair entropies sum
 to at least four bits, even when they do not determine the individual
 spectra. The [tripartite information](https://arxiv.org/abs/1512.03751)
-of \(a,b,c\) is four minus this sum: each singleton is maximally mixed,
+of $a,b,c$ is four minus this sum: each singleton is maximally mixed,
 and purity equates the entropies of complementary cuts.
 
 **Why the cuts are linked.** Pair each even word with its bitwise
 complement. The phases of the four amplitude products, in representative
-order \(0000,0011,0101,0110\), can be written
-\[
+order $0000,0011,0101,0110$, can be written
+
+$$
 A+B+C,\quad A-B-C,\quad -A+B-C,\quad -A-B+C
-\]
+$$
+
 after subtracting a common phase. Conversely, put these phases on the
-representatives and zero on their complements to realize any \(A,B,C\).
-For cut \(ab\), each parity block of the coefficient matrix has two
+representatives and zero on their complements to realize any $A,B,C$.
+For cut $ab$, each parity block of the coefficient matrix has two
 rows and two columns. The relative phases of its two row-interference
 terms differ by the phase difference of the two complementary products
-in that block. Those differences are \(2(B+C)\) and \(2(B-C)\).
+in that block. Those differences are $2(B+C)$ and $2(B-C)$.
 Thus the two squared coherence magnitudes in the reduced blocks are
-\(\cos^2(B+C),\cos^2(B-C)\); the other cuts use \(A,C\) and \(A,B\).
-For squared magnitude \(q\) a block contributes the eigenvalues
-\((1\pm\sqrt q)/4\).
+$\cos^2(B+C),\cos^2(B-C)$; the other cuts use $A,C$ and $A,B$.
+For squared magnitude $q$ a block contributes the eigenvalues
+$(1\pm\sqrt q)/4$.
 
 By the [two-copy exchange identity](#does-the-source-use-least-memory-or-leave-greatest-uncertainty),
 the product mean is the purity of the corresponding pair. For each cut
-with squared magnitudes \(q_+,q_-\) it is \(1/4+(q_++q_-)/8\).
-Writing \(x=\cos(2A),\ y=\cos(2B),\ z=\cos(2C)\) gives the full joint
+with squared magnitudes $q_+,q_-$ it is $1/4+(q_++q_-)/8$.
+Writing $x=\cos(2A),\ y=\cos(2B),\ z=\cos(2C)$ gives the full joint
 constraint:
-\[
+
+$$
 (8P_{ab}-3,\ 8P_{ac}-3,\ 8P_{ad}-3)=(yz,xz,xy).
-\]
-Every point of the cube \([-1,1]^3\) for \((x,y,z)\) is realizable by the
+$$
+
+Every point of the cube $[-1,1]^3$ for $(x,y,z)$ is realizable by the
 phase construction above. This does not make the three **products**
 independent.
 
-**Exact decision.** For nonzero products \((p,q,r)=(yz,xz,xy)\), take
-\(x=\sqrt{qr/p},\ y=r/x,\ z=q/x\). A feasible triple has positive
+**Exact decision.** For nonzero products $(p,q,r)=(yz,xz,xy)$, take
+$x=\sqrt{qr/p},\ y=r/x,\ z=q/x$. A feasible triple has positive
 radicand and all three coordinates in the cube; the other choice changes
-all signs. For the two cosines \(u,v\) of a cut the unordered pair of
+all signs. For the two cosines $u,v$ of a cut the unordered pair of
 squared magnitudes is
-\[
+
+$$
 Q_\pm(u,v)=\frac{1+uv\pm\sqrt{(1-u^2)(1-v^2)}}2.
-\]
+$$
+
 The simultaneous sign change leaves these unchanged. Write
-\(g(Q)=h_2((1+\sqrt Q)/2)\), where \(h_2\) is binary entropy with the
-continuous endpoint values. Sum \(g(Q_+)+g(Q_-)\) over the three cuts:
+$g(Q)=h_2((1+\sqrt Q)/2)$, where $h_2$ is binary entropy with the
+continuous endpoint values. Sum $g(Q_+)+g(Q_-)$ over the three cuts:
 the entropy inequality holds exactly when this sum is at least two.
 
-If any product is zero, at least one cosine is zero, say \(x=0\).
-For either cut involving \(x\), the two squared magnitudes are \(Q\) and
-\(1-Q\). Strict concavity of \(g\) and its values \(g(0)=1,\ g(1)=0\)
-give \(g(Q)+g(1-Q)\ge1\), with equality only at the endpoints.
-Indeed \(g(Q)=1-\sum_{n\ge1}Q^n/[2n(2n-1)\ln2]\), by expanding the
+If any product is zero, at least one cosine is zero, say $x=0$.
+For either cut involving $x$, the two squared magnitudes are $Q$ and
+$1-Q$. Strict concavity of $g$ and its values $g(0)=1,\ g(1)=0$
+give $g(Q)+g(1-Q)\ge1$, with equality only at the endpoints.
+Indeed $g(Q)=1-\sum_{n\ge1}Q^n/[2n(2n-1)\ln2]$, by expanding the
 binary entropy. If both cuts attain equality, the other cosines
 must also vanish, where the third cut contributes one. Otherwise at
 least one of the two is already strictly above one. **Every feasible
@@ -291,31 +297,31 @@ case and when the lone nonzero product has magnitude one. With a lone
 product of smaller magnitude, vary either participating cosine from unit
 magnitude to the square root of the product magnitude and choose the
 other to keep the product fixed. This changes both magnitudes and
-the square-root term in \(Q_\pm\); none of the three spectra is determined.
+the square-root term in $Q_\pm$; none of the three spectra is determined.
 When all products vanish, at most one cosine can be nonzero. Varying
 that cosine can change any specified pair spectrum. For instance, take
-\(A=B=\pi/4\) and \(C=0\) or \(\pi/4\). Both read \(P=3/8\) on every pair.
-For \(ab\) the first has two equal nonzero coherence magnitudes
-\(1/\sqrt2\), the second has magnitudes \(0,1\). A single purity does not
+$A=B=\pi/4$ and $C=0$ or $\pi/4$. Both read $P=3/8$ on every pair.
+For $ab$ the first has two equal nonzero coherence magnitudes
+$1/\sqrt2$, the second has magnitudes $0,1$. A single purity does not
 give even a single pair entropy here.
 
 ### Price the decision, not three exact numbers
 
-Use one simultaneous setting with \(N\) independent pairs of emissions:
-\(2N\) preparations and four local two-copy exchanges per pair, with
+Use one simultaneous setting with $N$ independent pairs of emissions:
+$2N$ preparations and four local two-copy exchanges per pair, with
 no gates between sites. Predeclare the budget and calibration allowance.
-For each product, put each missing sign product at \(-1\) in a lower
-stream and \(+1\) in an upper stream, keeping the total attempt count
-in both. Subtract and add \(\sqrt{2\ln(6/\delta)/N}\) to the respective
+For each product, put each missing sign product at $-1$ in a lower
+stream and $+1$ in an upper stream, keeping the total attempt count
+in both. Subtract and add $\sqrt{2\ln(6/\delta)/N}$ to the respective
 sample means and widen for bounded calibration bias. The six one-sided
 Hoeffding bounds cover all three ideal means together with confidence
-at least \(1-\delta\); products on the same shot need not be independent.
+at least $1-\delta$; products on the same shot need not be independent.
 This does not rely on losses being representative.
 
-For uncertain means, transform their intervals by \(8P-3\). Subdivide
+For uncertain means, transform their intervals by $8P-3$. Subdivide
 the cosine cube into boxes. Discard a box only if a product interval
-misses its measured interval; on the others enclose \(Q_\pm\) and \(g\)
-with outward-rounded interval evaluation (clipping \(Q\) to \([0,1]\)).
+misses its measured interval; on the others enclose $Q_\pm$ and $g$
+with outward-rounded interval evaluation (clipping $Q$ to $[0,1]$).
 Report satisfaction if all surviving lower bounds on the six-term sum
 are at least two, violation if all upper bounds are below two. No
 surviving box rejects the promised model at that allowance; a budget
@@ -324,10 +330,10 @@ noisy near-zero product or a near-equality result into an exact claim.
 
 **A hidden lottery changes the question.** Start with the unsigned even
 state and, with equal probability, do or do not apply a phase flip at
-site \(a\). Each branch has purity \(1/2\) on all three measured pairs;
+site $a$. Each branch has purity $1/2$ on all three measured pairs;
 the one-copy mixture has all three of these pair states maximally mixed.
-Redrawing for each copy gives exchange means \(1/4\). Sharing the choice
-within each pair gives \(1/2\), the same as the fixed unsigned pure source,
+Redrawing for each copy gives exchange means $1/4$. Sharing the choice
+within each pair gives $1/2$, the same as the fixed unsigned pure source,
 although their one-copy entropies differ. Neither the pure-source
 premise nor independence within pairs is verified by these three means.
 
@@ -335,11 +341,11 @@ Run `cargo test --locked --offline --test research_witnesses parity_entropy`.
 The [replay](../../../tests/research_witnesses/parity_entropy.rs) changes
 the two-copy basis on all four local pairs, and independently forms
 and diagonalizes the reduced matrices from amplitudes. The unsigned
-state gives a sum of 3, and \((A,B,C)=(0,0,\pi/2)\) gives 5. For equality
-use \((0,0,\arccos(2p-1))\) where \(p\in(1/2,1)\) uniquely solves
-\(h_2(p)=1/2\): two pair entropies are \(3/2\), the third is 1.
+state gives a sum of 3, and $(A,B,C)=(0,0,\pi/2)$ gives 5. For equality
+use $(0,0,\arccos(2p-1))$ where $p\in(1/2,1)$ uniquely solves
+$h_2(p)=1/2$: two pair entropies are $3/2$, the third is 1.
 The replay approximates that parameter, checks the ambiguous spectra
-and lottery, and compares within \(2\cdot10^{-13}\), not by an exact
+and lottery, and compares within $2\cdot10^{-13}$, not by an exact
 floating-point sign test. This is a finite model, not a device result.
 
 ### Can exchange decide the same sum for a mixed source?
@@ -348,91 +354,95 @@ floating-point sign test. This is a finite model, not a device result.
 the same meters is.** Keep the uniform diagonal on the eight even
 words, but allow any fixed density matrix on that support. Use
 independent preparations, also within each pair. The question is
-whether \(S_{ab}+S_{ac}+S_{ad}\ge4\); for mixed sources this is not
+whether $S_{ab}+S_{ac}+S_{ad}\ge4$; for mixed sources this is not
 the pure-state tripartite-information or graph test.
 
-**The entire first table can tie.** Pair each word \(x\) with its
-complement and write \([x]\) for the class. Set
-\(\rho_{xy}=G_{[x],[y]}/8\) on the even words. The real Gram matrix
-\(G\) has diagonal 1, entry \(a\) from the `0000` class to the
-other three, and entry \(b\) between those three. Compare
-\((a,b)=(1/\sqrt2,1)\) and \((\sqrt3/2,\sqrt3/2)\). The first uses three
-copies of one unit vector and a fourth at overlap \(1/\sqrt2\); the
-second has \(G=(1-b)I+b\,\mathbf1\mathbf1^\mathsf T\). Thus both states
+**The entire first table can tie.** Pair each word $x$ with its
+complement and write $[x]$ for the class. Set
+$\rho_{xy}=G_{[x],[y]}/8$ on the even words. The real Gram matrix
+$G$ has diagonal 1, entry $a$ from the `0000` class to the
+other three, and entry $b$ between those three. Compare
+$(a,b)=(1/\sqrt2,1)$ and $(\sqrt3/2,\sqrt3/2)$. The first uses three
+copies of one unit vector and a fourth at overlap $1/\sqrt2$; the
+second has $G=(1-b)I+b\,\mathbf1\mathbf1^\mathsf T$. Thus both states
 are positive and trace one: their matrix on the normalized complement
-pairs is \(G/4\), with zero on the orthogonal subspace.
+pairs is $G/4$, with zero on the orthogonal subspace.
 
 By the [exchange identity](https://arxiv.org/abs/1205.1521),
 the mean of a product of signs is the purity on that subset.
-The empty product is 1 and each singleton is \(I/2\). Each pair has
-even and odd blocks with diagonal \(1/4\) and off-diagonal \(a/4,b/4\)
-respectively: each surviving off-diagonal adds two entries of \(\rho\).
-Each triple has two parity blocks, each a reordered \(G/8\), since
+The empty product is 1 and each singleton is $I/2$. Each pair has
+even and odd blocks with diagonal $1/4$ and off-diagonal $a/4,b/4$
+respectively: each surviving off-diagonal adds two entries of $\rho$.
+Each triple has two parity blocks, each a reordered $G/8$, since
 fixing the discarded bit selects exactly one word per class. The full
-purity is \(\operatorname{tr}(G^2)/16\). In both sources
-\(\operatorname{tr}(G^2)=4+6(a^2+b^2)=13\); the means by subset size
-are therefore \(1,1/2,7/16,13/32,13/16\). Expanding the indicator for
-any four-sign word as a product of four factors \((1\pm s_i)/2\)
+purity is $\operatorname{tr}(G^2)/16$. In both sources
+$\operatorname{tr}(G^2)=4+6(a^2+b^2)=13$; the means by subset size
+are therefore $1,1/2,7/16,13/32,13/16$. Expanding the indicator for
+any four-sign word as a product of four factors $(1\pm s_i)/2$
 shows why all sixteen probabilities tie, not just the three pair means.
 
 The entropy sums do not tie. Each cut contributes
-\(1+[h_2((1+a)/2)+h_2((1+b)/2)]/2\). The first sum is in
-\((3.90,3.91)\) bits and the second in \((4.06,4.07)\). These strict
+$1+[h_2((1+a)/2)+h_2((1+b)/2)]/2$. The first sum is in
+$(3.90,3.91)$ bits and the second in $(4.06,4.07)$. These strict
 brackets can also be obtained from
-\(\ln v=2\sum_{j\ge0}z^{2j+1}/(2j+1)\), \(z=(v-1)/(v+1)\):
+$\ln v=2\sum_{j\ge0}z^{2j+1}/(2j+1)$, $z=(v-1)/(v+1)$:
 after 128 terms the absolute remainder is bounded by
-\(2|z|^{257}/(257(1-z^2))\). Use the zero-probability entropy term
+$2|z|^{257}/(257(1-z^2))$. Use the zero-probability entropy term
 by continuity. These are two fixed mixed sources, not a hidden draw
 shared by the copies.
 
 **Change the phase on copy two.** For any supported source, a pair
 has the same parity blocks and diagonal, with possibly complex
-off-diagonals \(u/4,v/4\). Apply \(\operatorname{diag}(1,i)\) at all
+off-diagonals $u/4,v/4$. Apply $\operatorname{diag}(1,i)$ at all
 four sites of copy two, then repeat the local exchanges. On the pair
-the phase is \(\operatorname{diag}(1,i,i,-1)\) in bit order:
+the phase is $\operatorname{diag}(1,i,i,-1)$ in bit order:
 it negates the even coherence and leaves the odd one alone. On the
 discarded sites its effect cancels in the trace. The ordinary and
-rotated pair means \(P,R\) are therefore the purity and the overlap
+rotated pair means $P,R$ are therefore the purity and the overlap
 with the rotated pair state:
-\[
+
+$$
 P=\tfrac14+(|u|^2+|v|^2)/8,\qquad
 R=\tfrac14+(-|u|^2+|v|^2)/8 .
-\]
-In particular \(R=5/16\) on the first source and \(1/4\) on the second.
+$$
+
+In particular $R=5/16$ on the first source and $1/4$ on the second.
 For every source in the promise the squared magnitudes are
-\(4(P-R),\,4(P+R)-2\). The four eigenvalues are
-\((1\pm|u|)/4,\,(1\pm|v|)/4\); the phases need not be recovered.
+$4(P-R),\,4(P+R)-2$. The four eigenvalues are
+$(1\pm|u|)/4,\,(1\pm|v|)/4$; the phases need not be recovered.
 
 **If only single-copy meters are available**, use `XXXX`, `YYYY`,
-`XYYY` and `YXXX` with \(a\) first, and retain the *pair* means with
-site \(a\), not the four-site products. With the usual convention
-\(Y|0\rangle=i|1\rangle\), the pair means give
-\[
+`XYYY` and `YXXX` with $a$ first, and retain the *pair* means with
+site $a$, not the four-site products. With the usual convention
+$Y|0\rangle=i|1\rangle$, the pair means give
+
+$$
 u=\langle XX\rangle-\langle YY\rangle
   -i(\langle XY\rangle+\langle YX\rangle),\qquad
 v=\langle XX\rangle+\langle YY\rangle
   +i(\langle XY\rangle-\langle YX\rangle).
-\]
+$$
+
 This recovers more than the spectra but requires four settings rather
-than two. At \(N\) independent attempts per setting both use \(4N\)
-preparations. Exchange uses \(8N\) local two-copy measurements and
-\(4N\) phase turns on second copies. The other route uses \(16N\)
+than two. At $N$ independent attempts per setting both use $4N$
+preparations. Exchange uses $8N$ local two-copy measurements and
+$4N$ phase turns on second copies. The other route uses $16N$
 single-site Pauli measurements and no two-copy coupling. Compare with
 the same support, source and calibration budget; these counts do not
 rank devices or optimize over other meters.
 
 **With uncertainty, bound the decision.** Use the all-attempt
 missing-sign bounds from the [pure test](#price-the-decision-not-three-exact-numbers).
-For \(m\) scored means use radius \(\sqrt{2\ln(2m/\delta)/N}\)
+For $m$ scored means use radius $\sqrt{2\ln(2m/\delta)/N}$
 on the lower and upper streams, plus their calibration allowances
-(\(m=6\) for exchange, \(12\) for Pauli). The two exchange intervals
+($m=6$ for exchange, $12$ for Pauli). The two exchange intervals
 propagate linearly into squared magnitudes; the Pauli intervals give
 rectangles in the complex plane whose nearest and farthest distances
 bound magnitudes. Intersect with the physical ranges and bound the
 entropy: it decreases as either magnitude increases. Report
 **inconclusive** when the bounds straddle four. For instance with
 centers at the first source's exchange means and total allowance
-\(1/16\) per mean, the same intervals contain both sources.
+$1/16$ per mean, the same intervals contain both sources.
 
 Run `cargo test --locked --offline --test research_witnesses mixed_parity_entropy`.
 The [replay](../../../tests/research_witnesses/mixed_parity_entropy.rs)

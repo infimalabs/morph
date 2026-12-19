@@ -151,7 +151,7 @@ If the desired rule is that multiplying scales should *add actual rotation angle
 
 The [changing-tone filter](switching-notch.md) instead uses the plastic cuts as path lengths: a steady tone cancels when the delay difference is an odd half-period. The [drifting converter](drifting-converter.md) uses overlapping digit choices rather than destructive interference.
 
-For a prepared state rather than a moving tone, start with [what two printed bits hide after dropping a label](switching-notch.md#how-much-interference-survives-dropping-one-of-two-binary-labels). Then follow [which record the preparation leaves](switching-notch.md#can-one-pair-rule-prepare-the-state-at-both-resolutions) or [which network predictions a hidden cut can reject](switching-notch.md#can-a-network-predict-the-missing-cut).
+For a prepared state rather than a moving tone, start with [what two printed bits hide](after-discard.md). Then follow [which record the preparation leaves](after-discard.md#can-one-pair-rule-prepare-the-state-at-both-resolutions) or [which network predictions a hidden cut can reject](after-discard.md#can-a-network-predict-the-missing-cut).
 
 ### Which turn must survive a finer reading?
 
