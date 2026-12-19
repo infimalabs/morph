@@ -1,7 +1,7 @@
 //! A half-duplex FIFO: one encoded octet per tick, one packet per frame.
 use super::*;
 
-#[path = "../budget/framing.rs"]
+#[path = "../support/ordered_receiver.rs"]
 mod framing;
 
 const REQUEST: u8 = 3;
