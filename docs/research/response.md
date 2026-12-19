@@ -184,6 +184,35 @@ The [signed pump](phase/pump/selector.md#what-a-caller-can-read) gets the same $
 
 For $y\ne0$ the two raw states recover $q=3x^2-(2x^3+1)/y$; seeing $y=1$ alone admits both $(0,-1)$ and $(1,0)$. At $x^3=-1/2$ every non-pole charge gives zero, and a small noisy $y$ is not safe to divide by. Recovering the command does not observe the [actual plant gain](phase/pump/selector.md#what-the-pooled-table-hides).
 
+## Can two pictures distinguish a pause from a slow clock?
+
+**Keep the track identity long enough to mark near-still pairs.** The two clocks below give the same distribution in every single picture, the same covariance and the same mean squared displacement between any two pictures. At times 1 and 4 a near-still bit on the **same** particle separates them in frequency, even with bounded position error. Independently re-pairing the pictures erases the distinction.
+
+**Give both models the same clock face.** Fix a physical time unit and a position unit before seeing any pictures. Use their numerical coordinates throughout; internal Brownian time is normalized so that one unit adds one squared position unit in variance. The position is $X_C(t)=B(C(t))$ with $B$ standard Brownian motion independent of its clock. Compare the running maximum $A(t)=\max_{0\le s\le t}W(s)$ of another standard Brownian motion with $D(t)=\sqrt t\,|Z|$, which keeps one standard normal draw $Z$ per particle. Use the same exposure times, position calibration and error bound.
+
+By the [reflection principle and the Brownian maximum-time law](https://www.mi.uni-koeln.de/~moerters/book/book.pdf) (Mörters and Peres, §§2.1, 5.4), $A(t)$ has the law of $\sqrt t\,|Z|$. The maximum is also the inverse of the level first-passage clock: the hitting time of level $a$ has Laplace transform $e^{-a\sqrt{2\lambda}}$ by reflection. As a process in the level $a$, first passage has independent stationary increments by the strong Markov property. Its inverse is therefore a half-order inverse stable clock up to normalization. Taking a snapshot of this inverse and carrying its draw forever is **not** the same clock.
+
+Given either clock, $X_C(t)$ is centered normal with variance $C(t)$. The clocks have identical one-time laws, so this entire mixture agrees, not just its mean. Given $C$, monotonicity makes the covariance at $s\le t$ equal to $C(s)$ and the mean squared increment equal to $C(t)-C(s)$. Averaging gives, for both clocks,
+
+$$
+\operatorname{Cov}(X_C(s),X_C(t))=\sqrt{2/\pi}\,\sqrt s,\qquad
+\mathbb E[(X_C(t)-X_C(s))^2]=\sqrt{2/\pi}\,(\sqrt t-\sqrt s).
+$$
+
+In particular, the half power in the snapshot variance cannot identify the clock.
+
+**Look at the pair the fit did not use.** For $A$, the clock is still from 1 to 4 precisely when the last maximum on $[0,4]$ falls at or before 1. The maximum is almost surely unique. The arcsine law gives $(2/\pi)\arcsin\sqrt{1/4}=1/3$. Every one of those pairs has zero displacement. For $D$ the internal increment is $|Z|>0$ almost surely, so there is no atom at zero, but a small speed or an ordinary small Brownian displacement can still give a near-still mark.
+
+**Allow error at both ends.** Let each measured position differ from truth by at most $1/64$ position unit. Mark a pair when the measured absolute displacement is at most $1/16$. A true displacement at most $1/32$ guarantees a mark; a mark requires a true displacement at most $3/32$. In particular, $A$ marks at least $1/3$ of pairs in probability. For $D$, write $H=|Z|$ and $G$ for an independent standard normal. Its true displacement in absolute value has law $\sqrt H\,|G|$. For $u\ge0$, $\Pr(|G|\le u)\le\sqrt{2/\pi}\,u$ by the peak of its folded density. Splitting at $H=1$ gives $\mathbb E[H^{-1/2}]\le2\sqrt{2/\pi}+1$, including the arbitrarily slow particles. The mark probability is therefore at most $(3/32)(4/5)(13/5)=39/200<1/5$.
+
+For $n$ independent tracks under one clock, classify by whether the fraction of marks is at least $1/4$. [Hoeffding's bound](https://doi.org/10.1080/01621459.1963.10500830) gives error at most $e^{-n/200}$ under either model: compare to the independent indicators of exact stalls for $A$, or of true displacements at most $3/32$ for $D$. The bounded read errors themselves need not be independent. One marked pair does not prove a stall.
+
+**Lose the pairing.** Draw the time-1 and time-4 pictures from independent particles. Their joint law is now the product of the two snapshot laws in either model. The difference is a centered normal mixture with variance $H_1+2H_2$ for independent folded standard normals, not the same-track difference of clock times. No bit of these independently paired pictures can distinguish the models, with exact readings or a common measurement law given those positions.
+
+**Replay by a different calculation.** Run `cargo test --locked --offline --test research_witnesses paired_trajectory`. At time 1 the past gap $A(1)-W(1)$ has a standard folded normal law by reversing the increments on $[0,1]$ and reflecting. The independent future maximum above $W(1)$ over the next three time units is $\sqrt3$ times another folded normal. Subtract the past gap from the future maximum and take the positive part to get the internal increment. The [replay](../../tests/research_witnesses/paired_trajectory.rs) bins these independent laws and the Gaussian displacement, bracketing the mark on each cell. Midpoint mass errors use $|f''|\le1$ for the folded density; Mills' bound covers the omitted tail past 8. This checks the stall without using the arcsine law, then checks the finite-error separation, including near-zero speeds and the independent-pair control. No recordings or random draws.
+
+[Endosome tracking](https://doi.org/10.1038/s41598-023-35903-0) motivates testing heterogeneous clocks, and [da Silva and Erraoui](https://arxiv.org/abs/1811.07194) compare different path laws with the same one-time distributions. The two clocks and the calibrated bit here are a synthetic comparison, not an inference about cells.
+
 ## Follow a job instead of a patch
 
 Flooring the first share of five at weights $1:2$ or $1:3$ gives $(1,4)$ in both cases. A saved residue, $2/3$ versus $1/4$, distinguishes the weights; a grant alone does not. [Credit](../proofs/credit/grant.md) carries entitlement, while [settlement](../proofs/credit/settle.md) records actual cost.

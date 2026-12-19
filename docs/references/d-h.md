@@ -4,6 +4,7 @@
 
 | Use | Work | Cited in |
 | --- | --- | --- |
+| Input | José Luís da Silva, Mohamed Erraoui (2018). [Singularity of Generalized Grey Brownian Motion and Time-Changed Brownian Motion](https://arxiv.org/abs/1811.07194). arXiv. | [response](../research/response.md#can-two-pictures-distinguish-a-pause-from-a-slow-clock) |
 | Input | A. J. Daley, H. Pichler, J. Schachenmayer, P. Zoller (2012). [Measuring entanglement growth in quench dynamics of bosons in an optical lattice](https://arxiv.org/abs/1205.1521). arXiv, two-copy measurement. | [reader-shares](../math/ladder/reader-shares.md) |
 | Input | I. Daubechies, C. S. Güntürk, Y. Wang, Ö. Yilmaz (2008). [The Golden Ratio Encoder](https://arxiv.org/abs/0809.1257). arXiv. | [drifting-converter](../research/phase/drifting-converter.md) |
 | Input | H. Davenport (1939). [On the Product of Three Homogeneous Linear Forms (III)](https://doi.org/10.1112/plms/s2-45.1.98). Proceedings of the London Mathematical Society. | [plastic-turn-pairs](../research/phase/plastic-turn-pairs.md) |
@@ -117,6 +118,7 @@
 | Input | Daniel S. Hirschberg (1973). [A class of dynamic memory allocation algorithms](https://dl.acm.org/doi/abs/10.1145/362375.362392). Communications of the ACM. | [splits](../research/recursive/two/splits.md) |
 | Input | Son Ho, Jonathan Protzenko (2022). [Aeneas: Rust Verification by Functional Translation](https://arxiv.org/html/2206.07185). Proc. ACM Program. Lang. 6 (ICFP), §§2–5. | [partition](../proofs/partition.md) |
 | Input | Gerald Hoehn, Geoffrey Mason (2015). [The 290 fixed-point sublattices of the Leech lattice](https://arxiv.org/abs/1505.06420). arXiv. | [shell](../math/leech/shell.md) [nomenclature](../math/nomenclature.md) |
+| Input | Wassily Hoeffding (1963). [Probability Inequalities for Sums of Bounded Random Variables](https://doi.org/10.1080/01621459.1963.10500830). Journal of the American Statistical Association. | [response](../research/response.md#can-two-pictures-distinguish-a-pause-from-a-slow-clock) |
 | Input | A. Hof (1995). [On diffraction by aperiodic structures](https://doi.org/10.1007/BF02101595). Communications in Mathematical Physics. Bragg intensities only. | [math/identities/patterns](../math/identities/patterns.md) |
 | Input | Alan J. Hoffman (1972). [On limit points of spectral radii of non-negative symmetric integral matrices](https://doi.org/10.1007/BFb0067367). Lecture notes in mathematics. | [ladder/trees](../math/ladder/trees.md) |
 | Input | Christophe Hohlweg, Jean-Philippe Labbé, Vivien Ripoll (2011). [Asymptotical behaviour of roots of infinite Coxeter groups](https://arxiv.org/abs/1112.5415). arXiv. | [star](../math/ladder/star.md) |
