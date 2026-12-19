@@ -1328,6 +1328,72 @@ a grant or prove [external delivery](#did-b-get-paid). Replay all byte
 splits and truncated prefixes with
 `cargo test --locked --offline --example grant_ticks receipts`.
 
+#### When does drawing a fresh grant plan reveal the notice?
+
+**For two-owner notices, two independent reports already erase any
+advantage of randomization over a fixed rule.** Retaining the first
+choice can do better. These are publications of feasible plans, not
+new payments or different receipts for the same completed service.
+
+Use the [irrevocable prefix](#how-many-demands-defeat-a-grant-made-before-notice)
+with a fixed notice $S$ uniform among the $N=\binom{d}{m}$ sets of
+size $m$. The source knows $S$ and may encode a public preview with
+at least two available symbols. The issuer knows only that symbol
+when assigning the first $m$ units, then learns $S$ privately.
+The observer sees the symbol and all $d-1$ owners in issue order,
+so learns the omitted $j\in S$. Timing is fixed, coins are private
+and independent, and no other information travels.
+
+The smallest upper bound on the posterior of any notice, over all
+finite report words, is the same for deterministic plans and for
+independent redraws from a fixed rule:
+
+$$\frac{1}{\lfloor N/h\rfloor},\qquad h=d-m+1.$$
+
+Indeed, group notices with [identical public trace laws](../../examples/session.md#when-does-refreshing-a-label-force-a-deterministic-alternative).
+Any one trace of positive probability in a class omits an owner
+common to the whole class. Pick one such owner per class. The picks
+must meet every $m$-set, so at least $h$ classes are needed: otherwise
+there are $m$ unpicked owners. Some class has at most $\lfloor N/h\rfloor$
+notices. Independent repetitions can concentrate the posterior
+arbitrarily closely on that class, not necessarily by any given deadline.
+
+**Balance before issuing.** Fix $h$ owners and assign each notice
+to any one of them that it contains. If $p$ has at least two more
+notices than $q$, exchange names $p,q$ in every notice assigned to
+$p$. The images are distinct, so some $S$ has image $S'$ not
+assigned to $q$. When $S'=S$, assign $S$ to $q$. Otherwise the owner
+assigned to $S'$ is in $S$ too: give that owner $S$ and give $q$
+the notice $S'$. Either way just one net assignment moves from $p$
+to $q$. The sum of squared loads decreases, so the final loads are
+the floor and ceiling of $N/h$.
+
+Split the $h$ owners into groups of $h-1$ and one. Announce the
+assigned owner's group, issue the first $m$ owners outside it in
+index order, then skip the assigned owner and finish in index order.
+Each omission now determines the entire trace. For $d=4,m=2$ the
+loads are $2,2,2$; for $d=5,m=2$ they are $2,2,3,3$ in some order.
+
+**Two reports, $m=2$.** If any pair can omit either endpoint,
+two independent draws can show both, in either order, identifying
+the pair. Otherwise the omission is deterministic and the same
+counting bound applies even if the rest of the report varies.
+This argument does not settle every short horizon for larger $m$.
+
+For $d\ge4$, split **all** owners into groups of two and $d-2$.
+Announce the group of a uniform endpoint, issue two outside it,
+then choose a uniform endpoint in the announced group from $S$.
+Use fixed order as above. Each endpoint has probability $1/2$;
+seeing the same omission twice still leaves $d-1$ equally likely
+notices. Cache the chosen omission with its notice epoch and fixed
+rule (or seal the whole trace). Repeating it adds no evidence:
+the cap stays $1/(d-1)$, better than $1/\lfloor d/2\rfloor$.
+A new notice or changed authority requires a new decision; a cached
+description never authorizes a second issue.
+
+[Replay the ordered plans and their exact weights](../../../tests/credit/refresh.rs):
+`cargo test --locked --offline --features experimental-grants --test credit_handbook owner_prefix::refresh`.
+
 #### Can I publish my next grant?
 
 **One peer count decides.** Freeze the schedule and give each owner one writer. Each writer publishes a grow-only count of its consecutive grants, starting at zero for this run. If mine is $j$, select my next grant. Its global tick $t$ has exactly $j$ of my grants before it, so it needs **$t-j$ from my peer**. I can prepare or undo private work independently. I can publish in order exactly when the peer count reaches that threshold. A single linearizable read decides at that instant; a yes stays yes. A no does not predict when the peer will progress.

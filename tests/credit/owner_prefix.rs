@@ -252,6 +252,9 @@ fn scaled_completion<const D: usize>(p: [u64; D], m: u32) -> bool {
     })
 }
 
+#[path = "refresh.rs"]
+mod refresh;
+
 #[test]
 fn owner_prefix_divisible_threshold_is_not_whole_unit_feasibility() {
     const D: usize = 4;
