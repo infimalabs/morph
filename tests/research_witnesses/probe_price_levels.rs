@@ -15,8 +15,6 @@ fn verify(
     reads: usize,
     bound: usize,
 ) {
-    let wins =
-        |rows: &[Row]| optimum(rows, sites, head, reads).is_some_and(|price| price <= budget);
     let trip = Trip {
         sites,
         head,
@@ -24,25 +22,7 @@ fn verify(
         reads,
         terminal_motion: false,
     };
-    match trip.solve(rows) {
-        Ok(policy) => {
-            assert!(wins(rows), "{trip:?} {rows:?}");
-            for row in rows {
-                trip.replay(&policy, row);
-            }
-        }
-        Err(bits) => {
-            assert!(!wins(rows), "{trip:?} {rows:?}");
-            assert!((bits.count_ones() as usize) <= bound);
-            let subset: Vec<_> = rows
-                .iter()
-                .enumerate()
-                .filter(|(i, _)| bits & (1 << i) != 0)
-                .map(|(_, row)| row.clone())
-                .collect();
-            assert!(!wins(&subset), "reduced support {subset:?}");
-        }
-    }
+    let _ = trip.check(rows, bound);
 }
 
 #[test]

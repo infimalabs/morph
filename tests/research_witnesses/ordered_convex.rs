@@ -1,37 +1,11 @@
 //! Compare common-action feasibility with literal truthful probe trees.
 
-type Support = u64;
+use super::ordered_trip::{Literal, Site};
 
-#[derive(Clone, Copy)]
-struct Trip<'a> {
-    sites: &'a [u32],
-    reads: u32,
-    head: u32,
-    toll: u32,
-    budget: u32,
-}
+type Support = u64;
 
 fn prefix(cut: u32) -> Support {
     (1 << cut) - 1
-}
-
-fn possible(trip: Trip<'_>, live: Support, common_action: &impl Fn(Support) -> bool) -> bool {
-    common_action(live)
-        || trip.reads > 0
-            && trip.sites.iter().copied().any(|site| {
-                let cost = trip.toll + trip.head.abs_diff(site);
-                if cost > trip.budget {
-                    return false;
-                }
-                let next = Trip {
-                    head: site,
-                    reads: trip.reads - 1,
-                    budget: trip.budget - cost,
-                    ..trip
-                };
-                let left = live & prefix(site);
-                possible(next, left, common_action) && possible(next, live ^ left, common_action)
-            })
 }
 
 // Halfspaces in (x, y), with y stored in m−1 coordinates. A block at i
@@ -53,75 +27,54 @@ fn halfspaces(live: Support, dim: u32, blocks: u32) -> bool {
     sum <= dim * dim * first_upper
 }
 
-fn every_deletion(trip: Trip<'_>, size: u32, common_action: impl Fn(Support) -> bool) {
+fn every_deletion(reads: usize, size: u32, common_action: impl Fn(Support) -> bool) {
+    let sites: Vec<Site> = (1..size).map(|cut| (cut as i32, 1)).collect();
+    let oracle = Literal {
+        sites: &sites,
+        left: &|cut| prefix(cut as u32),
+        act: &|live, _| common_action(live).then_some(0),
+    };
     let all = prefix(size);
-    assert!(!possible(trip, all, &common_action));
+    let budget = reads as u32 * size;
+    let wins = |live| {
+        oracle
+            .price(live, Some(0), reads)
+            .is_some_and(|p| p <= budget)
+    };
+    assert!(!wins(all));
     for bit in 0..size {
-        assert!(
-            possible(trip, all ^ (1 << bit), &common_action),
-            "deletion {bit}, depth {}",
-            trip.reads
-        );
+        assert!(wins(all ^ (1 << bit)), "deletion {bit}, depth {reads}");
     }
 }
 
 #[test]
 fn ordered_convex_failure_needs_dimension_plus_one_per_leaf() {
     const MAX_DIMENSION: u32 = 4;
-    const MAX_DEPTH: u32 = 3;
+    const MAX_DEPTH: usize = 3;
     for dim in 1..=MAX_DIMENSION {
         for reads in 0..=MAX_DEPTH {
             let blocks = 1 << reads;
             let size = blocks * (dim + 1);
-            let sites: Vec<_> = (1..size).collect();
-            let trip = Trip {
-                sites: &sites,
-                reads,
-                head: 0,
-                toll: 1,
-                budget: reads * size,
-            };
-            every_deletion(trip, size, |live| halfspaces(live, dim, blocks));
+            every_deletion(reads, size, |live| halfspaces(live, dim, blocks));
         }
     }
 }
 
 #[test]
 fn ordered_convex_sparse_menu_counts_travel_and_optional_stop() {
-    let actions = |live| halfspaces(live, 2, 1);
+    let price = |sites: &[Site], live, reads| {
+        Literal {
+            sites,
+            left: &|cut| prefix(cut as u32),
+            act: &|active, _| halfspaces(active, 2, 1).then_some(0),
+        }
+        .price(live, Some(0), reads)
+    };
     let all = prefix(3);
     // Site 0 is affordable even when the only informative site is not.
-    let trip = Trip {
-        sites: &[0, 2],
-        reads: 1,
-        head: 0,
-        toll: 1,
-        budget: 3,
-    };
-    assert!(possible(trip, all, &actions));
-    let short = Trip {
-        budget: trip.budget - 1,
-        ..trip
-    };
-    assert!(!possible(short, all, &actions));
-    assert!(possible(
-        Trip {
-            sites: &[],
-            reads: 0,
-            budget: 0,
-            ..trip
-        },
-        all >> 1,
-        &actions
-    ));
-    assert!(!possible(
-        Trip {
-            sites: &[0, 3],
-            ..trip
-        },
-        all,
-        &actions
-    ));
+    assert_eq!(price(&[(0, 1), (2, 1)], all, 1), Some(3));
+    assert_eq!(price(&[], all >> 1, 0), Some(0));
+    assert_eq!(price(&[(0, 1), (3, 1)], all, 1), None);
 }
 
 type Point = [f64; 2];
@@ -218,18 +171,7 @@ fn ordered_convex_congruent_disks_preserve_the_sharp_witness() {
         let (radius, centers) = disks(blocks);
         let vertices = disk_vertices(radius, &centers);
         let actions = |live| vertices.iter().any(|&cover| cover & live == live);
-        let sites: Vec<_> = (1..size).collect();
-        every_deletion(
-            Trip {
-                sites: &sites,
-                reads,
-                head: 0,
-                toll: 1,
-                budget: size * reads,
-            },
-            size,
-            actions,
-        );
+        every_deletion(reads, size, actions);
         for i in (0..size).step_by(3) {
             let triple = prefix(3) << i;
             assert!(!actions(triple));

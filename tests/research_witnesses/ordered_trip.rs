@@ -6,6 +6,89 @@ use std::ops::RangeInclusive;
 pub(super) type Row = (i32, RangeInclusive<i32>);
 pub(super) type Site = (i32, u32);
 
+// Literal oracle: the menu stays fixed even when a response removes rows.
+// The two adapters know only how to split a support and price a direct act.
+pub(super) struct Literal<'a> {
+    pub(super) sites: &'a [Site],
+    pub(super) left: &'a dyn Fn(i32) -> u64,
+    pub(super) act: &'a dyn Fn(u64, Option<i32>) -> Option<u32>,
+}
+
+impl Literal<'_> {
+    pub(super) fn price(&self, live: u64, head: Option<i32>, reads: usize) -> Option<u32> {
+        if live == 0 {
+            return Some(0);
+        }
+        let stop = (self.act)(live, head);
+        if stop == Some(0) || reads == 0 {
+            return stop;
+        }
+        self.sites
+            .iter()
+            .filter_map(|&site| self.first(live, head, reads, site))
+            .chain(stop)
+            .min()
+    }
+
+    pub(super) fn first(
+        &self,
+        live: u64,
+        head: Option<i32>,
+        reads: usize,
+        (cut, fee): Site,
+    ) -> Option<u32> {
+        let reads = reads.checked_sub(1)?;
+        let left = live & (self.left)(cut);
+        let next = head.map(|_| cut);
+        let lo = self.price(left, next, reads)?;
+        let hi = self.price(live ^ left, next, reads)?;
+        Some(fee + head.map_or(0, |at| at.abs_diff(cut)) + lo.max(hi))
+    }
+}
+
+pub(super) fn line_price(
+    rows: &[Row],
+    sites: &[Site],
+    head: Option<i32>,
+    reads: usize,
+    terminal_motion: bool,
+    live: u64,
+    first: Option<Site>,
+) -> Option<u32> {
+    let oracle = Literal {
+        sites,
+        left: &|cut| {
+            rows.iter()
+                .enumerate()
+                .fold(0, |bits, (i, row)| bits | (u64::from(row.0 < cut) << i))
+        },
+        act: &|live, at| {
+            let mut ranges = rows
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| live & (1 << i) != 0)
+                .map(|(_, row)| &row.1);
+            let mut legal = ranges
+                .next()?
+                .clone()
+                .filter(|x| ranges.clone().all(|r| r.contains(x)));
+            if terminal_motion {
+                legal.map(|x| at.unwrap().abs_diff(x)).min()
+            } else {
+                legal.next().map(|_| 0)
+            }
+        },
+    };
+    match first {
+        Some(site) => oracle.first(live, head, reads, site),
+        None => oracle.price(live, head, reads),
+    }
+}
+
+pub(super) fn all_rows(rows: &[Row]) -> u64 {
+    (1_u64 << rows.len()) - 1
+}
+
 #[derive(Debug)]
 pub(super) enum Policy {
     Act(i32),
@@ -118,39 +201,6 @@ impl Trip<'_> {
         Err(witness)
     }
 
-    // Referee: try terminal positions literally, then every affordable site,
-    // including uninformative cuts. Never shrink the menu with the support.
-    fn possible(self, rows: &[Row], mask: u64) -> bool {
-        let active = || {
-            rows.iter()
-                .enumerate()
-                .filter(|(i, _)| mask & (1 << i) != 0)
-        };
-        let head = self.head.unwrap();
-        let budget = self.budget as i32;
-        if (head - budget..=head + budget).any(|x| active().all(|(_, row)| row.1.contains(&x))) {
-            return true;
-        }
-        if self.reads == 0 {
-            return false;
-        }
-        self.sites.iter().any(|&(site, fee)| {
-            let mut next = self;
-            let cost = fee + head.abs_diff(site);
-            if cost > self.budget {
-                return false;
-            }
-            next.budget -= cost;
-            next.reads -= 1;
-            next.head = Some(site);
-            let mut replies = [0; 2];
-            for (i, row) in active() {
-                replies[usize::from(row.0 >= site)] |= 1 << i;
-            }
-            replies.into_iter().all(|bits| next.possible(rows, bits))
-        })
-    }
-
     pub(super) fn replay(self, mut policy: &Policy, row: &Row) -> u32 {
         let mut head = self.head;
         let mut cost = 0;
@@ -177,14 +227,22 @@ impl Trip<'_> {
         }
     }
 
-    fn check(self, rows: &[Row]) -> Result<Policy, u64> {
-        let all = (1_u64 << rows.len()) - 1;
+    pub(super) fn check(self, rows: &[Row], bound: usize) -> Result<Policy, u64> {
+        let all = all_rows(rows);
+        let wins = |live| {
+            line_price(
+                rows,
+                self.sites,
+                self.head,
+                self.reads,
+                self.terminal_motion,
+                live,
+                None,
+            )
+            .is_some_and(|price| price <= self.budget)
+        };
         let result = self.solve(rows);
-        assert_eq!(
-            result.is_ok(),
-            self.possible(rows, all),
-            "{self:?} {rows:?}"
-        );
+        assert_eq!(result.is_ok(), wins(all), "{self:?} {rows:?}");
         match &result {
             Ok(policy) => {
                 for row in rows {
@@ -194,8 +252,8 @@ impl Trip<'_> {
             Err(bits) => {
                 let bits = *bits;
                 assert_eq!(bits & all, bits);
-                assert!(bits.count_ones() <= 2 << self.reads);
-                assert!(!self.possible(rows, bits), "{self:?} {rows:?} {bits:b}");
+                assert!(bits.count_ones() as usize <= bound);
+                assert!(!wins(bits), "{self:?} {rows:?} {bits:b}");
             }
         }
         result
@@ -204,30 +262,49 @@ impl Trip<'_> {
 
 #[test]
 fn the_first_site_must_leave_time_to_act() {
+    let sites = [(1, 1), (2, 1)];
     let trip = Trip {
-        sites: &[(1, 1), (2, 1)],
+        sites: &sites,
         head: Some(3),
         terminal_motion: true,
         budget: 3,
         reads: 1,
     };
     let rows = [(0, 3..=3), (3, 2..=2)];
-    let policy = trip.check(&rows).unwrap();
+    let price = |rows: &[Row], first| {
+        line_price(
+            rows,
+            trip.sites,
+            trip.head,
+            trip.reads,
+            true,
+            all_rows(rows),
+            first,
+        )
+    };
+    assert_eq!(
+        sites.map(|site| price(&rows, Some(site))),
+        [Some(5), Some(3)]
+    );
+    assert_eq!(price(&rows[1..], None), Some(1)); // paying to stop wins
+    assert_eq!(price(&rows[..1], Some(sites[1])), Some(3)); // forced reply still pays
+    assert_eq!(price(&[], None), Some(0));
+    let policy = trip.check(&rows, 4).unwrap();
     assert!(matches!(policy, Policy::Ask(2, _)));
     assert_eq!(rows.each_ref().map(|r| trip.replay(&policy, r)), [3, 2]);
     let mixed = Trip {
         sites: &[(1, 0), (2, 1)],
         ..trip
     };
-    let policy = mixed.check(&rows).unwrap();
+    let policy = mixed.check(&rows, 4).unwrap();
     assert_eq!(rows.each_ref().map(|r| mixed.replay(&policy, r)), [3, 2]);
     let far = Trip {
         sites: &[(1, 1)],
         ..trip
     };
-    assert_eq!(far.check(&rows).unwrap_err(), 3);
-    assert_eq!(Trip { budget: 2, ..trip }.check(&rows).unwrap_err(), 3);
-    assert!(matches!(trip.check(&rows[..1]), Ok(Policy::Act(3))));
+    assert_eq!(far.check(&rows, 4).unwrap_err(), 3);
+    assert_eq!(Trip { budget: 2, ..trip }.check(&rows, 4).unwrap_err(), 3);
+    assert!(matches!(trip.check(&rows[..1], 4), Ok(Policy::Act(3))));
 }
 
 #[test]
@@ -251,7 +328,7 @@ fn sparse_sites_and_ties_keep_the_same_rights_on_a_witness() {
                             budget,
                             reads: 2,
                         };
-                        let _ = trip.check(&rows);
+                        let _ = trip.check(&rows, 8);
                     }
                 }
             }
@@ -276,10 +353,10 @@ fn every_member_of_twice_the_leaf_count_can_be_necessary() {
             budget: (reads as u32 + 1) * (2 * k as u32 + 3),
             reads,
         };
-        assert_eq!(trip.check(&rows).unwrap_err(), (1 << rows.len()) - 1);
+        assert_eq!(trip.check(&rows, 2 << reads).unwrap_err(), all_rows(&rows));
         for i in 0..rows.len() {
             let omitted = rows.remove(i);
-            trip.check(&rows).unwrap();
+            trip.check(&rows, 2 << reads).unwrap();
             rows.insert(i, omitted);
         }
     }
