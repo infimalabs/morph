@@ -1,6 +1,9 @@
 //! Three binary signs, nine suppliers, four fixed bad domains.
 use super::*;
 
+#[path = "phase_three_waves_tests.rs"]
+mod three_waves;
+
 type Triple = Order<3>;
 const MENU: u16 = (1 << 9) - 1;
 const XY: u16 = (1 << 5) - 1;
