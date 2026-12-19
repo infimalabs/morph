@@ -85,47 +85,27 @@ impl Bill {
 
 pub(super) fn trained(case: &Case, fees: [i64; 2]) -> bool {
     let clock = case.desk.clock;
-    let mut total = 0;
-    let mut first = 0;
-    let mut both = 0;
-    for row in &case.training {
-        if row.count != 2 {
-            continue;
-        }
-        let timely = [0, 1].map(|i| {
-            let issued = clock.epoch + i as Tick;
-            let deadline = if i == 0 {
-                clock.epoch + SECOND
-            } else {
-                clock.deadline
-            };
-            matches!(
-                (Clock { deadline, ..clock }).receive(issued, row.ports[i], || row.marks[i]),
-                Reply::Fresh(_, Mark::Slot(Some(_)))
-            )
-        });
-        let mass = i64::from(row.mass);
-        total += mass;
-        first += mass * i64::from(timely[0]);
-        both += mass * i64::from(timely[0] && timely[1]);
-    }
-    profitable(total, first, both, fees)
-}
-
-pub(super) fn issue(tuner: &mut Tuner, case: &Case, jobs: &Snapshot, fees: [u16; 2]) {
-    let clock = case.desk.clock;
-    if tuner.meter.pending.unwrap().plan == Plan::Skip {
-        return;
-    }
-    let id = tuner.meter.requests;
-    tuner
-        .meter
-        .accept(read(jobs, clock, id, Tap::Age, clock.epoch), fees[0]);
-    if let Some(at) = tuner.meter.pending.unwrap().priority_at(clock) {
-        tuner
-            .meter
-            .accept(read(jobs, clock, id, Tap::Priority, at), fees[1]);
-    }
+    quote(
+        case.training
+            .iter()
+            .filter(|row| row.count == 2)
+            .map(|row| {
+                let hits = [Tap::Age, Tap::Priority].map(|tap| {
+                    let i = tap as usize;
+                    let deadline = cutoff(clock, tap);
+                    matches!(
+                        (Clock { deadline, ..clock }).receive(
+                            clock.epoch + i as Tick,
+                            row.ports[i],
+                            || row.marks[i]
+                        ),
+                        Reply::Fresh(_, Mark::Slot(Some(_)))
+                    )
+                });
+                (i64::from(row.mass), Signal::paired(hits))
+            }),
+        fees,
+    )
 }
 
 pub(super) fn mature(
@@ -154,12 +134,7 @@ fn observe(order: &Order, jobs: &Snapshot, clock: Clock, bill: &mut Bill) {
     for receipt in order.slots.iter().flatten() {
         if let Some(at) = receipt.arrival {
             bill.arrivals += 1;
-            let cut = if receipt.tap == Tap::Age {
-                clock.epoch + SECOND
-            } else {
-                clock.deadline
-            };
-            bill.late += usize::from(at > cut);
+            bill.late += usize::from(at > cutoff(clock, receipt.tap));
         }
     }
 }
@@ -193,7 +168,7 @@ pub(super) fn play(
         let before = tuner.active;
         let want = tuner.choose(rule, jobs.jobs.len(), quote_fees);
         tuner.open(want, rule);
-        issue(&mut tuner, case, jobs, fees);
+        tuner.meter.issue(&case.desk, jobs);
         let (order, audit) = tuner.close();
         if let Some(audit) = audit {
             bill.canceled_surveys += u64::from(order.slots[1].is_none());

@@ -224,116 +224,79 @@ authorized direct scan, and runs with the `joint::` filter above.
 
 ### What does a paired audit actually identify?
 
-An age timeout rules out two timely replies on that request. It says
-nothing about whether a priority request **would** have worked. To
-measure both rates on the same snapshots the desk can authorize a pair:
-issue age at the epoch and priority one tick later, even after a timeout.
-Age must be fresh by that second issue; priority may arrive exactly at
-the final deadline. Sending both at the opening instead can improve
-today's decision but does not measure priority at the later issue time.
+**An age timeout rules out joint success, not priority success.** A
+paid pair issues age at the epoch and priority one tick later, even on
+a timeout. The respective deadlines are second issue and final close.
+Both-at-opening does not measure the later priority slot. A pair is
+possible unless either slot failed, certain only if both succeeded.
 
 Run `cargo run --locked --offline --features experimental --example paid_read -- --paired-audit`
-or append `CAP FILE` (`-` for standard input). Use the joint format above
-without training, with wait at least two and `-` for the unused direct
-port. Each desk starts a new allowance. Rows are independent sealed
-snapshots numbered in order; the ID column now specifies the permitted
-plan: `skip`, `age`, `ask` (priority only after fresh age), `pair` or
-`early` (both at opening).
+or append `CAP FILE` (`-` for stdin). Use the joint row format without
+training, wait at least two, and no direct port. Independent `run` rows
+name the permitted plan: `skip`, `age`, `ask` (only after fresh age),
+`pair`, or `early` (both at opening).
 
-```text
-desk sample 20 3 1 1 -
-run age 1 2 - 16:urgent 20:normal
-run pair - 2 - 16:normal 20:urgent
-run ask 1 2 - 16:urgent 20:normal
-```
-
-The [meter](https://github.com/infimalabs/morph/blob/HEAD/examples/paid_read/paired.rs)
-grants half of three attempt slots per row with carried even credit.
-Unused slots accumulate, subject to the separate hard cap. Reserve the
-whole order or skip it; refund only an unissued second attempt. A stale,
-late or missing reply still costs its fee. The desk reviews only matching
-nonempty positions, choosing no review when it lacks that evidence. An
-independent scan charges eight for a mistake. The printed lower and upper
-counts give known successes and successes still possible, not a forecast.
-A pair is possible unless at least one relevant slot is known to have
-failed; it is certain only after both succeed.
-
-On the uniform two-job control, age-only logs coincide for synchronized
-and disjoint half-rate ports. The contingent order costs 28 versus 44
-over the respective eight snapshots; skipping costs 32 on either.
-Check the two streams, reservations and restart with
-`cargo test --locked --offline --features experimental --example paid_read paired_`.
+Carried even credit grants half of three attempts per row under a hard
+cap. Reserve the whole order; refund only unissued attempts. Review
+requires matching nonempty positions; the literal scan charges eight
+per mistake. Identical age logs hide contingent bills of 28 versus 44
+on the eight synchronized versus disjoint snapshots; skipping costs 32.
 
 #### Can settled pairs change the next order?
 
-Run `cargo run --locked --offline --features experimental --example paid_read -- --paired-audit tune`.
-For caller input append `FILE` or `-`, optionally preceded by an attempt
-cap (default 132); use the same joint format with
-a two-tick deadline, both inspection fees and no direct port. `train`
-rows are already acquired paired receipts from a separate prefix;
-`run` IDs name held snapshots and do not select policies. The priced
-family has two jobs, exactly one old and one urgent, uniform
-placements, known half-rate marginals at the specified issue times,
-and no relation between job placement and timely delivery. The desk
-refuses a different public count; it cannot certify the other family
-conditions from unopened fields.
+Append `tune [[CAP] FILE|-]` (default 132), with a two-tick deadline,
+both fees, no direct port and separately acquired `train` pairs. `run`
+IDs just name snapshots. Assume one old and one urgent job, uniform
+placements independent of delivery, and known half-rate marginals.
+Only count two is checked before opening ports. At unit fees buy above
+joint rate \(3/8\); independence estimates \(1/4\) and misses the
+profitable synchronized case. Retune from four settled pairs ordered
+by issue, surveying twice per eight requests while bounds leave a choice.
+On hold/change/return, retuning spends 100 attempts versus 131 trained
+but costs 406 versus 403, including 22 audit settlements and four
+switches. No read costs 384; unchanged training wins 339 to 358.
+Drain cannot change a closed verdict. Restart keeps credit, remaining
+cap, reservations and pending audit IDs.
 
-One port finishing on time half the time does not make a second
-purchase valuable. With unit fees the same marginals support a gain
-of half a unit at joint rate \(1/2\) and a loss of one at rate zero.
-Above joint rate \(3/8\), contingency beats stopping under this
-model. An independence plug-in prices rate \(1/4\), so it skips a
-profitable synchronized pair. The learner instead uses the last four
-**settled pairs, ordered by issue**, not the last four requests.
-It buys two scheduled audit opportunities per eight requests only
-while the marginal quote by itself is undecided. Those attempts
-reserve both slots and remain paid even if one times out. An
-unissued priority inspection produces no label.
+#### What must the next price quote remember?
 
-The replay compares no read, age alone, the prefix-trained order,
-fixed patrol, and causal retuning, with marginal-only and independence
-controls. The test profiles keep or change the hidden pairing and
-permute the same exposures to separate ordering from marginals.
-Read fees, a processing charge per accepted audit, a fee per changed
-order, and literal missed decisions all count. Outstanding probe
-arrivals and audit redeliveries are accounted for, but cannot change a
-closed verdict. Carried credit, the hard attempt cap, reserved
-second slots and pending audit IDs survive a restart. This is a
-priced comparison on held jobs, not a bound on future gain. If rates
-stay stable, paying to refresh a good fixed order can lose; an
-observed reversal does not make the next one predictable.
+**Four settled labels need 11 states for one quote, 73 through four
+FIFO expirations.** For a window of \(W\ge1\) labels `0`, `F` (first
+only), `J` (both), write \(F\) for the count with a first success
+including joints, and \(J\) for the joint count. Buy strictly when
+\(4J>Wu+Fv\) at nonnegative rational fees \(u,v\). Positive \(J\) exposes
+both axis intercepts, \(4J/W\) and \(4J/F\), including refusal at equality.
+All \(J=0\) windows always refuse. Thus one quote profile needs only the
+two counts (or a zero-joint sentinel): \(1+W(W+1)/2\) classes.
 
-At the example's cap of 132 attempts over 96 snapshots, the
-hold/change/return replay spends 100 attempts with retuning rather than
-131 with the trained order, but its four switches and 22 processed
-audits leave a bill of 406 versus 403. No read wins at 384. On the
-unchanged profile, the trained order wins at 339 versus 358 for
-retuning. Lower read count is not lower cost. Check the independent
-issue and job ledger with `cargo test --locked --offline --features experimental --example paid_read paired_tune`.
+Through \(L>0\) expirations retain the first \(L\) labels in order and the
+three multiplicities of the remaining \(W-L\). When \(J=0\), merge the
+oldest `0` and `F`: today both refuse and that label expires before the
+next quote. Update by removing the oldest, adding the new label to the
+suffix counts and decrementing the horizon. Conversely append `J` at
+each step. Then every subsequent quote reveals both counts; their
+differences identify positions 2 through \(L\), and the final counts
+recover the original suffix multiplicities after subtracting the \(L\)
+appended successes. Today's quote recovers the oldest label unless it
+is the zero-joint merge. The exact count is
+\(3^L\binom{W-L+2}{2}-2^{L-1}(W-L+1)\), subtracting one for each
+zero-joint prefix tail and zero-joint suffix count.
+
+This comparison holds \(W\) fixed and expires exactly one oldest label
+per settlement. It does not price the actual integer fee menu, the
+marginal guard, reordered pending audit IDs or priority availability
+alone. The literal price replay sweeps every four-label window and
+continuation, testing axis prices including ties.
 
 #### Must the survey pay for both readings?
 
-**No, if the question stays age first.** Replace a scheduled pair by
-the contingent order, still reserving both slots. Publish two facts at
-the original audit time: did age identify a job by its cutoff, and did
-both identify jobs by theirs? If age times out, the second fact is
-already false. The unissued priority outcome is **unknown**, not late.
-Otherwise both orders issue priority at the same tick and see the same
-reply. This uses held snapshots with no effect of reading on the next
-job, and the two-job placement assumptions above.
-
-In `--paired-audit tune`, `Matched` returns each unissued slot but
-withholds that allowance from later orders. Subtracting the withheld
-count from both the bank and remaining cap leaves exactly the compulsory
-`Causal` balances. By induction, each next reservation succeeds or
-fails identically. The same audit IDs settle at the same times with
-the same first and joint counts, so quotes, switches and review verdicts
-match. The entire saving is one priority fee per canceled **survey**.
-`Reuse` makes the refund spendable instead. Its first changed admission
-can change the later history, not just the bill. The replay reports the
-first changed priority attempt, admission and verdict separately.
-
-For a tight example, pass `3 -` after `tune` and supply:
+**Not for age-first quotes.** Still reserve both slots. If age times out,
+joint success is already false; otherwise the contingent order issues
+priority at the same tick after fresh age. Unissued priority is unknown,
+not late. `Matched` withholds each returned slot, so admissions and the
+settled first/joint stream match `Causal` by induction. `Reuse` spends
+those refunds and can change later admissions. The replay separates
+the first changed issue, admission and verdict. Supply `tune 3 -` and:
 
 ```text
 desk tight 20 2 1 1 -
@@ -341,20 +304,11 @@ run a - 1 - 16:normal 20:urgent
 run b 1 1 - 16:normal 20:urgent
 ```
 
-Neither snapshot needs review: the old job is not the urgent one.
-On `a`, canceling saves one fee. Spending that slot on `b` together
-with the next grant buys two reads and another audit to process.
-Through drain the bills are 3 compulsory, 2 matched, 5 with reuse
-and 0 without reading. This is an admission example, not an estimate
-of the joint rate.
-
-There is no such guarantee for learning priority availability alone.
-A missing age reply can hide either a timely or a missing priority
-reply. The two contingent logs coincide even though an unconditional
-priority purchase would distinguish the desks. This comparison does
-not learn a new priority-first price from censored observations.
-
-Run `cargo test --locked --offline --features experimental --example paid_read paired_tune`.
+Neither snapshot needs review. Reusing the canceled slot on `a` buys
+two reads and an audit on `b`: through drain the bills are 3 compulsory,
+2 matched, 5 reuse, 0 no read. This is an admission control, not a rate
+estimate. Check both tapes and the independent ledgers with
+`cargo test --locked --offline --features experimental --example paid_read paired_`.
 
 ### When can requests share one field read?
 

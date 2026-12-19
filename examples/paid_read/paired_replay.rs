@@ -12,17 +12,8 @@ run pair 1 1 - 16:urgent 20:normal";
 const CAP: u64 = 11;
 
 pub(super) fn play(meter: &mut Meter, case: &Case, want: Plan, jobs: &Snapshot) -> Order {
-    let actual = meter.open(want);
-    let clock = case.desk.clock;
-    let id = meter.requests;
-    if actual != Plan::Skip {
-        let age = read(jobs, clock, id, Tap::Age, clock.epoch);
-        meter.accept(age, case.desk.fees[0].unwrap());
-        if let Some(at) = meter.pending.unwrap().priority_at(clock) {
-            let priority = read(jobs, clock, id, Tap::Priority, at);
-            meter.accept(priority, case.desk.fees[1].unwrap());
-        }
-    }
+    meter.open(want);
+    meter.issue(&case.desk, jobs);
     meter.close()
 }
 

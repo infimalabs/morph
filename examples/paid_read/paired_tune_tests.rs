@@ -197,7 +197,7 @@ fn paired_tune_restarts_mid_issue_and_accepts_each_late_label_once() {
         assert_eq!(desk.open(Plan::Skip, Rule::Causal), Plan::Skip);
         assert_eq!(desk.close().1, None);
         assert_eq!(desk.open(Plan::Pair, Rule::Causal), Plan::Pair);
-        issue(desk, &case, &case.trials[1].1, [1, 1]);
+        desk.meter.issue(&case.desk, &case.trials[1].1);
         let (_, later) = desk.close();
         let later = later.unwrap();
         assert!(!desk.settle(Audit {
@@ -214,6 +214,49 @@ fn paired_tune_restarts_mid_issue_and_accepts_each_late_label_once() {
     assert_eq!(live.choose(Rule::Causal, 1, [1, 1]), Plan::Skip);
     assert_eq!(resumed.choose(Rule::Causal, 2, [1, 1]), Plan::Ask);
     assert_eq!(resumed.open(Plan::Ask, Rule::Causal), Plan::Skip); // one funded slot remains
+}
+
+#[test]
+fn paired_tune_literal_price_profiles_split_only_live_history() {
+    let case = read_case(
+        "desk profile 20 2 1 1 -\nrun n - 1 - 16:urgent 20:normal\n\
+         run f 1 - - 16:urgent 20:normal\nrun j 1 1 - 16:urgent 20:normal",
+    );
+    let signals = [(false, false), (true, false), (true, true)];
+    for ((_, jobs), expected) in case.trials.iter().zip(signals) {
+        let mut desk = Tuner::new(2, case.desk.clock.epoch, false);
+        desk.open(Plan::Pair, Rule::Causal);
+        desk.meter.issue(&case.desk, jobs);
+        let label = desk.close().1.unwrap();
+        assert_eq!((label.signal.first, label.signal.both), expected);
+    }
+
+    // Axis fees in twelfths include every intercept for a four-label window.
+    const WINDOWS: usize = 3usize.pow(4);
+    let profiles: [Vec<bool>; WINDOWS] = std::array::from_fn(|window| {
+        let labels = [27, 9, 3, 1].map(|place| window / place % 3);
+        (0..=48)
+            .flat_map(|fee| [[fee, 0], [0, fee]])
+            .map(|[u, v]| labels.iter().map(|&n| [0, -v, 48 - v][n] - u).sum::<i32>() > 0)
+            .collect()
+    });
+    for (horizon, expected) in [11, 26, 48, 73, 73].into_iter().enumerate() {
+        let observe = |window| {
+            (0..=horizon)
+                .map(|n| 3usize.pow(n as u32))
+                .flat_map(|k| (0..k).map(move |next| (window * k + next) % WINDOWS))
+                .map(|w| &profiles[w])
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            (0..WINDOWS).map(observe).collect::<BTreeSet<_>>().len(),
+            expected
+        );
+        assert_eq!(observe(0), observe(27)); // The oldest first-only label expires unseen.
+        if horizon > 0 {
+            assert_ne!(observe(2), observe(54)); // Same totals; only the older joint label expires.
+        }
+    }
 }
 
 #[test]

@@ -1,5 +1,7 @@
 //! Two fixed issue slots per held snapshot. A pair probes both slots even on a timeout.
-use super::{Case, Clock, Error, MISTAKE, Mark, Reply, Snapshot, Tap, Tick, Write, input, io};
+use super::{
+    Case, Clock, Desk, Error, MISTAKE, Mark, Reply, Snapshot, Tap, Tick, Write, input, io,
+};
 use morph::credit::{Credit, Share};
 
 const SECOND: Tick = 1;
@@ -52,14 +54,18 @@ struct Receipt {
     result: ResultAtCut,
 }
 
-// Only the plant has access to the unopened ports and job list. Replay
-// drains late replies for accounting but never releases their payload.
-fn read(snapshot: &Snapshot, clock: Clock, id: usize, tap: Tap, issue: Tick) -> Receipt {
-    let cut = if tap == Tap::Age {
+fn cutoff(clock: Clock, tap: Tap) -> Tick {
+    if tap == Tap::Age {
         clock.epoch + SECOND
     } else {
         clock.deadline
-    };
+    }
+}
+
+// Only the plant has access to the unopened ports and job list. Replay
+// drains late replies for accounting but never releases their payload.
+fn read(snapshot: &Snapshot, clock: Clock, id: usize, tap: Tap, issue: Tick) -> Receipt {
+    let cut = cutoff(clock, tap);
     let port = snapshot.ports[tap as usize];
     let arrival = port.and_then(|(lag, _)| issue.checked_add(lag));
     let at_cut = Clock {
@@ -168,6 +174,23 @@ impl Meter {
             slots: [None; 2],
         });
         plan
+    }
+
+    fn issue(&mut self, desk: &Desk, jobs: &Snapshot) {
+        let order = self.pending.unwrap();
+        if order.plan != Plan::Skip {
+            let clock = desk.clock;
+            self.accept(
+                read(jobs, clock, order.id, Tap::Age, clock.epoch),
+                desk.fees[0].unwrap(),
+            );
+            if let Some(at) = self.pending.unwrap().priority_at(clock) {
+                self.accept(
+                    read(jobs, clock, order.id, Tap::Priority, at),
+                    desk.fees[1].unwrap(),
+                );
+            }
+        }
     }
 
     // A timeout also closes an attempted slot. No event for an unbought port.
