@@ -61,6 +61,11 @@ path = "../examples/budgeted_view.rs"
 test = true
 
 [[example]]
+name = "byte_archive"
+path = "../examples/byte_archive.rs"
+test = true
+
+[[example]]
 name = "cell_work"
 path = "../examples/cell_work.rs"
 required-features = ["experimental"]

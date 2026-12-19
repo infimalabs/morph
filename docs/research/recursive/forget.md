@@ -10,6 +10,88 @@ cargo run --offline --locked --release --example forget -- examples/support/snap
 
 The [example](../../../examples/forget.rs) prints all six policies at three horizons, checks every tick through one million, then prints the actual text surviving a 32-line memory. The budget counts **records**, not bytes. An unbounded line can itself be large.
 
+For a byte limit and a named payload rather than an approximate age,
+use the [multi-stream archive replay](#can-a-tighter-byte-limit-keep-each-streams-recent-records).
+
+## Can a tighter byte limit keep each stream's recent records?
+
+**Pin each stream's last two messages, not its last two arrivals.**
+The [replay](../../../examples/byte_archive.rs) has two unequal streams,
+one boundary marker and two equal payloads with different IDs. After
+the first stream's burst, a 59-byte hot limit fits the four required
+messages and their index, but 58 cannot. The attempt at 58 leaves
+the previous image and its authority unchanged.
+
+A cap that fits at both ends may still be too small for a handoff.
+Before the first burst message, the hot floor is 47 bytes. Copying
+the new five-byte message while keeping the previous floor costs a
+new four-byte index row and a one-byte transfer cell: peak 57. It
+settles at 50 after the former floor message retires. At 50 the
+copy-first change refuses without retiring that message. This is a
+property of verify-before-release storage, not a lower bound on
+rollback-capable storage in general.
+
+The limit prices a two-byte hot header, four bytes per index row,
+resident payload bytes and transfer overlap. The cold store is separate:
+it keeps a three-byte header and exact payload per record, including a
+header for the marker. Keeping a hot payload does not retire its cold
+copy. Counts are for the encoded regions, not Rust bookkeeping, allocator
+capacity, or an I/O benchmark. Restart reopens the same byte regions
+without rematerializing them. There is no crash or persistence guarantee.
+
+All four policies start with the same history, archive and read limits.
+They make their eviction choices at 69 bytes, before seeing the changed
+requests. They protect the same floors. The shared pool takes spare
+bytes first from the stream holding the most, oldest first within that
+stream. Pinned global LRU takes the oldest optional record (the last
+access was its arrival); largest-first evicts by payload size, oldest
+on a tie. Direct lookup holds no optional payload. Relaxing the cap to
+79 permits new work but does not prefetch discarded records.
+
+The cold address must resolve to the right ID, stream and length before
+payload access. Identity is not content equality. A reply requested before
+the cap change can carry the right bytes and still be stale at delivery.
+The scorer compares returned bytes against the separate complete source;
+a wrong identity or payload, a missing result, and a correct late reply
+have different verdicts. The reader trusts the immutable store; a length
+and ID check is not a general integrity check.
+
+The host supplies arrival times: one tick from hot and three from cold;
+the changed trace is due after one tick, at the same deadline in every
+arm. No latency is inferred from byte counts. The four warm requests
+all hit the floor and read 33 logical bytes in each arm. On the six
+changed requests:
+
+| Policy | Hot bytes | Cold bytes retained | Logical bytes read (cold) | Deadline misses |
+| --- | ---: | ---: | ---: | ---: |
+| Floors + shared pool | 67 | 68 | 40 (6) | 3 |
+| Pinned global LRU | 68 | 68 | 43 (12) | 4 |
+| Largest-first | 69 | 68 | 40 (8) | 3 |
+| Direct lookup | 59 | 68 | 46 (20) | 5 |
+
+Two requests name no available message. The pool and largest-first tie
+on misses but save different IDs: the pool serves the old quiet-stream
+message and a larger burst message; largest-first serves both `dup`
+records. The program bills archive writes, hot copies, reads of
+encoded rows and writes on eviction separately from query payload
+reads; neither query trace writes or copies a payload.
+
+Keep extra state only when the value of avoided misses and access
+charges pays for the additional byte residence and movement. For the
+pool versus direct lookup, two fewer misses and fourteen fewer cold
+read bytes on the changed trace must pay for eight more resident hot
+bytes over the interval at the host's prices. Charging preparation too,
+the pool reads 74 more logical bytes overall and writes two fewer; it
+copies the same number. Price cold reads as a surcharge only if
+already charging total reads. For requests confined to the floors,
+direct lookup reads less overall and uses the smallest resident image.
+
+Run `cargo run --locked --offline --example byte_archive` for the
+ledger and `cargo test --locked --offline --example byte_archive`
+for the exact-byte, stale-reply and handoff checks. This addresses
+[a particular immutable record](extensible-sensor.md#change-what-is-retained-while-the-carriage-is-moving),
+not the nearest age or the meaning of discarded text.
+
 ## A local expiration rule
 
 Tick $t$ means $t$ records have arrived. Record $i$, numbered from zero, has age $a=t-i$; the newest is age **one**, not zero. For an integer query $q$ from 1 through $t$, return the *youngest retained age at least* $q$. A newer record cannot answer. The ratio returned age / requested age is the cost. If no record is old enough, cost is infinite. ID zero has priority zero and never expires under the lifetime rules.
