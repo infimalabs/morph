@@ -9,7 +9,7 @@ mod triple;
 
 // First byte is the preview, then one byte per grant in issue order.
 type Plan<const D: usize> = [u8; D];
-type Columns<const D: usize, const H: usize> = BTreeMap<[Plan<D>; H], BTreeMap<Owners, u64>>;
+type Columns<const D: usize, const H: usize> = BTreeMap<[Plan<D>; H], BTreeMap<Owners, u128>>;
 
 fn plan<const D: usize>(s: Owners, group: Owners, symbol: u8, omit: usize) -> Plan<D> {
     assert_ne!(group & (1 << omit), 0);
@@ -77,33 +77,32 @@ fn balanced(rows: &[Owners], h: usize) -> Vec<usize> {
     }
 }
 
-fn balanced_reports<const D: usize>(
-    rows: &[Owners],
-    m: u32,
-) -> impl Iterator<Item = (Owners, Plan<D>)> + '_ {
+fn balanced_tape<const D: usize, const H: usize>(m: u32) -> Columns<D, H> {
+    let rows = notices::<D>(m);
     let h = D + 1 - m as usize;
     let last = 1 << (h - 1);
-    rows.iter()
-        .copied()
-        .zip(balanced(rows, h))
-        .map(move |(s, j)| {
-            let symbol = u8::from(j == h - 1);
-            let group = if symbol == 0 { last - 1 } else { last };
-            (s, plan(s, group, symbol, j))
-        })
+    let mut tape = Columns::new();
+    for (&s, j) in rows.iter().zip(balanced(&rows, h)) {
+        let symbol = u8::from(j == h - 1);
+        let group = if symbol == 0 { last - 1 } else { last };
+        tape.entry([plan(s, group, symbol, j); H])
+            .or_default()
+            .insert(s, 1);
+    }
+    tape
 }
 
 fn deterministic<const D: usize>() {
     for m in 1..D as u32 {
-        let rows = notices::<D>(m);
         let h = D + 1 - m as usize;
-        let mut words = BTreeMap::new();
-        for (_, trace) in balanced_reports::<D>(&rows, m) {
-            *words.entry((trace, trace)).or_insert(0) += 1;
-        }
+        let words = balanced_tape::<D, 2>(m);
+        let rows = notices::<D>(m).len();
         assert_eq!(words.len(), h);
-        assert_eq!(words.values().min(), Some(&(rows.len() / h)));
-        assert_eq!(words.values().max(), Some(&rows.len().div_ceil(h)));
+        assert_eq!(words.values().map(BTreeMap::len).min(), Some(rows / h));
+        assert_eq!(
+            words.values().map(BTreeMap::len).max(),
+            Some(rows.div_ceil(h))
+        );
     }
 }
 
@@ -126,44 +125,61 @@ impl<const D: usize> Saved<D> {
     }
 }
 
+fn tapes<const D: usize, const H: usize>(
+    m: u32,
+    lottery: impl Fn(Owners) -> Vec<(Plan<D>, u128)>,
+) -> (Columns<D, H>, Columns<D, H>) {
+    let (mut fresh, mut sealed) = (Columns::new(), Columns::new());
+    for s in notices::<D>(m) {
+        let row = lottery(s);
+        for &(word, weight) in &row {
+            let saved = Saved { epoch: 1, word };
+            assert_eq!(saved.report(2), None);
+            *sealed
+                .entry([saved.report(1).unwrap(); H])
+                .or_default()
+                .entry(s)
+                .or_default() += weight;
+        }
+        for mut draw in 0..row.len().pow(H as u32) {
+            let mut weight = 1;
+            let word = std::array::from_fn(|_| {
+                let (report, mass) = row[draw % row.len()];
+                draw /= row.len();
+                weight *= mass;
+                report
+            });
+            *fresh.entry(word).or_default().entry(s).or_default() += weight;
+        }
+    }
+    (fresh, sealed)
+}
+
 fn pairs<const D: usize>() {
-    let mut fresh = BTreeMap::<_, BTreeMap<Owners, u32>>::new();
-    let mut retained = BTreeMap::<_, BTreeMap<Owners, u32>>::new();
-    for s in notices::<D>(2) {
+    let (fresh, retained) = tapes::<D, 2>(2, |s| {
         let ends = [s.trailing_zeros() as usize, s.ilog2() as usize];
         // Enumerate independent sender and issuer coins. If the ends
         // straddle groups, only the sender's coin affects the outcome.
-        let draws = ends.map(|first| {
-            let bit = first >= 2;
-            ends.map(|second| {
-                let omit = if (second >= 2) == bit { second } else { first };
-                let group = if bit { mask::<D>() ^ 0b11 } else { 0b11 };
-                plan::<D>(s, group, u8::from(bit), omit)
+        ends.into_iter()
+            .flat_map(|first| {
+                let bit = first >= 2;
+                ends.map(|second| {
+                    let omit = if (second >= 2) == bit { second } else { first };
+                    let group = if bit { mask::<D>() ^ 0b11 } else { 0b11 };
+                    (plan::<D>(s, group, u8::from(bit), omit), 1)
+                })
             })
-        });
-        for &a in draws.iter().flatten() {
-            let saved = Saved { epoch: 7, word: a };
-            assert_eq!(saved.report(8), None);
-            let repeat = saved.report(7).unwrap();
-            *retained
-                .entry((a, repeat))
-                .or_default()
-                .entry(s)
-                .or_default() += 1;
-            for &b in draws.iter().flatten() {
-                *fresh.entry((a, b)).or_default().entry(s).or_default() += 1;
-            }
-        }
-    }
+            .collect()
+    });
     assert_eq!(retained.len(), D);
     assert_eq!(fresh.len(), D * D);
-    for ((a, b), weights) in &retained {
+    for (&[a, b], weights) in &retained {
         assert_eq!(a, b);
         assert_eq!(weights.len(), D - 1);
         assert!(weights.values().all(|&w| w == 2));
     }
-    for ((a, b), weights) in &fresh {
-        assert_eq!(weights, &fresh[&(*b, *a)]);
+    for (&[a, b], weights) in &fresh {
+        assert_eq!(weights, &fresh[&[b, a]]);
         assert_eq!(weights.len(), if a == b { D - 1 } else { 1 });
         assert!(weights.values().all(|&w| w == 4));
     }
@@ -176,46 +192,44 @@ fn two_distinct_omissions_identify_the_notice_only_on_refresh() {
     pairs::<6>();
 }
 
-fn tickets<const D: usize>(s: Owners, eligible: Owners) -> Vec<(Plan<D>, u64)> {
+fn tickets<const D: usize>(s: Owners, eligible: Owners) -> Vec<(Plan<D>, u128)> {
     let m = s.count_ones();
     let width = D - m as usize;
-    let total = (1..=m).map(u64::from).product::<u64>();
-    let weight = total / u64::from((s & eligible).count_ones());
+    let total = (1..=m).map(u128::from).product::<u128>();
+    let weight = total / u128::from((s & eligible).count_ones());
+    let (mut ungrouped, mut symbol) = (eligible, 0);
     let mut words = Vec::new();
-    let mut ungrouped = eligible;
-    for symbol in 0.. {
-        if ungrouped == 0 {
-            return words;
-        }
+    while ungrouped != 0 {
         let mut group = 0;
         for _ in 0..width {
-            let next = ungrouped & ungrouped.wrapping_neg();
-            group |= next;
-            ungrouped ^= next;
+            let bit = ungrouped & ungrouped.wrapping_neg();
+            group |= bit;
+            ungrouped ^= bit;
         }
         for j in (0..D).filter(|&j| s & group & (1 << j) != 0) {
-            words.push((plan::<D>(s, group, symbol, j), weight));
+            words.push((plan(s, group, symbol, j), weight));
         }
+        symbol += 1;
     }
-    unreachable!()
+    words
 }
 
 fn worst<const D: usize, const H: usize>(
     cols: &Columns<D, H>,
     include: impl Fn(&[Plan<D>; H]) -> bool,
-) -> (u64, u64) {
+) -> (u128, u128) {
     cols.iter()
         .filter(|(word, _)| include(word))
         .map(|(_, weights)| {
             (
                 *weights.values().max().unwrap(),
-                weights.values().sum::<u64>(),
+                weights.values().sum::<u128>(),
             )
         })
         .max_by(|&(n, d), &(m, e)| (n * e).cmp(&(m * d)))
         .unwrap()
 }
 
-fn ratio((numer, denom): (u64, u64), n: u64, d: u64) {
+fn ratio((numer, denom): (u128, u128), n: u128, d: u128) {
     assert_eq!(numer * d, denom * n, "{numer}/{denom} != {n}/{d}");
 }
