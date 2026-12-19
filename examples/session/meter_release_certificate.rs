@@ -35,12 +35,13 @@ const OPENING: Stamp = Stamp {
 enum Publication {
     Guarded,
     Unchecked,
+    Restore,
 }
 
 #[derive(Clone, Copy)]
 struct Edit {
     at: Tick,
-    member: u8,
+    mask: u8,
     publication: Publication,
 }
 
@@ -112,6 +113,7 @@ enum Flight {
     OtherCut,
     OtherQuery,
     OtherEpoch,
+    Stale,
 }
 
 #[derive(Clone, Copy)]
@@ -123,6 +125,7 @@ struct Tape<'a> {
     last: Tick,
     edits: &'a [Edit],
     links: &'a [(Tick, Link)],
+    restart: Option<restart_tests::Restart<'a>>,
 }
 
 const BASE: Tape<'static> = Tape {
@@ -133,6 +136,7 @@ const BASE: Tape<'static> = Tape {
     last: LAST,
     edits: &[],
     links: &[],
+    restart: None,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -142,6 +146,12 @@ enum Visible {
     ServiceTraffic,
     BridgeTraffic,
     CertifiedRemoval(u8),
+    Restored(u8),
+    OfferTraffic,
+    PendingOrder,
+    PendingDelivery,
+    ArchiveOrder,
+    ArchiveDelivery,
     Acknowledged(bool),
     Second,
     Answer(bool),
@@ -160,12 +170,54 @@ struct Receipt {
     value: bool,
 }
 
+impl Receipt {
+    fn answers(&self, opening: Opening, value: bool) -> bool {
+        self.stamp == opening.stamp && self.value == value
+    }
+}
+
 #[derive(Debug)]
 struct Run {
-    trace: Vec<(Tick, Visible)>,
+    trace: Log,
     decision: Decision,
     messages: usize,
+    opening: Opening,
     private_messages: usize,
+}
+
+type Log = Vec<(Tick, Visible)>;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Opening {
+    live: u8,
+    stamp: Stamp,
+}
+
+impl Opening {
+    fn edit(&mut self, edit: Edit, known: u8, high: Option<bool>) -> Option<Visible> {
+        self.stamp.revision += 1;
+        let remaining = known & !edit.mask;
+        match edit.publication {
+            Publication::Restore => {
+                self.live |= edit.mask;
+                return Some(Visible::Restored(edit.mask));
+            }
+            _ => self.live &= !edit.mask,
+        }
+        (matches!(edit.publication, Publication::Unchecked) || publishable(remaining, high))
+            .then_some(Visible::CertifiedRemoval(edit.mask))
+    }
+}
+
+impl Visible {
+    fn possible(self, known: u8) -> u8 {
+        match self {
+            Self::Acknowledged(true) => known & !BELOW,
+            Self::Acknowledged(false) => known & BELOW,
+            Self::CertifiedRemoval(mask) => known & !mask,
+            _ => known,
+        }
+    }
 }
 
 fn present(support: u8, sum: u8) -> bool {
@@ -192,13 +244,13 @@ impl ServiceFlight {
         tick: Tick,
         service: Service,
         tape: Tape<'_>,
-        support: u8,
-        stamp: Stamp,
+        opening: Opening,
     ) -> Option<Visible> {
         if tick == tape.request {
             return Some(Visible::ServiceRequest(service));
         }
         if tick == tape.request + 1 {
+            let stamp = opening.stamp;
             let stamp = match tape.flight {
                 Flight::OtherCut => Stamp {
                     cut: Z + 1,
@@ -212,11 +264,15 @@ impl ServiceFlight {
                     epoch: stamp.epoch + 1,
                     ..stamp
                 },
+                Flight::Stale => Stamp {
+                    revision: stamp.revision - 1,
+                    ..stamp
+                },
                 _ => stamp,
             };
             let value = match service {
-                Service::Membership => present(support, Z),
-                Service::HighAdmission => super::safe(super::splits(support, Z)[1], [], Z + 1),
+                Service::Membership => present(opening.live, Z),
+                Service::HighAdmission => super::safe(super::splits(opening.live, Z)[1], [], Z + 1),
             };
             self.sealed = Some(Receipt { stamp, value });
         }
@@ -232,8 +288,7 @@ impl ServiceFlight {
 
 fn issue(
     announced: Option<bool>,
-    support: u8,
-    stamp: Stamp,
+    opening: Opening,
     arm: Arm,
     retained: Option<bool>,
     received: Option<&Receipt>,
@@ -246,15 +301,16 @@ fn issue(
     }
     // Absence is the admission criterion only while the upper flank
     // can still support two distinct totals.
-    let upper = super::splits(support, Z + 1)[1];
+    let upper = super::splits(opening.live, Z + 1)[1];
     if upper.count_ones() < 2 {
         return Decision::Hold;
     }
     let allowed = match arm {
         Arm::Retain => retained == Some(false),
-        Arm::Read(service) => received
-            .is_some_and(|r| r.stamp == stamp && r.value == (service == Service::HighAdmission)),
-        Arm::Bridge => carries_absence(stamp, received, tape.links, tape.last),
+        Arm::Read(service) => {
+            received.is_some_and(|r| r.answers(opening, service == Service::HighAdmission))
+        }
+        Arm::Bridge => carries_absence(opening.stamp, received, tape.links, tape.last),
         Arm::Hold => false,
     };
     if allowed {
@@ -266,56 +322,66 @@ fn issue(
 
 fn run(initial: u8, actual: u8, arm: Arm, tape: Tape<'_>) -> Run {
     let mut trace = vec![(0, Visible::First)];
-    let mut support = initial;
+    let mut opening = Opening {
+        live: initial,
+        stamp: OPENING,
+    };
     let mut observable = initial;
-    let mut stamp = OPENING;
     let mut member = matches!(arm, Arm::Retain).then(|| present(initial, Z));
     let mut service = ServiceFlight::default();
+    let mut archive = restart_tests::Gate::default();
     let mut public = None;
     let mut decision = Decision::Hold;
-    let mut private_messages = 0;
     let drain = [tape.last + 1, tape.ack.unwrap_or(0), tape.arrival]
         .into_iter()
         .chain(tape.edits.iter().map(|e| e.at))
         .chain(tape.links.iter().map(|&(at, _)| at))
+        .chain(tape.restart.map(restart_tests::Restart::drain))
         .max()
         .unwrap();
     for tick in 1..=drain {
-        for edit in tape.edits.iter().filter(|e| e.at == tick) {
-            support &= !(1 << edit.member);
-            stamp.revision += 1;
-            if edit.member == Z {
-                member = member.map(|_| false);
+        for &edit in tape.edits.iter().filter(|e| e.at == tick) {
+            if let Some(event) = opening.edit(edit, observable, public) {
+                observable = event.possible(observable);
+                trace.push((tick, event));
             }
-            let next = observable & !(1 << edit.member);
-            if matches!(edit.publication, Publication::Unchecked) || publishable(next, public) {
-                observable = next;
-                trace.push((tick, Visible::CertifiedRemoval(edit.member)));
-            }
+            member = member.map(|_| present(opening.live, Z));
         }
         if tape.ack == Some(tick) {
             let high = actual >= Z;
             public = Some(high);
-            trace.push((tick, Visible::Acknowledged(high)));
+            let event = Visible::Acknowledged(high);
+            observable = event.possible(observable);
+            trace.push((tick, event));
         }
         if arm == Arm::Bridge {
             for _ in tape.links.iter().filter(|&&(at, _)| at == tick) {
                 trace.push((tick, Visible::BridgeTraffic));
-                private_messages += 1;
             }
         }
         if let Some(event) = arm
             .service()
-            .and_then(|kind| service.advance(tick, kind, tape, support, stamp))
+            .and_then(|kind| service.advance(tick, kind, tape, opening))
         {
             trace.push((tick, event));
-            private_messages += 1;
         }
-        if tick == tape.last {
+        if let Some(restart) = tape.restart {
+            archive.advance(
+                restart,
+                tick,
+                opening,
+                observable,
+                public == Some(true)
+                    && service
+                        .received
+                        .as_ref()
+                        .is_some_and(|r| r.answers(opening, false)),
+                &mut trace,
+            );
+        } else if tick == tape.last {
             decision = issue(
                 public,
-                support,
-                stamp,
+                opening,
                 arm,
                 member,
                 service.received.as_ref(),
@@ -331,7 +397,22 @@ fn run(initial: u8, actual: u8, arm: Arm, tape: Tape<'_>) -> Run {
     }
     Run {
         messages: trace.len(),
-        private_messages,
+        private_messages: trace
+            .iter()
+            .filter(|&&(_, event)| {
+                matches!(
+                    event,
+                    Visible::ServiceRequest(_)
+                        | Visible::ServiceTraffic
+                        | Visible::BridgeTraffic
+                        | Visible::PendingOrder
+                        | Visible::PendingDelivery
+                        | Visible::ArchiveOrder
+                        | Visible::ArchiveDelivery
+                )
+            })
+            .count(),
+        opening,
         trace,
         decision,
     }
@@ -349,20 +430,21 @@ fn literal_allows(set: u8, first: bool) -> bool {
 fn survivors(initial: u8, tape: Tape<'_>) -> u8 {
     tape.edits
         .iter()
-        .fold(initial, |set, edit| set & !(1 << edit.member))
+        .filter(|edit| !matches!(edit.publication, Publication::Restore))
+        .fold(initial, |set, edit| set & !edit.mask)
 }
 
 // Ordered events within a turn, then the silence through its close.
-fn public_prefix<E>(log: &[(Tick, E)], tick: Tick, events: usize) -> &[(Tick, E)] {
+fn public_prefix(log: &[(Tick, Visible)], tick: Tick, events: usize) -> &[(Tick, Visible)] {
     let before = log.partition_point(|&(at, _)| at < tick);
     &log[..before
         .saturating_add(events)
         .min(log.partition_point(|&(at, _)| at <= tick))]
 }
 
-fn matching_totals<E: Eq, L: AsRef<[(Tick, E)]>>(
+fn matching_totals<L: AsRef<[(Tick, Visible)]>>(
     worlds: impl IntoIterator<Item = (u8, L)>,
-    seen: &[(Tick, E)],
+    seen: &[(Tick, Visible)],
     tick: Tick,
     events: usize,
 ) -> u8 {
@@ -373,7 +455,7 @@ fn matching_totals<E: Eq, L: AsRef<[(Tick, E)]>>(
         .fold(0, |totals, (actuals, _)| totals | actuals)
 }
 
-fn prefix_totals<E: Eq>(worlds: &[(u8, Vec<(Tick, E)>)]) -> impl Iterator<Item = (u8, u8)> {
+fn prefix_totals(worlds: &[(u8, Log)]) -> impl Iterator<Item = (u8, u8)> {
     let drain = worlds
         .iter()
         .filter_map(|(_, log)| log.last())
@@ -486,7 +568,7 @@ fn meter_release_certificate_cannot_read_a_pending_branch_or_stale_revision() {
     let with_extra = SPARSE | 1 << 5;
     let edits = [Edit {
         at: 3,
-        member: 5,
+        mask: 1 << 5,
         publication: Publication::Guarded,
     }];
     let revised = Tape {

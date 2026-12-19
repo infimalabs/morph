@@ -1,11 +1,7 @@
 //! A live support revision does not reset the observer's possible totals.
-use super::{
-    BASE, BELOW, OPENING, SPARSE, Service, ServiceFlight, Stamp, Tape, Tick, Visible, Z,
-    matching_totals, present, public_prefix, sums,
-};
+use super::*;
 
 const OPEN: u8 = SPARSE | (1 << 5);
-const ACK: Tick = 4;
 const REMOVE: Tick = 5;
 const RESTORE: Tick = 6;
 const RESTART: Tick = 7;
@@ -13,20 +9,63 @@ const DEADLINE: Tick = 10;
 const SLOT: Tick = 2;
 const FLOOR: u32 = 2;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Event {
-    Tape(Visible),
-    Withdrawn(u8),
-    Restored(u8),
-    Restart,
-    ProposalTraffic,
-    PendingOrder,
-    PendingDelivery,
-    ArchiveOrder,
-    ArchiveDelivery,
+fn edits(mask: u8) -> [Edit; 2] {
+    [
+        Edit {
+            at: REMOVE,
+            mask,
+            publication: Publication::Unchecked,
+        },
+        Edit {
+            at: RESTORE,
+            mask,
+            publication: Publication::Restore,
+        },
+    ]
 }
 
-type Log = Vec<(Tick, Event)>;
+fn history(initial: u8, trace: &Log) -> u8 {
+    public_prefix(trace, RESTART, 0)
+        .iter()
+        .fold(initial, |h, &(_, event)| event.possible(h))
+}
+
+fn prefix(open: u8, batch: u8) -> (Opening, u8) {
+    let run = run_tape(batch, Restart::idle(open, &[], Memory::Hold), TIMELY);
+    (run.opening, history(open, &run.trace))
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Admission {
+    targets: u8,
+    slack: u32,
+}
+
+impl Admission {
+    fn bounded(targets: u8, slack: u32, left: usize) -> Self {
+        if slack as usize >= left.min(targets.count_ones() as usize) {
+            Self::default()
+        } else {
+            Self { targets, slack }
+        }
+    }
+
+    fn admit(&mut self, value: u8, left: usize) -> bool {
+        let target = 1 << value;
+        let cost = u32::from(self.targets & target != 0);
+        let pass = cost <= self.slack;
+        if pass {
+            self.targets &= !target;
+            self.slack -= cost;
+        }
+        *self = Self::bounded(self.targets, self.slack, left);
+        pass
+    }
+}
+
+fn save(possible: u8, menu: u8, floor: u32, left: usize) -> Admission {
+    Admission::bounded(possible & menu, possible.count_ones() - floor, left)
+}
 
 #[derive(Clone, Copy)]
 enum Memory {
@@ -36,170 +75,151 @@ enum Memory {
     Preannounced(u8),
     Current,
     Hold,
-    SafeMenu,
 }
+
+type Delivery = (Tick, Flight);
+const TIMELY: Delivery = (DEADLINE, Flight::Complete);
 
 #[derive(Clone, Copy)]
-enum Delivery {
-    Exact,
-    Stale,
-    WrongQuery,
-    Late,
+pub(super) struct Restart<'a> {
+    open: u8,
+    menu: u8,
+    offers: &'a [u8],
+    memory: Memory,
+    pending_at: Option<Tick>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Opening {
-    live: u8,
-    stamp: Stamp,
-}
+impl Restart<'_> {
+    fn idle(open: u8, offers: &[u8], memory: Memory) -> Restart<'_> {
+        Restart {
+            open,
+            menu: open,
+            offers,
+            memory,
+            pending_at: None,
+        }
+    }
 
-fn observe(possible: u8, event: Event) -> u8 {
-    match event {
-        Event::Tape(Visible::Acknowledged(true)) => possible & !BELOW,
-        Event::Withdrawn(batch) => possible & !batch,
-        _ => possible,
+    fn cold(self) -> bool {
+        !self.offers.is_empty() && matches!(self.memory, Memory::Replay | Memory::Lookup)
+    }
+
+    fn arrival(self) -> Tick {
+        DEADLINE + Tick::from(self.pending_at == Some(DEADLINE))
+    }
+
+    pub(super) fn drain(self) -> Tick {
+        (DEADLINE + SLOT * self.offers.len().saturating_sub(1) as Tick)
+            .max(self.pending_at.unwrap_or(0))
+            .max(if self.cold() { self.arrival() } else { 0 })
     }
 }
 
-fn prefix(open: u8, batch: u8) -> (Opening, u8, Log) {
-    let mut opening = Opening {
-        live: open,
-        stamp: OPENING,
-    };
-    let mut log = vec![
-        (0, Event::Tape(Visible::First)),
-        (ACK, Event::Tape(Visible::Acknowledged(true))),
-    ];
-    let mut possible = observe(open, log[1].1);
-    opening.live &= !batch;
-    opening.stamp.revision += 1;
-    possible = observe(possible, Event::Withdrawn(batch));
-    log.push((REMOVE, Event::Withdrawn(batch)));
-    opening.live |= batch;
-    opening.stamp.revision += 1;
-    log.push((RESTORE, Event::Restored(batch)));
-    (opening, possible, log)
+// The restart action uses the certificate tape's clock and membership
+// flight. Neither a private offer nor the local restart exposes its payload.
+#[derive(Default)]
+pub(super) struct Gate {
+    proof: Option<Admission>,
+    ready: bool,
 }
 
-// None means every remaining offer fits, not that the history is unknown.
-fn save(possible: u8, floor: u32, left: usize) -> Option<u8> {
-    (possible.count_ones() < floor + left as u32).then_some(possible)
-}
-
-fn admit(state: &mut Option<u8>, value: u8, floor: u32, left_after: usize) -> bool {
-    let Some(h) = *state else { return true };
-    let next = h & !(1 << value);
-    let publish = next.count_ones() >= floor;
-    *state = save(if publish { next } else { h }, floor, left_after);
-    publish
+impl Gate {
+    pub(super) fn advance(
+        &mut self,
+        restart: Restart<'_>,
+        tick: Tick,
+        opening: Opening,
+        observable: u8,
+        authorized: bool,
+        trace: &mut Log,
+    ) {
+        use Memory::*;
+        let offers = restart.offers;
+        let cold = restart.cold();
+        let arrival = restart.arrival();
+        if tick == RESTORE && restart.pending_at.is_some() {
+            trace.push((tick, Visible::PendingOrder));
+        }
+        if restart.pending_at == Some(tick) {
+            trace.push((tick, Visible::PendingDelivery));
+        }
+        if cold && tick == arrival {
+            trace.push((tick, Visible::ArchiveDelivery));
+        }
+        let known = match (tick, restart.memory) {
+            (RESTART, Retained | Preannounced(_)) => Some(observable),
+            (RESTART, Current) => Some(opening.live & !BELOW),
+            (DEADLINE, Replay | Lookup) if cold && tick == arrival => {
+                Some(history(restart.open, trace))
+            }
+            _ => None,
+        };
+        if let Some(h) = known {
+            let (menu, left) = match restart.memory {
+                Lookup => (1 << offers[0], 1),
+                Preannounced(target) => (1 << target, 1),
+                _ => (restart.menu, offers.len()),
+            };
+            self.proof = Some(save(h, menu, FLOOR, left));
+        }
+        if tick == DEADLINE {
+            self.ready = authorized;
+        }
+        let Some(offset) = (tick + 1).checked_sub(DEADLINE) else {
+            return;
+        };
+        let i = usize::from(offset / SLOT);
+        let Some(&value) = offers.get(i) else { return };
+        if offset % SLOT == 0 {
+            trace.push((tick, Visible::OfferTraffic));
+            if i == 0 && cold {
+                trace.push((tick, Visible::ArchiveOrder));
+            }
+            return;
+        }
+        let allowed_target = match restart.memory {
+            Lookup => i == 0,
+            Preannounced(target) => i == 0 && target == value,
+            _ => true,
+        };
+        if self.ready
+            && allowed_target
+            && self
+                .proof
+                .as_mut()
+                .is_some_and(|p| p.admit(value, offers.len() - i - 1))
+        {
+            trace.push((tick, Visible::CertifiedRemoval(1 << value)));
+        }
+    }
 }
 
 fn run(open: u8, removed: u8, offers: &[u8], memory: Memory, delivery: Delivery) -> Log {
-    schedule(open, removed, offers, memory, delivery, None)
+    run_tape(1 << removed, Restart::idle(open, offers, memory), delivery).trace
 }
 
-fn schedule(
-    open: u8,
-    removed: u8,
-    offers: &[u8],
-    memory: Memory,
-    delivery: Delivery,
-    pending_at: Option<Tick>,
-) -> Log {
-    let (opening, saved, mut log) = prefix(open, 1 << removed);
-    let prefix_len = log.len();
-    let mut state = match memory {
-        Memory::Retained => save(saved, FLOOR, offers.len()),
-        Memory::Current => save(opening.live & !BELOW, FLOOR, offers.len()),
-        Memory::SafeMenu => None,
-        _ => Some(0),
-    };
-    let mut bit = match memory {
-        Memory::Preannounced(target) => Some((saved & !(1 << target)).count_ones() >= FLOOR),
-        _ => None,
-    };
-    if pending_at.is_some() {
-        log.push((RESTORE, Event::PendingOrder));
-    }
-    log.push((RESTART, Event::Restart));
-    let arrival = DEADLINE + u8::from(matches!(delivery, Delivery::Late));
+fn run_tape(mask: u8, restart: Restart<'_>, (arrival, flight): Delivery) -> Run {
     let tape = Tape {
         request: RESTART,
         arrival,
+        flight,
+        last: DEADLINE,
+        edits: &edits(mask),
+        restart: Some(restart),
         ..BASE
     };
-    let mut offered = opening.stamp;
-    match delivery {
-        Delivery::Stale => offered.revision -= 1,
-        Delivery::WrongQuery => offered.query += 1,
-        _ => (),
-    }
-    let mut service = ServiceFlight::default();
-    let pull = !offers.is_empty() && matches!(memory, Memory::Replay | Memory::Lookup);
-    // The request binds before either delivery time is distinguishable.
-    let archive_at = DEADLINE + u8::from(pending_at == Some(DEADLINE));
-    let end = arrival
-        .max(DEADLINE + SLOT * offers.len().saturating_sub(1) as Tick)
-        .max(pending_at.unwrap_or(0))
-        .max(if pull { archive_at } else { 0 });
-    let mut pending = offers.iter();
-    let mut due = DEADLINE;
-    let mut ready = false;
-    for tick in RESTART..=end {
-        if let Some(event) = service.advance(tick, Service::Membership, tape, opening.live, offered)
-        {
-            log.push((tick, Event::Tape(event)));
-        }
-        if Some(tick) == pending_at {
-            log.push((tick, Event::PendingDelivery));
-        }
-        if pull && tick == archive_at {
-            log.push((tick, Event::ArchiveDelivery));
-            if tick == DEADLINE {
-                let verified = log[..prefix_len]
-                    .iter()
-                    .fold(open, |h, &(_, event)| observe(h, event));
-                if matches!(memory, Memory::Lookup) {
-                    bit = Some((verified & !(1 << offers[0])).count_ones() >= FLOOR);
-                } else {
-                    state = save(verified, FLOOR, offers.len());
-                }
-            }
-        }
-        if tick == DEADLINE {
-            ready = service
-                .received
-                .as_ref()
-                .is_some_and(|r| r.stamp == opening.stamp && !r.value);
-        }
-        if pending.as_slice().is_empty() {
-            continue;
-        }
-        if tick + 1 == due {
-            log.push((tick, Event::ProposalTraffic));
-            if pull && due == DEADLINE {
-                log.push((tick, Event::ArchiveOrder));
-            }
-        } else if tick == due {
-            let &value = pending.next().unwrap();
-            let allowed = ready
-                && if matches!(memory, Memory::Lookup | Memory::Preannounced(_)) {
-                    bit.take().unwrap_or(false)
-                } else {
-                    admit(&mut state, value, FLOOR, pending.len())
-                };
-            if allowed {
-                log.push((tick, Event::Tape(Visible::CertifiedRemoval(value))));
-            }
-            due += SLOT;
-        }
-    }
-    log
+    let actuals = without_offers(restart.open & !BELOW & !mask, restart.offers);
+    let actual = sums(actuals).next().expect("lawful offer tape");
+    super::run(restart.open, actual, STAGED, tape)
 }
 
 fn publishes(log: &Log, tick: Tick) -> bool {
     log.iter()
-        .any(|&(t, e)| t == tick && matches!(e, Event::Tape(Visible::CertifiedRemoval(_))))
+        .any(|&(t, e)| t == tick && matches!(e, Visible::CertifiedRemoval(_)))
+}
+
+fn without_offers(actuals: u8, offers: &[u8]) -> u8 {
+    offers.iter().fold(actuals, |h, &offer| h & !(1 << offer))
 }
 
 // Enumerate all private offers, including a retry after a hold.
@@ -215,12 +235,12 @@ fn histories(
     for a in sums(menu) {
         for b in sums(menu).take(if slots == 1 { 1 } else { usize::MAX }) {
             let offers = &[a, b][..slots];
-            let log = play(offers);
-            if slots == 2 && a == b && publishes(&log, DEADLINE) {
+            let totals = without_offers(actuals, offers);
+            if totals == 0 {
                 continue;
             }
-            let totals = offers.iter().fold(actuals, |h, &offer| h & !(1 << offer));
-            if totals != 0 {
+            let log = play(offers);
+            if slots == 1 || a != b || !publishes(&log, DEADLINE) {
                 worlds.push((totals, log));
             }
         }
@@ -234,7 +254,7 @@ fn histories(
 
 fn literal_totals(worlds: &[(u8, Log)], seen: &Log, through: Tick) -> u8 {
     matching_totals(
-        worlds.iter().map(|(actuals, log)| (*actuals, log)),
+        worlds.iter().map(|(h, log)| (*h, log)),
         seen,
         through,
         usize::MAX,
@@ -249,10 +269,9 @@ fn check_prefixes(worlds: &[(u8, Log)]) {
 
 #[test]
 fn meter_release_certificate_restart_cannot_readmit_a_publicly_excluded_total() {
-    use Delivery::Exact;
     use Memory::*;
-    let (a, known_a, _) = prefix(OPEN, 1 << 5);
-    let (b, known_b, _) = prefix(OPEN, 1);
+    let (a, known_a) = prefix(OPEN, 1 << 5);
+    let (b, known_b) = prefix(OPEN, 1);
     assert_eq!(a, b);
     assert_eq!(a.live, OPEN);
     assert!(!present(a.live, Z));
@@ -261,9 +280,9 @@ fn meter_release_certificate_restart_cannot_readmit_a_publicly_excluded_total() 
     for (removed, before, after) in [(5, known_a, known_a), (0, known_b, known_b & !(1 << 4))] {
         for memory in [Retained, Replay, Current] {
             let worlds = histories(OPEN, removed, OPEN, 1, |offers| {
-                run(OPEN, removed, offers, memory, Exact)
+                run(OPEN, removed, offers, memory, TIMELY)
             });
-            let log = run(OPEN, removed, &[4], memory, Exact);
+            let log = run(OPEN, removed, &[4], memory, TIMELY);
             let leak = removed == 5 && matches!(memory, Current);
             assert_eq!(publishes(&log, DEADLINE), removed == 0 || leak);
             assert_eq!(literal_totals(&worlds, &log, RESTART), before);
@@ -273,30 +292,36 @@ fn meter_release_certificate_restart_cannot_readmit_a_publicly_excluded_total() 
             );
         }
     }
-    assert!(!publishes(&run(OPEN, 0, &[4], Hold, Exact), DEADLINE));
+    assert!(!publishes(&run(OPEN, 0, &[4], Hold, TIMELY), DEADLINE));
 }
 
 #[test]
 fn meter_release_certificate_restart_charges_current_stale_and_late_receipts() {
     let trace = |removed, value, delivery| run(OPEN, removed, &[value], Memory::Retained, delivery);
-    let timely = trace(0, 4, Delivery::Exact);
-    for delivery in [
-        Delivery::Exact,
-        Delivery::WrongQuery,
-        Delivery::Stale,
-        Delivery::Late,
+    let timely = trace(0, 4, TIMELY);
+    for (arrival, flight) in [
+        TIMELY,
+        (DEADLINE, Flight::OtherQuery),
+        (DEADLINE, Flight::Stale),
+        (DEADLINE, Flight::Partial),
+        (DEADLINE + 1, Flight::Complete),
     ] {
         for removed in [0, 5] {
             check_prefixes(&histories(OPEN, removed, OPEN, 2, |offers| {
-                run(OPEN, removed, offers, Memory::Retained, delivery)
+                run(OPEN, removed, offers, Memory::Retained, (arrival, flight))
             }));
         }
-        assert_eq!(trace(5, 4, delivery), trace(5, 3, delivery));
-        let log = trace(0, 4, delivery);
+        let log = trace(0, 4, (arrival, flight));
+        assert_eq!(
+            trace(5, 4, (arrival, flight)),
+            trace(5, 3, (arrival, flight))
+        );
         let issued = publishes(&log, DEADLINE);
-        assert_eq!(issued, matches!(delivery, Delivery::Exact));
-        let arrival = DEADLINE + u8::from(matches!(delivery, Delivery::Late));
-        assert!(log.contains(&(arrival, Event::Tape(Visible::ServiceTraffic))));
+        assert_eq!(
+            issued,
+            arrival == DEADLINE && matches!(flight, Flight::Complete)
+        );
+        assert!(log.contains(&(arrival, Visible::ServiceTraffic)));
         assert_eq!(log.len() + usize::from(!issued), timely.len());
     }
 }
@@ -306,7 +331,7 @@ fn meter_release_certificate_restart_one_extra_offer_breaks_the_short_checkpoint
     let open = OPEN | (1 << 6);
     assert_eq!(prefix(open, 1 << 5).0, prefix(open, 1 << 6).0);
     for removed in [6, 5] {
-        let trace = |offers: &[u8], memory| run(open, removed, offers, memory, Delivery::Exact);
+        let trace = |offers: &[u8], memory| run(open, removed, offers, memory, TIMELY);
         let worlds = histories(open, removed, open, 2, |offers| {
             trace(offers, Memory::Retained)
         });
@@ -326,29 +351,31 @@ fn meter_release_certificate_restart_one_extra_offer_breaks_the_short_checkpoint
         if removed == 6 {
             assert_eq!(log, trace(&[3, 4], Memory::Retained));
         }
-        let mut short = save(prefix(open, 1 << removed).1, FLOOR, 1);
-        assert_eq!(short, None);
-        assert!(admit(&mut short, 3, FLOOR, 0));
-        assert!(admit(&mut short, 5, FLOOR, 0)); // Out of contract: unsafe after 6.
+        let mut short = save(prefix(open, 1 << removed).1, open, FLOOR, 1);
+        assert_eq!(short, Admission::default());
+        assert!(short.admit(3, 0));
+        assert!(short.admit(5, 0)); // Out of contract: unsafe after 6.
     }
 }
 
-// Restart is local; all other events are charged frames, including drain.
+// Trace entries are charged frames, including drain. Restart is local.
 fn bill(log: &Log, kept_bytes: usize) -> usize {
-    log.len() - 1 + 3 * kept_bytes
+    log.len() + 3 * kept_bytes
 }
 
 #[test]
 fn meter_release_certificate_restart_pending_delivery_displaces_archive_proof() {
-    use Delivery::Exact;
     use Memory::*;
-    let (_, a, _) = prefix(OPEN, 1 << 5);
-    let (_, b, _) = prefix(OPEN, 1);
+    let cases = [(5, ABOVE), (0, OPEN & !BELOW)];
     for busy in [false, true] {
         let pending_at = DEADLINE + u8::from(!busy);
-        for (removed, possible) in [(5, a), (0, b)] {
+        for (removed, possible) in cases {
             let play = |memory, offers: &[u8], at| {
-                schedule(OPEN, removed, offers, memory, Exact, Some(at))
+                let restart = Restart {
+                    pending_at: Some(at),
+                    ..Restart::idle(OPEN, offers, memory)
+                };
+                run_tape(1 << removed, restart, TIMELY).trace
             };
             for memory in [Retained, Replay, Lookup] {
                 let worlds = histories(OPEN, removed, OPEN, 1, |offers| {
@@ -358,31 +385,40 @@ fn meter_release_certificate_restart_pending_delivery_displaces_archive_proof() 
                 let retained = matches!(memory, Retained);
                 for target in sums(OPEN) {
                     let offers = [target];
-                    let carry = play(Retained, &offers, pending_at);
+                    let carry = play(Preannounced(target), &offers, pending_at);
                     let log = play(memory, &offers, pending_at);
                     let safe = (possible & !(1 << target)).count_ones() >= FLOOR;
                     let published = safe && (retained || !busy);
-                    assert_eq!(publishes(&log, DEADLINE), published);
                     let after = if published {
                         possible & !(1 << target)
                     } else {
                         possible
                     };
                     assert_eq!(literal_totals(&worlds, &log, DEADLINE + SLOT), after);
-                    assert!(log.contains(&(pending_at, Event::PendingDelivery)));
+                    assert!(log.contains(&(pending_at, Visible::PendingDelivery)));
                     if !retained {
                         let idle = play(memory, &offers, DEADLINE + 1);
                         assert_eq!(
                             public_prefix(&log, DEADLINE, 0),
                             public_prefix(&idle, DEADLINE, 0)
                         );
-                        assert!(log.contains(&(DEADLINE - 1, Event::ArchiveOrder)));
-                        let arrived = DEADLINE + Tick::from(busy);
-                        assert!(log.contains(&(arrived, Event::ArchiveDelivery)));
+                        assert!(log.contains(&(DEADLINE - 1, Visible::ArchiveOrder)));
+                        let (first, second) = if busy {
+                            (Visible::PendingDelivery, Visible::ArchiveDelivery)
+                        } else {
+                            (Visible::ArchiveDelivery, Visible::PendingDelivery)
+                        };
+                        let mut settled =
+                            vec![(DEADLINE, Visible::ServiceTraffic), (DEADLINE, first)];
+                        if published {
+                            settled.push((DEADLINE, Visible::CertifiedRemoval(1 << target)));
+                        }
+                        settled.push((DEADLINE + 1, second));
+                        assert_eq!(&log[public_prefix(&log, DEADLINE, 0).len()..], settled);
                         assert_eq!(bill(&log, 0), bill(&idle, 0) - usize::from(busy && safe));
                         assert_eq!(bill(&carry, 1) - bill(&idle, 0), 1);
                     } else {
-                        assert_eq!(carry, play(Preannounced(target), &offers, pending_at));
+                        assert_eq!(carry, log);
                     }
                 }
             }
@@ -396,19 +432,23 @@ fn meter_release_certificate_restart_offer_rights_can_replace_history() {
     const A: u8 = (1 << 3) | (1 << 4);
     const B: u8 = A | (1 << 5);
     for (removed, possible) in [(5, A), (0, B)] {
-        let play = |memory, offers: &[u8]| {
-            let exact = Delivery::Exact;
-            schedule(OPEN, removed, offers, memory, exact, Some(DEADLINE))
+        let play = |menu, memory, offers: &[u8]| {
+            let restart = Restart {
+                menu,
+                pending_at: Some(DEADLINE),
+                ..Restart::idle(OPEN, offers, memory)
+            };
+            run_tape(1 << removed, restart, TIMELY).trace
         };
         for target in sums(BELOW) {
             let offers = [target];
-            let direct = play(SafeMenu, &offers);
+            let direct = play(BELOW, Retained, &offers);
             assert!(publishes(&direct, DEADLINE));
-            assert_eq!(direct, play(Retained, &offers));
+            assert_eq!(direct, play(OPEN, Retained, &offers));
             for cold in [Replay, Lookup] {
-                let log = play(cold, &offers);
+                let log = play(OPEN, cold, &offers);
                 assert!(!publishes(&log, DEADLINE));
-                assert_eq!(log.last(), Some(&(DEADLINE + 1, Event::ArchiveDelivery)));
+                assert_eq!(log.last(), Some(&(DEADLINE + 1, Visible::ArchiveDelivery)));
                 assert!(bill(&direct, 0) < bill(&log, 0));
             }
         }
@@ -419,9 +459,11 @@ fn meter_release_certificate_restart_offer_rights_can_replace_history() {
             (BELOW | (1 << 4), 4, without_target),
             (1 << 4, 4, without_target),
         ] {
-            let worlds = histories(OPEN, removed, menu, 1, |offers| play(Retained, offers));
-            let log = play(Retained, &[target]);
-            assert!(log.contains(&(DEADLINE, Event::PendingDelivery)));
+            let worlds = histories(OPEN, removed, menu, 1, |offers| {
+                play(menu, Retained, offers)
+            });
+            let log = play(menu, Retained, &[target]);
+            assert!(log.contains(&(DEADLINE, Visible::PendingDelivery)));
             assert_eq!(publishes(&log, DEADLINE), target == 0 || removed == 0);
             assert_eq!(literal_totals(&worlds, &log, DEADLINE - 2), possible);
             let on_offer = if menu == 1 << 4 {
@@ -432,12 +474,32 @@ fn meter_release_certificate_restart_offer_rights_can_replace_history() {
             assert_eq!(literal_totals(&worlds, &log, DEADLINE - 1), on_offer);
             assert_eq!(literal_totals(&worlds, &log, DEADLINE + 1), after);
             if menu == BELOW | A && removed == 5 {
-                let other = play(Retained, &[3]);
+                let other = play(menu, Retained, &[3]);
                 assert_eq!(other, log);
                 assert!(worlds.contains(&(1 << 4, other)));
             }
+            if menu == 1 << 4 {
+                let silence = play(menu, Retained, &[]);
+                assert!(!publishes(&silence, DEADLINE));
+                for tick in [DEADLINE - 1, DEADLINE + 1] {
+                    assert_eq!(literal_totals(&worlds, &silence, tick), menu);
+                }
+            }
         }
     }
+}
+
+#[test]
+fn meter_release_certificate_restart_external_removal_invalidates_menu_slack() {
+    let possible = ABOVE | (1 << 5);
+    let menu = 1 << 4;
+    let mut saved = save(possible, menu, FLOOR, 1);
+    assert_eq!(saved, Admission::default());
+    let revised = possible & !(1 << 5); // A certified deletion outside the menu.
+    assert_eq!(possible & menu, revised & menu);
+    assert!(saved.admit(4, 0));
+    assert!(!save(revised, menu, FLOOR, 1).admit(4, 0));
+    assert_eq!(sums(revised).filter(|&actual| actual != 4).count(), 1);
 }
 
 #[test]
@@ -446,11 +508,11 @@ fn meter_release_certificate_restart_unknown_target_needs_more_than_one_bit() {
     // values to separate them; no binary checkpoint can separate all three.
     for (i, a) in [3, 4, 5].into_iter().enumerate() {
         for b in [3, 4, 5].into_iter().skip(i + 1) {
-            let (opening, h, _) = prefix(OPEN, 1 << a);
-            let (other, g, _) = prefix(OPEN, 1 << b);
+            let (opening, h) = prefix(OPEN, 1 << a);
+            let (other, g) = prefix(OPEN, 1 << b);
             assert_eq!(opening, other);
             assert_ne!(h & g & !(1 << a), 0);
-            let play = |removed| run(OPEN, removed, &[a], Memory::Retained, Delivery::Exact);
+            let play = |removed| run(OPEN, removed, &[a], Memory::Retained, TIMELY);
             assert!(publishes(&play(a), DEADLINE));
             assert!(!publishes(&play(b), DEADLINE));
         }
@@ -465,16 +527,19 @@ fn meter_release_certificate_restart_shortest_distinguishing_offer_sequence() {
             let masks = (1..=open).filter(|&h| h & !open == 0);
             let sets = masks.clone().filter(|h| h.count_ones() >= k);
             for a in sets.clone() {
-                let (opening, known, _) = prefix(open, open ^ a);
+                let (opening, known) = prefix(open, open ^ a);
                 assert_eq!(opening, prefix(open, 0).0);
                 assert_eq!(known, a);
-                for s in sums(open) {
-                    let next = a & !(1 << s);
-                    let pass = sums(next).count() >= k as usize;
-                    for left in 0..n as usize {
-                        let mut state = save(a, k, left + 1);
-                        assert_eq!(admit(&mut state, s, k, left), pass);
-                        assert_eq!(state, save(if pass { next } else { a }, k, left));
+                for menu in masks.clone() {
+                    for s in sums(menu) {
+                        let next = a & !(1 << s);
+                        let pass = sums(next).count() >= k as usize;
+                        for left in 0..n as usize {
+                            let mut state = save(a, menu, k, left + 1);
+                            assert_eq!(state.admit(s, left), pass);
+                            let retained = if pass { next } else { a };
+                            assert_eq!(state, save(retained, menu, k, left));
+                        }
                     }
                 }
                 for b in sets
@@ -496,7 +561,7 @@ fn meter_release_certificate_restart_shortest_distinguishing_offer_sequence() {
                     assert_eq!(shortest, a.count_ones() - k + 1);
                     for left in 0..=n as usize {
                         assert_eq!(
-                            save(a, k, left) == save(b, k, left),
+                            save(a, open, k, left) == save(b, open, k, left),
                             left < shortest as usize
                         );
                     }

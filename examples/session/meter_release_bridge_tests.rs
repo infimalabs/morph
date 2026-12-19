@@ -8,7 +8,7 @@ const OPEN: u8 = SPARSE | 1 << EXTRA;
 const fn edit(at: Tick, member: u8) -> Edit {
     Edit {
         at,
-        member,
+        mask: 1 << member,
         publication: Publication::Guarded,
     }
 }
@@ -53,7 +53,7 @@ fn meter_release_certificate_bridge_buys_the_interval_before_fresh_service() {
             (0, Visible::First),
             (1, Visible::ServiceRequest(Service::Membership)),
             (4, Visible::Acknowledged(true)),
-            (EDIT_TURN, Visible::CertifiedRemoval(EXTRA)),
+            (EDIT_TURN, Visible::CertifiedRemoval(1 << EXTRA)),
             (EDIT_TURN, Visible::BridgeTraffic),
             (EDIT_TURN, Visible::ServiceTraffic),
             (LAST, Visible::Second),
@@ -114,7 +114,7 @@ fn meter_release_certificate_bridge_drains_late_and_duplicate_links() {
         assert_eq!(
             log.trace
                 .iter()
-                .filter(|&&(_, e)| e == Visible::CertifiedRemoval(EXTRA))
+                .filter(|&&(_, e)| e == Visible::CertifiedRemoval(1 << EXTRA))
                 .count(),
             1
         );
@@ -274,7 +274,7 @@ fn meter_release_certificate_bridge_gates_the_announcement_itself() {
         !actual
             .trace
             .iter()
-            .any(|(_, e)| *e == Visible::CertifiedRemoval(4))
+            .any(|(_, e)| *e == Visible::CertifiedRemoval(1 << 4))
     );
     assert_eq!(possibilities(OPEN, &guarded, &actual.trace, last), ABOVE);
 
