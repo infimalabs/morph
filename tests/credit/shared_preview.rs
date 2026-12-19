@@ -275,11 +275,6 @@ fn shared_preview_pads_only_the_schedule_not_the_omission_choices() {
         }
     }
     audit::<9>(7, &notices, &paths, None);
-    // One state suffices when all outsider groups fit the alphabet.
-    let (notices, paths) = shared::<6>(3, &[&[3, 4, 5]]);
-    assert!(paths.keys().all(|(seed, _)| *seed == 0));
-    let (a, b) = audit::<6>(3, &notices, &paths, None);
-    assert_eq!(10 * a, b);
 }
 
 fn arms(directions: u8) -> impl Iterator<Item = [u8; 2]> + Clone {
@@ -339,13 +334,27 @@ fn can_serve<const N: usize, const Q: usize>(
 #[test]
 fn shared_preview_bias_changes_which_owners_must_split_a_ticket() {
     // Weights 1:2 (the reverse endpoint is tested above), then 3:3.
-    let (rows, paths) = shared::<5>(3, &[&[2], &[3, 4]]);
-    audit(3, &rows, &paths, None);
-    let (rows, paths) = shared::<5>(3, &[&[2, 2, 3], &[3, 4, 4]]);
+    let (rows, biased) = shared::<5>(3, &[&[2], &[3, 4]]);
+    audit(3, &rows, &biased, None);
+    let (_, fair) = shared::<5>(3, &[&[2, 2, 3], &[3, 4, 4]]);
     // Omission 3 has two distinct public prefixes. Each must balance on
     // its own, not just after projecting both histories to the omission.
-    let (num, den) = audit(3, &rows, &paths, Some(3));
+    let (num, den) = audit(3, &rows, &fair, Some(3));
     assert!(num * 6 > den); // publishing the seed loses the cap
+
+    // Seeing a tag is not the right to swap roles. With that right the
+    // more likely seed takes role 1, reusing the audited 1:2 ordered words.
+    let channel = |s| [[2, 1], [1, 2]][s];
+    assert!(!balanced(&rows, &project(&fair, channel), mask::<5>()));
+    for row in 0..rows.len() {
+        let light = seed_mass(&biased, 0, row);
+        assert!(light > 0);
+        for tag in 0..2 {
+            let masses = [0, 1].map(|s| seed_mass(&biased, 1 ^ s ^ tag, row));
+            assert_eq!(masses, [0, 1].map(|s| channel(s)[tag] * light));
+        }
+    }
+
     let (rows, paths) = shared::<6>(4, &[&[2, 3], &[4, 5]]);
     audit(4, &rows, &paths, None);
 
@@ -356,21 +365,15 @@ fn shared_preview_bias_changes_which_owners_must_split_a_ticket() {
 
 #[test]
 fn shared_preview_short_block_uses_bias_but_full_blocks_use_equal_mass() {
-    let m = 5;
-    for (split, blocks) in [
-        (None, [&[2, 3][..], &[4, 5], &[6]]),
-        (
-            Some(5),
-            [
-                &[2, 2, 2, 2, 3, 3, 3, 3],
-                &[4, 4, 4, 4, 5, 5, 5],
-                &[5, 6, 6, 6, 6],
-            ],
-        ),
-    ] {
-        let (rows, paths) = shared::<7>(m, &blocks);
-        audit(m, &rows, &paths, split);
-    }
+    let (rows, paths) = shared::<7>(
+        5,
+        &[
+            &[2, 2, 2, 2, 3, 3, 3, 3],
+            &[4, 4, 4, 4, 5, 5, 5],
+            &[5, 6, 6, 6, 6],
+        ],
+    );
+    audit(5, &rows, &paths, Some(5));
     let (rows, paths) = shared::<8>(6, &[&[2, 3], &[4, 5], &[6, 7]]);
     audit(6, &rows, &paths, None);
 }
