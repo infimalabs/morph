@@ -34,6 +34,8 @@ mod probe_tariff;
 mod recoupling;
 #[path = "research_witnesses/swap_mean.rs"]
 mod swap_mean;
+#[path = "research_witnesses/unnamed_marks.rs"]
+mod unnamed_marks;
 
 #[test]
 fn paired_losses_need_a_boundary_valid_at_every_look() {
