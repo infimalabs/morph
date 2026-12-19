@@ -1,42 +1,24 @@
-use super::{Columns, Plan, Saved, balanced_reports, mask, notices, pair, ratio, tickets, worst};
+use super::{Owners, balanced_tape, mask, notices, plan, ratio, tapes, tickets, worst};
 
-fn check<const D: usize>(m: u32, pair_support: u64, triple_support: u64, sealed_support: u64) {
+fn check<const D: usize>(m: u32, pair_support: u128, triple_support: u128, sealed_support: u128) {
     let rows = notices::<D>(m);
-    let (double, _) = pair::tapes::<D>(m, mask::<D>());
+    let whole = |s| tickets(s, mask::<D>());
+    let (double, _) = tapes::<D, 2>(m, whole);
     ratio(worst(&double, |_| true), 1, pair_support);
-
-    let mut fresh = Columns::<D, 3>::new();
-    let mut sealed = Columns::<D, 3>::new();
-    for &s in &rows {
-        let words = tickets(s, mask::<D>());
-        for &(a, aw) in &words {
-            let saved = Saved { epoch: 1, word: a };
-            let replayed = saved.report(1).unwrap();
-            *sealed
-                .entry([a, replayed, replayed])
-                .or_default()
-                .entry(s)
-                .or_default() += aw;
-            for &(b, bw) in &words {
-                for &(c, cw) in &words {
-                    *fresh.entry([a, b, c]).or_default().entry(s).or_default() += aw * bw * cw;
-                }
-            }
-        }
-    }
-    let all_distinct = |&[a, b, c]: &[Plan<D>; 3]| a != b && a != c && b != c;
-    ratio(worst(&fresh, all_distinct), 1, triple_support);
+    let (fresh, sealed) = tapes::<D, 3>(m, whole);
+    ratio(
+        worst(&fresh, |&[a, b, c]| a != b && a != c && b != c),
+        1,
+        triple_support,
+    );
     ratio(worst(&fresh, |_| true), 1, triple_support);
     ratio(worst(&sealed, |_| true), 1, sealed_support);
 
-    let mut balanced = Columns::<D, 3>::new();
-    for (s, report) in balanced_reports::<D>(&rows, m) {
-        balanced.entry([report; 3]).or_default().insert(s, 1);
-    }
+    let balanced = balanced_tape::<D, 3>(m);
     let h = D + 1 - m as usize;
     assert_eq!(balanced.len(), h);
     assert_eq!(rows.len() % h, 0);
-    ratio(worst(&balanced, |_| true), 1, (rows.len() / h) as u64);
+    ratio(worst(&balanced, |_| true), 1, (rows.len() / h) as u128);
 }
 
 #[test]
@@ -92,4 +74,52 @@ fn third_report_uniform_refresh_still_beats_balance_outside_the_threshold() {
     let worst_uniform_support = choose(d - 3, m - 3);
     assert_eq!((balanced, worst_uniform_support), (429, 462));
     assert!(worst_uniform_support > balanced);
+}
+
+#[test]
+fn rounded_refresh_needs_a_fixed_deadline() {
+    const D: usize = 7;
+    const M: u32 = 4;
+    const AB: Owners = 0b0011;
+    const CD: Owners = 0b1100;
+    const BEFG: Owners = 0b1110010;
+    let rows = notices::<D>(M);
+    let mixed = |s| s & AB == AB && s != (AB | CD);
+    let exceptional = *rows.iter().find(|&&s| mixed(s)).unwrap();
+    let split = rows.into_iter().filter(|&s| s & CD == CD).nth(4).unwrap();
+    let law = |denom: u128, light: u128| {
+        move |s| {
+            let report = |j| plan(s, if j < 2 { AB } else { CD }, u8::from(j >= 2), j);
+            if mixed(s) {
+                let a = if s == exceptional { denom - 1 } else { light };
+                return vec![(report(0), a), (report(1), denom - a)];
+            }
+            let j = match s & CD {
+                _ if s == BEFG => 1,
+                hit if s & AB == 1 && hit != CD => 0,
+                CD if s <= split => 2,
+                CD => 3,
+                hit => hit.trailing_zeros() as usize,
+            };
+            vec![(report(j), denom)]
+        }
+    };
+    let old = law(1 << 17, 1 << 12); // epsilon = 1/32, delta = 2^-17
+    let next = law(1 << 23, 1 << 18);
+    let (three, _) = tapes::<D, 3>(M, old);
+    let (extended, sealed) = tapes::<D, 4>(M, old);
+    let (four, _) = tapes::<D, 4>(M, next);
+    let below = |mass: &std::collections::BTreeMap<Owners, u128>| {
+        8 * mass.values().max().unwrap() < mass.values().sum::<u128>()
+    };
+    assert!(three.values().all(below) && sealed.values().all(below));
+    assert!(extended.keys().eq(four.keys()));
+    assert!(four.values().all(below));
+    let a = plan(exceptional, AB, 0, 0);
+    let overdue = &extended[&[a; 4]];
+    assert!(8 * overdue.values().max().unwrap() > overdue.values().sum::<u128>());
+    assert_eq!(overdue.len(), 16);
+    ratio(worst(&balanced_tape::<D, 4>(M), |_| true), 1, 8);
+    let (uniform, _) = tapes::<D, 3>(M, |s| tickets(s, mask::<D>()));
+    ratio(worst(&uniform, |_| true), 1, 4);
 }

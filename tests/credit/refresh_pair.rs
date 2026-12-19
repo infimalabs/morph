@@ -1,43 +1,23 @@
-use super::{Columns, Owners, Plan, Saved, balanced_reports, notices, ratio, tickets, worst};
+use super::{Owners, Plan, balanced_tape, mask, notices, ratio, tapes, tickets, worst};
 use std::collections::BTreeMap;
-
-pub(super) fn tapes<const D: usize>(m: u32, eligible: Owners) -> (Columns<D, 2>, Columns<D, 2>) {
-    let mut fresh = Columns::<D, 2>::new();
-    let mut sealed = Columns::<D, 2>::new();
-    for s in notices::<D>(m) {
-        let words = tickets(s, eligible);
-        for &(a, aw) in &words {
-            let saved = Saved { epoch: 1, word: a };
-            *sealed
-                .entry([a, saved.report(1).unwrap()])
-                .or_default()
-                .entry(s)
-                .or_default() += aw;
-            for &(b, bw) in &words {
-                *fresh.entry([a, b]).or_default().entry(s).or_default() += aw * bw;
-            }
-        }
-    }
-    (fresh, sealed)
-}
 
 fn check_enough_symbols<const D: usize>() {
     for m in 2..D as u32 {
-        let (fresh, sealed) = tapes::<D>(m, (1 << D) - 1);
+        let (fresh, sealed) = tapes::<D, 2>(m, |s| tickets(s, mask::<D>()));
         let repeated = fresh.iter().find(|(word, _)| word[0] == word[1]).unwrap().1;
         let mixed = fresh.iter().find(|(word, _)| word[0] != word[1]).unwrap().1;
         let containing = |forced: Owners| {
             notices::<D>(m)
                 .iter()
                 .filter(|&&s| s & forced == forced)
-                .count() as u64
+                .count() as u128
         };
-        assert_eq!(repeated.len() as u64, containing(1));
-        assert_eq!(mixed.len() as u64, containing(3));
+        assert_eq!(repeated.len() as u128, containing(1));
+        assert_eq!(mixed.len() as u128, containing(3));
         ratio(worst(&fresh, |_| true), 1, containing(3));
         ratio(worst(&sealed, |_| true), 1, containing(1));
         if m == 3 {
-            assert!((notices::<D>(m).len() / (D - 2)) as u64 >= containing(3));
+            assert!((notices::<D>(m).len() / (D - 2)) as u128 >= containing(3));
         }
     }
 }
@@ -57,20 +37,16 @@ fn two_symbols_cannot_match_the_three_symbol_fresh_grant_at_six_choose_four() {
     const TWO_GROUPS: Owners = 0b001111;
     const THREE_GROUPS: Owners = 0b111111;
     let same = |word: &[Plan<D>; 2]| word[0] == word[1];
-    let (limited, limited_sealed) = tapes::<D>(M, TWO_GROUPS);
-    let (full, full_sealed) = tapes::<D>(M, THREE_GROUPS);
-    ratio(worst(&limited, &same), 12, 71);
+    let (limited, limited_sealed) = tapes::<D, 2>(M, |s| tickets(s, TWO_GROUPS));
+    let (full, full_sealed) = tapes::<D, 2>(M, |s| tickets(s, THREE_GROUPS));
+    ratio(worst(&limited, same), 12, 71);
     ratio(worst(&limited, |word| !same(word)), 36, 109);
     ratio(worst(&limited_sealed, |_| true), 2, 15);
-    ratio(worst(&full, &same), 1, 10);
+    ratio(worst(&full, same), 1, 10);
     ratio(worst(&full, |word| !same(word)), 1, 6);
     ratio(worst(&full_sealed, |_| true), 1, 10);
 
-    let rows = notices::<D>(M);
-    let mut deterministic = Columns::<D, 2>::new();
-    for (s, report) in balanced_reports::<D>(&rows, M) {
-        deterministic.entry([report; 2]).or_default().insert(s, 1);
-    }
+    let deterministic = balanced_tape::<D, 2>(M);
     ratio(worst(&deterministic, |_| true), 1, 5);
     assert_eq!(deterministic.len(), 3);
 }
