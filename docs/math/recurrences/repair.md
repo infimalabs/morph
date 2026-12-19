@@ -573,28 +573,20 @@ The label and policy ignore \(w\), so every public prefix retains both
 \(w\) values. One label alone fails: on \(x=0\), \(z\) varies and has no
 permitted probe.
 
-If an affine cell meets both \(x\) branches, its two slices are translates of
-the same direction space. The \(x=0\) slice must fix \(z\), hence so must the
-\(x=1\) slice. The \(z\) probe cannot then distinguish two \(y\) values on
-\(x=1\), so both slices fix \(y\) as well. Each slice has at most two
-openings. A cell entirely in \(x=0\) must fix \(z\), so it has at most four;
-one entirely in \(x=1\) cannot contain all eight openings, since \(z\)
-does not determine \(y\) there. Its affine size is thus at most four too.
-Dividing 16 by four gives the lower bound for any affine partition.
-Publishing \((y,z)\) attains four labels without reading either bit again.
+In the [selector rule](#how-much-must-a-checkpoint-keep-when-a-selector-changes-the-request)
+below, \(A=B=4\): fix \(z\) on zero or \(y+z\) on one; neither branch
+can use all eight points. A common direction fixes \(z\), so on one
+the \(z\) probe cannot help with \(y\). Hence \(C=2\): publish \((y,z)\)
+for four affine labels and no further read.
 
-Grant just the missing \(z\) probe on \(x=0\) and the common affine label
-\(y+z\) suffices: read the requested bit on \(x=0\), or read the other bit
-and add the label on \(x=1\). One label still fails because the other bit
-alone cannot answer on \(x=1\). The two surviving openings differ only in
-\(w\); this does not protect the unrequested coordinate. With those
-permissions replaced by both native probes (one for each target), no
-checkpoint is needed and every one-request final trace retains four
-openings. Under the original nonlinear policy on \(x=0\), asking \(z\)
-alone leaves four openings but then asking \(y\) shrinks that same trace to
-two. On \(x=1\) the first read already makes both payload bits known.
-The floor counts the whole transcript, not how many openings a second
-request would retain if run alone.
+Grant the missing \(z\) probe on zero: the common label \(y+z\) now
+suffices. Read the requested bit on zero, or the other bit and add
+the label on one. One label still fails on one. Only \(w\) remains
+private. Allow native reads on both branches instead and no label
+is needed; four openings survive. Repeated requests must intersect
+the same trace: under the original policy asking \(z\) leaves four
+openings on zero, then asking \(y\) leaves two. On one the first
+read already reveals both bits.
 
 The [literal replay](../../../src/polynomial/branch_probe_record_tests.rs)
 tries the permitted reads and constant answers for every affine cell
@@ -603,29 +595,27 @@ and follows both winning policies through their public prefixes:
 
 ### How much can one late parity read replace?
 
-**Even a nonlinear checkpoint needs \(d-r\) bits** on the full
-\(\mathbb F_2^d\) cube. The sender writes a deterministic label before
-the request and surviving probe menu are named. The receiver has the
-label, the public request and menu, and at most one truthful read of a
-permitted linear bit. There is no privacy constraint or private side
-information. Here \(r\) is the largest dimension of a subspace \(H\)
-such that, for each permitted request row \(t\) and menu, \(t|_H\)
-is zero or equals \(p|_H\) for some surviving probe row \(p\).
+**One late read suffices exactly when it covers each missing row.**
+On a full binary payload cube, seal a deterministic label before a
+linear request \(t\) and its probe menu are named. The decoder has
+only public information and at most one truthful parity read.
+Require at least \(F\ge1\)
+openings at every possible public prefix. A direction space \(H\)
+works if \(|H|\ge F\) and for every such request either
+\(t|_H=0\), or \(t|_H=p|_H\) for an allowed probe \(p\) and
+\(|H|\ge2F\). On a translate by \(a\), return \(t(a)\) or read
+\(p(v)\) and add \((t-p)(a)\). A nonconstant read splits it equally.
 
-For any nonempty label cell \(S\), let \(H=\operatorname{span}(S-S)\).
-On that label the decoder can return a constant, or read a fixed
-probe \(p\) and apply a Boolean function of its reply. The only
-nonconstant functions of one bit are identity and negation. Therefore
-\(t\), or \(t-p\) in the probe case, is constant on \(S\), hence
-vanishes on \(H\). This applies to every permitted request and menu,
-so \(S\) lies in a translate of an admissible \(H\) and contains at
-most \(2^r\) points. There must be at least \(2^{d-r}\) labels even
-for arbitrary partitions. Conversely, label by coset of any maximizing
-\(H\). From a known coset representative \(a\), return \(t(a)\) in
-the zero case, or \(p(x)+(t-p)(a)\) after the chosen read. Thus this
-many labels suffice.
+Even an arbitrary viable cell \(S\) gives such a direction:
+\(H=\operatorname{span}(S-S)\). A varying answer must be the truthful
+probe reply or its complement, the only nonconstant Boolean decoders.
+Thus \(t-p\) is constant on \(S\), and each reply keeps at least \(F\)
+points. A constant answer needs no probe. Both relations extend to
+the affine hull, which only enlarges the surviving sets. So a largest
+direction of dimension \(r\) gives the exact price \(d-r\) bits on
+\(\mathbb F_2^d\): no cell is larger, and its cosets tile the cube.
 
-**All parities and up to \(f\) announced coordinate outages:** it is
+**All parities, \(F=1\), up to \(f\) announced coordinate outages:** it is
 possible to leave \(r\) dimensions unrecorded exactly when
 \(d\ge(f+1)(2^r-1)\). Every linear functional on \(H\) extends to a
 request row on the cube. Consequently each of the \(2^r-1\) nonzero
@@ -665,23 +655,43 @@ Run `cargo test --locked --offline -p morph --lib parity_record`.
 
 ### How much must a checkpoint keep when a selector changes the request?
 
-**Store what the selected branch can ask for, not everything any branch
-could ask for.** An opening consists of a binary selector \(s\) and an
-independent uniform payload \(v\in\mathbb F_2^d\), with all pairs possible.
-The sender knows both when it writes the public checkpoint label.
-The receiver reads \(s\) publicly before the request; it has no useful
-read afterward. Count the selector observation separately. Requests
-are chosen from the visible menu, not as private signals about \(v\).
+**Two branches can share labels without sharing directions.** The
+sender knows the selector bit and the payload before sealing. Each
+branch has the full \(n=2^d\) payload cube. The selector then becomes
+public, followed by one request and at most one public parity probe
+as above. Rights depend on the branch, not the label or payload;
+requests carry no private signal. Let \(A,B\) be the largest working
+direction sizes for the respective branches and \(C\) the largest
+working for both. Use zero if none and read division by zero as
+impossible. The exact label counts are
 
-Let \(U_s\) be the span of the request rows at \(s\). Within a fixed
-selector each label must fix every row in \(U_s\), since the receiver
-must be ready for any one of them. There are \(2^{\dim U_s}\) distinct
-vectors of answers. Encoding the evaluations of a branch basis, padded
-to the largest width, attains \(\max_s\dim U_s\) bits and leaves
-\(2^{d-\dim U_s}\) possible payloads after selector and answer. A single
-affine map on \((s,v)\) instead has the **same** payload row span at every
-selector. It needs \(\dim(\sum_s U_s)\) bits: the kernel must annihilate
-each branch's request rows, and evaluating a basis of their sum suffices.
+| Encoder | Labels |
+|---|---|
+| Arbitrary | \(\max(n/A,n/B)\) |
+| Affine cells, possibly nonparallel | \(\min(n/C,n/A+n/B)\) |
+| Single affine map | \(n/C\) |
+
+Each branch needs its own coset count, but can reuse the other's
+labels. A single affine map has the same payload kernel in both
+branches; publishing the common coset attains its bound. An affine
+cell crossing branches has two slices translating the same direction,
+each of size at most \(C\). If crossings cover \(u\) points per branch,
+the price is at least \(u/C+(n-u)(1/A+1/B)\). This linear bound is
+attained at its cheaper endpoint: common cosets or separate branch
+cosets. Without a common direction only the latter is possible.
+If the selector stays hidden, reusing a label need not work.
+
+Without probes the largest directions annihilate the branch request
+spans \(U_s\) and their sum, subject to the floor. Thus even for many
+selectors, arbitrary labels need \(\max_s\dim U_s\) bits and one
+affine map needs \(\dim(\sum_s U_s)\) when feasible: store evaluations
+of the selected basis or the joint basis respectively.
+
+Ask for \(y\) on zero, \(z\) or \(w\) on one. At floor one the counts are
+**4, 6, 8**. Allow just \(y+w\) for \(w\): storing \(y,z\) now gives
+**4, 4, 4**. At floor two both menus cost **4, 6, impossible**:
+fixing \(z\) leaves only four points, and varying \(w\) via that probe
+also fixes \(y\), leaving a singleton per reply.
 
 **Three exact alphabet sizes.** For \(n=2^a\) selectors and \(n\)
 independent \(w\)-bit blocks (\(w\ge1\)), permit the selected block alone.
@@ -696,16 +706,12 @@ block together attains it with affine cells. Both this partition and
 the selected-block-only code keep \(2^{w(n-1)}\) openings after the
 selector and exact answer. A single affine map that succeeds leaves one.
 
-**Eight-opening control.** Read \(x\), then answer \(y\) if \(x=0\)
-or \(z\) if \(x=1\). Storing only the selected bit retains two
-openings per transcript; four affine lines do too. If \(x=1\) instead
-permits a late \(y+z\) probe, a single affine label \(y\) suffices for
-exactness. It cannot preserve two openings: at \(x=0\) the one-bit
-affine label must determine \(y\), so on \(x=1\) that label and the
-answer \(z\) fix both bits even if the probe reply is private. If both
-requests become legal at either \(x\) and no late probes are allowed,
-every label must fix both \(y,z\) within each selector. The failure is
-loss of the **request restriction**, not a change to the probe menu.
+**Eight-opening control.** Ask for \(y\) on zero or \(z\) on one.
+Storing the selected bit or publishing four affine lines retains
+two openings per trace. Allow \(y+z\) on one: the common label \(y\)
+now suffices for exactness but reveals both bits with the answer on
+one, even with a private probe. Remove the request restriction instead:
+without probes either branch must fix both bits and loses floor two.
 
 The [literal partition and read-policy replay](../../../src/polynomial/parity_record_tests.rs)
 checks the three alphabet sizes and which transcripts retain two openings:

@@ -1,11 +1,13 @@
 //! A deterministic handoff before a late request and the surviving probe menu.
 use super::{A, B, Q, packed, play};
-use std::vec::Vec;
+use std::{vec, vec::Vec};
 
 #[path = "branch_probe_record_tests.rs"]
 mod branch_probe;
 
-type Mask = u8;
+type Mask = u16;
+type Branches<'a> = [&'a [Request]; 2];
+const EIGHT: Mask = 0xff;
 
 const A_BIT: u8 = 1;
 const B_BIT: u8 = 2;
@@ -18,12 +20,22 @@ struct Request {
     probes: Mask,
 }
 
-fn elements(mask: Mask) -> impl Iterator<Item = u8> {
-    (0..u8::BITS as u8).filter(move |&i| mask & (1 << i) != 0)
+fn elements(mut mask: Mask) -> impl Iterator<Item = u8> {
+    core::iter::from_fn(move || {
+        let first = mask.trailing_zeros();
+        mask &= mask.wrapping_sub(1);
+        (first < Mask::BITS).then_some(first as u8)
+    })
 }
 
 fn bit(row: u8, x: u8) -> bool {
     (row & x).count_ones() & 1 != 0
+}
+
+fn keep(cell: Mask, row: u8, value: bool) -> Mask {
+    elements(cell)
+        .filter(|&x| bit(row, x) == value)
+        .fold(0, |mask, x| mask | (1 << x))
 }
 
 // Literal Boolean policy search: stop with either constant, or try each
@@ -37,17 +49,12 @@ fn answers_with_floor(cell: Mask, request: Request, reads: u8, floor: u32) -> bo
     if cell.count_ones() < floor {
         return false;
     }
-    let values = |row| {
-        elements(cell)
-            .filter(|&x| bit(row, x))
-            .fold(0, |mask, x| mask | (1 << x))
-    };
-    let yes = values(request.row);
+    let yes = keep(cell, request.row, true);
     yes == 0
         || yes == cell
         || (reads > 0
             && elements(request.probes).any(|probe| {
-                let high = values(probe);
+                let high = keep(cell, probe, true);
                 high != 0
                     && high != cell
                     && answers_with_floor(high, request, reads - 1, floor)
@@ -55,29 +62,24 @@ fn answers_with_floor(cell: Mask, request: Request, reads: u8, floor: u32) -> bo
             }))
 }
 
-// Exhaust arbitrary set partitions, choosing the next block containing the
-// least uncovered point. Non-affine blocks are not filtered out.
-fn fewest_labels(uncovered: Mask, accepts: &impl Fn(Mask) -> bool) -> Option<u32> {
-    if uncovered == 0 {
-        return Some(0);
+// Price each uncovered mask once. Only blocks containing its first point
+// can be next; neither their shape nor the grouping of selectors is assumed.
+fn fewest_labels(cube: Mask, accepts: &impl Fn(Mask) -> bool) -> Option<u32> {
+    let mut blocks = [const { Vec::new() }; Mask::BITS as usize];
+    for cell in (1..=cube).filter(|&c| accepts(c)) {
+        blocks[cell.trailing_zeros() as usize].push(cell);
     }
-    let anchor = 1 << uncovered.trailing_zeros();
-    let rest = uncovered ^ anchor;
-    let mut sub = rest;
-    let mut best = None;
-    loop {
-        let cell = anchor | sub;
-        if accepts(cell)
-            && let Some(suffix) = fewest_labels(uncovered ^ cell, accepts)
-        {
-            let count = 1 + suffix;
-            best = Some(best.map_or(count, |other: u32| other.min(count)));
-        }
-        if sub == 0 {
-            return best;
-        }
-        sub = (sub - 1) & rest;
+    let mut cost = vec![None; usize::from(cube) + 1];
+    cost[0] = Some(0);
+    for rest in 1..=cube {
+        cost[usize::from(rest)] = blocks[rest.trailing_zeros() as usize]
+            .iter()
+            .filter(|&&c| rest & c == c)
+            .filter_map(|&c| cost[usize::from(rest ^ c)])
+            .min()
+            .map(|n| n + 1);
     }
+    cost[usize::from(cube)]
 }
 
 fn span_of_differences(cell: Mask) -> Mask {
@@ -152,7 +154,7 @@ fn parity_record_matches_arbitrary_partitions_and_announced_outages() {
     }
     for d in 1..=3 {
         let points = 1_u32 << d;
-        let cube = Mask::MAX >> (u8::BITS - points);
+        let cube = Mask::MAX >> (Mask::BITS - points);
         for outages in 0..=d {
             let r = (0..=d)
                 .rev()
@@ -202,7 +204,7 @@ fn parity_record_two_reads_need_not_extend_to_the_affine_hull() {
         row: C_BIT,
         probes: (1 << A_BIT) | (1 << B_BIT),
     };
-    assert_eq!(full, Mask::MAX);
+    assert_eq!(full, EIGHT);
     assert!(!answers(graph, request, 1));
     assert!(answers(graph, request, 2));
     assert!(!answers(full, request, 2));
@@ -242,30 +244,45 @@ fn parity_record_sealed_clock_view_preserves_the_first_changed_instruction() {
     }
 }
 
-fn selector_serves(cell: Mask, branches: [&[Request]; 2], floor: u32) -> bool {
-    branches.iter().enumerate().all(|(selector, requests)| {
-        let slice = elements(cell)
-            .filter(|&point| usize::from(bit(A_BIT, point)) == selector)
-            .fold(0, |mask, point| mask | (1 << point));
-        slice == 0
-            || requests
-                .iter()
-                .all(|&request| answers_with_floor(slice, request, 1, floor))
-    })
+fn selector_serves(cell: Mask, branches: Branches, floor: u32) -> bool {
+    branches
+        .into_iter()
+        .enumerate()
+        .all(|(selector, requests)| {
+            let slice = keep(cell, A_BIT, selector != 0);
+            slice == 0
+                || (slice.count_ones() >= floor
+                    && requests
+                        .iter()
+                        .all(|&r| answers_with_floor(slice, r, 1, floor)))
+        })
 }
 
 // A single affine encoder partitions the cube into translates of one kernel.
 // Try every kernel, and judge each translate by its actual Boolean traces.
-fn fewest_parallel_labels(accepts: &impl Fn(Mask) -> bool) -> Option<u32> {
-    let cube = Mask::MAX;
+fn fewest_parallel_labels(cube: Mask, accepts: &impl Fn(Mask) -> bool) -> Option<u32> {
     (1..=cube)
-        .filter(|&kernel| kernel & 1 != 0 && span_of_differences(kernel) == kernel)
+        .filter(|&h| h & 1 != 0 && h.count_ones().is_power_of_two() && span_of_differences(h) == h)
         .filter(|&kernel| {
             elements(cube)
                 .all(|point| accepts(elements(kernel).fold(0, |cell, h| cell | (1 << (point ^ h)))))
         })
         .map(|kernel| cube.count_ones() / kernel.count_ones())
         .min()
+}
+
+fn affine(cell: Mask) -> bool {
+    cell.count_ones().is_power_of_two()
+        && cell.count_ones() == span_of_differences(cell).count_ones()
+}
+
+fn prices(cube: Mask, branches: Branches, floor: u32) -> [Option<u32>; 3] {
+    let legal = |cell| selector_serves(cell, branches, floor);
+    [
+        fewest_labels(cube, &legal),
+        fewest_labels(cube, &|c| affine(c) && legal(c)),
+        fewest_parallel_labels(cube, &legal),
+    ]
 }
 
 const READ_Y: Request = Request {
@@ -279,23 +296,24 @@ const READ_Z: Request = Request {
 
 #[test]
 fn parity_record_selector_separates_three_encoder_classes() {
-    let cube = Mask::MAX;
-    let branches = [&[READ_Y][..], &[READ_Z][..]];
-    let exact = |cell| selector_serves(cell, branches, 1);
-    let private = |cell| selector_serves(cell, branches, 2);
-    assert_eq!(fewest_labels(cube, &exact), Some(2));
-    assert_eq!(fewest_labels(cube, &private), Some(2));
-    for floor in [1, 2] {
-        assert_eq!(
-            fewest_labels(cube, &|cell| {
-                cell.count_ones() == span_of_differences(cell).count_ones()
-                    && selector_serves(cell, branches, floor)
-            }),
-            Some(4)
-        );
+    let branches: Branches = [&[READ_Y], &[READ_Z]];
+    assert_eq!(prices(EIGHT, branches, 1), [Some(2), Some(4), Some(4)]);
+    assert_eq!(prices(EIGHT, branches, 2), [Some(2), Some(4), None]);
+}
+
+#[test]
+fn parity_record_selector_unequal_menus_price_the_public_reply() {
+    let w = Request { row: 8, probes: 0 };
+    let quote = |last, floor| prices(Mask::MAX, [&[READ_Y], &[READ_Z, last]], floor);
+    assert_eq!(quote(w, 1), [Some(4), Some(6), Some(8)]);
+    let xor = Request {
+        probes: 1 << (B_BIT | w.row),
+        ..w
+    };
+    assert_eq!(quote(xor, 1), [Some(4); 3]);
+    for last in [w, xor] {
+        assert_eq!(quote(last, 2), [Some(4), Some(6), None]);
     }
-    assert_eq!(fewest_parallel_labels(&exact), Some(4));
-    assert_eq!(fewest_parallel_labels(&private), None);
 }
 
 #[test]
@@ -304,27 +322,15 @@ fn parity_record_selector_xor_repairs_only_exactness() {
         probes: 1 << (B_BIT | C_BIT),
         ..READ_Z
     };
-    let branches = [&[READ_Y][..], &[xor_then_z][..]];
-    assert_eq!(
-        fewest_parallel_labels(&|cell| selector_serves(cell, branches, 1)),
-        Some(2)
-    );
-    assert_eq!(
-        fewest_parallel_labels(&|cell| selector_serves(cell, branches, 2)),
-        None
-    );
+    let branches: Branches = [&[READ_Y], &[xor_then_z]];
+    assert_eq!(prices(EIGHT, branches, 1), [Some(2); 3]);
+    assert_eq!(prices(EIGHT, branches, 2), [Some(2), Some(4), None]);
 }
 
 #[test]
 fn parity_record_selector_without_request_gating_forces_disclosure() {
     let both = [READ_Y, READ_Z];
     let branches = [both.as_slice(); 2];
-    assert_eq!(
-        fewest_labels(Mask::MAX, &|cell| selector_serves(cell, branches, 1)),
-        Some(4)
-    );
-    assert_eq!(
-        fewest_labels(Mask::MAX, &|cell| selector_serves(cell, branches, 2)),
-        None
-    );
+    assert_eq!(prices(EIGHT, branches, 1), [Some(4); 3]);
+    assert_eq!(prices(EIGHT, branches, 2), [None; 3]);
 }
