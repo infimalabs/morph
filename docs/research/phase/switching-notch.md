@@ -363,3 +363,108 @@ amplitudes before tracing equal tags and checks the X read with separate
 rational and \(1/\sqrt2\) coefficients. It checks the examples, not the
 universal bound, which follows from the argument above. As before,
 untrusted reports cannot establish coherent preparation or these operations.
+
+### When does a parity reduction need to know the tick?
+
+**Wait one full turn of the parity clock. If the fine clock has also
+returned, use one fixed reduction. Otherwise alternate two reductions.**
+This test is exact for an invertible linear tick \(F\) on
+\((\mathbb Z/4)^n\) whose parity action \(B=F\bmod 2\) has **odd**
+order \(\ell\). The return test is \(F^\ell=I\) on the whole register,
+not on one starting value.
+
+For example, identity and negation have the same effect on a bit. Try
+\((|0\rangle+|1\rangle)/\sqrt2\) on a four-level register. With the
+[four-to-two gate](#can-four-readers-discard-a-digit-before-choosing-a-basis),
+the discarded vectors for \(x=0,1,3\) are respectively
+\((1,1),(1,i),(1,-i)\), each divided by \(\sqrt2\). Thus the retained
+\(Y\) mean \(2\operatorname{Im}\rho_{1,0}\) is \(+1/2\) before negation
+but \(-1/2\) after it. Every basis input still prints the right parity.
+On odd ticks, negate once before applying the gate: the mean stays
+\(+1/2\). Identity needs no such adjustment.
+
+**What the caller requires.** At each of four sites keep the parity
+vector exactly on every basis input. Together the reductions must send
+the normalized uniform superposition of words with vector sum zero to
+the corresponding pure parity superposition, at every phase. Allow local
+trace-preserving quantum channels with independent environments, no
+communication, shared resources, retries or postselection. The schedule
+is the only persistent control. For each site and phase \(s\), require
+\[
+R_{s+1}\circ\operatorname{Ad}(F)
+=\operatorname{Ad}(B)\circ R_s
+\]
+on **all** local inputs, where \(\operatorname{Ad}(F)\) permutes both
+indices of a density matrix by \(F\), and \(s\) wraps at the schedule
+period. This compares reducing once before or after a tick. Testing only
+the four-site preparation misses the question: either tick permutes its
+zero-sum words and leaves it unchanged.
+
+**Why a fixed channel can fail.** As in the calibration argument, use
+the finite-dimensional [Stinespring dilation](https://www.jstor.org/stable/2032342)
+at each site. Exact parity forces
+\(|x\rangle\mapsto|x\bmod2\rangle|e_x\rangle\). Within one parity class
+the \(d=2^n\) environment vectors are orthonormal.
+
+They span the **same space across classes** at that site. To see this,
+condition on any legal four-site parity word. Fixing one fine label at
+the chosen site leaves equally many completions on the other three for
+each lift. Distinct lifts require distinct remaining sums, hence
+orthogonal environment states there, since the other parities are fixed.
+So the local environment density matrix is \(1/d\) times the projector
+onto that class's span. But the joint retained output is pure: it factors
+from the whole environment. The projector cannot depend on the parity
+word, and every local parity occurs.
+
+Write \(K=F^\ell=I+2M\), so \(K^2=I\) modulo four. A stationary reduction
+after \(\ell\) ticks must give the same channel as before. On
+\(|x\rangle\langle y|\) its coefficient is \(\langle e_y|e_x\rangle\),
+so all these overlaps are invariant under \(K\). Every even vector
+\(y\) is fixed by \(K\). Its class supplies a whole basis of the common
+span, hence \(e_{Kx}=e_x\) for all \(x\). Distinct labels of the same
+parity have orthogonal images in that span, forcing \(Kx=x\).
+
+**How to construct the schedule.** The tick \(H=FK\) has the same
+parity action as \(F\), and \(H^\ell=K^{\ell+1}=I\) by oddness. Choose
+one lift \(q(j)\) modulo four of each binary vector \(j\) so that
+\(H^\mathsf{T}q(j)=q(B^\mathsf{T}j)\). For instance, start with any
+lifts \(u\) and take
+\[
+q(j)=\sum_{a=0}^{\ell-1}(H^\mathsf{T})^{-a}u((B^\mathsf{T})^a j).
+\]
+Reindexing the cycle gives the required identity. Modulo two every term
+is \(j\), so the odd sum still lifts \(j\). Use the local map
+\[
+|x\rangle\longmapsto |x\bmod2\rangle
+  \frac{1}{\sqrt d}\sum_j i^{q(j)\cdot x}|j\rangle,
+\]
+then discard \(j\). This is an isometry before discard: changing \(x\)
+by \(2z\ne0\) multiplies the terms by \((-1)^{j\cdot z}\), whose sum
+is zero. On the four-site input, summing over the three independent
+fine lifts at fixed parities cancels every term except equal tags:
+varying lift \(a\) by \(2z\) and compensating at site four contributes
+\((-1)^{(j_a-j_4)\cdot z}\). Equal tags have phase one by the zero
+sum. The same uniform equal-tag state therefore factors out of every
+legal parity word.
+
+Call this reduction \(R_0\). Applying \(H\) first just permutes the
+discarded labels and advances parity by \(B\). Use
+\(R_s=R_0\circ\operatorname{Ad}(K^s)\): preapplying \(K\) preserves
+both parity and the promised preparation. Since \(K^{s+1}F=HK^s\),
+the two paths agree, and \(K^2=I\) closes the schedule. The obstruction
+above makes two phases minimal when \(K\ne I\). If the host already
+publishes tick parity, no extra stored bit is needed. Otherwise a
+synchronized toggle suffices. This is not a memory bound for other
+protocols or a criterion for even \(\ell\).
+
+For the [wrapping counter](../../math/plastic/counters.md#how-long-a-wrapping-counter-takes-to-repeat)
+\(T(x,y,z)=(y,z,x+y)\), the orders modulo two and four are 7 and 14.
+So \(T\) needs two phases, but \(T^8\), with the same parity tick,
+needs only one. The distinction already appeared for negation.
+
+Replay `cargo test --locked --offline --test research_witnesses parity_tick`.
+The [integer check](../../../tests/research_witnesses/parity_tick.rs)
+builds the triple lifts by following one nonzero character around its
+orbit, compares every local matrix unit in both phases and projects the
+four-site amplitudes onto the pure target times the equal-tag state.
+It checks the four examples, not physical clocks or the general lower bound.
