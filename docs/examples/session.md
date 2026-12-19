@@ -711,9 +711,11 @@ up to \(k\): either it included the whole piece or at least \(k\)
 retained totals survive. Count overlaps only once. Different cells'
 cuts commute; a delivered cut still counts against its own cell.
 
-**Isolated cell, one cut, at least \(d+2k\) opening totals:** the
-exact admission profile is the values at ranks \([1,d+1]\cup[k,k+d]\)
-from each end. After common deletions the first and \(k\)-th survivors
+**Isolated cell, one cut, \(k\ge2\), at least \(d+2k\) opening totals:**
+the exact admission profile is the values at ranks
+\([1,d+1]\cup[k,k+d]\) from each end. At floor one there is no
+floor-based refusal to distinguish profiles. After common deletions
+the first and \(k\)-th survivors
 lie in those bands. Recover them by subtracting the number of deleted
 predecessors from the stored ranks. A cut is refused when one side
 has between 1 and \(k-1\) survivors. With at least \(2k\) survivors
