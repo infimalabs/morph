@@ -12,6 +12,8 @@ mod digit_discard;
 mod ordered_convex;
 #[path = "research_witnesses/ordered_trip.rs"]
 mod ordered_trip;
+#[path = "research_witnesses/pair_consensus.rs"]
+mod pair_consensus;
 #[path = "research_witnesses/planar_trip.rs"]
 mod planar_trip;
 #[path = "research_witnesses/probe_tariff.rs"]
