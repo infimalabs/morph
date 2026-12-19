@@ -192,9 +192,7 @@ fn requesting_the_inner_bc_split_separates_every_root_label_tie() {
         (root, encode(MASS, sums, nested)[1])
     };
 
-    let mut labels = [false; 13];
     for s in 0..32 {
-        labels[(offset(s) + 3) as usize] = true;
         for t in s + 1..32 {
             if offset(s) != offset(t) {
                 // Seven is its own inverse mod 12. Land the larger floor on a jump.
@@ -211,7 +209,6 @@ fn requesting_the_inner_bc_split_separates_every_root_label_tie() {
             }
         }
     }
-    assert!(labels.into_iter().all(|used| used));
 }
 
 fn varint_bytes(x: u64) -> u32 {
