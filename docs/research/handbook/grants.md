@@ -691,6 +691,65 @@ omission rule with literal sequential installations and applies
 issue or allowed queued transfer. Run
 `cargo test --locked --offline --features experimental-grants --test credit_handbook owner_prefix`.
 
+#### What does the preview deadline cost in disclosure?
+
+One issue of delay can make a public grant more revealing even when
+every notice can still be served. In the [unit-owner family](#how-many-demands-defeat-a-grant-made-before-notice),
+let the notice $S$ be uniform on the $N=\binom{d}{m}$ sets of size $m$.
+After $L$ of the $m$ early issues, $0\le L\le m$, an informed sender
+publishes one of $b\ge1$ symbols. The dispatcher learns $S$ privately
+only after issue $m$. Both can use independent private randomness, not
+a shared secret. The observer sees the symbol and every recipient in
+order, hence also the omitted owner $j$. Times and other metadata are
+fixed: choosing between two arrival slots would itself send a bit.
+
+Put $h=d-m$ and $r=\min(d-L,bh)$. **No policy serves every notice
+if $r\le h$.** Otherwise the least possible maximum posterior probability
+of any one notice on any public history is
+$$
+\frac{r}{N(r-h)}.
+$$
+For five owners and two early issues, one bit before the first issue
+gives $1/4$, before the second $2/5$, and after both it is too late.
+
+**Why more random prefixes cannot help.** Condition on any realized
+first $L$ issues. They carry no information about $S$. For each used
+symbol fix one supported ordered prefix through issue $m$. Given the
+symbol, this choice was independent of $S$. Keep the original law of
+completion **conditional on that prefix**, the symbol and the late
+notice. Every resulting history has its old posterior: fixing the prefix
+rescales all its notice likelihoods by the same factor.
+
+Let $R$ be the union of the unserved owners at these prefixes.
+Its size $a$ is at most $r$, and it must meet every $S$, so $a>h$.
+A posterior cap $p$ on whole histories holds also on observing only $j$,
+by averaging. Since $j$ must belong to $S\cap R$, Bayes' rule gives
+$$
+1=\sum_{j\in S\cap R} P(j\mid S)
+\le pN\sum_{j\in S\cap R}P(j).
+$$
+Average over notices containing everyone outside $R$. Each member of
+$R$ appears in fraction $(a-h)/a$ of them. Thus
+$p\ge a/[N(a-h)]\ge r/[N(r-h)]$.
+
+**How to attain it.** Choose $r$ owners outside the first $L$ and
+partition them into at most $b$ groups of size at most $h$. The sender
+samples uniformly from $S\cap R$ and names only its group. Complete
+the early issues in a fixed order avoiding that group. Once $S$ arrives,
+draw a fresh uniform member of its intersection with the group to omit.
+Serve everyone else still owed, in fixed order. The two draws make
+$j$ uniform on $S\cap R$, hence marginally uniform on $R$ by symmetry.
+The whole history is a function of $j$. Its largest posterior occurs
+when $|S\cap R|=r-h$, giving equality. Earlier observations are mixtures
+of these final posteriors.
+
+Order matters. In the five-owner example use groups `012` and `34`.
+When omitting `0`, install `34` first, then `12`. Reversing the last
+two issues exactly when `1` belongs to $S$ exposes `01` on the reverse
+path without changing a single final count. The [replay](../../../tests/credit/owner_preview.rs)
+searches legal prefixes and completions and counts exact public histories:
+`cargo test --locked --offline --features experimental-grants --test credit_handbook owner_prefix::preview::`.
+
 **Which reservation should move?** Keep four units in their original slots,
 with owners `AABC`, and demand final counts `(1,1,2)` at the same deadline.
 Initially no unit is locked and every destination is eligible. Price movement
