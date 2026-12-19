@@ -1,0 +1,156 @@
+//! A second publication is not a second installation.
+use super::{Owners, booked, issue, live_records, mask, notices};
+use std::collections::BTreeMap;
+
+// First byte is the preview, then one byte per grant in issue order.
+type Plan<const D: usize> = [u8; D];
+
+fn plan<const D: usize>(s: Owners, groups: [Owners; 2], bit: bool, omit: usize) -> Plan<D> {
+    let m = s.count_ones() as usize;
+    let group = groups[usize::from(bit)];
+    let mut owners = (0..D).filter(|&i| group & (1 << i) == 0);
+    let mut stock = booked::<D>(0, true);
+    let mut word = [0; D];
+    word[0] = u8::from(bit);
+    for slot in &mut word[1..=m] {
+        let i = owners.next().unwrap();
+        issue(&mut stock, i, true);
+        *slot = i as u8;
+    }
+    // Only now does the issuer see S. The public suffix depends on the
+    // omission and the prefix, never on the rest of the notice.
+    let prefix = live_records(&stock);
+    let mut suffix = word[m + 1..].iter_mut();
+    for i in 0..D {
+        if i != omit && prefix & (1 << i) == 0 {
+            issue(&mut stock, i, true);
+            *suffix.next().unwrap() = i as u8;
+        }
+    }
+    assert_eq!(live_records(&stock), mask::<D>() ^ (1 << omit));
+    assert_eq!(live_records(&stock) | s, mask::<D>());
+    word
+}
+
+// Start with the first eligible owner in a minimum hitting set. Move
+// one unit of load by exchanging at most two notices, not grants.
+fn balanced(rows: &[Owners], h: usize) -> Vec<usize> {
+    let mut omit: Vec<_> = rows.iter().map(|s| s.trailing_zeros() as usize).collect();
+    let mut counts = vec![0; h];
+    for &j in &omit {
+        counts[j] += 1;
+    }
+    loop {
+        let p = (0..h).max_by_key(|&i| counts[i]).unwrap();
+        let q = (0..h).min_by_key(|&i| counts[i]).unwrap();
+        if counts[p] <= counts[q] + 1 {
+            return omit;
+        }
+        let mut moved = false;
+        for (i, &s) in rows.iter().enumerate() {
+            if omit[i] != p {
+                continue;
+            }
+            let swapped = (s & !(1 << p)) | (1 << q);
+            if s & (1 << q) != 0 {
+                omit[i] = q;
+            } else {
+                let k = rows.binary_search(&swapped).unwrap();
+                if omit[k] == q {
+                    continue;
+                }
+                omit[i] = omit[k];
+                omit[k] = q;
+            }
+            counts[p] -= 1;
+            counts[q] += 1;
+            moved = true;
+            break;
+        }
+        assert!(moved);
+    }
+}
+
+fn deterministic<const D: usize>() {
+    for m in 1..D as u32 {
+        let rows = notices::<D>(m);
+        let h = D + 1 - m as usize;
+        let last = 1 << (h - 1);
+        let mut words = BTreeMap::new();
+        for (&s, j) in rows.iter().zip(balanced(&rows, h)) {
+            let trace = plan::<D>(s, [last - 1, last], j == h - 1, j);
+            *words.entry((trace, trace)).or_insert(0) += 1;
+        }
+        assert_eq!(words.len(), h);
+        assert_eq!(words.values().min(), Some(&(rows.len() / h)));
+        assert_eq!(words.values().max(), Some(&rows.len().div_ceil(h)));
+    }
+}
+
+#[test]
+fn balanced_plans_attain_integral_and_rounded_caps() {
+    deterministic::<2>();
+    deterministic::<4>();
+    deterministic::<5>();
+    deterministic::<6>();
+}
+
+struct Saved<const D: usize> {
+    epoch: u64,
+    word: Plan<D>,
+}
+
+impl<const D: usize> Saved<D> {
+    fn report(&self, epoch: u64) -> Option<Plan<D>> {
+        (self.epoch == epoch).then_some(self.word)
+    }
+}
+
+fn pairs<const D: usize>() {
+    let mut fresh = BTreeMap::<_, BTreeMap<Owners, u32>>::new();
+    let mut retained = BTreeMap::<_, BTreeMap<Owners, u32>>::new();
+    for s in notices::<D>(2) {
+        let ends = [s.trailing_zeros() as usize, s.ilog2() as usize];
+        // Enumerate independent sender and issuer coins. If the ends
+        // straddle groups, only the sender's coin affects the outcome.
+        let draws = ends.map(|first| {
+            let bit = first >= 2;
+            ends.map(|second| {
+                let omit = if (second >= 2) == bit { second } else { first };
+                plan::<D>(s, [0b11, mask::<D>() ^ 0b11], bit, omit)
+            })
+        });
+        for &a in draws.iter().flatten() {
+            let saved = Saved { epoch: 7, word: a };
+            assert_eq!(saved.report(8), None);
+            let repeat = saved.report(7).unwrap();
+            *retained
+                .entry((a, repeat))
+                .or_default()
+                .entry(s)
+                .or_default() += 1;
+            for &b in draws.iter().flatten() {
+                *fresh.entry((a, b)).or_default().entry(s).or_default() += 1;
+            }
+        }
+    }
+    assert_eq!(retained.len(), D);
+    assert_eq!(fresh.len(), D * D);
+    for ((a, b), weights) in &retained {
+        assert_eq!(a, b);
+        assert_eq!(weights.len(), D - 1);
+        assert!(weights.values().all(|&w| w == 2));
+    }
+    for ((a, b), weights) in &fresh {
+        assert_eq!(weights, &fresh[&(*b, *a)]);
+        assert_eq!(weights.len(), if a == b { D - 1 } else { 1 });
+        assert!(weights.values().all(|&w| w == 4));
+    }
+}
+
+#[test]
+fn two_distinct_omissions_identify_the_notice_only_on_refresh() {
+    pairs::<4>();
+    pairs::<5>();
+    pairs::<6>();
+}
