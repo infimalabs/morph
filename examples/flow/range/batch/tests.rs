@@ -1,5 +1,9 @@
 use super::*;
-use std::{cell::RefCell, io::Cursor};
+use crate::range::CHUNK;
+use std::{
+    cell::RefCell,
+    io::{Cursor, SeekFrom},
+};
 
 fn literal(bytes: &[u64], tariff: Tariff) -> (u128, u64) {
     let Some((&first, _)) = bytes.split_first() else {
@@ -17,13 +21,10 @@ fn literal(bytes: &[u64], tariff: Tariff) -> (u128, u64) {
         .unwrap()
 }
 
-fn permit(end: u64) -> Vec<Span> {
-    std::iter::once(0..end).collect()
-}
-
 #[test]
 fn batch_segmentation_matches_literal_byte_partitions() {
     let view = Partition::from_ends(&[7]).unwrap();
+    let permits = std::slice::from_ref(&(0..7));
     for bits in 0..128 {
         let bytes = (0..7).filter(|i| bits & (1 << i) != 0).collect::<Vec<_>>();
         let requests = bytes.iter().map(|&i| i..i + 1).collect::<Vec<_>>();
@@ -31,7 +32,7 @@ fn batch_segmentation_matches_literal_byte_partitions() {
             for fixed in [0, 1, 2, 3, 5] {
                 for byte in [0, 1, 2] {
                     let tariff = Tariff { fixed, byte, limit };
-                    let calculated = plan(view, &requests, permit(7), tariff).unwrap();
+                    let calculated = plan(view, &requests, permits, tariff).unwrap();
                     let read_count = calculated.reads.len() as u64;
                     let len = calculated.reads.iter().map(|s| s.end - s.start).sum();
                     assert_eq!(
@@ -55,13 +56,13 @@ fn batch_segmentation_matches_literal_byte_partitions() {
     };
     let requests = [0..1, 3..4, 5..6];
     assert_eq!(
-        plan(view, &requests, permit(7), tariff).unwrap().reads,
+        plan(view, &requests, permits, tariff).unwrap().reads,
         [0..1, 3..6]
     );
     let tie = plan(
         view,
         &[0..1, 4..5],
-        permit(7),
+        permits,
         Tariff {
             limit: None,
             ..tariff
@@ -72,7 +73,7 @@ fn batch_segmentation_matches_literal_byte_partitions() {
     assert_eq!((tie.reads.len(), &tie.reads[0]), (1, &(0..5)));
     assert_eq!(tie.direct, Work { reads: 2, bytes: 2 });
     assert_eq!(tie.bounding, Some(Work { reads: 1, bytes: 5 }));
-    let single = plan(view, std::slice::from_ref(&(4..5)), permit(7), tariff).unwrap();
+    let single = plan(view, std::slice::from_ref(&(4..5)), permits, tariff).unwrap();
     assert_eq!((single.reads.len(), &single.reads[0]), (1, &(4..5)));
     assert_eq!(single.bounding, Some(single.direct));
 }
@@ -106,13 +107,13 @@ fn batch_dispatch_excludes_authorized_and_forbidden_gap_bytes() {
     let direct = files.concat();
     let view = Partition::from_ends(&[8, 8, 15]).unwrap();
     let requests = [6..11, 0..2, 6..11, 3..5, 7..12, 15..15];
-    let permits = vec![6..15, 0..5];
+    let permits = parse_permissions("6 15\n0 2\n2 5", view.total()).unwrap();
     let tariff = Tariff {
         fixed: 20,
         byte: 1,
         limit: None,
     };
-    let plan = plan(view, &requests, permits.clone(), tariff).unwrap();
+    let plan = plan(view, &requests, &permits, tariff).unwrap();
     assert_eq!(plan.reads, [0..5, 6..8, 8..12]);
     assert_eq!(plan.bounding, None);
     assert_eq!(
@@ -146,10 +147,15 @@ fn batch_dispatch_excludes_authorized_and_forbidden_gap_bytes() {
     }
     assert_eq!(trace.into_inner(), [(0, 0..5), (0, 6..8), (2, 0..4)]);
     assert_eq!(
-        (meter.read, meter.emitted, meter.seeks, meter.peak),
+        (
+            meter.bytes_read,
+            meter.bytes_written,
+            meter.seeks,
+            meter.peak
+        ),
         (11, 19, 1, 5)
     );
-    let error = super::plan(view, std::slice::from_ref(&(4..7)), permits, tariff)
+    let error = super::plan(view, std::slice::from_ref(&(4..7)), &permits, tariff)
         .err()
         .unwrap();
     assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
@@ -167,7 +173,7 @@ fn batch_batches_stream_multiple_chunks_to_independent_sinks() {
         byte: 1,
         limit: None,
     };
-    let plan = plan(view, &requests, permit(size), tariff).unwrap();
+    let plan = plan(view, &requests, std::slice::from_ref(&(0..size)), tariff).unwrap();
     let mut replies = [Vec::new(), Vec::new()];
     let meter = deliver(
         view,
@@ -182,5 +188,20 @@ fn batch_batches_stream_multiple_chunks_to_independent_sinks() {
     .unwrap();
     assert_eq!(replies[0], input[CHUNK - 1..]);
     assert_eq!(replies[1], input[1..input.len() - 1]);
-    assert_eq!((meter.read, meter.peak), (size - 1, CHUNK));
+    assert_eq!((meter.bytes_read, meter.peak), (size - 1, CHUNK));
+
+    // Unlike a raw reply, batch sends only complete acquisition chunks.
+    let mut sent = 0;
+    let short = deliver(
+        view,
+        &plan.reads,
+        &requests,
+        |_| Ok(Cursor::new(&input[..CHUNK])),
+        |_, payload| {
+            sent += payload.len();
+            Ok(())
+        },
+    );
+    assert_eq!(short.err().unwrap().kind(), io::ErrorKind::UnexpectedEof);
+    assert_eq!(sent, 0);
 }

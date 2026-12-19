@@ -1,5 +1,4 @@
 use super::*;
-use std::io::Cursor;
 
 fn literal(arrivals: &[u64], horizon: u64, issue_on_zero: Option<bool>) -> u64 {
     (0..1_u64 << (horizon + 1))
@@ -45,65 +44,29 @@ fn flush_offline_matches_all_legal_small_timer_patterns() {
     );
 }
 
-fn job(id: &str, at: u64, version: u64, span: Span, due: u64) -> Request {
-    Request {
-        id: id.into(),
-        at,
-        version,
-        span,
-        due,
-    }
-}
-
 fn sources() -> Sources {
     [1, 2]
         .into_iter()
         .map(|v| {
-            (
-                v,
-                Source {
-                    ends: [16],
-                    permits: vec![0..6, 7..16],
-                },
-            )
+            let bytes = (0..16).map(|b| (b + v * 100) as u8).collect();
+            (v, Source::memory(bytes, vec![0..6, 7..16]))
         })
         .collect()
 }
 
-fn read_fixture(
-    sources: &Sources,
-    version: u64,
-    view: Partition<'_>,
-    reads: &[Span],
-    spans: &[Span],
-) -> io::Result<Payloads> {
-    for read in reads {
-        assert!(
-            sources[&version]
-                .permits
-                .iter()
-                .any(|p| p.start <= read.start && read.end <= p.end)
-        );
-    }
-    demo::read_bytes(view, reads, spans, |_| {
-        Ok(Cursor::new(
-            (0..16)
-                .map(|b| (b + version * 100) as u8)
-                .collect::<Vec<_>>(),
-        ))
-    })
-}
-
 fn simulate(clock: &mut Clock, jobs: &[Request], sources: &Sources) -> Trace {
     let mut trace = Vec::new();
-    demo::drive(
-        clock,
-        jobs,
-        sources,
-        &mut |v, view, r, s| read_fixture(sources, v, view, r, s),
-        &mut trace,
-    )
-    .unwrap();
+    demo::drive(clock, jobs, sources, Output::Live(&mut trace)).unwrap();
+    for (_, version, _, reads) in issues(&trace) {
+        let allowed = &sources[&version].permits;
+        for read in reads {
+            assert!(
+                allowed
+                    .iter()
+                    .any(|p| p.start <= read.start && read.end <= p.end)
+            );
+        }
+    }
     trace
 }
 
@@ -115,6 +78,28 @@ fn totals(trace: &Trace) -> Bill {
     result
 }
 
+fn issues(trace: &Trace) -> impl Iterator<Item = (u64, u64, Reason, &[Span])> {
+    trace.iter().filter_map(|(at, _, m)| match m {
+        Mark::Flush {
+            version,
+            reason,
+            reads,
+            ..
+        } => Some((*at, *version, *reason, reads.as_slice())),
+        _ => None,
+    })
+}
+
+fn receipts(trace: &Trace) -> Vec<(u64, &str, &[u8], bool)> {
+    trace
+        .iter()
+        .filter_map(|(at, _, m)| match m {
+            Mark::Receipt { id, bytes, late } => Some((*at, id.as_str(), bytes.as_slice(), *late)),
+            _ => None,
+        })
+        .collect()
+}
+
 #[test]
 fn flush_silence_is_priced_and_an_in_flight_read_cannot_accept_a_later_job() {
     let sources = sources();
@@ -122,21 +107,8 @@ fn flush_silence_is_priced_and_an_in_flight_read_cannot_accept_a_later_job() {
     let mut clock = Clock::new(Policy::BreakEven);
     clock.active_at = 0;
     let slow = simulate(&mut clock, std::slice::from_ref(&single), &sources);
-    let first = slow
-        .iter()
-        .find(|(_, _, m)| matches!(m, Mark::Flush { .. }))
-        .unwrap();
-    assert!(matches!(
-        first,
-        (
-            4,
-            _,
-            Mark::Flush {
-                reason: Reason::BreakEven,
-                ..
-            }
-        )
-    ));
+    let (tick, _, reason, _) = issues(&slow).next().unwrap();
+    assert_eq!((tick, reason), (4, Reason::BreakEven));
     let slow_bill = totals(&slow);
     assert_eq!(
         slow_bill.ops * 4 + slow_bill.read + slow_bill.wait - LATENCY,
@@ -149,14 +121,10 @@ fn flush_silence_is_priced_and_an_in_flight_read_cannot_accept_a_later_job() {
         &sources,
     );
     assert_eq!(totals(&immediate).ops, 2);
-    let receipts: Vec<_> = immediate
-        .iter()
-        .filter_map(|(at, _, m)| match m {
-            Mark::Receipt { id, bytes, .. } => Some((*at, id.as_str(), bytes.as_slice())),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(receipts, [(2, "a", &[100][..]), (3, "b", &[100][..])]);
+    assert_eq!(
+        receipts(&immediate),
+        [(2, "a", &[100][..], false), (3, "b", &[100][..], false)]
+    );
 }
 
 #[test]
@@ -179,12 +147,7 @@ fn flush_resumes_pending_and_in_flight_batches_without_reissuing_reads() {
             .position(|j| j.at == at)
             .map_or(&[][..], |i| &jobs[i..i + 1]);
         before
-            .tick(
-                head,
-                &sources,
-                &mut |v, view, r, s| read_fixture(&sources, v, view, r, s),
-                &mut prefix,
-            )
+            .tick(head, &sources, &mut Output::Live(&mut prefix))
             .unwrap();
     }
     assert_eq!(
@@ -195,20 +158,8 @@ fn flush_resumes_pending_and_in_flight_batches_without_reissuing_reads() {
     drop(before);
     prefix.extend(simulate(&mut resumed, &jobs[2..], &sources));
     assert_eq!(prefix, uninterrupted);
-    let flushes: Vec<_> = prefix
-        .iter()
-        .filter_map(|(at, _, m)| match m {
-            Mark::Flush {
-                version,
-                reason,
-                reads,
-                ..
-            } => Some((*at, *version, *reason, reads.as_slice())),
-            _ => None,
-        })
-        .collect();
     assert_eq!(
-        flushes,
+        issues(&prefix).collect::<Vec<_>>(),
         [
             (5, 1, Reason::Deadline, std::slice::from_ref(&(0..2))),
             (8, 1, Reason::Version, std::slice::from_ref(&(0..4))),
@@ -216,15 +167,8 @@ fn flush_resumes_pending_and_in_flight_batches_without_reissuing_reads() {
             (9, 2, Reason::Deadline, &[][..]),
         ]
     );
-    let returned: Vec<_> = prefix
-        .iter()
-        .filter_map(|(at, _, m)| match m {
-            Mark::Receipt { id, bytes, late } => Some((*at, id.as_str(), bytes.as_slice(), *late)),
-            _ => None,
-        })
-        .collect();
     assert_eq!(
-        returned,
+        receipts(&prefix),
         [
             (7, "due-now", &[100, 101][..], false),
             (10, "old", &[100, 101][..], false),
@@ -238,6 +182,17 @@ fn flush_resumes_pending_and_in_flight_batches_without_reissuing_reads() {
         (bill.ops, bill.read, bill.extra, bill.wait, bill.misses),
         (3, 8, 1, 13, 1)
     );
+
+    // Training has no payloads; it still owes every live settlement.
+    for wait in 0..=MAX_WAIT {
+        let mut clock = Clock::new(Policy::Fixed(wait));
+        clock.active_at = 0;
+        let live = simulate(&mut clock.clone(), &jobs, &sources);
+        let mut score = Bill::default();
+        demo::drive(&mut clock, &jobs, &sources, Output::Score(&mut score)).unwrap();
+        assert_eq!(score, totals(&live));
+        assert_eq!(score.misses, 1);
+    }
 }
 
 #[test]

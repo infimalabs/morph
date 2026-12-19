@@ -1,19 +1,16 @@
 //! Plan logical reads; only dispatch request intersections from the buffer.
-use super::{file_ends, invalid, number};
+use super::{Bill, Fill, Span, file_ends, invalid, number, transfer, validate};
 use morph::partition::Partition;
 use std::{
     collections::{BTreeMap, BTreeSet},
     ffi::OsString,
     fs::{self, File},
-    io::{self, Read, Seek, SeekFrom, Write},
-    ops::Range,
+    io::{self, Read, Seek, Write},
     path::PathBuf,
 };
 
 const USAGE: &str =
     "usage: flow --batch-range FIXED PER_BYTE LIMIT REQUESTS PERMITTED OUT_DIR FILE...";
-const CHUNK: usize = 8192;
-type Span = Range<u64>;
 
 #[path = "batch/flush.rs"]
 mod flush;
@@ -145,67 +142,58 @@ struct Plan {
     reads: Vec<Span>,
     direct: Work,
     bounding: Option<Work>,
+    required: u64,
+}
+
+fn permit(permissions: &[Span], span: &Span) -> io::Result<usize> {
+    let index = permissions.partition_point(|p| p.end <= span.start);
+    if span.is_empty()
+        || permissions
+            .get(index)
+            .is_some_and(|p| p.start <= span.start && span.end <= p.end)
+    {
+        Ok(index)
+    } else {
+        Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "request crosses a forbidden byte",
+        ))
+    }
 }
 
 fn plan(
     view: Partition<'_>,
     requests: &[Span],
-    permissions: Vec<Span>,
+    permissions: &[Span],
     tariff: Tariff,
 ) -> io::Result<Plan> {
-    if requests
-        .iter()
-        .chain(&permissions)
-        .any(|s| s.start > s.end || s.end > view.total())
-    {
-        return Err(invalid("range is outside the frozen byte view"));
-    }
     requests.iter().try_fold(0u64, |sum, span| {
+        validate(span, view.total())?;
         sum.checked_add(span.end - span.start)
             .ok_or_else(|| invalid("batch reply bytes exceed u64"))
     })?;
-    let permissions = union(permissions);
     let required = union(requests.to_vec());
     let mut reads = Vec::new();
     let mut pieces = Vec::new();
     let mut group = None;
     let mut groups = 0;
     for span in &required {
-        let permit = permissions.partition_point(|p| p.end <= span.start);
-        if !permissions
-            .get(permit)
-            .is_some_and(|p| p.start <= span.start && span.end <= p.end)
-        {
-            return Err(io::Error::new(
-                io::ErrorKind::PermissionDenied,
-                "request crosses a forbidden byte",
-            ));
-        }
-        let mut start = span.start;
-        while start < span.end {
-            let (file, _) = view.locate(start).unwrap();
-            let stop = view.range(file).unwrap().end.min(span.end);
+        let permit = permit(permissions, span)?;
+        for (file, _, part) in super::pieces(view, span.clone()) {
             if group != Some((file, permit)) {
                 segment(&pieces, tariff, &mut reads);
                 pieces.clear();
                 group = Some((file, permit));
                 groups += 1;
             }
-            pieces.push(start..stop);
-            start = stop;
+            pieces.push(part);
         }
     }
     segment(&pieces, tariff, &mut reads);
 
     let mut direct = Work::default();
-    for span in requests {
-        let mut start = span.start;
-        while start < span.end {
-            let (file, _) = view.locate(start).unwrap();
-            let stop = view.range(file).unwrap().end.min(span.end);
-            direct.span(stop - start, tariff.limit);
-            start = stop;
-        }
+    for (_, _, part) in requests.iter().flat_map(|s| super::pieces(view, s.clone())) {
+        direct.span(part.end - part.start, tariff.limit);
     }
     let bounding = match (groups, required.first(), required.last()) {
         (0, _, _) => Some(Work::default()),
@@ -222,46 +210,32 @@ fn plan(
         reads,
         direct,
         bounding,
+        required: required.iter().map(|r| r.end - r.start).sum(),
     })
-}
-
-#[derive(Default)]
-struct Meter {
-    read: u64,
-    emitted: u64,
-    seeks: usize,
-    peak: usize,
 }
 
 fn deliver<R: Read + Seek>(
     view: Partition<'_>,
     reads: &[Span],
     requests: &[Span],
-    mut open: impl FnMut(usize) -> io::Result<R>,
+    open: impl FnMut(usize) -> io::Result<R>,
     mut emit: impl FnMut(usize, &[u8]) -> io::Result<()>,
-) -> io::Result<Meter> {
+) -> io::Result<Bill> {
     let mut order: Vec<_> = (0..requests.len())
         .filter(|&i| !requests[i].is_empty())
         .collect();
     order.sort_unstable_by_key(|&i| (requests[i].start, i));
     let mut pending = order.iter().copied().peekable();
     let mut active: Vec<usize> = Vec::new();
-    let mut meter = Meter::default();
-    let mut buf = [0; CHUNK];
-    for span in reads {
-        let (file, offset) = view.locate(span.start).unwrap();
-        let mut source = open(file)?;
-        if offset != 0 {
-            source.seek(SeekFrom::Start(offset))?;
-            meter.seeks += 1;
-        }
-        let mut start = span.start;
-        while start < span.end {
-            let want = (span.end - start).min(buf.len() as u64) as usize;
-            source.read_exact(&mut buf[..want])?;
-            let end = start + want as u64;
-            meter.read += want as u64;
-            meter.peak = meter.peak.max(want);
+    let mut meter = Bill::default();
+    transfer(
+        view,
+        reads,
+        open,
+        Fill::Exact,
+        &mut meter,
+        |start, buf, meter| {
+            let end = start + buf.len() as u64;
             active.retain(|&i| requests[i].end > start);
             while pending.peek().is_some_and(|&i| requests[i].start < end) {
                 active.push(pending.next().unwrap());
@@ -271,24 +245,24 @@ fn deliver<R: Read + Seek>(
                 let hi = requests[i].end.min(end) - start;
                 let reply = &buf[lo as usize..hi as usize];
                 emit(i, reply)?;
-                meter.emitted += reply.len() as u64;
+                meter.bytes_written += reply.len() as u64;
             }
-            start = end;
-        }
-    }
+            Ok(())
+        },
+    )?;
     Ok(meter)
 }
 
 pub(crate) fn run(mut args: impl Iterator<Item = OsString>) -> io::Result<()> {
     let mut take = || args.next().ok_or_else(|| invalid(USAGE));
-    let fixed = take()?
-        .to_str()
-        .and_then(|s| s.parse::<u32>().ok())
-        .ok_or_else(|| invalid(USAGE))?;
-    let byte = take()?
-        .to_str()
-        .and_then(|s| s.parse::<u32>().ok())
-        .ok_or_else(|| invalid(USAGE))?;
+    let mut price = || {
+        take()?
+            .to_str()
+            .and_then(|s| s.parse::<u32>().ok())
+            .ok_or_else(|| invalid(USAGE))
+    };
+    let fixed = price()?;
+    let byte = price()?;
     let limit = take()?;
     let limit = if limit == "-" {
         None
@@ -307,11 +281,11 @@ pub(crate) fn run(mut args: impl Iterator<Item = OsString>) -> io::Result<()> {
         return Err(invalid(USAGE));
     }
     let (ids, requests) = parse_requests(&requests)?;
-    let permissions = parse_permissions(&allowed)?;
     let ends = file_ends(&files)?;
     let view = Partition::from_ends(&ends).unwrap();
     let tariff = Tariff { fixed, byte, limit };
-    let plan = plan(view, &requests, permissions, tariff)?;
+    let permissions = parse_permissions(&allowed, view.total())?;
+    let plan = plan(view, &requests, &permissions, tariff)?;
     let mut sinks = ids
         .iter()
         .map(|id| File::create_new(output.join(id)))
@@ -330,11 +304,11 @@ pub(crate) fn run(mut args: impl Iterator<Item = OsString>) -> io::Result<()> {
     eprintln!(
         "batch logical_reads={} bytes_read={} bytes_emitted={} seeks={} peak_payload={} bill={} file_index_bytes={} request_count={} plan_index_bytes={}",
         plan.reads.len(),
-        meter.read,
-        meter.emitted,
+        meter.bytes_read,
+        meter.bytes_written,
         meter.seeks,
         meter.peak,
-        tariff.charge(plan.reads.len() as u64, meter.read),
+        tariff.charge(plan.reads.len() as u64, meter.bytes_read),
         size_of_val(ends.as_slice()),
         requests.len(),
         size_of_val(plan.reads.as_slice())
@@ -378,15 +352,17 @@ fn request_id<'a>(id: &'a str, used: &mut BTreeSet<&'a str>) -> io::Result<&'a s
     Ok(id)
 }
 
-fn parse_permissions(input: &str) -> io::Result<Vec<Span>> {
+fn parse_permissions(input: &str, total: u64) -> io::Result<Vec<Span>> {
     input
         .lines()
         .filter(|line| !line.trim().is_empty())
         .map(|line| {
             let (start, end) = pair(line.split_whitespace())?;
+            validate(&(start..end), total)?;
             Ok(start..end)
         })
-        .collect()
+        .collect::<io::Result<_>>()
+        .map(union)
 }
 
 fn pair(mut fields: std::str::SplitWhitespace<'_>) -> io::Result<(u64, u64)> {

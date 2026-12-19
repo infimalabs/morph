@@ -1,12 +1,9 @@
 use super::*;
-use crate::range::batch::{deliver, number, parse_permissions, request_id};
-use std::{
-    collections::BTreeSet,
-    ffi::OsString,
-    fs::{self, File},
-    io::{Cursor, Write},
-    path::{Path, PathBuf},
+use crate::range::{
+    batch::{number, parse_permissions, request_id},
+    file_len,
 };
+use std::{collections::BTreeSet, ffi::OsString, fs, io::Write, path::Path};
 
 const USAGE: &str = "usage: flow --flush-range [REQUESTS SOURCES OUT_DIR]";
 const MAX_TICK: u64 = 4096;
@@ -24,54 +21,29 @@ pub(super) fn drive(
     clock: &mut Clock,
     jobs: &[Request],
     sources: &Sources,
-    read: &mut Reader<'_>,
-    trace: &mut Trace,
+    mut output: Output<'_>,
 ) -> io::Result<()> {
     let mut remaining = jobs;
     while !remaining.is_empty() || clock.outstanding() {
         let count = remaining.partition_point(|job| job.at <= clock.next);
         let (here, later) = remaining.split_at(count);
-        clock.tick(here, sources, read, trace)?;
+        clock.tick(here, sources, &mut output)?;
         remaining = later;
     }
     Ok(())
 }
 
-pub(super) fn read_bytes<R: io::Read + io::Seek>(
-    view: Partition<'_>,
-    reads: &[Span],
-    requests: &[Span],
-    open: impl FnMut(usize) -> io::Result<R>,
-) -> io::Result<Payloads> {
-    let mut bodies: Vec<_> = requests
-        .iter()
-        .map(|span| Vec::with_capacity((span.end - span.start) as usize))
-        .collect();
-    deliver(view, reads, requests, open, |i, bytes| {
-        bodies[i].extend_from_slice(bytes);
-        Ok(())
-    })?;
-    Ok(Some(bodies))
-}
-
 fn training(jobs: &[Request], sources: &Sources) -> io::Result<(u64, u64)> {
-    let prefix = jobs.partition_point(|job| job.at < TRAIN_END);
+    let prefix = &jobs[..jobs.partition_point(|job| job.at < TRAIN_END)];
     let mut best = None;
     let mut comparisons = 0;
     for wait in 0..=MAX_WAIT {
         let mut clock = Clock::new(Policy::Fixed(wait));
         clock.active_at = 0;
-        let mut trace = Vec::new();
-        drive(
-            &mut clock,
-            &jobs[..prefix],
-            sources,
-            &mut |_, _, _, _| Ok(None),
-            &mut trace,
-        )?;
-        let total = trace.iter().map(|(_, b, _)| b.bill()).sum::<u128>();
-        comparisons += 1 + trace.iter().map(|(_, b, _)| b.comparisons).sum::<u64>();
-        let key = (total, wait);
+        let mut total = Bill::default();
+        drive(&mut clock, prefix, sources, Output::Score(&mut total))?;
+        comparisons += 1 + total.comparisons;
+        let key = (total.bill(), wait);
         if best.is_none_or(|previous| key < previous) {
             best = Some(key);
         }
@@ -81,69 +53,45 @@ fn training(jobs: &[Request], sources: &Sources) -> io::Result<(u64, u64)> {
 
 fn fixture() -> (Vec<Request>, Sources) {
     let mut jobs = Vec::new();
-    let mut push = |at, start, version, due| {
+    let mut push = |at, start, due| {
+        let id = format!("r{}", jobs.len());
         jobs.push(Request {
+            id,
             at,
-            id: format!("r{}", jobs.len()),
-            version,
+            version: 1,
             span: start..start + 2,
             due,
-        })
+        });
     };
     for at in [0, 1, 2] {
-        push(at, 1, 1, 12);
+        push(at, 1, 12);
     }
     for start in [TRAIN_END, 10, 15, 33, 38, 43] {
         for at in start..start + 3 {
-            push(at, 1, 1, at + 8);
+            push(at, 1, at + 8);
         }
     }
     for start in [19, 24, 29] {
         for (at, offset) in (start..start + 3).zip([0, 13, 26]) {
-            push(at, offset, 1, at + 8);
+            push(at, offset, at + 8);
         }
     }
     jobs.sort_by_key(|j| j.at);
-    push_quiet(&mut jobs);
+    jobs.extend([
+        job("alone", 47, 1, 7..9, 55),
+        job("old", 56, 1, 9..11, 64),
+        job("new", 57, 2, 9..11, 59),
+    ]);
     let sources = [1, 2]
         .into_iter()
         .map(|version| {
-            (
-                version,
-                Source {
-                    ends: [FILE_LEN],
-                    permits: vec![0..12, 13..FILE_LEN],
-                },
-            )
+            let bytes = (0..FILE_LEN)
+                .map(|i| (i + (version - 1) * FILE_LEN) as u8)
+                .collect();
+            (version, Source::memory(bytes, vec![0..12, 13..FILE_LEN]))
         })
         .collect();
     (jobs, sources)
-}
-
-fn push_quiet(jobs: &mut Vec<Request>) {
-    jobs.extend([
-        Request {
-            at: 47,
-            id: "alone".into(),
-            version: 1,
-            span: 7..9,
-            due: 55,
-        },
-        Request {
-            at: 56,
-            id: "old".into(),
-            version: 1,
-            span: 9..11,
-            due: 64,
-        },
-        Request {
-            at: 57,
-            id: "new".into(),
-            version: 2,
-            span: 9..11,
-            due: 59,
-        },
-    ]);
 }
 
 fn emit(name: &str, trace: Trace, output: Option<&Path>) -> io::Result<()> {
@@ -190,50 +138,28 @@ fn emit(name: &str, trace: Trace, output: Option<&Path>) -> io::Result<()> {
     Ok(())
 }
 
-fn replay(
-    jobs: &[Request],
-    sources: &Sources,
-    read: &mut Reader<'_>,
-    output: Option<&Path>,
-) -> io::Result<()> {
+fn replay(jobs: &[Request], sources: &Sources, output: Option<&Path>) -> io::Result<()> {
     let (fixed, training_work) = training(jobs, sources)?;
     println!(
         "fixed wait {fixed}; trained on arrival ticks < {TRAIN_END}; all live policies issue immediately in the prefix"
     );
-    for policy in [
-        Policy::Now,
-        Policy::Fixed(fixed),
-        Policy::BreakEven,
-        Policy::Learn,
+    let trained = Bill::policy(training_work, fixed != 0);
+    for (name, policy, install) in [
+        ("immediate", Policy::Now, None),
+        ("trained", Policy::Fixed(fixed), Some(trained)),
+        ("break-even", Policy::BreakEven, None),
+        ("learned", Policy::Learn, Some(Bill::policy(0, true))),
     ] {
-        let name = policy.name();
         let dir = output.map(|path| path.join(name));
         if let Some(path) = &dir {
             fs::create_dir_all(path)?;
         }
         let mut trace = Vec::new();
-        if matches!(policy, Policy::Fixed(_)) {
-            trace.push((
-                TRAIN_END,
-                Bill {
-                    comparisons: training_work,
-                    switches: u64::from(fixed != 0),
-                    ..Bill::default()
-                },
-                Mark::Account,
-            ));
+        if let Some(bill) = install {
+            trace.push((TRAIN_END, bill, Mark::Account));
         }
-        if matches!(policy, Policy::Learn) {
-            trace.push((
-                TRAIN_END,
-                Bill {
-                    switches: 1,
-                    ..Bill::default()
-                },
-                Mark::Account,
-            ));
-        }
-        drive(&mut Clock::new(policy), jobs, sources, read, &mut trace)?;
+        let mut clock = Clock::new(policy);
+        drive(&mut clock, jobs, sources, Output::Live(&mut trace))?;
         // Training is recorded when the selection is installed, not before live acquisition.
         trace.sort_by_key(|(tick, _, _)| *tick);
         emit(name, trace, dir.as_deref())?;
@@ -271,63 +197,42 @@ fn parse_jobs(input: &str) -> io::Result<Vec<Request>> {
         if jobs.last().is_some_and(|j: &Request| j.at > at) {
             return Err(invalid("arrival ticks must be ordered"));
         }
-        jobs.push(Request {
-            at,
-            id: id.into(),
-            version,
-            span: start..end,
-            due,
-        });
+        jobs.push(job(id, at, version, start..end, due));
     }
     Ok(jobs)
 }
 
-fn load_sources(manifest: &Path) -> io::Result<(Sources, BTreeMap<u64, PathBuf>)> {
+fn load_sources(manifest: &Path) -> io::Result<Sources> {
     let root = manifest.parent().unwrap_or(Path::new(""));
     let contents = fs::read_to_string(manifest)?;
     let mut sources = Sources::new();
-    let mut paths = BTreeMap::new();
     for line in contents.lines().filter(|line| !line.trim().is_empty()) {
         let mut fields = line.split_whitespace();
         let version = number(fields.next().unwrap_or_default())?;
         let file = root.join(fields.next().ok_or_else(|| invalid(USAGE))?);
         let permit = root.join(fields.next().ok_or_else(|| invalid(USAGE))?);
-        if fields.next().is_some() || paths.contains_key(&version) {
+        if fields.next().is_some() || sources.contains_key(&version) {
             return Err(invalid("expected unique VERSION FILE PERMITTED rows"));
         }
-        let len = fs::metadata(&file)?.len();
-        let permits = parse_permissions(&fs::read_to_string(permit)?)?;
-        let ends = [len];
-        plan(
-            Partition::from_ends(&ends).unwrap(),
-            &[],
-            permits.clone(),
-            TARIFF,
-        )?;
+        let len = file_len(&file)?;
+        let permits = parse_permissions(&fs::read_to_string(permit)?, len)?;
         sources.insert(
             version,
             Source {
                 ends: [len],
                 permits,
+                data: Data::File(file),
             },
         );
-        paths.insert(version, file);
     }
-    Ok((sources, paths))
+    Ok(sources)
 }
 
 pub(crate) fn run(mut args: impl Iterator<Item = OsString>) -> io::Result<()> {
     let Some(requests) = args.next() else {
         score::explain();
         let (jobs, sources) = fixture();
-        let data: [[u8; FILE_LEN as usize]; 2] =
-            std::array::from_fn(|v| std::array::from_fn(|i| (i + v * FILE_LEN as usize) as u8));
-        let mut reader = |version: u64, view: Partition<'_>, reads: &[Span], spans: &[Span]| {
-            read_bytes(view, reads, spans, |_| {
-                Ok(Cursor::new(&data[(version - 1) as usize]))
-            })
-        };
-        return replay(&jobs, &sources, &mut reader, None);
+        return replay(&jobs, &sources, None);
     };
     let manifest = PathBuf::from(args.next().ok_or_else(|| invalid(USAGE))?);
     let output = PathBuf::from(args.next().ok_or_else(|| invalid(USAGE))?);
@@ -335,20 +240,13 @@ pub(crate) fn run(mut args: impl Iterator<Item = OsString>) -> io::Result<()> {
         return Err(invalid(USAGE));
     }
     let jobs = parse_jobs(&fs::read_to_string(requests)?)?;
-    let (sources, paths) = load_sources(&manifest)?;
+    let sources = load_sources(&manifest)?;
     for job in &jobs {
         let source = sources
             .get(&job.version)
             .ok_or_else(|| invalid("unknown request version"))?;
-        plan(
-            Partition::from_ends(&source.ends).unwrap(),
-            std::slice::from_ref(&job.span),
-            source.permits.clone(),
-            TARIFF,
-        )?;
+        validate(&job.span, source.ends[0])?;
+        permit(&source.permits, &job.span)?;
     }
-    let mut reader = |version: u64, view: Partition<'_>, reads: &[Span], spans: &[Span]| {
-        read_bytes(view, reads, spans, |_| File::open(&paths[&version]))
-    };
-    replay(&jobs, &sources, &mut reader, Some(&output))
+    replay(&jobs, &sources, Some(&output))
 }
