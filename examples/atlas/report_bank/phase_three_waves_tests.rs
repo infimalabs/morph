@@ -7,88 +7,18 @@ mod outage;
 const FIRST: Triple = [XY, XY, 0];
 const FINAL_ISSUE: u8 = CLOSE + 1;
 
-fn xy_votes(prefix: Triple, answer: u8) -> u16 {
-    let [x, y, _] = observed(answer, FIRST);
-    XY & !((x ^ prefix[0]) | (y ^ prefix[1]))
-}
-
-fn modal_xy(prefix: Triple) -> (u8, u16) {
-    (0..4)
-        .map(|answer| (answer, xy_votes(prefix, answer)))
-        .max_by_key(|(_, sources)| sources.count_ones())
-        .unwrap()
-}
-
-fn middle(prefix: Triple) -> Triple {
-    let multiplicity = modal_xy(prefix).1.count_ones();
+// Prefer low sites here, so a tied final order takes untouched sites first.
+pub(super) fn middle([x, y, _]: Triple) -> Triple {
+    let multiplicity = (0..4)
+        .map(|word| (XY & !forced_bad(FIRST, [x, y, 0], word)).count_ones())
+        .max()
+        .unwrap();
     let z = if multiplicity == XY.count_ones() {
         MENU
     } else {
-        keep(MENU ^ XY, multiplicity)
+        source_mask(multiplicity) << XY.count_ones()
     };
     [0, 0, z]
-}
-
-fn finish(prefix: Triple, z_order: u16) -> Triple {
-    let z = prefix[2];
-    if z_order == MENU {
-        return [0; 3];
-    }
-    if z == 0 || z == z_order {
-        return single_flips([XY, XY, z_order], conflicts([XY, XY, z_order], prefix));
-    }
-    let (mode, agreeing) = modal_xy(prefix);
-    let unused = MENU & !(XY | z_order);
-    match agreeing.count_ones() {
-        4 => [0, 0, keep(agreeing, 3)],
-        3 => {
-            let mut last = [0, 0, keep(agreeing, 1) | unused];
-            let majority = majority_sources(z_order, z);
-            for (axis, change) in [1, 2].into_iter().enumerate() {
-                if xy_votes(prefix, mode ^ change).count_ones() == 2 {
-                    last[axis] = majority;
-                }
-            }
-            last
-        }
-        // On the two-way z split every viable world has already spent all
-        // four faults. Any supplier not yet heard is truthful in all of them.
-        2 => [keep(unused, 1); 3],
-        _ => unreachable!("a feasible disputed prefix has multiplicity two to four"),
-    }
-}
-
-fn separates_all(bad: [u16; 8], final_order: Triple) -> bool {
-    separates_opposites(bad, final_order)
-        && final_order.into_iter().enumerate().all(|(axis, order)| {
-            EVEN.into_iter().all(|i| {
-                let (fresh, need) = demand(bad[i], bad[i ^ (1 << axis)], FAULTS);
-                (order & fresh).count_ones() >= need
-            })
-        })
-}
-
-#[test]
-fn phase_purchase_three_waves_match_sequential_on_every_feasible_prefix() {
-    let mut worst = 0;
-    for [x, y, _] in replies(FIRST) {
-        let middle_order = middle([x, y, 0]);
-        let [_, _, z_order] = middle_order;
-        let prior = [XY, XY, z_order];
-        let spare = excluding(MENU, prior);
-        for z in subsets(z_order) {
-            let prefix = [x, y, z];
-            let bad = conflicts(prior, prefix);
-            if bad.iter().all(|b| b.count_ones() > FAULTS) {
-                continue;
-            }
-            let last = finish(prefix, z_order);
-            assert!((0..3).all(|i| last[i] & !spare[i] == 0));
-            assert!(separates_all(bad, last), "{prefix:?} {last:?}");
-            worst = worst.max(count(prior) + count(last));
-        }
-    }
-    assert_eq!(worst, SEQUENTIAL);
 }
 
 fn antipodal_prefix() -> Triple {
@@ -101,7 +31,7 @@ fn antipodal_prefix() -> Triple {
 fn phase_purchase_three_waves_literal_referee_distinguishes_the_unused_domain() {
     let [_, _, tight_z] = middle(DISPUTE);
     let tight_prior = [XY, XY, tight_z];
-    let tight = finish(DISPUTE, tight_z);
+    let tight = single_flips(tight_prior, conflicts(tight_prior, DISPUTE), FAULTS);
     assert_eq!(count(tight_prior) + count(tight), SEQUENTIAL);
     assert!(literal_suffices(FAULTS, tight_prior, DISPUTE, tight));
     assert!(!literal_suffices(
@@ -114,11 +44,11 @@ fn phase_purchase_three_waves_literal_referee_distinguishes_the_unused_domain() 
     let prefix = antipodal_prefix();
     let [_, _, z] = middle(prefix);
     let prior = [XY, XY, z];
-    let final_order = finish(prefix, z);
+    let final_order = single_flips(prior, conflicts(prior, prefix), FAULTS);
     assert!(literal_suffices(FAULTS, prior, prefix, final_order));
     // The same bill, but both z reports now come from domains that the
     // runner-up xy already blames. They cannot separate the antipodes.
-    let both_modal = [0, 0, keep(xy_votes(prefix, 0), 2)];
+    let both_modal = [0, 0, keep(XY & !prefix[0], 2)];
     assert_eq!(count(both_modal), count(final_order));
     assert!(!literal_suffices(FAULTS, prior, prefix, both_modal));
 }
@@ -131,7 +61,8 @@ fn phase_purchase_three_waves_buy_a_turn_not_a_free_drain() {
         record(&mut run, FIRST, prefix, ISSUE);
         let second = middle(reply_by(&run, ISSUE + 1));
         record(&mut run, second, prefix, ISSUE + 1);
-        let last = finish(reply_by(&run, ISSUE + 2), second[2]);
+        let prior = joined(FIRST, second);
+        let last = single_flips(prior, conflicts(prior, reply_by(&run, ISSUE + 2)), FAULTS);
         let is_antipodal = prefix == antipode;
         let suffix = if is_antipodal {
             // Truth 001 in xyz order. The runner-up xy with z=0 survives

@@ -1,26 +1,17 @@
 //! Enumerate vote multiplicities but check the orders on named suppliers.
-use super::{literal_suffices, optimum};
+use super::*;
 
 #[path = "phase_corner_tests.rs"]
 mod corner;
 
-type Masks = [u32; 3];
-
-fn low(n: u32) -> u32 {
-    (1 << n) - 1
-}
-
 // Keep high stamps first, so a prepaid x at the end of the z bank
 // participates exactly when that supplier voted with the z majority.
-fn take(mut mask: u32, n: u32) -> u32 {
+fn take(mask: u32, n: u32) -> u32 {
     assert!(mask.count_ones() >= n);
-    while mask.count_ones() > n {
-        mask &= mask - 1;
-    }
-    mask
+    keep(mask, n)
 }
 
-fn follow(t: u32, [x, xy, z]: Masks, [rx, ry, rz]: Masks) -> Masks {
+fn follow(t: u32, [x, xy, z]: Triple, [rx, ry, rz]: Triple) -> Triple {
     let p = xy.count_ones() - t;
     let votes = [!rx & !ry, rx & !ry, !rx & ry, rx & ry].map(|m| m & xy);
     let mode = votes.into_iter().max_by_key(|m| m.count_ones()).unwrap();
@@ -53,7 +44,7 @@ fn follow(t: u32, [x, xy, z]: Masks, [rx, ry, rz]: Masks) -> Masks {
 
 // Independent of the voting rule: compare the eight possible truths,
 // charging every conflicting domain once, across all coordinates.
-fn conflicts(first: Masks, reply: Masks) -> [u32; 8] {
+fn conflicts(first: Triple, reply: Triple) -> [u32; 8] {
     std::array::from_fn(|i| {
         let mut mask = 0;
         for axis in 0..3 {
@@ -64,38 +55,21 @@ fn conflicts(first: Masks, reply: Masks) -> [u32; 8] {
     })
 }
 
-fn bill(t: u32, first: Masks, reply: Masks) -> u32 {
+fn bill(t: u32, first: Triple, reply: Triple) -> u32 {
     let bad = conflicts(first, reply);
     if bad.iter().all(|m| m.count_ones() > t) {
         return 0;
     }
     let last = follow(t, first, reply);
-    let mut cost = 0;
-    for axis in 0..3 {
-        assert_eq!(last[axis] & (first[axis] | !low(2 * t + 1)), 0);
-        cost += first[axis].count_ones() + last[axis].count_ones();
-    }
-    for i in [0, 3, 5, 6] {
-        for diff in [1, 2, 4, 7] {
-            let (a, b) = (bad[i], bad[i ^ diff]);
-            if a.count_ones().max(b.count_ones()) <= t {
-                let separating = match diff {
-                    1 => last[0],
-                    2 => last[1],
-                    4 => last[2],
-                    _ => last[0] | last[1] | last[2],
-                };
-                let new = (separating & !(a | b)).count_ones();
-                assert!(new + a.count_ones() + b.count_ones() > 2 * t);
-            }
-        }
-    }
-    cost
+    let legal = excluding(source_mask(2 * t + 1), first);
+    assert_eq!(joined(last, legal), legal);
+    assert!(separates_all(bad, last, t));
+    count(first) + count(last)
 }
 
 fn worst(t: u32, p: u32, prepay: bool) -> u32 {
-    let xy = low(t + p);
-    let z = low(2 * t + 1) ^ xy;
+    let xy = source_mask(t + p);
+    let z = source_mask(2 * t + 1) ^ xy;
     let paid = if prepay { 1 << (2 * t) } else { 0 };
     let first = [xy | paid, xy, z];
     let mut peak = 0;
@@ -104,10 +78,10 @@ fn worst(t: u32, p: u32, prepay: bool) -> u32 {
     for a in 0..=t + p {
         for b in a..=t + p {
             for c in b..=t + p {
-                let x = low(a) ^ low(b) ^ low(c) ^ xy;
-                let y = low(b) ^ xy;
+                let x = source_mask(a) ^ source_mask(b) ^ source_mask(c) ^ xy;
+                let y = source_mask(b) ^ xy;
                 for u in 0..=z.count_ones() / 2 {
-                    let minority = low(u) << (t + p);
+                    let minority = source_mask(u) << (t + p);
                     peak = peak.max(bill(t, first, [x, y, minority]));
                     if prepay {
                         peak = peak.max(bill(t, first, [x | paid, y, minority]));
@@ -136,11 +110,10 @@ fn phase_purchase_prepaid_sign_beats_every_symmetric_block_every_fifth_budget() 
 
 #[test]
 fn phase_purchase_prepaid_stamp_is_not_always_fresh() {
-    let xy = low(6);
+    let xy = source_mask(6);
     let paid = 1 << 10;
-    let z = low(11) ^ xy;
+    let z = source_mask(11) ^ xy;
     let first = [xy | paid, xy, z];
-    let narrow = |m: u32| u16::try_from(m).unwrap();
     for (reply, extra) in [
         ([0; 3], 6),
         ([1 << 4, 1 << 5, 0], 4),        // x excludes the x neighbor
@@ -150,9 +123,7 @@ fn phase_purchase_prepaid_stamp_is_not_always_fresh() {
     ] {
         let mut last = follow(5, first, reply);
         assert_eq!(bill(5, first, reply), 18 + extra);
-        let accepts = |order: Masks| {
-            literal_suffices(5, first.map(narrow), reply.map(narrow), order.map(narrow))
-        };
+        let accepts = |order| literal_suffices(5, first, reply, order);
         assert!(accepts(last));
         if reply[2] == paid {
             last[0] &= last[0] - 1;

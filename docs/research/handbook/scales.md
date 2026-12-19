@@ -486,25 +486,28 @@ least \((t+1)d+t\). For \(t=1\), two waves already suffice for all
 read one coordinate they differ on from the third source, which
 must be honest, and use the vector it confirms.
 
-With \(t+1\) complete vectors in the first wave, only vectors seen
-in that wave can still be true. For a candidate \(i\) seen \(c_i\)
-times, the other \(t+1-c_i\) sources are already implicated and
-\(c_i-1\) further sources could be faulty. For each pair \(i,j\)
-with different products, the second order must separate their
-vectors at \(c_i+c_j-1\) distinct fresh sources. A source separates
-the pair if bought on any differing coordinate. Fewer separating
-sources can split their replies between the two remaining budgets;
-enough to exceed the sum must falsify one candidate.
+**One test for a binding final order.** For each live pair of opposite
+products let \(B,C\) be the suppliers already contradicting each world.
+Count the distinct suppliers outside \(B\cup C\) bought on at least one
+differing sign. If up to \(k\) suppliers can lose their final replies
+after commitment, this count must exceed
+\[
+  (t-|B|)+(t-|C|)+k.
+\]
+Each surviving separator contradicts at least one world. Conversely,
+erase up to \(k\) separators and, if the test fails, split the rest
+between the two residual fault budgets. Each answers as the world not
+blaming it, as do suppliers already blamed on just one side. The others
+can give common replies. This constructs identical tapes under two
+fixed fault sets. One order must pass for **all** pairs.
 
-Partial openings change which domains count as fresh. Let \(B_i\)
-contain the sources that already contradict \(i\). For each feasible
-pair of opposite products, count only second-wave separating sources
-**outside** \(B_i\cup B_j\) and require more than
-\((t-|B_i|)+(t-|B_j|)\). In the union a source can reply honestly for
-the candidate that has not yet blamed it. Outside the union, any
-separating source must contradict at least one candidate. Splitting
-those sources between the budgets constructs one common reply when
-the inequality fails, so the check is both necessary and sufficient.
+With \(t+1\) complete vectors, counts \(c_i,c_j\) leave budgets
+\(c_i-1,c_j-1\), requiring \(c_i+c_j-1\) fresh suppliers without loss.
+For a partial opening take \(t=1\), only \(y_A=0,y_B=y_C=1\).
+Both live products blame A. If B or C is revoked before binding, order
+the other's \(x\); if one can vanish afterward, order both. At the
+same actuation turn that costs four versus five receipts including
+the opening. Another sign from A cannot replace either.
 
 For two coordinates, buy \(x\) from \(t+1\) sources and \(y\) from
 the other \(t\). Let \(v,u\) count the minority \(x,y\) replies.
@@ -685,11 +688,9 @@ most \(2a-1-Z\) further \(z\), at total middle-plus-final cost
 
 If \(z\) is fixed, opposite products differ on an edge of the \(xy\)
 square. Without a neighbor there is no dispute; with one there is
-at most one edge per axis. Buy on each edge's differing sign at one
-more supplier than its combined residual fault budget, outside its
-two blamed sets. Such suppliers have not sold that sign; the budgets
-sum to \(2t-|B|-|C|\), so enough remain. Subtract the separators already
-bought in the middle from each edge's opening demand:
+at most one edge per axis. Apply the [binding order test](#which-first-wave-spends-the-fault-budget-best)
+with \(k=0\). Outside the blamed union every differing sign is
+unbought. Subtract the middle separators from each opening demand:
 
 | Surviving neighbor | More \(x\) | More \(y\) |
 | --- | ---: | ---: |
@@ -719,8 +720,9 @@ not 16. On the [antipodal tape](../../../examples/atlas/report_bank/phase_three_
 with counts `3,0,0,2` and one dissenting \(z\), two \(z\) stamps
 suffice only if they reach the wholly untouched supplier; two at modal
 suppliers have the same price but cannot distinguish the opposite products.
-That replay checks every feasible prefix, literal tight suffixes and the
-clock: 19 rather than 20 buys one more order, not authorization from drain.
+The corner sweep checks both schedules on every normalized opening
+and feasible middle reply, including all suffix bits. The stamped replay
+shows why 19 rather than 20 buys another order, not authority from drain.
 
 ##### Can one lost supplier right still fit the nineteen-receipt bill?
 
@@ -728,16 +730,12 @@ clock: 19 rather than 20 buys one more order, not authorization from drain.
 Let up to \(k\) of \(2t+1\) suppliers lose their future selling rights
 after order two delivers. Their receipts and the fault budget stay put.
 
-For live opposite-product words with forced-bad sets \(B,C\), a final
-mask must reach \(1+2t-|B|-|C|\) distinct suppliers outside \(B\cup C\)
-on differing signs. A smaller mask admits a common reply: split its
-fresh suppliers between the worlds within their remaining budgets,
-and at one-sided bad suppliers match the uncharged world. Outside the
-union **every** differing sign is unbought. Buying all rights therefore
-leaves exactly \(|B\cap C|\) spare separators before loss. The minimum
-intersection over live opposite pairs is the exact tolerance with
-unlimited purchases; an already settled product needs none. With a
-bill, a single lawful mask must cover all pairs at once.
+By the [binding order test](#which-first-wave-spends-the-fault-budget-best),
+buying every remaining right leaves exactly \(|B\cap C|\) spare
+separators for a live pair. The smallest intersection is therefore
+the exact loss tolerance with unlimited purchases, whether the lost
+rights are named before the last order or replies vanish afterward.
+With a bill these differ: here the last order **knows** the losses.
 
 The same splice through order two leaves the old intersection unchanged.
 So on any first reply, pairs with intersection below \(k\) must already

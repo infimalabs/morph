@@ -2,12 +2,12 @@
 use super::*;
 
 const OPEN: Triple = [XY; 3];
-const UNTOUCHED: u16 = MENU ^ XY;
-const MIDDLE_SOURCE: u16 = 1 << (FAULTS + 1);
+const UNTOUCHED: u32 = MENU ^ XY;
+const MIDDLE_SOURCE: u32 = 1 << (FAULTS + 1);
 const TWO_AXES: [u8; 3] = [0b011, 0b101, 0b110];
 const ALL_AXES: u8 = 0b111;
 
-fn viable(bad: [u16; 8]) -> u8 {
+fn viable(bad: [u32; 8]) -> u8 {
     bad.into_iter().enumerate().fold(0, |set, (word, sources)| {
         set | (u8::from(sources.count_ones() <= FAULTS) << word)
     })
@@ -32,7 +32,7 @@ fn opposite_products(set: u8) -> bool {
     products == 0b11
 }
 
-fn separate_pair(bad: [u16; 8], set: u8, unused: u16) -> Triple {
+fn separate_pair(bad: [u32; 8], set: u8, unused: u32) -> Triple {
     let mut pair = words(set);
     let (a, b) = (pair.next().unwrap(), pair.next().unwrap());
     let (_, need) = demand(bad[usize::from(a)], bad[usize::from(b)], FAULTS);
@@ -42,7 +42,7 @@ fn separate_pair(bad: [u16; 8], set: u8, unused: u16) -> Triple {
     order
 }
 
-fn second(opening: Triple, supplier: u16) -> Triple {
+fn second(opening: Triple, supplier: u32) -> Triple {
     let bad = conflicts(OPEN, opening);
     let set = viable(bad);
     if !opposite_products(set) {
@@ -58,7 +58,7 @@ fn second(opening: Triple, supplier: u16) -> Triple {
     observed(axes, [supplier; 3])
 }
 
-fn after_outage(prior: Triple, prefix: Triple, rights: u16) -> Triple {
+fn after_outage(prior: Triple, prefix: Triple, rights: u32) -> Triple {
     let bad = conflicts(prior, prefix);
     let set = viable(bad);
     if !opposite_products(set) {
@@ -71,7 +71,7 @@ fn after_outage(prior: Triple, prefix: Triple, rights: u16) -> Triple {
     observed(distinguishing_axes(set), [keep(unused, 1); 3])
 }
 
-fn hinted_site(revoked: u16) -> u16 {
+fn hinted_site(revoked: u32) -> u32 {
     let doomed = revoked & UNTOUCHED;
     if doomed.count_ones() == 2 {
         keep(doomed & source_mask(MENU.count_ones() - 1), 1)
@@ -100,7 +100,10 @@ fn phase_purchase_outage_covers_every_reply_and_supplier_loss() {
                 let legal = excluding(rights, prior);
                 assert_eq!(joined(last, legal), legal);
                 assert!(count(last) <= 2);
-                assert!(separates_all(bad, last), "{prefix:?} {revoked:#x} {last:?}");
+                assert!(
+                    separates_all(bad, last, FAULTS),
+                    "{prefix:?} {revoked:#x} {last:?}"
+                );
                 worst[losses] = worst[losses].max(count(prior) + count(last));
             }
         }
@@ -119,13 +122,13 @@ fn phase_purchase_outage_hint_needs_three_values_at_the_complete_opening() {
             let fits = [1_u8, 2].into_iter().all(|word| {
                 // Agree with the singleton on its axis throughout order two.
                 let bad = conflicts(prior, joined(opening, observed(word, middle)));
-                let (fresh, need) = demand(bad[0], bad[usize::from(word)], FAULTS);
-                count(middle) + need <= 4
-                    && (legal[word.trailing_zeros() as usize] & fresh).count_ones() >= need
+                let rule = demand(bad[0], bad[usize::from(word)], FAULTS);
+                count(middle) + rule.1 <= 4
+                    && covers(rule, legal[word.trailing_zeros() as usize], 0)
             });
             if fits {
                 // Two fixed x suppliers cannot hit every pair of four.
-                assert_eq!(middle.map(u16::count_ones), [1, 1, 0]);
+                assert_eq!(middle.map(u32::count_ones), [1, 1, 0]);
                 assert_eq!(middle[0] & revoked, middle[0]);
                 served = true;
             }
@@ -142,11 +145,11 @@ fn phase_purchase_outage_can_exhaust_the_old_antipodal_prefix() {
     let unused = MENU & !(XY | z);
     assert_eq!(unused.count_ones(), 1);
     let bad = conflicts(prior, prefix);
-    let intact = finish(prefix, z);
-    assert!(separates_all(bad, intact));
+    let intact = single_flips(prior, bad, FAULTS);
+    assert!(separates_all(bad, intact, FAULTS));
     assert!(literal_suffices(FAULTS, prior, prefix, intact));
     let every_legal = excluding(MENU ^ unused, prior);
-    assert!(!separates_all(bad, every_legal));
+    assert!(!separates_all(bad, every_legal, FAULTS));
     assert!(!literal_suffices(FAULTS, prior, prefix, every_legal));
 }
 
@@ -167,10 +170,14 @@ fn phase_purchase_outage_requires_five_pre_outage_reads_per_axis_on_honest_repli
             prior[axis] = source_mask(bought);
             let revoked = 1 << bought;
             let every_legal = excluding(MENU ^ revoked, prior);
-            assert!(!separates_all(conflicts(prior, [0; 3]), every_legal));
+            assert!(!separates_all(
+                conflicts(prior, [0; 3]),
+                every_legal,
+                FAULTS
+            ));
         }
     }
-    assert!(separates_all(conflicts(OPEN, [0; 3]), [0; 3]));
+    assert!(separates_all(conflicts(OPEN, [0; 3]), [0; 3], FAULTS));
 }
 
 fn complete_opening(votes: [u8; 5]) -> Triple {
