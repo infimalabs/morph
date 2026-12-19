@@ -11,7 +11,7 @@ fn mask<const D: usize>() -> Owners {
 mod preview;
 
 fn notices<const D: usize>(m: u32) -> Vec<Owners> {
-    (1..=mask::<D>()).filter(|s| s.count_ones() == m).collect()
+    (0..=mask::<D>()).filter(|s| s.count_ones() == m).collect()
 }
 
 #[path = "preview_slots.rs"]
