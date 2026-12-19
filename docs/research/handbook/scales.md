@@ -670,6 +670,86 @@ from one stamp and the receipt that just meets the cutoff.
 cargo test --locked --offline --features experimental --example atlas phase_purchase
 ```
 
+#### How many receipts can the product decision make public?
+
+**Four with binary replacements, only three if a bad source can send
+a non-sign.** Keep the three-sign pipeline above with lag four, two C
+rights and one opening pair. Each slot and source/sign stamp is public,
+as is the exact product. Before starting, mark which stamps also expose
+their payload. Maximize the **minimum** number exposed on any run,
+requiring at least two distinct possible openings after each public
+observation. Count openings, not possible fault assignments. It suffices
+to check completed histories: each prefix has a completion, which can
+only narrow its support. This is not a bound on posterior probabilities.
+
+Publishing **all** native readings fails even on an honest run. For
+any exact product policy tolerating \(t\) bad sources, each sign then
+needs at least \(t+1\) distinct reporters. Otherwise flip that sign and
+have its reporters reproduce the old stream: the controller makes all
+the same choices and gets the product wrong. Thus no different opening
+can explain the fully published honest history. Conversely, hide all
+payloads and route only by equality within each sign. Flipping any even
+set of signs in both the opening and all their binary replies preserves
+the product, every comparison and the bad source set. Leave non-signs
+alone. This gives exactly \(2^{d-1}\) openings for \(d\) signs.
+
+**The itinerary is a reading.** Buy `xA xB yA yB yC zA zB`, then `xC`
+on disagreement of the first pair, `zC` otherwise. Issue eight arrives
+at twelve. Publish just the three \(y\) replies: flipping \(x,z\) together
+always works. But if slots six and seven reverse order when `xA` is one,
+the same purchases at the same cost can disclose everything. `xA` is
+ready by five. On a clean `zC` path its value is now public and the
+route proves agreement with `xB`, so it is true. The \(y\) majority and
+product fix the rest.
+
+With the original order and binary replies, publish `xA xB yA zA`.
+Always posit A faulty, use `xB` for \(x\), and take either compatible
+pair \(y,z\). This reproduces the route as well as the four payloads.
+Also publish `xC` and the clean histories still pass, but a split with
+`xA = xC` identifies B as faulty. Now all A readings are true.
+
+For the upper bound follow an honest `zC` path. Any second opening
+flips two signs. All their published replies must come from at most
+one common source. If either \(x\) reply is exposed, the route certifies
+its value, so only \(y,z\) can flip. At most four replies are public;
+at equality both \(x\) replies and one each of \(y,z\) are public,
+the latter from a common source D. Allow non-signs and invalidate an
+\(x\) reply from A or B other than D. This identifies the fault and
+redirects C to \(x\). If D is A or B, both its other signs are now
+known. If D is C, `zC` disappears; keeping four publications requires
+`xC`, which with `yC` again fixes two true signs. Parity fixes the third.
+If neither \(x\) reply is public, four or more require a full triple
+and one singleton among \(y,z\). Flip one triple reply from a source
+other than the singleton's. Even a binary split identifies the fault
+while preserving the route, so the singleton and the triple majority
+are true. Again the product leaves one opening.
+
+**Preset comparison.** Buy each sign from the same \(2t+1\) sources,
+with binary replacements at up to \(t\) sources. For two signs exactly
+\(2t+2\) payloads must stay private: on a clean path both signs must
+be flippable together, so their public sources have union of size at
+most \(t\). Publishing both at the same \(t\) sources works: blame them all.
+
+For three signs the minimum private count is \(3t+2\). Expose all three
+at \(t\) sources and one sign at one more. Blame the first \(t\), fix
+the extra sign and either compatible pair still works. Suppose instead
+at least \(3t+2\) are public. A clean run needs a flippable pair \(x,y\)
+with public source union \(U\) of size at most \(t\). Write \(Z\) for
+the \(2t+1-\delta\) public sources of \(z\). Each of \(x,y\) has at
+least \(\delta+1\) public sources, so \(\delta<t\). Flip just \(z\)
+at \(t\) sources \(E\subset Z\), leaving some \(u\in U\) outside \(E\)
+and including every other member of \(U\cap Z\). This is possible since
+\(|Z|>t\). Changing only \(x,y\) now needs all of \(E\) and \(u\).
+Changing \(z\) and either other sign needs the \(t+1-\delta\) sources
+in \(Z\setminus E\) plus at least \(\delta\) more: only \(u\) can overlap.
+Neither alternative fits.
+
+The [public-history replay](../../../examples/atlas/report_bank/phase_visibility_tests.rs)
+tries every mask and one-source payload tape, using one representative
+non-sign since only one source can emit it. It keeps command times even
+when the payload is private. Run
+`cargo test --locked --offline --features experimental --example atlas phase_purchase_public`.
+
 #### When does adaptive reading lower the worst fee?
 
 **For \(n\ge1\) independently varying cells, unit-fee singleton

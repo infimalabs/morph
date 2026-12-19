@@ -5,6 +5,9 @@ const MAX_SIGNS: usize = 3;
 const SOURCES: usize = 3;
 const PAYLOADS: usize = 3; // Two signs and one off-alphabet representative.
 
+#[path = "phase_visibility_tests.rs"]
+mod visibility;
+
 #[derive(Clone, Copy)]
 struct Receipt {
     frame: Frame,
@@ -119,6 +122,10 @@ impl Bus {
                 self.issue(self.last + 1, i, C);
             }
         }
+        self.finish(signs, pairs)
+    }
+
+    fn finish(&mut self, signs: usize, pairs: usize) -> u8 {
         let mut split = None;
         if pairs > 0 {
             let reserved = (self.last + 1).max(2 * pairs + self.lag + 1);
