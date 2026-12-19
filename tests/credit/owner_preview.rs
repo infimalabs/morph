@@ -2,6 +2,9 @@
 use super::{Owners, booked, issue, live_records, mask, notices, serve_rows};
 use std::collections::BTreeMap;
 
+#[path = "shared_preview.rs"]
+mod shared_preview;
+
 // By symmetry fix the first L recipients. Search all continuations of those
 // issues, giving each symbol its own prefix and every notice its own suffix.
 fn feasible<const D: usize>(
