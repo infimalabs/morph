@@ -40,10 +40,11 @@ struct Signal {
 }
 
 impl Signal {
-    fn paired([first, second]: [bool; 2]) -> Self {
+    fn paired([age, priority]: [Option<usize>; 2]) -> Self {
+        let first = age.is_some();
         Self {
             first,
-            both: first && second,
+            both: first && priority.is_some(),
         }
     }
 }
@@ -104,10 +105,6 @@ impl Tuner {
         }
     }
 
-    fn consider(&self, fees: [i64; 2]) -> bool {
-        quote(self.labels.values().map(|&label| (1, label)), fees)
-    }
-
     fn settle(&mut self, audit: Audit) -> bool {
         if audit.epoch != self.epoch || !self.owed.remove(&audit.id) {
             return false;
@@ -129,14 +126,8 @@ impl Tuner {
         match rule {
             Rule::Hold => Plan::Skip,
             Rule::Single => Plan::Age,
-            Rule::Trained => yes(self.active),
-            Rule::Patrol => {
-                if survey {
-                    Plan::Pair
-                } else {
-                    yes(self.active)
-                }
-            }
+            Rule::Patrol if survey => Plan::Pair,
+            Rule::Trained | Rule::Patrol => yes(self.active),
             Rule::Marginals | Rule::Independent | Rule::Causal | Rule::Matched | Rule::Reuse => {
                 let [low, high] = Margins {
                     total: 4,
@@ -153,7 +144,7 @@ impl Tuner {
                         if self.labels.len() < HISTORY {
                             self.active
                         } else {
-                            self.consider(fees)
+                            quote(self.labels.values().map(|&label| (1, label)), fees)
                         }
                     }
                     _ => low > 0,
@@ -182,17 +173,11 @@ impl Tuner {
             if rule == Rule::Matched && order.slots[1].is_none() {
                 self.withheld += 1;
             }
-            let signal = Signal::paired(order.slots.map(|slot| {
-                matches!(
-                    slot.map(|r| r.result),
-                    Some(ResultAtCut::Fresh(Mark::Slot(Some(_))))
-                )
-            }));
             self.owed.insert(order.id);
             Audit {
                 id: order.id,
                 epoch: self.epoch,
-                signal,
+                signal: Signal::paired(order.positions()),
             }
         });
         (order, audit)

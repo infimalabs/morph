@@ -217,20 +217,36 @@ fn paired_tune_restarts_mid_issue_and_accepts_each_late_label_once() {
 }
 
 #[test]
-fn paired_tune_literal_price_profiles_split_only_live_history() {
-    let case = read_case(
-        "desk profile 20 2 1 1 -\nrun n - 1 - 16:urgent 20:normal\n\
-         run f 1 - - 16:urgent 20:normal\nrun j 1 1 - 16:urgent 20:normal",
-    );
-    let signals = [(false, false), (true, false), (true, true)];
-    for ((_, jobs), expected) in case.trials.iter().zip(signals) {
+fn paired_tune_training_and_live_orders_agree_at_the_cut() {
+    for (ports, oldest, delivered, first, both) in [
+        ("- 1", 16, false, false, false),
+        ("1 -", 16, true, true, false),
+        ("1 1", 16, true, true, true),
+        ("1 1", 20, true, false, false),
+        ("1@19 1", 16, false, false, false),
+        ("2 1", 16, false, false, false),
+        ("1 1@19", 16, true, true, false),
+        ("1 2", 16, true, true, false),
+    ] {
+        let row = format!("{ports} - {oldest}:urgent 20:normal");
+        let case = read_case(&format!(
+            "desk profile 20 2 1 1 -\ntrain 1 {row}\nrun r {row}"
+        ));
+        assert_eq!(trained(&case, [1, 1]), both);
+        let jobs = &case.trials[0].1;
         let mut desk = Tuner::new(2, case.desk.clock.epoch, false);
-        desk.open(Plan::Pair, Rule::Causal);
+        desk.open(Plan::Pair, Rule::Matched);
         desk.meter.issue(&case.desk, jobs);
-        let label = desk.close().1.unwrap();
-        assert_eq!((label.signal.first, label.signal.both), expected);
+        let (order, audit) = desk.close();
+        literal_ports(&case, jobs, order, &mut Bill::default());
+        assert_eq!(order.slots[1].is_some(), delivered);
+        assert_eq!(order.review(), both);
+        assert_eq!(audit.unwrap().signal, Signal { first, both });
     }
+}
 
+#[test]
+fn paired_tune_literal_price_profiles_split_only_live_history() {
     // Axis fees in twelfths include every intercept for a four-label window.
     const WINDOWS: usize = 3usize.pow(4);
     let profiles: [Vec<bool>; WINDOWS] = std::array::from_fn(|window| {

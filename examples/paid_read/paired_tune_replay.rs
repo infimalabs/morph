@@ -85,27 +85,15 @@ impl Bill {
 
 pub(super) fn trained(case: &Case, fees: [i64; 2]) -> bool {
     let clock = case.desk.clock;
-    quote(
-        case.training
-            .iter()
-            .filter(|row| row.count == 2)
-            .map(|row| {
-                let hits = [Tap::Age, Tap::Priority].map(|tap| {
-                    let i = tap as usize;
-                    let deadline = cutoff(clock, tap);
-                    matches!(
-                        (Clock { deadline, ..clock }).receive(
-                            clock.epoch + i as Tick,
-                            row.ports[i],
-                            || row.marks[i]
-                        ),
-                        Reply::Fresh(_, Mark::Slot(Some(_)))
-                    )
-                });
-                (i64::from(row.mass), Signal::paired(hits))
-            }),
-        fees,
-    )
+    let pairs = case.training.iter().filter(|r| r.count == 2).map(|row| {
+        let positions = [Tap::Age, Tap::Priority].map(|tap| {
+            let i = tap as usize;
+            let issue = clock.epoch + i as Tick;
+            assess(clock, tap, issue, row.ports[i], || row.marks[i]).position()
+        });
+        (i64::from(row.mass), Signal::paired(positions))
+    });
+    quote(pairs, fees)
 }
 
 pub(super) fn mature(
@@ -132,9 +120,9 @@ pub(super) fn mature(
 fn observe(order: &Order, jobs: &Snapshot, clock: Clock, bill: &mut Bill) {
     bill.mistakes += u64::from(order.review() != jobs.eligible(clock.epoch));
     for receipt in order.slots.iter().flatten() {
-        if let Some(at) = receipt.arrival {
+        if receipt.arrival.is_some() {
             bill.arrivals += 1;
-            bill.late += usize::from(at > cutoff(clock, receipt.tap));
+            bill.late += usize::from(receipt.result == ResultAtCut::Late);
         }
     }
 }
