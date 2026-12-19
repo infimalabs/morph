@@ -978,6 +978,75 @@ a private reply is not innocuous: an off flag for `zA` alone can
 reveal a privately held `xA` on the agreement route.
 Run `cargo test --locked --offline --features experimental --example atlas phase_purchase_public`.
 
+#### When does a carried sign buy a fifth public receipt?
+
+**Three slots suffice, and two do not, when a public certificate
+links the old \(x\) to the current epoch.** Require four publications
+on agreement and five on a split, with at least two possible current
+openings after every public prefix. Both other signs can change
+independently; the eight orders and four-slot delivery lag do not
+change. Expose `xA`, `xB`, and `xC` if bought. Expose both \(y,z\)
+from A if `xA` disagrees with the certified \(x\) (including a
+non-sign), and from B otherwise. The first relevant flag is for
+`yA`, issued at three. With three slots of deferral it binds at six,
+after `xA` arrives at five.
+
+On a split, the selected source must be faulty. On agreement,
+B need not be faulty, but the observer can posit that it is:
+`xA,xB` still agree and B can reproduce either released payload.
+In both cases flipping \(y,z\) together preserves the product,
+orders, and every public flag and payload. Conversely once \(x\)
+is known, two openings with the same product must differ in both
+\(y,z\). On a split the culprit is forced by the three \(x\) replies
+if exposed, or by either of the two early \(x\) replies and the
+known \(x\). Five publications must include an early \(x\) reply:
+without any early \(x\) reply at least four \(y,z\) receipts would
+need to come from the alternative world's single faulty source.
+Thus five requires all three \(x\) replies and just the culprit's
+two other replies. Opposite culprits and the same certified \(x\)
+require opposite `yA` flags, but with two slots that flag binds
+before either \(x\) delivery. The four-on-every-route rule above
+still works as a rival; it does not buy the fifth.
+
+**A public fault identity can bind flags at issue**, if it still
+identifies the only source allowed to misreport in the new epoch.
+Publish the same \(x\) replies plus \(y,z\) from that source, even
+on agreement (the agreement route buys both for C as well).
+Flipping \(y,z\) preserves the whole transcript with this fixed
+identity. Merely carrying a past diagnosis is insufficient:
+if the fault moves from A to B and B flips `xB`, releasing A's
+\(y,z\) and all three \(x\) replies identifies the opening.
+
+**Without either guarantee, even four slots cannot buy the fifth
+on every split.** Compare two runs with `xA=1,xB=0`, identical
+\(y,z\), and opposite true \(x\): A is faulty when \(x=0\), B
+when \(x=1\). All flags bind before `xC` arrives at twelve, so the
+runs share a mask even if private deliveries inform flags and
+flags may bind earlier. If the shared mask publishes `xC`, then
+\(x\) is known. Five requires all \(x\) replies plus the culprit's
+\(y,z\), which cannot be the same choice on both runs. If `xC`
+is withheld, at least one early \(x\) reply must be public (all
+five \(y,z\) replies would identify both signs). With three or
+more \(y,z\) payloads, an alternative must change \(x\), thereby
+swapping the culprit and flipping exactly one of \(y,z\).
+At least one of the two axes has multiple exposed replies, so
+both alternatives must flip the other axis. A reply on that axis
+would have to come from opposite culprits on the two runs. Thus
+the only shared mask has `xA,xB` and the whole \(y\) triple,
+with \(z\) entirely private.
+
+On the B-fault run replace `yB` with a non-sign. Its flag binds
+at eight before that delivery can be used, and the earlier `yA`
+and \(x\) flags are also unchanged. The observer now identifies
+B and obtains true \(x,y\) from A; the product gives \(z\). This
+rules out the last shared mask even ignoring other flag evidence.
+A retired certificate whose old value happens to match the new \(x\)
+in one run gives no right to exclude the other. The
+[replay](../../../examples/atlas/report_bank/phase_carry_tests.rs)
+checks every small source tape, including the reset and the non-sign,
+with actual issue times, flag deadlines and the drain:
+`cargo test --locked --offline --features experimental --example atlas phase_purchase_publication`.
+
 #### When does adaptive reading lower the worst fee?
 
 **For \(n\ge1\) independently varying cells, unit-fee singleton
