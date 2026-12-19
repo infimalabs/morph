@@ -39,7 +39,7 @@ fn feasible<const D: usize>(
 
 // The last entry records the unserved owner. Every other entry is an
 // irreversible issue; the receiver fixes the first m using the symbol alone.
-fn order<const D: usize>(m: usize, group: Owners, omit: usize) -> [usize; D] {
+pub(super) fn order<const D: usize>(m: usize, group: Owners, omit: usize) -> [usize; D] {
     let mut word = [omit; D];
     let mut prefix = 0;
     let available = (0..D).filter(|i| group & (1 << i) == 0);
@@ -54,7 +54,7 @@ fn order<const D: usize>(m: usize, group: Owners, omit: usize) -> [usize; D] {
     word
 }
 
-fn install<const D: usize>(word: [usize; D], s: Owners) {
+pub(super) fn install<const D: usize>(word: [usize; D], s: Owners) {
     let mut stock = booked::<D>(0, true);
     for &i in &word[..D - 1] {
         issue(&mut stock, i, true);
@@ -62,6 +62,14 @@ fn install<const D: usize>(word: [usize; D], s: Owners) {
     let paid = live_records(&stock);
     assert_eq!(paid | s, mask::<D>());
     assert_eq!(paid ^ mask::<D>(), 1 << word[D - 1]);
+}
+
+// Split the consecutive eligible owners into groups of at most d-m.
+pub(super) fn group_for(eligible: Owners, width: usize, j: usize) -> (usize, Owners) {
+    let first = eligible.trailing_zeros() as usize;
+    let symbol = (j - first) / width;
+    let group = ((1 << width) - 1) << (first + symbol * width);
+    (symbol, eligible & group)
 }
 
 // Exact masses for each notice and complete public history. Both actors
@@ -81,9 +89,7 @@ fn peak<const D: usize>(
         let mut mass = 0;
         let eligible = s & covered;
         for sent in (0..D).filter(|i| eligible & (1 << i) != 0) {
-            let symbol = (sent - installed) / (D - m);
-            let start = installed + symbol * (D - m);
-            let group = (1 << D.min(start + D - m)) - (1 << start);
+            let (symbol, group) = group_for(covered, D - m, sent);
             let choices = s & group;
             let weight = (tickets / eligible.count_ones() as usize)
                 * (tickets / choices.count_ones() as usize);

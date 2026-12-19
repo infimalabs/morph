@@ -4,20 +4,16 @@ use std::collections::BTreeMap;
 fn check_enough_symbols<const D: usize>() {
     for m in 2..D as u32 {
         let (fresh, sealed) = tapes::<D, 2>(m, |s| tickets(s, mask::<D>()));
-        let repeated = fresh.iter().find(|(word, _)| word[0] == word[1]).unwrap().1;
-        let mixed = fresh.iter().find(|(word, _)| word[0] != word[1]).unwrap().1;
-        let containing = |forced: Owners| {
-            notices::<D>(m)
-                .iter()
-                .filter(|&&s| s & forced == forced)
-                .count() as u128
-        };
-        assert_eq!(repeated.len() as u128, containing(1));
-        assert_eq!(mixed.len() as u128, containing(3));
-        ratio(worst(&fresh, |_| true), 1, containing(3));
-        ratio(worst(&sealed, |_| true), 1, containing(1));
+        let rows = notices::<D>(m);
+        let [one, two] =
+            [1, 3].map(|forced| rows.iter().filter(|&&s| s & forced == forced).count() as u128);
+        for ([a, b], origins) in &fresh {
+            assert_eq!(origins.len() as u128, if a == b { one } else { two });
+        }
+        ratio(worst(&fresh, |_| true), 1, two);
+        ratio(worst(&sealed, |_| true), 1, one);
         if m == 3 {
-            assert!((notices::<D>(m).len() / (D - 2)) as u128 >= containing(3));
+            assert!((rows.len() / (D - 2)) as u128 >= two);
         }
     }
 }
@@ -31,45 +27,58 @@ fn enough_symbols_buy_the_two_draw_gap_but_three_owner_notices_do_not() {
 }
 
 #[test]
-fn two_symbols_cannot_match_the_three_symbol_fresh_grant_at_six_choose_four() {
-    const D: usize = 6;
-    const M: u32 = 4;
-    const TWO_GROUPS: Owners = 0b001111;
-    const THREE_GROUPS: Owners = 0b111111;
-    let same = |word: &[Plan<D>; 2]| word[0] == word[1];
-    let (limited, limited_sealed) = tapes::<D, 2>(M, |s| tickets(s, TWO_GROUPS));
-    let (full, full_sealed) = tapes::<D, 2>(M, |s| tickets(s, THREE_GROUPS));
-    ratio(worst(&limited, same), 12, 71);
-    ratio(worst(&limited, |word| !same(word)), 36, 109);
-    ratio(worst(&limited_sealed, |_| true), 2, 15);
-    ratio(worst(&full, same), 1, 10);
-    ratio(worst(&full, |word| !same(word)), 1, 6);
-    ratio(worst(&full_sealed, |_| true), 1, 10);
-
-    let deterministic = balanced_tape::<D, 2>(M);
+fn binding_issues_remove_omissions_even_with_three_symbols() {
+    let same = |word: &[Plan<6>; 2]| word[0] == word[1];
+    // At L=2 the same ordered issues also work with just two symbols at L=0.
+    for (l, repeat, mixed, sealed) in [
+        (0, (1, 10), (1, 6), (1, 10)),
+        (1, (4, 33), (16, 75), (1, 9)),
+        (2, (12, 71), (36, 109), (2, 15)),
+    ] {
+        let eligible = mask::<6>() ^ ((1 << l) - 1);
+        let (fresh, saved) = tapes::<6, 2>(4, |s| tickets(s, eligible));
+        for [word, _] in saved.keys() {
+            assert!(word[1..=l].iter().copied().eq(0..l as u8));
+            assert!(word[0] < 3 && (l != 2 || word[0] < 2));
+        }
+        ratio(worst(&fresh, same), repeat.0, repeat.1);
+        ratio(worst(&fresh, |word| !same(word)), mixed.0, mixed.1);
+        ratio(worst(&saved, |_| true), sealed.0, sealed.1);
+    }
+    // A tight mixed column must use every compatible notice. Count the
+    // rows forced by each clique avoiding the first paid owner.
+    let rows = notices::<6>(4);
+    for (size, count) in [(2, 6), (3, 12), (4, 15), (5, 15)] {
+        for clique in notices::<6>(size).into_iter().filter(|c| c & 1 == 0) {
+            let mixed = rows.iter().filter(|&&s| (s & clique).count_ones() >= 2);
+            assert_eq!(mixed.count(), count);
+        }
+    }
+    let deterministic = balanced_tape::<6, 2>(4);
+    assert!(
+        deterministic
+            .keys()
+            .flatten()
+            .all(|word| word[1..3] == [0, 1])
+    );
     ratio(worst(&deterministic, |_| true), 1, 5);
     assert_eq!(deterministic.len(), 3);
 }
 
 #[test]
 fn literal_forced_grant_pairs_have_large_sum_of_column_maxima() {
-    const ELIGIBLE: Owners = 0b001111;
+    const ELIGIBLE: Owners = 0b111100;
     const DENOM: u64 = 4;
     let rows = notices::<6>(4);
-    let mut forced = Vec::new();
-    for (i, &s) in rows.iter().enumerate() {
-        let pair = s & ELIGIBLE;
-        if pair.count_ones() != 2 {
-            continue;
-        }
-        let legal: Vec<_> = tickets::<6>(s, ELIGIBLE)
-            .into_iter()
-            .map(|(p, _)| p)
-            .collect();
-        assert_eq!(legal.len(), 2);
-        assert_ne!(legal[0], legal[1], "notice {i}");
-        forced.push(legal);
-    }
+    let forced: Vec<_> = rows
+        .iter()
+        .filter(|&&s| (s & ELIGIBLE).count_ones() == 2)
+        .map(|&s| {
+            let [(a, _), (b, _)]: [_; 2] = tickets::<6>(s, ELIGIBLE).try_into().unwrap();
+            assert_ne!(a, b);
+            [a, b]
+        })
+        .collect();
     assert_eq!(forced.len(), 6);
     // Independent integer-grid audit: vary each forced row's probability
     // from zero to one and accumulate maxima by literal ordered report pair.
@@ -92,7 +101,7 @@ fn literal_forced_grant_pairs_have_large_sum_of_column_maxima() {
     }
     assert_eq!(minimum, 3 * DENOM * DENOM);
 
-    let three = 0b000111;
+    let three = 0b111000;
     let singleton_words: Vec<_> = rows
         .iter()
         .filter(|&&s| (s & three).count_ones() == 1)
