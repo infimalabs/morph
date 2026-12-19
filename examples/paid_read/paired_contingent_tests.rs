@@ -59,7 +59,7 @@ fn paired_tune_cancellation_identifies_both_not_priority() {
             ));
             let mut desk = Tuner::new(2, case.desk.clock.epoch, true);
             desk.open(Plan::Pair, rule);
-            issue(&mut desk, &case, &case.trials[0].1, [1, 1]);
+            desk.meter.issue(&case.desk, &case.trials[0].1);
             let result = desk.close();
             (desk, result)
         };
@@ -101,13 +101,13 @@ fn paired_tune_reuse_can_spend_the_last_slot_and_lose() -> io::Result<()> {
     assert_eq!(run(Rule::Hold)?.total(), 0);
     let mut live = Tuner::new(3, case.desk.clock.epoch, false);
     live.open(Plan::Pair, Rule::Reuse);
-    issue(&mut live, &case, &case.trials[0].1, [1, 1]);
+    live.meter.issue(&case.desk, &case.trials[0].1);
     let first = live.close().1.unwrap();
     assert_eq!((live.meter.remaining, live.meter.bank), (2, 1));
     let mut resumed = live.clone();
     for desk in [&mut live, &mut resumed] {
         assert_eq!(desk.open(Plan::Pair, Rule::Reuse), Plan::Ask);
-        issue(desk, &case, &case.trials[1].1, [1, 1]);
+        desk.meter.issue(&case.desk, &case.trials[1].1);
         let second = desk.close().1.unwrap();
         assert_eq!(desk.meter.remaining, 0);
         assert_eq!(mature(desk, 3, vec![second], &mut io::sink())?, 1);

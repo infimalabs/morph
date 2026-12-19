@@ -39,6 +39,15 @@ struct Signal {
     both: bool,
 }
 
+impl Signal {
+    fn paired([first, second]: [bool; 2]) -> Self {
+        Self {
+            first,
+            both: first && second,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Audit {
     id: usize,
@@ -63,6 +72,17 @@ fn profitable(total: i64, first: i64, both: i64, fees: [i64; 2]) -> bool {
     both * (MISTAKE as i64 / 2) > total * fees[0] + first * fees[1]
 }
 
+fn quote(rows: impl Iterator<Item = (i64, Signal)>, fees: [i64; 2]) -> bool {
+    let [total, first, both] = rows.fold([0; 3], |[n, f, j], (mass, label)| {
+        [
+            n + mass,
+            f + mass * i64::from(label.first),
+            j + mass * i64::from(label.both),
+        ]
+    });
+    profitable(total, first, both, fees)
+}
+
 fn patrol(row: usize) -> bool {
     let at = row - 1;
     let offset = at / STRIDE % (STRIDE / 2) * 2;
@@ -85,13 +105,7 @@ impl Tuner {
     }
 
     fn consider(&self, fees: [i64; 2]) -> bool {
-        let mut first = 0;
-        let mut both = 0;
-        for label in self.labels.values() {
-            first += i64::from(label.first);
-            both += i64::from(label.both);
-        }
-        profitable(self.labels.len() as i64, first, both, fees)
+        quote(self.labels.values().map(|&label| (1, label)), fees)
     }
 
     fn settle(&mut self, audit: Audit) -> bool {
@@ -168,20 +182,17 @@ impl Tuner {
             if rule == Rule::Matched && order.slots[1].is_none() {
                 self.withheld += 1;
             }
-            let [first, second] = order.slots.map(|slot| {
+            let signal = Signal::paired(order.slots.map(|slot| {
                 matches!(
                     slot.map(|r| r.result),
                     Some(ResultAtCut::Fresh(Mark::Slot(Some(_))))
                 )
-            });
+            }));
             self.owed.insert(order.id);
             Audit {
                 id: order.id,
                 epoch: self.epoch,
-                signal: Signal {
-                    first,
-                    both: first && second,
-                },
+                signal,
             }
         });
         (order, audit)
