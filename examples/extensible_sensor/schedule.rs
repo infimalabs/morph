@@ -2,7 +2,6 @@
 use super::{Chart, HALF, Reading, equal_bands};
 
 const LIMIT: u64 = 3;
-const TRANSIT: usize = 1;
 const DEADLINE: usize = 1;
 const SPACING: usize = 3;
 const LATE_SLOT: usize = 27;
@@ -38,8 +37,8 @@ impl Sample {
         self.tick + distance.div_ceil(speed) as usize
     }
 
-    fn entry(self) -> usize {
-        self.change(LIMIT) + usize::from(self.x > HALF)
+    fn entry(self, speed: u64) -> usize {
+        self.change(speed) + usize::from(self.x > HALF)
     }
 }
 
@@ -107,7 +106,7 @@ impl Monitor {
             Rule::Fixed => sample.tick + SPACING,
             Rule::SinceSwitch if sample.tick - self.switched < SPACING => sample.tick + 1,
             Rule::SinceSwitch => sample.tick + SPACING,
-            Rule::Safe | Rule::Empirical => sample.change(self.speed) + DEADLINE - TRANSIT,
+            Rule::Safe | Rule::Empirical => sample.change(self.speed),
         };
         next.max(now)
     }
@@ -123,66 +122,63 @@ struct Decision {
     fallback: bool,
 }
 
-// A late frame is still useful as the preceding side at the next deadline.
-// Receive in sample order, never revise a past intervention.
+// At sample s, order before handling receipts due at s+1. A late
+// receipt settles before the newer one at that following deadline.
 fn replay(xs: &[u64], rule: Rule, late: Option<usize>, mut emit: impl FnMut(Decision)) -> Bill {
     let ends = equal_bands();
     let chart = ends.view();
     assert!(xs.windows(2).all(|p| p[0].abs_diff(p[1]) <= LIMIT));
-    let mut bill = Bill {
-        scans: 1,
-        ..Bill::default()
-    };
-    // Mandatory on-time opening frame. No crossing is due at tick zero.
-    let opening = chart.encode(xs[0]).unwrap();
+    let mut bill = Bill::default();
     let mut monitor = Monitor {
         rule,
-        last: Sample {
-            tick: 0,
-            x: chart.support(&opening).unwrap().start,
-        },
+        last: Sample { tick: 0, x: HALF }, // Overwritten by the mandatory opening.
         switched: 0,
         speed: LIMIT,
         next: 0,
     };
-    monitor.next = monitor.schedule(TRANSIT);
-    emit(Decision {
-        due: TRANSIT,
-        last: monitor.last,
-        speed: monitor.speed,
-        next: monitor.next,
-        intervene: false,
-        fallback: false,
-    });
-    let mut previous = xs[0];
-    let mut flight: Option<(Reading, Option<u64>)> = None;
+    let mut previous_order = xs[0];
     let mut delayed = None;
-    for now in TRANSIT..=xs.len() + TRANSIT {
+    for (sampled, &x) in xs.iter().enumerate() {
+        let due = sampled + DEADLINE;
+        let order = (sampled == monitor.next).then(|| {
+            bill.travel += x.abs_diff(previous_order);
+            previous_order = x;
+            bill.scans += 1;
+            let audit = (sampled != 0 && rule == Rule::Empirical).then(|| {
+                bill.audits += 1;
+                xs[sampled - 1].abs_diff(x)
+            });
+            let read = Reading {
+                sampled,
+                arrival: due + usize::from(sampled != 0 && late == Some(sampled)),
+                code: chart.encode(x).unwrap(),
+                depth: 3,
+            };
+            (read, audit)
+        });
         if let Some((read, audit)) = delayed.take() {
             monitor.receive(&chart, read, audit, &mut bill);
         }
-        let old = monitor.last;
         let mut intervene = false;
-        let mut fallback = false;
-        if let Some((read, audit)) = flight.take() {
-            if read.arrival > now {
+        if let Some((read, audit)) = order {
+            let earliest = monitor.last.entry(LIMIT);
+            let fallback;
+            if read.arrival > due {
                 delayed = Some((read, audit));
                 bill.late += 1;
-                fallback = old.entry() <= read.sampled;
+                fallback = earliest <= sampled;
                 intervene = fallback;
-                monitor.next = now;
+                monitor.next = due;
             } else {
+                let was_high = monitor.last.x > HALF;
                 monitor.receive(&chart, read, audit, &mut bill);
-                let current = monitor.last;
-                if current.x > HALF && old.entry() <= current.tick {
-                    intervene = true;
-                    fallback = old.entry() < current.tick || old.x > HALF;
-                }
-                monitor.next = monitor.schedule(now);
+                intervene = monitor.last.x > HALF && earliest <= sampled;
+                fallback = intervene && (earliest < sampled || was_high);
+                monitor.next = monitor.schedule(due);
             }
             bill.fallback += usize::from(fallback);
             emit(Decision {
-                due: now,
+                due,
                 last: monitor.last,
                 speed: monitor.speed,
                 next: monitor.next,
@@ -190,29 +186,12 @@ fn replay(xs: &[u64], rule: Rule, late: Option<usize>, mut emit: impl FnMut(Deci
                 fallback,
             });
         }
-        // Referee alone reads both ground-truth positions for every deadline,
-        // including those with no acquisition at all.
-        if now >= 2 && now <= xs.len() {
-            bill.score(xs[now - 2] <= HALF && xs[now - 1] > HALF, intervene);
+        if sampled > 0 {
+            bill.score(xs[sampled - 1] <= HALF && x > HALF, intervene);
         }
-        if now < xs.len() && now == monitor.next {
-            let x = xs[now];
-            bill.travel += x.abs_diff(previous);
-            previous = x;
-            bill.scans += 1;
-            // Separate unsigned tachometer, sampled only when bought.
-            let audit = (rule == Rule::Empirical).then(|| {
-                bill.audits += 1;
-                xs[now - 1].abs_diff(x)
-            });
-            let read = Reading {
-                sampled: now,
-                arrival: now + TRANSIT + usize::from(late == Some(now)),
-                code: chart.encode(x).unwrap(),
-                depth: 3,
-            };
-            flight = Some((read, audit));
-        }
+    }
+    if let Some((read, audit)) = delayed {
+        monitor.receive(&chart, read, audit, &mut bill);
     }
     bill
 }
