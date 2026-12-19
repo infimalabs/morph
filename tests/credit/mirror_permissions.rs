@@ -1,18 +1,24 @@
 //! A matching endpoint sends the same head but spends no ordinary credit step.
 use super::{Credit, NATIVE, grant, native_share};
 
-type Tape = u8;
+type Tape = u16;
 
 #[derive(Clone, Copy)]
 struct Dispatch {
     grid: i128,
     share: i128,
     comparator: i128,
+    advance: usize,
 }
 
 impl Dispatch {
     fn live(self) -> i128 {
-        grant(self.comparator, 2 * self.share, self.grid).1
+        grant(
+            self.comparator,
+            self.advance as i128 * self.share,
+            self.grid,
+        )
+        .1
     }
 
     fn step(self, opening: i128, share: i128) -> (i128, i128) {
@@ -33,7 +39,7 @@ impl Dispatch {
     // Literal offer replay, without the two-step word or deadline test.
     fn offers(self, turns: usize, rights: Tape, rejoin: bool) -> impl Iterator<Item = Tape> {
         (0..1 << turns).filter(move |&forced: &Tape| {
-            if forced & !rights != 0 || forced.count_ones() > 2 {
+            if forced & !rights != 0 || forced.count_ones() as usize > self.advance {
                 return false;
             }
             let (mut live, mut comparator) = (self.live(), self.comparator);
@@ -105,15 +111,12 @@ fn common(
     dispatch: Dispatch,
     turns: usize,
     tapes: [Tape; 2],
-    next_visible: impl Fn(usize) -> bool,
+    lookahead: impl Fn(usize) -> usize,
     rejoin: bool,
 ) -> bool {
     let [a, b] = tapes;
     let first_difference = (0..turns)
-        .find(|&i| {
-            enabled(a, i) != enabled(b, i)
-                || (i + 1 < turns && next_visible(i) && enabled(a, i + 1) != enabled(b, i + 1))
-        })
+        .find(|&i| (i..=(i + lookahead(i)).min(turns - 1)).any(|j| enabled(a, j) != enabled(b, j)))
         .unwrap_or(turns);
     let same_prefix = (1 << first_difference) - 1;
     dispatch.offers(turns, a, rejoin).any(|x| {
@@ -132,6 +135,7 @@ fn preview_matches_literal_offer_strings_including_short_horizons() {
                     grid,
                     share,
                     comparator,
+                    advance: 2,
                 };
                 for turns in 0..=6 {
                     let word = dispatch.word(turns);
@@ -164,6 +168,7 @@ const WITNESS: Dispatch = Dispatch {
     grid: 16,
     share: 7,
     comparator: 5,
+    advance: 2,
 };
 const EARLY: Tape = 0b0011;
 const LATER: Tape = 0b1101;
@@ -177,11 +182,11 @@ fn preview_before_first_offer_is_decisive() {
             [expected]
         );
     }
-    assert!(!common(WITNESS, 4, tapes, |_| false, true));
-    assert!(!common(WITNESS, 4, tapes, |i| i != 0, true));
-    assert!(common(WITNESS, 4, tapes, |_| true, true));
+    assert!(!common(WITNESS, 4, tapes, |_| 0, true));
+    assert!(!common(WITNESS, 4, tapes, |i| usize::from(i != 0), true));
+    assert!(common(WITNESS, 4, tapes, |_| 1, true));
     // Stop before the first ordinary mismatch: no change is needed for service.
-    assert!(common(WITNESS, 3, tapes, |_| false, false));
+    assert!(common(WITNESS, 3, tapes, |_| 0, false));
     assert!(WITNESS.offers(3, 0, false).any(|offer| offer == 0));
     assert_eq!(WITNESS.offers(4, 0, false).next(), None);
 }
@@ -195,13 +200,61 @@ fn preview_checks_both_mismatch_deadlines_and_when_notice_is_wasteful() {
     };
     // The first permission can be used without knowing whether the second is
     // on turn four or five; intervening ordinary sends pay the same head.
-    assert!(common(constant, 6, [0b001001, 0b010001], |_| false, true));
+    assert!(common(constant, 6, [0b001001, 0b010001], |_| 0, true));
     // One late second permission cannot recover the turn-five mismatch.
     assert_eq!(constant.offers(6, 0b100001, true).next(), None);
     // In the alternating witness, the last legal first freeze is turn four.
     // Here the next two comparator winners match, so the second can wait to six.
     assert!(WITNESS.offers(6, 0b101000, true).any(|o| o == 0b101000));
     assert_eq!(WITNESS.offers(6, 0b110000, true).next(), None);
+}
+
+#[test]
+fn larger_advance_permission_lower_bound_grows_with_the_advance() {
+    for advance in 2..=6 {
+        for grid in [16, 32, 64] {
+            let k = advance as i128;
+            let share = (grid - 1) / k;
+            let r = grid - k * share;
+            if share <= r {
+                continue;
+            }
+            let dispatch = Dispatch {
+                grid,
+                share,
+                comparator: 2 * r,
+                advance,
+            };
+            let turns = 2 * advance;
+            let word = dispatch.word(turns);
+            for block in word[..turns].chunks_exact(advance) {
+                assert!(block[..advance - 1].iter().all(|&w| w == 0));
+                assert_eq!(block[advance - 1], 1);
+            }
+            assert!(
+                (1..=k).all(|steps| dispatch.step(dispatch.comparator, steps * share).1
+                    != dispatch.comparator)
+            );
+            let interval = |from, to| (from..to).fold(0, |out, t| out | (1 as Tape) << t);
+            let early = 1 | interval(advance - 1, turns - 2);
+            let last = interval(advance, turns);
+            let late = 1 | last;
+            assert!(dispatch.offers(turns, early, true).eq([early]));
+            assert!(dispatch.offers(turns, late, true).eq([last]));
+            let tapes = [early, late];
+            assert!(!common(dispatch, turns, tapes, |_| advance - 2, true));
+            assert!(common(dispatch, turns, tapes, |_| advance - 1, true));
+            assert!(dispatch.offers(turns - 1, 0, false).eq([0]));
+            assert!(
+                Dispatch {
+                    advance: 0,
+                    ..dispatch
+                }
+                .offers(turns, 0, true)
+                .eq([0])
+            );
+        }
+    }
 }
 
 struct Sender {

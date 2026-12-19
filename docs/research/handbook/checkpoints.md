@@ -137,6 +137,47 @@ with matching ordered FIFO identities and the next ordinary grant
 on the native 64-bit grid:
 `cargo test --locked --offline --test credit_handbook credit_mirror::permissions`.
 
+### How far can a larger credit advance push the preview requirement?
+
+For every advance \(k\ge2\), some two permission schedules are
+individually feasible but admit no common policy with preview of
+only the next \(k-2\) turns. Preview of the next \(k-1\) works on
+this pair; this is a lower bound, not a universal sufficient window.
+
+Choose a power-of-two grid \(D\) large enough that
+\(P=\lfloor(D-1)/k\rfloor>r=D-kP>0\). The ordinary share is
+\(P/D\). Since \(0<\gcd(D,P)=\gcd(r,P)\le r<P\), the rotation
+period exceeds \(k\); starting \(k\) ordinary steps ahead takes
+exactly \(k\) freezes to rejoin with at most \(k\) overrides.
+Start the comparator at credit \(2r\) and the live dispatcher at
+credit \(r\). The comparator produces two blocks \(B^{k-1}A\):
+\((k-1)P+2r<D\) and \(kP+2r=D+r\), then
+\((k-1)P+r<D\) and \(kP+r=D\). The next \(k\) winners are all B,
+because the credit is zero and \(kP<D\).
+
+Set the horizon to \(2k\). On the early permission tape
+\(\{1\}\cup[k,2k-2]\), all \(k\) permissions are needed. Freeze
+at one, then send ordinarily until \(k\): the live winner at
+turn \(t\) is now \(w_{t+k-1}\), so all intervening sends are B.
+Freeze at every turn from \(k\) to \(2k-2\); the last two sends
+are ordinary and the credits agree. On the late tape
+\(\{1\}\cup[k+1,2k]\), send ordinarily through the first block
+and freeze through the second. If the dispatcher instead freezes
+at one, its ordinary winner at \(k\) is \(w_{2k-1}=B\), but A
+is due and the late tape gives no permission at \(k\).
+
+The two tapes agree through turn \(k-1\), so no policy can choose
+the required first offer from that observation, even with private
+coins and a guarantee on every run. Permission at \(k\) tells
+which of the two feasible schedules to follow. At \(k=3,D=16\)
+the share numerator is 5 and the word is `BBABBA`: preview of
+one turn loses and preview of two distinguishes the tapes. With
+zero advance the ordinary offer already rejoins. Without rejoin,
+stopping this fixture before its last turn lets ordinary offers
+match at zero preview cost. The [literal offer replay](../../../tests/credit/mirror_permissions.rs)
+checks the same comparison from \(k=2\) on:
+`cargo test --locked --offline --test credit_handbook credit_mirror::permissions`.
+
 ## Predicting payments from partial information
 
 ### Can two auditors decide from one bit each?
