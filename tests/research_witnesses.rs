@@ -18,6 +18,8 @@ mod ordered_convex;
 mod ordered_trip;
 #[path = "research_witnesses/pair_consensus.rs"]
 mod pair_consensus;
+#[path = "research_witnesses/parity_entropy.rs"]
+mod parity_entropy;
 #[path = "research_witnesses/parity_tick.rs"]
 mod parity_tick;
 #[path = "research_witnesses/planar_trip.rs"]

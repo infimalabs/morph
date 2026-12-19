@@ -221,6 +221,127 @@ The test projects the paired amplitudes onto all four sign outcomes,
 including both ties and the hidden-sign controls, without using purity
 to compute the probabilities.
 
+### Can one paired measurement decide the entropy inequality?
+
+**Yes, for a fixed pure source with equal probabilities on the eight
+even words.** Measure exchange on the two copies at each of \(a,b,c,d\).
+Keep only the three means \(P_{ab},P_{ac},P_{ad}\) of the products of
+local signs with \(a\). They decide whether the three pair entropies sum
+to at least four bits, even when they do not determine the individual
+spectra. The [tripartite information](https://arxiv.org/abs/1512.03751)
+of \(a,b,c\) is four minus this sum: each singleton is maximally mixed,
+and purity equates the entropies of complementary cuts.
+
+**Why the cuts are linked.** Pair each even word with its bitwise
+complement. The phases of the four amplitude products, in representative
+order \(0000,0011,0101,0110\), can be written
+\[
+A+B+C,\quad A-B-C,\quad -A+B-C,\quad -A-B+C
+\]
+after subtracting a common phase. Conversely, put these phases on the
+representatives and zero on their complements to realize any \(A,B,C\).
+For cut \(ab\), each parity block of the coefficient matrix has two
+rows and two columns. The relative phases of its two row-interference
+terms differ by the phase difference of the two complementary products
+in that block. Those differences are \(2(B+C)\) and \(2(B-C)\).
+Thus the two squared coherence magnitudes in the reduced blocks are
+\(\cos^2(B+C),\cos^2(B-C)\); the other cuts use \(A,C\) and \(A,B\).
+For squared magnitude \(q\) a block contributes the eigenvalues
+\((1\pm\sqrt q)/4\).
+
+By the [two-copy exchange identity](#does-the-source-use-least-memory-or-leave-greatest-uncertainty),
+the product mean is the purity of the corresponding pair. For each cut
+with squared magnitudes \(q_+,q_-\) it is \(1/4+(q_++q_-)/8\).
+Writing \(x=\cos(2A),\ y=\cos(2B),\ z=\cos(2C)\) gives the full joint
+constraint:
+\[
+(8P_{ab}-3,\ 8P_{ac}-3,\ 8P_{ad}-3)=(yz,xz,xy).
+\]
+Every point of the cube \([-1,1]^3\) for \((x,y,z)\) is realizable by the
+phase construction above. This does not make the three **products**
+independent.
+
+**Exact decision.** For nonzero products \((p,q,r)=(yz,xz,xy)\), take
+\(x=\sqrt{qr/p},\ y=r/x,\ z=q/x\). A feasible triple has positive
+radicand and all three coordinates in the cube; the other choice changes
+all signs. For the two cosines \(u,v\) of a cut the unordered pair of
+squared magnitudes is
+\[
+Q_\pm(u,v)=\frac{1+uv\pm\sqrt{(1-u^2)(1-v^2)}}2.
+\]
+The simultaneous sign change leaves these unchanged. Write
+\(g(Q)=h_2((1+\sqrt Q)/2)\), where \(h_2\) is binary entropy with the
+continuous endpoint values. Sum \(g(Q_+)+g(Q_-)\) over the three cuts:
+the entropy inequality holds exactly when this sum is at least two.
+
+If any product is zero, at least one cosine is zero, say \(x=0\).
+For either cut involving \(x\), the two squared magnitudes are \(Q\) and
+\(1-Q\). Strict concavity of \(g\) and its values \(g(0)=1,\ g(1)=0\)
+give \(g(Q)+g(1-Q)\ge1\), with equality only at the endpoints.
+Indeed \(g(Q)=1-\sum_{n\ge1}Q^n/[2n(2n-1)\ln2]\), by expanding the
+binary entropy. If both cuts attain equality, the other cosines
+must also vanish, where the third cut contributes one. Otherwise at
+least one of the two is already strictly above one. **Every feasible
+zero-product triple strictly satisfies the inequality.** No division
+or numerical zero threshold is needed. Exactly two nonzero products
+are impossible; with one nonzero product its magnitude must be at most one.
+
+**What spectra are identified?** All three are determined in the nonzero
+case and when the lone nonzero product has magnitude one. With a lone
+product of smaller magnitude, vary either participating cosine from unit
+magnitude to the square root of the product magnitude and choose the
+other to keep the product fixed. This changes both magnitudes and
+the square-root term in \(Q_\pm\); none of the three spectra is determined.
+When all products vanish, at most one cosine can be nonzero. Varying
+that cosine can change any specified pair spectrum. For instance, take
+\(A=B=\pi/4\) and \(C=0\) or \(\pi/4\). Both read \(P=3/8\) on every pair.
+For \(ab\) the first has two equal nonzero coherence magnitudes
+\(1/\sqrt2\), the second has magnitudes \(0,1\). A single purity does not
+give even a single pair entropy here.
+
+### Price the decision, not three exact numbers
+
+Use one simultaneous setting with \(N\) independent pairs of emissions:
+\(2N\) preparations and four local two-copy exchanges per pair, with
+no gates between sites. Predeclare the budget and calibration allowance.
+For each product, put each missing sign product at \(-1\) in a lower
+stream and \(+1\) in an upper stream, keeping the total attempt count
+in both. Subtract and add \(\sqrt{2\ln(6/\delta)/N}\) to the respective
+sample means and widen for bounded calibration bias. The six one-sided
+Hoeffding bounds cover all three ideal means together with confidence
+at least \(1-\delta\); products on the same shot need not be independent.
+This does not rely on losses being representative.
+
+For uncertain means, transform their intervals by \(8P-3\). Subdivide
+the cosine cube into boxes. Discard a box only if a product interval
+misses its measured interval; on the others enclose \(Q_\pm\) and \(g\)
+with outward-rounded interval evaluation (clipping \(Q\) to \([0,1]\)).
+Report satisfaction if all surviving lower bounds on the six-term sum
+are at least two, violation if all upper bounds are below two. No
+surviving box rejects the promised model at that allowance; a budget
+exhausted with neither sign certified is **inconclusive**. Do not turn a
+noisy near-zero product or a near-equality result into an exact claim.
+
+**A hidden lottery changes the question.** Start with the unsigned even
+state and, with equal probability, do or do not apply a phase flip at
+site \(a\). Each branch has purity \(1/2\) on all three measured pairs;
+the one-copy mixture has all three of these pair states maximally mixed.
+Redrawing for each copy gives exchange means \(1/4\). Sharing the choice
+within each pair gives \(1/2\), the same as the fixed unsigned pure source,
+although their one-copy entropies differ. Neither the pure-source
+premise nor independence within pairs is verified by these three means.
+
+Run `cargo test --locked --offline --test research_witnesses parity_entropy`.
+The [replay](../../../tests/research_witnesses/parity_entropy.rs) changes
+the two-copy basis on all four local pairs, and independently forms
+and diagonalizes the reduced matrices from amplitudes. The unsigned
+state gives a sum of 3, and \((A,B,C)=(0,0,\pi/2)\) gives 5. For equality
+use \((0,0,\arccos(2p-1))\) where \(p\in(1/2,1)\) uniquely solves
+\(h_2(p)=1/2\): two pair entropies are \(3/2\), the third is 1.
+The replay approximates that parameter, checks the ambiguous spectra
+and lottery, and compares within \(2\cdot10^{-13}\), not by an exact
+floating-point sign test. This is a finite model, not a device result.
+
 ### What must survive between two undos?
 
 **Keep one running sum modulo three, not eleven copies of it.** Take
