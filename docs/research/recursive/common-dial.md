@@ -14,6 +14,8 @@ Let $x_i>0$ be observable quantities and $b_i>0$ their targets in matching units
 
 A second sensor measuring $c=y_1-y_2$ separates the same two inputs: its readings are zero and $-\log 16$. Together, $(e,c)$ recover $y_1=e+(1-w_1)c$ and $y_2=e-w_1c$. This is an independent observation of the state, not a transformation of $e$. It restores observability, not controllability.
 
+A [posted price](posted-price.md) is a different kind of common setting: each contributor chooses a whole action. The price can change choices, but not every feasible choice has a supporting price.
+
 ### Which mean preserves the measurement?
 
 **An arithmetic mean preserves a sum; a geometric mean preserves a product.** With equal positive inputs they coincide. Otherwise $(x+y)/2-\sqrt{xy}=(\sqrt{x}-\sqrt{y})^2/2>0$. The fact that the numbers describe a split of one, or come from a named scale, does not change that identity.

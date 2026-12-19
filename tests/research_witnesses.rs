@@ -36,6 +36,8 @@ mod parity_entropy;
 mod parity_tick;
 #[path = "research_witnesses/planar_trip.rs"]
 mod planar_trip;
+#[path = "research_witnesses/posted_price.rs"]
+mod posted_price;
 #[path = "research_witnesses/probe_tariff.rs"]
 mod probe_tariff;
 #[path = "research_witnesses/pulse_balance.rs"]
