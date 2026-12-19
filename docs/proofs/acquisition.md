@@ -95,7 +95,7 @@ and ID; `Earliest` sees deadlines. `Side` and `Shared` buy a binding lane reply
 for the next tick only when the last miss penalty exceeds the fee.
 At 12, `Side` buys and sends express 6; the reply puts 8 ahead of 7, saving 10 against
 `Half`. `Shared` spends the slot and adds three waiting ticks. Reusing `Side`'s
-on-time labels would suppress `Shared`'s next purchase. The [restart and literal ledger](../../examples/paid_read/dispatch_tests.rs)
+on-time labels would suppress `Shared`'s next purchase. The [restart and literal ledger](https://github.com/infimalabs/morph/blob/HEAD/examples/paid_read/dispatch_tests.rs)
 check full traffic (`cargo test --locked --offline --features experimental --example paid_read dispatch::`).
 
 ### When does a first read buy access to a useful second read?
@@ -149,7 +149,7 @@ rule for a first read that changes which second purchase pays.
 #### Can separate delivery counts justify buying?
 
 **Sometimes, without knowing which replies arrived together.** In the
-[two-port replay](../../examples/paid_read/joint_margins.rs), take the
+[two-port replay](https://github.com/infimalabs/morph/blob/HEAD/examples/paid_read/joint_margins.rs), take the
 four uniform placements above, no direct port, and delivery independent
 of placement. A timely reply takes one tick; otherwise the deadline
 expires. For a fixed order let $r,s$ be the on-time fractions at the
@@ -196,7 +196,7 @@ both ports at the intended times, including failed attempts, linked to
 the same exposure and settled review truth. A skipped read is not a
 timeout. These are finite cohort statements, not forecasts.
 
-The [literal check](../../examples/paid_read/joint_margin_tests.rs)
+The [literal check](https://github.com/infimalabs/morph/blob/HEAD/examples/paid_read/joint_margin_tests.rs)
 enumerates both orders and every contingent guess, includes a separately
 authorized direct scan, and runs with the `joint::` filter above.
 
@@ -294,7 +294,7 @@ then charge once for acquisition and once per attempted delivery. A
 reply to a denied, stale or late request cannot improve its action.
 
 Run `cargo run --locked --offline --features experimental --example paid_read -- --shared-queue`.
-In the [batch replay](../../examples/paid_read/shared.rs), two
+In the [batch replay](https://github.com/infimalabs/morph/blob/HEAD/examples/paid_read/shared.rs), two
 consumers face the same frozen one-job snapshot. A wrong review
 decision costs eight for one and ten for the other. The four
 calibration worlds give the same-snapshot young and old cases equal
@@ -449,12 +449,12 @@ Relative bills compose as \((e_1,p_1)(e_2,p_2)=(e_1+e_2,\max(p_1,e_1+p_2))\):
 final excess adds, and the second peak starts at the first endpoint. Include zero
 and charge fees before counting later savings. Add current excess and maximize
 through drain over compatible worlds; empty support refuses. Prices cannot replace
-credit or owed packet identities. Check the [literal replay](../../examples/paid_read/dispatch_paired_tests.rs)
+credit or owed packet identities. Check the [literal replay](https://github.com/infimalabs/morph/blob/HEAD/examples/paid_read/dispatch_paired_tests.rs)
 with `cargo test --locked --offline --features experimental --example paid_read paired_dispatch`.
 
 #### Can that cap govern more than one read?
 
-The [guard](../../examples/paid_read/dispatch_guarded.rs) carries credit
+The [guard](https://github.com/infimalabs/morph/blob/HEAD/examples/paid_read/dispatch_guarded.rs) carries credit
 and excess across three drained phases. Review (1) and buy (2) only for
 priced gain and if the no-more-reads continuation fits. Restart and
 revocation do not erase the credit mismatch. Over 216 tapes at cap 3,
@@ -824,7 +824,7 @@ $k\ge1$ nonempty walks, each starting at any of $g\ge1$ authorized
 gaps on the $N\ge2$ ranks. The same start can be reused. Pay one per
 edge $a\to b$ for membership in the clockwise arc $[a,b)$. No setup
 charge, step limit, fixed width or return. This generalizes the
-[grant walk](../research/handbook/checkpoints.md#how-many-damaged-winner-reports-can-identify-the-opening):
+[grant walk](https://github.com/infimalabs/morph/blob/HEAD/docs/research/handbook/checkpoints.md#how-many-damaged-winner-reports-can-identify-the-opening):
 an actual issuer cannot restart at another cut without that initialization
 right. A sliding head cannot jump between arbitrary cuts either.
 
@@ -895,7 +895,7 @@ valid walks give such connected components and cost at least $N$
 minus their count. Conversely span each part by a path from its
 authorized gap, meeting that bound.
 
-[Replay](../../examples/paid_read/starts.rs) actual binary words,
+[Replay](https://github.com/infimalabs/morph/blob/HEAD/examples/paid_read/starts.rs) actual binary words,
 including a shortest-list search through four ranks:
 `cargo test --locked --offline --features experimental --example paid_read ring_inspections_authorized_starts`.
 
@@ -1035,7 +1035,7 @@ With one lie, `AAAABBBB` needs three reads under all three rights.
 five sliding and seven sliding home. `BAAAAAAA` also has two transitions
 but they are not opposite: six in each case. Alternating `ABABABAB`
 costs twelve, just like eight distinct labels. These are fixed routes,
-not lower bounds against feedback. The [replay](../../examples/paid_read/destinations.rs)
+not lower bounds against feedback. The [replay](https://github.com/infimalabs/morph/blob/HEAD/examples/paid_read/destinations.rs)
 checks physical words, including last-read lies, and searches ordered
 routes independently for binary labels through six bins:
 `cargo test --locked --offline --features experimental --example paid_read ring_inspections_destination -- --nocapture`.
@@ -1051,7 +1051,7 @@ clean pair even two reads cannot guarantee the answer: each bin needs
 three transcripts (neither, first or second reply wrong) but only four
 transcripts exist in total.
 
-Try the [carousel](../../examples/paid_read/carousel.rs) with the six-bin
+Try the [carousel](https://github.com/infimalabs/morph/blob/HEAD/examples/paid_read/carousel.rs) with the six-bin
 head conflict above. No parcel location or damage index is an input.
 
 ```sh
@@ -1073,7 +1073,7 @@ by smaller gap. A hold declines the job, not a stationary read. Empty
 support instead flags inconsistent evidence. The small search is not
 used for the 128-bin sweep.
 
-The [handoff](../../examples/paid_read/carousel_frame.rs) assumes a
+The [handoff](https://github.com/infimalabs/morph/blob/HEAD/examples/paid_read/carousel_frame.rs) assumes a
 trusted sender and intact transport. The five-byte context gives format,
 epoch, head, ticks and prefix length. Journal entries cost one byte each;
 exact masks cost two. Fresh keeps only whether a lie remains possible,
@@ -1111,7 +1111,7 @@ labels and tight masks both cost 6 bytes. A direct rank also fits in 6
 but requires a separate paid acquisition. The old verdict routes only
 on `AAAA`; stale frames and undeclared maps are refused.
 Run `cargo run --locked --offline --features experimental --example paid_read -- --carousel menu split`
-(also `old`, `join`) and check the [literal replay](../../examples/paid_read/carousel_menu_tests.rs):
+(also `old`, `join`) and check the [literal replay](https://github.com/infimalabs/morph/blob/HEAD/examples/paid_read/carousel_menu_tests.rs):
 `cargo test --locked --offline --features experimental --example paid_read carousel_menu`.
 
 #### Can two ordered probes handle a remaining false reply?
@@ -1187,7 +1187,7 @@ greater-depth rule: with more probes a misleading but geometrically
 redundant observation can spend a lie and change the remaining
 policy. State-dependent travel is likewise outside the tail proof.
 
-The [replay](../../examples/paid_read/residual_interval_tests.rs)
+The [replay](https://github.com/infimalabs/morph/blob/HEAD/examples/paid_read/residual_interval_tests.rs)
 checks the policy and reduced failures against literal reply trees
 and enumerated terminal actions. It replays no fault and each
 permitted fault slot, including the last.
@@ -1298,7 +1298,7 @@ $t$ reads answer truthfully for that neighbor. Both explanations
 still fit, so even a fully adaptive reader needs another read. An
 earlier stop would fail on the same prefix.
 
-The [replay](../../examples/paid_read/zone.rs) tries all cuts through
+The [replay](https://github.com/infimalabs/morph/blob/HEAD/examples/paid_read/zone.rs) tries all cuts through
 twelve bins and all lie placements through $t=2$. An independent strategy
 search tries even nonboundary scans through six bins, up to rotation.
 On eight bins the same five-read trace rejects both 7 and 0 for the
@@ -1372,7 +1372,7 @@ cannot locate the parcel ($4(4+1)>2^4$). Read each of the two
 independent half bits twice and break a disagreement with one more
 read. Only one pair can disagree.
 
-The [replay](../../examples/paid_read/late_chute.rs) tries every map
+The [replay](https://github.com/infimalabs/morph/blob/HEAD/examples/paid_read/late_chute.rs) tries every map
 and all placements of up to two false replies through twelve bins
 for the stated strategies. A separate tiny tree search tries every
 physical question on either side of disclosure and checks the four-bin
@@ -1411,7 +1411,7 @@ stops to $q$ slots. Since $128(q+1)>2^q$ at both budgets, the rank
 transcript sets overlap. Eleven jumping reads [locate the rank](#what-if-a-half-window-can-jump)
 and permit the smaller alphabet with no fresh slot.
 
-The [handoff replay](../../examples/paid_read/carousel_handoff.rs)
+The [handoff replay](https://github.com/infimalabs/morph/blob/HEAD/examples/paid_read/carousel_handoff.rs)
 takes nine editable binary replies, or eleven for the full rank
 reader, and then a late half-window start. The ninth-read sender can
 instead transmit a nine-bit journal: it reveals enough support to
@@ -1488,7 +1488,7 @@ fits the other side. This costs \(n(2t+1)\) private scans and at most
 two-versus-three threshold is \(2k-1\); no intermediate optimum is
 claimed for larger \(t\).
 
-The [literal replay](../../examples/paid_read/public_half.rs) checks
+The [literal replay](https://github.com/infimalabs/morph/blob/HEAD/examples/paid_read/public_half.rs) checks
 physical starts, widths, lies and verdicts:
 `cargo test --locked --offline --features experimental --example paid_read public_half`.
 
@@ -1617,7 +1617,7 @@ For $b\ge9$ this is at most $2k(b+1)\le35^2/2$ if $k+b\le34$;
 for $b\le8$ it is at most $34\max(18,16)=612$. Both contradict 640.
 
 `cargo test --locked --offline --features experimental --example paid_read ring_inspections`
-[replays](../../examples/paid_read/routes.rs) all $128(35+1)$ paths
+[replays](https://github.com/infimalabs/morph/blob/HEAD/examples/paid_read/routes.rs) all $128(35+1)$ paths
 with padding, checks closed sweeps through $m=16$ and at 64, and
 searches both closed deadlines and one read less through $m=7$.
 
