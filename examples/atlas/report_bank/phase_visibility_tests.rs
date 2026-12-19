@@ -129,9 +129,9 @@ fn public(mut trace: Trace, mask: u16) -> Trace {
     trace
 }
 
-fn candidates(runs: &[Run], trace: Trace, mask: u16) -> u8 {
+fn candidates<'a>(runs: impl IntoIterator<Item = &'a Run>, trace: Trace, mask: u16) -> u8 {
     let view = public(trace, mask);
-    runs.iter()
+    runs.into_iter()
         .filter(|r| public(r.trace, mask) == view)
         .fold(0, |set, r| set | (1 << r.opening))
 }
