@@ -355,43 +355,59 @@ fn survivors(initial: u8, tape: Tape<'_>) -> u8 {
         .fold(initial, |set, edit| set & !(1 << edit.member))
 }
 
-fn privacy(initial: u8, arm: Arm, tape: Tape<'_>) {
-    let survivors = survivors(initial, tape);
-    let logs: Vec<_> = sums(survivors)
-        .map(|actual| run(initial, actual, arm, tape))
-        .collect();
-    // Compare every public prefix, including the absence of scheduled traffic.
-    // The same certified removal and private service schedule apply to all runs.
-    let drain = logs
+// Ordered events within a turn, then the silence through its close.
+fn public_prefix<E>(log: &[(Tick, E)], tick: Tick, events: usize) -> &[(Tick, E)] {
+    let before = log.partition_point(|&(at, _)| at < tick);
+    &log[..before
+        .saturating_add(events)
+        .min(log.partition_point(|&(at, _)| at <= tick))]
+}
+
+fn matching_totals<E: Eq, L: AsRef<[(Tick, E)]>>(
+    worlds: impl IntoIterator<Item = (u8, L)>,
+    seen: &[(Tick, E)],
+    tick: Tick,
+    events: usize,
+) -> u8 {
+    let seen = public_prefix(seen, tick, events);
+    worlds
+        .into_iter()
+        .filter(|(_, log)| public_prefix(log.as_ref(), tick, events) == seen)
+        .fold(0, |totals, (actuals, _)| totals | actuals)
+}
+
+fn prefix_totals<E: Eq>(worlds: &[(u8, Vec<(Tick, E)>)]) -> impl Iterator<Item = (u8, u8)> {
+    let drain = worlds
         .iter()
-        .filter_map(|log| log.trace.last())
-        .map(|&(tick, _)| tick)
+        .filter_map(|(_, log)| log.last())
+        .map(|(t, _)| *t)
         .max()
         .unwrap();
-    for log in &logs {
-        for tick in 0..=drain {
-            let before = |r: &Run| r.trace.partition_point(|&(at, _)| at < tick);
-            let through = |r: &Run| r.trace.partition_point(|&(at, _)| at <= tick);
-            for count in 0..=through(log) - before(log) {
-                let prefix = |r: &Run| (before(r) + count).min(through(r));
-                let seen = &log.trace[..prefix(log)];
-                assert!(
-                    logs.iter()
-                        .filter(|r| r.trace[..prefix(r)] == *seen)
-                        .count()
-                        >= 2
-                );
-            }
-        }
-        let before_ack = |&(tick, _): &(Tick, Visible)| tape.ack.is_none_or(|ack| tick < ack);
-        assert!(
-            logs[0]
-                .trace
-                .iter()
-                .take_while(|e| before_ack(e))
-                .eq(log.trace.iter().take_while(|e| before_ack(e)))
-        );
+    worlds.iter().flat_map(move |(actuals, log)| {
+        (0..=drain).flat_map(move |tick| {
+            let events =
+                public_prefix(log, tick, usize::MAX).len() - public_prefix(log, tick, 0).len();
+            (0..=events).chain([usize::MAX]).map(move |count| {
+                let candidates = worlds.iter().map(|(other, trace)| (*other, trace));
+                (*actuals, matching_totals(candidates, log, tick, count))
+            })
+        })
+    })
+}
+
+fn privacy(initial: u8, arm: Arm, tape: Tape<'_>) {
+    let logs: Vec<_> = sums(survivors(initial, tape))
+        .map(|actual| (1 << actual, run(initial, actual, arm, tape).trace))
+        .collect();
+    let pre_ack_len = |trace: &[(Tick, Visible)]| {
+        tape.ack
+            .map_or(trace.len(), |ack| public_prefix(trace, ack, 0).len())
+    };
+    for (_, log) in &logs {
+        let first = &logs[0].1;
+        assert_eq!(first[..pre_ack_len(first)], log[..pre_ack_len(log)]);
     }
+    assert!(prefix_totals(&logs).all(|(_, totals)| totals.count_ones() >= 2));
 }
 
 const STAGED: Arm = Arm::Read(Service::Membership);
@@ -511,17 +527,11 @@ fn meter_release_certificate_prices_equal_rights_and_drains_unused_traffic() {
         ..BASE
     };
     for arm in [STAGED, DIRECT] {
-        assert_eq!(run(SPARSE, 3, arm, now).messages, 6);
-        assert_eq!(run(SPARSE, 3, arm, now).decision, Decision::Issue);
+        let timely = run(SPARSE, 3, arm, now);
+        assert_eq!((timely.decision, timely.messages), (Decision::Issue, 6));
         let declined = run(SPARSE, 3, arm, late);
-        assert_eq!(
-            (
-                declined.decision,
-                declined.messages,
-                declined.private_messages
-            ),
-            (Decision::Hold, 4, 2)
-        );
+        let counts = (declined.messages, declined.private_messages);
+        assert_eq!((declined.decision, counts), (Decision::Hold, (4, 2)));
         assert_eq!(
             declined.trace.last(),
             Some(&(LAST + 1, Visible::ServiceTraffic))
