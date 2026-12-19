@@ -25,19 +25,9 @@ const WRONG_FEE: u64 = 16;
 enum Policy {
     Hold,
     Verdict,
+    Packed,
     Bounds,
     Direct,
-}
-
-impl Policy {
-    fn encode(self, stamp: Stamp, capture: Capture) -> Vec<u8> {
-        match self {
-            Self::Hold => Vec::new(),
-            Self::Verdict => capture.nominal_frame(stamp, NOMINAL),
-            Self::Bounds => capture.bounds_frame(stamp),
-            Self::Direct => capture.direct_frame(stamp),
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -95,27 +85,18 @@ impl Receiver {
             return Decision::hold(Load::Unknown, if sent { deadline } else { HANDOFF });
         };
         let at = at.max(HANDOFF);
-        match evidence.query(NOMINAL, lane.limit) {
+        let load = evidence.query(lane.limit);
+        let action = match load {
             Load::Safe => {
                 let ends = [-STEP, STEP]
                     .into_iter()
                     .filter_map(|v| displaced(centre, v));
-                let Some(stroke) = safe_stroke(ends, &lane.window, true) else {
-                    return Decision::hold(Load::Safe, at);
-                };
-                Decision {
-                    action: Action::Release(stroke),
-                    load: Load::Safe,
-                    at,
-                }
+                safe_stroke(ends, &lane.window, true).map_or(Action::Hold, Action::Release)
             }
-            Load::Over => Decision {
-                action: Action::Reject,
-                load: Load::Over,
-                at,
-            },
-            load => Decision::hold(load, at),
-        }
+            Load::Over => Action::Reject,
+            _ => Action::Hold,
+        };
+        Decision { action, load, at }
     }
 }
 
@@ -146,17 +127,16 @@ impl Decision {
 #[derive(Debug)]
 struct Transport {
     bytes: usize,
-    first: u16,
     drain: u16,
     delivered: [Option<(u16, Receipt)>; 2],
 }
 
 fn deliver(case: &Case, policy: Policy) -> (Receiver, Transport) {
-    let mut bytes = policy.encode(case.stamp, case.capture);
+    let mut frame = [0; wire::RAW_BYTES];
+    let bytes = policy.encode(case.stamp, case.capture, &mut frame);
     let mut receiver = Receiver::resume(case.stamp, Mailbox::default());
     let mut transport = Transport {
         bytes: 0,
-        first: 0,
         drain: 0,
         delivered: [None; 2],
     };
@@ -170,14 +150,10 @@ fn deliver(case: &Case, policy: Policy) -> (Receiver, Transport) {
     }
     let transmit = bytes.len().div_ceil(BYTES_PER_TICK) as u16;
     let copies = 1 + usize::from(matches!(case.delivery, Delivery::Duplicate));
-    transport.first = case.delay + transmit;
+    transport.drain = case.delay;
     let mut restarted = !case.restart;
     for reply in transport.delivered.iter_mut().take(copies) {
-        transport.drain = if transport.bytes == 0 {
-            transport.first
-        } else {
-            transport.drain + transmit
-        };
+        transport.drain += transmit;
         transport.bytes += bytes.len();
         if !restarted && transport.drain > HANDOFF {
             receiver = Receiver::resume(case.stamp, receiver.mailbox);
@@ -185,7 +161,7 @@ fn deliver(case: &Case, policy: Policy) -> (Receiver, Transport) {
         }
         *reply = Some((
             transport.drain,
-            receiver.receive(transport.drain, case.deadline, &bytes),
+            receiver.receive(transport.drain, case.deadline, bytes),
         ));
     }
     if !restarted {
@@ -264,6 +240,7 @@ fn report(cases: &[Case]) {
         for policy in [
             Policy::Hold,
             Policy::Verdict,
+            Policy::Packed,
             Policy::Bounds,
             Policy::Direct,
         ] {

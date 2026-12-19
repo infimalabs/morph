@@ -19,13 +19,13 @@ gain 1 4
 7 11 2 2 -3 0 0 31 2 left 8 2 5 0 single keep
 ";
 
-const MAX_GAIN: u8 = 32;
+pub(super) const MAX_GAIN: u8 = 32;
 const MAX_COUNT_OFFSET: i16 = 128;
 const MAX_RADIUS: i16 = 16;
 const MAX_CENTRE: u64 = 12;
 const MIN_CENTRE: u64 = 4;
 const MAX_TICK: u16 = 64;
-const ALL_SKUS: u8 = (1 << (MASS_MAX + 1)) - 1;
+pub(super) const ALL_SKUS: u8 = (1 << (MASS_MAX + 1)) - 1;
 
 const LEFT: Range<u64> = 2..7;
 const STRAIGHT: Range<u64> = 6..11;
