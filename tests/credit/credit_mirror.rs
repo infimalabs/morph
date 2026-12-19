@@ -1,5 +1,8 @@
 use morph::credit::{Credit, Share};
 
+#[path = "mirror_permissions.rs"]
+mod permissions;
+
 #[derive(Clone, Copy, Debug)]
 struct Offer {
     low: i128,
