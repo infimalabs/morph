@@ -365,16 +365,20 @@ within an overlap.
 
 For totals $24,26,35,53,57$, the respective chart intervals are
 $[0,0],[0,1],[0,2],[1,2],[2,2]$ and roots are $4,3,3,3,4$.
-With two suffix symbols, chart 0 forces 26 and 35 to share the
-opening opposite 24; chart 2 forces 35 and 53 opposite 57. With only
-two openings, all three must then share at chart 1, but their exact
-answers there are $9,10,7$. Three openings suffice: $\{24,57\}$,
-$\{26,35\}$ and $\{53\}$. Any single deletion permits two. So does
-disclosing the chart to the sender before opening, or asking only for
-rounded answers (9 and 7 both round up to 3 after division by 3).
-Exact recovery can instead use two packed bits upfront; the staged
-code uses two plus one, or two bytes if separately aligned, versus
-one byte upfront. Neither count includes framing.
+Send one of $\{24,53\},\{26,57\},\{35\}$. Each pair has disjoint
+charts, so the receiver recovers **the total** immediately: two packed
+bits, one byte, no held state. Even a binary refinement cannot reduce
+the exact opening to two labels. Chart 0 forces 26 and 35 opposite 24;
+chart 2 forces 35 and 53 opposite 57. All three must then share at
+chart 1, where their exact answers are $9,10,7$. Any single deletion
+or disclosing the chart to the sender permits two labels with refinement.
+
+For the rounded detail, open with the root and send whether $S=35$
+later: 26 and 53 overlap only at chart 1, where both round to 3.
+At chart 2 the three $(\text{root},e_{B|C})$ pairs are $(3,3),(3,2),(4,2)$,
+so two opening labels alone fail. The one-bit opening needs a timely
+second bit: still two packed bits, but two separately aligned bytes
+before framing.
 
 `cargo run --locked --offline --example recouple -- --staged-phase`
 also replays totals −1 and 15: same zero details and root, inner 0

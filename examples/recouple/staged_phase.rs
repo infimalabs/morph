@@ -134,60 +134,20 @@ pub(super) fn contrast(phase: i64, [v, u, w]: Details) -> i64 {
     b - 2 * c
 }
 
-const TOTALS: [i64; 5] = [24, 26, 35, 53, 57];
+// Fixed sender table: only the receiver knows w. Within each label the
+// intervals allowed by C in 0..=7 and D in 0..=2 are disjoint.
+const MENU: [(i64, u8); 5] = [(24, 0), (26, 1), (35, 2), (53, 0), (57, 1)];
 
-#[derive(Clone, Copy)]
-struct Band {
-    lo: i64,
-    hi: i64,
-    root: i64,
-    exact: i64, // subtract 2w at chart w
-}
-
-fn bounded(s: i64) -> Band {
-    let u = 6;
-    let cd = s - predict(s, 3, 4) - u;
+fn charts(s: i64) -> std::ops::RangeInclusive<i64> {
+    let cd = s - predict(s, 3, 4) - 6;
     let base = predict(cd, 5, 8);
-    Band {
-        lo: (cd - 2).max(0) - base,
-        hi: cd.min(7) - base,
-        root: (7 * u + offset(s)).div_euclid(12),
-        exact: contrast(s, [0, u, 0]),
-    }
+    (cd - 2).max(0) - base..=cd.min(7) - base
 }
 
-// The prefix holds the latest component per suffix color. Merge a live
-// equal response, otherwise reuse an expired color or start a new one.
-fn suffixes(bands: &mut [Band]) -> Option<usize> {
-    bands.sort_unstable_by_key(|b| b.lo);
-    let mut used = 0;
-    for i in 0..bands.len() {
-        let band = bands[i];
-        let colors = &mut bands[..used];
-        if colors
-            .iter()
-            .any(|c| c.hi >= band.lo && c.root != band.root)
-        {
-            return None;
-        }
-        if let Some(c) = colors
-            .iter_mut()
-            .find(|c| c.hi >= band.lo && c.exact == band.exact)
-        {
-            c.hi = c.hi.max(band.hi);
-        } else if let Some(c) = colors.iter_mut().find(|c| c.hi < band.lo) {
-            *c = band;
-        } else {
-            bands[used] = band;
-            used += 1;
-        }
-    }
-    Some(used)
-}
-
-fn bounded_layout() -> [usize; 3] {
-    let [a, b, c, d, e] = TOTALS.map(bounded);
-    [&mut [a, e][..], &mut [b, c][..], &mut [d][..]].map(|group| suffixes(group).unwrap())
+fn recover(label: u8, w: i64) -> Option<i64> {
+    MENU.into_iter()
+        .find(|&(s, code)| code == label && charts(s).contains(&w))
+        .map(|(s, _)| s)
 }
 
 const SCHEMES: [Scheme; 3] = [Scheme::Offset, Scheme::LowResidue, Scheme::Upfront];
@@ -223,9 +183,12 @@ pub(super) fn report() {
             );
         }
     }
+    let totals = [0, 1, 2].map(|label| recover(label, 2).unwrap());
     println!(
-        "Bounded totals {TOTALS:?}: three opening labels with {:?} suffix symbols; 2+1 packed bits, two separately aligned bytes.",
-        bounded_layout()
+        "Bounded exact: three opening labels (2 bits, one byte), no suffix; at w=2 they recover {totals:?}."
+    );
+    println!(
+        "Bounded rounded: 1 root bit + 1 timely refinement bit, two separately aligned bytes."
     );
 }
 
@@ -333,62 +296,80 @@ mod tests {
         rows
     }
 
-    #[test]
-    fn staged_phase_bounded_charts_need_a_common_opening() {
-        let rows = TOTALS.map(literal_charts);
-        for (row, band) in rows.iter().zip(TOTALS.map(bounded)) {
-            assert!(
-                row.iter()
-                    .zip(0..)
-                    .filter_map(|(r, w)| r.map(|[root, _, exact]| (w, root, exact)))
-                    .eq((band.lo..=band.hi).map(|w| (w, band.root, band.exact - 2 * w)))
-            );
-        }
-        assert_eq!(bounded_layout(), [1, 2, 1]);
-
-        // Try actual codeword assignments against direct leaf replies, not interval colors.
-        let fits = |openings: usize,
-                    suffix: usize,
-                    query: usize,
-                    omit,
-                    charts: std::ops::Range<usize>| {
-            let radix = openings * suffix;
-            (0..radix.pow(TOTALS.len() as u32)).any(|mut word| {
-                let codes = TOTALS.map(|_| {
-                    let tag = word % radix;
-                    word /= radix;
-                    tag
-                });
-                charts.clone().all(|w| {
-                    (0..TOTALS.len()).filter(|&i| Some(i) != omit).all(|i| {
-                        (0..i)
-                            .filter(|&j| Some(j) != omit && codes[i] / suffix == codes[j] / suffix)
-                            .all(|j| {
-                                rows[i][w].zip(rows[j][w]).is_none_or(|(a, b)| {
-                                    a[0] == b[0] && (codes[i] != codes[j] || a[query] == b[query])
-                                })
+    // Try actual codeword assignments against direct leaf replies.
+    fn fits<const N: usize>(
+        rows: &[[Option<Details>; 3]; N],
+        openings: usize,
+        suffix: usize,
+        query: usize,
+        omit: Option<usize>,
+        charts: std::ops::Range<usize>,
+    ) -> bool {
+        let radix = openings * suffix;
+        (0..radix.pow(N as u32)).any(|mut word| {
+            let codes = rows.each_ref().map(|_| {
+                let tag = word % radix;
+                word /= radix;
+                tag
+            });
+            charts.clone().all(|w| {
+                (0..N).filter(|&i| Some(i) != omit).all(|i| {
+                    (0..i)
+                        .filter(|&j| Some(j) != omit && codes[i] / suffix == codes[j] / suffix)
+                        .all(|j| {
+                            rows[i][w].zip(rows[j][w]).is_none_or(|(a, b)| {
+                                a[0] == b[0] && (codes[i] != codes[j] || a[query] == b[query])
                             })
-                    })
+                        })
                 })
             })
-        };
-        assert!(!fits(2, 2, 2, None, 0..3));
-        assert!(fits(3, 2, 2, None, 0..3));
-        assert!(fits(3, 1, 2, None, 0..3));
-        assert!(fits(2, 2, 1, None, 0..3));
-        for (i, _) in TOTALS.iter().enumerate() {
-            assert!(fits(2, 2, 2, Some(i), 0..3));
+        })
+    }
+
+    #[test]
+    fn staged_phase_bounded_charts_need_a_common_opening() {
+        let rows = MENU.map(|(s, _)| literal_charts(s));
+        let mut seen = 0;
+        for ((s, label), row) in MENU.into_iter().zip(&rows) {
+            assert!(label < 3);
+            for (w, &reply) in (0..).zip(row) {
+                assert_eq!(charts(s).contains(&w), reply.is_some());
+                if let Some([root, rounded, exact]) = reply {
+                    let total = recover(label, w).unwrap();
+                    assert_eq!(total, s);
+                    assert_eq!((7 * 6 + offset(total)).div_euclid(12), root);
+                    assert_eq!(contrast(total, [0, 6, w]), exact);
+                    assert_eq!(-(-exact).div_euclid(3), rounded);
+                    seen += 1;
+                }
+            }
         }
-        assert!((0..3).all(|w| fits(2, 2, 2, None, w..w + 1)));
-        assert!(!fits(1, 2, 2, None, 1..2));
-        let band = |lo, hi, exact| Band {
-            lo,
-            hi,
-            root: 0,
-            exact,
+        assert_eq!(seen, 9);
+        // At w=2, 35 and 53 agree on the root but not the rounded answer.
+        let pairs = rows.iter().filter_map(|row| row[2]).map(|[r, e, _]| (r, e));
+        assert!(pairs.eq([(3, 3), (3, 2), (4, 2)]));
+        let minima = |query| {
+            [1, 2].map(|m| {
+                (1..=3)
+                    .find(|&n| fits(&rows, n, m, query, None, 0..3))
+                    .unwrap()
+            })
         };
-        // Equal-response runs can bridge at an endpoint without taking a third color.
-        let mut overlap = [band(0, 1, 0), band(1, 2, 0), band(0, 2, 1)];
-        assert_eq!(suffixes(&mut overlap), Some(2));
+        assert_eq!(minima(2), [3, 3]);
+        assert_eq!(minima(1), [3, 2]);
+        for i in 0..MENU.len() {
+            assert!(fits(&rows, 2, 2, 2, Some(i), 0..3));
+        }
+        assert!((0..3).all(|w| fits(&rows, 2, 2, 2, None, w..w + 1)));
+        assert!(!fits(&rows, 1, 2, 2, None, 1..2));
+
+        // Equal intercepts bridge at an endpoint without taking a third symbol.
+        let runs = [
+            [Some([0, 0, 0]), Some([0, 0, -2]), None],
+            [None, Some([0, 0, -2]), Some([0, -1, -4])],
+            [Some([0, 1, 1]), Some([0, 0, -1]), Some([0, -1, -3])],
+        ];
+        assert!(fits(&runs, 1, 2, 2, None, 0..3));
+        assert!(!fits(&runs, 1, 1, 2, None, 0..3));
     }
 }
