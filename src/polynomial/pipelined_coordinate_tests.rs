@@ -1,4 +1,4 @@
-use super::{COPIES, Journal, REPLIES, Receipt, bit, candidates};
+use super::{COPIES, Journal, REPLIES, Receipt, bit, candidates, last_batch};
 use std::collections::BTreeMap;
 
 const MAX_WIDTH: usize = 3;
@@ -112,6 +112,27 @@ fn noisy_coordinate_same_visible_vote_needs_the_pending_order() {
     assert!(wins(state, 2, 2, &mut memo));
 }
 
+#[test]
+fn noisy_coordinate_prices_only_timely_pending_votes() {
+    // A=0, B=01 under two lies. One more A and B are already in flight.
+    let votes = [[1, 0], [1, 1]];
+    assert_eq!(last_batch(&votes, 0, [0, 0]), None);
+    let [a, b] = last_batch(&votes, 2, [1, 1]).unwrap();
+    assert_eq!([a, b], [1, 2]);
+    let mut state = Position::new(2, 2, 0)
+        .settle(A, false)
+        .settle(B, false)
+        .settle(B, true);
+    // Drain every possible reply sequence, without any further choice.
+    let mut memo = BTreeMap::new();
+    for (x, y, exact) in [(a, b, true), (a - 1, b, false), (a, b - 1, false)] {
+        state.pending.fill(None);
+        state.pending[..1 + x].fill(Some(A));
+        state.pending[1 + x..2 + x + y].fill(Some(B));
+        assert_eq!(wins(state, 2, MAX_LAG, &mut memo), exact);
+    }
+}
+
 const LAG: usize = 4;
 const FIRST_A: usize = 4;
 const FIRST_B: usize = 5;
@@ -121,23 +142,21 @@ const ISSUES: usize = PREFIX + FAULTS as usize;
 
 fn three_lies(opening: usize, flips: usize) -> Journal {
     let mut journal = Journal::with_capacity(ISSUES);
-    let mut last = B;
+    let mut orders = [FIRST_A, FIRST_B];
     for slot in 1..=ISSUES {
         if slot == PREFIX + 1 {
             let delivered = journal.partition_point(|r| r.ready < slot);
-            let mut votes = journal[..delivered].iter().filter(|r| r.coordinate == A);
-            let first = votes.next().unwrap().value;
-            if votes.any(|r| r.value != first) {
-                last = A;
+            let mut votes = [[0; 2]; 2];
+            for r in &journal[..delivered] {
+                votes[r.coordinate][usize::from(r.value)] += 1;
             }
+            // Only B is pending; all its receipts will meet the cutoff.
+            orders = last_batch(&votes, FAULTS.into(), [0, PREFIX - delivered]).unwrap();
         }
-        let coordinate = if slot <= FIRST_A {
-            A
-        } else if slot <= PREFIX {
-            B
-        } else {
-            last
+        let Some(coordinate) = orders.iter().position(|&n| n > 0) else {
+            break;
         };
+        orders[coordinate] -= 1;
         journal.push(Receipt {
             ready: slot + LAG,
             coordinate,
@@ -154,6 +173,7 @@ fn noisy_coordinate_split_does_not_exhaust_three_lies() {
         for flips in (0..1_usize << ISSUES).filter(|f| f.count_ones() <= u32::from(FAULTS)) {
             let journal = three_lies(opening, flips);
             let redirect = flips & ((1 << FIRST_A) - 1) != 0;
+            assert_eq!(journal.len(), if redirect { ISSUES } else { ISSUES - 1 });
             assert_eq!(
                 journal.iter().filter(|r| r.coordinate == A).count(),
                 if redirect { 7 } else { 4 }

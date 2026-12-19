@@ -799,42 +799,39 @@ cargo test --locked --offline -p morph --lib clock_diagnostic_return
 cargo test --locked --offline -p morph --lib clock_adaptive_diagnostic
 ```
 
-### When does one false reply make feedback cheaper?
+### How many more votes must the last batch buy?
 
-**For $d\ge1$ independent bits and one possible false reply, a fixed
-word needs $3d$ native reads; feedback needs $2d+1$ in the worst case.**
-Each command reads one chosen coordinate without moving the opening.
-Repeats are legal and the false reply can occur anywhere. These counts
-do not include decision turnaround.
+**Price each bit by its vote margin, but charge lies across all bits.**
+The opening can be any of the $2^d$ binary words, $d\ge1$. Each native
+read reports one chosen bit without moving it. Repeats are legal and
+at most $t\ge0$ replies can be false over the entire run.
 
-With at most two preset visits to a coordinate, the two openings
-differing only there can produce the same reports: split the
-disagreements between their lie allowances. Three visits per bit
-suffice by majority. With feedback, read each bit twice. Agreement
-settles it; at the first mismatch read once more to resolve the bit.
-The lie has now been spent, so read the remaining bits just once. A
-lie in the first pair costs $d+2$ reads; a lie on the last necessary
-second visit costs $2d+1$. No lie uses $2d$.
+Count only settled votes. On bit $i$ let $m_i$ be the smaller count
+and $\delta_i$ the absolute difference. The majority word (break ties
+either way) spends the fewest lies, $M=\sum_i m_i$. Reject the prefix
+if $M>t$. Otherwise put $R=t-M$. With no further choices based on
+replies, the exact number of **additional deliveries** needed on $i$ is
 
-For the adaptive lower bound, follow an honest transcript. Every
-coordinate needs two visits before it can end: a different bit could
-have matched a lone report by lying. Just before the last coordinate
-gets its second visit, at least $2d-1$ reads are already spent.
-Disagree on that visit. Either bit remains possible, and honest
-reports on other coordinates cannot break this tie. One more visit
-is necessary. The bound includes $d=1$, where feedback ties.
+$$
+n_i=\begin{cases}
+0 & \delta_i>R,\\
+2R-\delta_i+1 & \delta_i\le R.
+\end{cases}
+$$
 
-The same argument for $t$ possible false replies gives
-$(2t+1)d$ preset and $(t+1)d+t$ adaptive. With residual allowance $r$,
-read the next coordinate until one bit has $r+1$ votes. Its minority
-count is exactly the number of lies those reads used. Subtract it
-before the next bit: each coordinate costs its majority quota plus
-its minority, with total minority at most $t$. For the lower bound,
-on an honest path wait until just before the last coordinate reaches
-$t+1$ visits. Give the opposite bit on its next $t$ visits and honest
-reports elsewhere. Both values still fit, so that coordinate needs
-another visit. Fixed visits fewer than $2t+1$ still allow a common
-word by dividing its disagreements.
+Flipping just $i$ costs $\delta_i$ extra lies. If affordable, the
+majority word and this alternative can split up to $R+(R-\delta_i)$
+future disagreements on $i$ and agree everywhere else. Conversely,
+any two candidates differing there have at most that combined
+allowance. Thus one fewer can fail and the stated counts separate
+every pair. Equivalently the correct bit has a strict final majority:
+when more votes are needed, the total on $i$ reaches $2(m_i+R)+1$
+and other bits already account for at least $M-m_i$ lies.
+
+Subtract pending reads guaranteed by the deadline, down to zero.
+With two lies, $A=0,B=01$ need two more $A$ and three more $B$.
+One of each in flight leaves one $A$ and two $B$ to buy. Omit the
+last $B$: all zeros on $A$ and a second `01` on $B$ fit either $B$.
 
 A noisy transcript is not necessarily one coset of a common
 observation kernel. Two equal native replies settle a bit with one
@@ -846,46 +843,37 @@ each exact terminal transcript still admits exactly $2^s$ distinct
 openings. This counts openings, not possible false-reply schedules,
 and says nothing about their posterior probabilities.
 
-With four target bits the latest lie needs nine reads. If a decision
-slot follows each two-reply comparison while the lie is still
-unspent, the same contingent word takes thirteen elapsed slots.
-The preset finishes in twelve and meets a common cutoff of twelve;
-the last corrective reply on the contingent word misses it. These
-are declared slot prices, not measured delivery times.
+**From scratch**, a preset needs $(2t+1)d$ reads. With feedback the
+worst case is $(t+1)d+t$. Issue $t+1$ per bit, then buy the last
+batch above. Since $\delta_i=t+1-2m_i$, only a bit with $2m_i>M$
+can need more. There is at most one, costing $t-2(M-m_i)\le t$.
+With no lies allowed, one read per bit suffices without feedback.
 
-**One shared turnaround attains the optimal read count for every
-$t$.** Send $t+1$ reads per coordinate in one fixed batch. Take
-majorities, breaking ties either way. Let $m_i$ count minority votes
-and $M=\sum_i m_i\le t$. Reversing bit $i$ costs
-$M+t+1-2m_i$ disagreements. Thus only a bit with $2m_i>M$ can still
-vary: changing any other bits as well never reduces that cost. There
-is at most one such bit.
+For the lower bound, follow an honest path: each bit needs $t+1$
+visits or its opposite could match. Just before the last bit reaches
+that count, give the opposite answer on its next $t$ visits and
+honest answers elsewhere. Both values still fit, forcing one further
+visit. For one lie this gives $2d+1$ reads against $3d$ preset.
 
-If it exists, the other coordinates have spent exactly $M-m_i$ lies.
-Request $t-2(M-m_i)$ further reads of bit $i$ in one batch. Including
-the first votes, that gives $2(t-M+m_i)+1$ votes there, enough for a
-strict majority. No follow-up is needed otherwise. This uses at most
-$(t+1)d+t$ reads, matching the lower bound.
-
-If a batch must finish before spending $w$ idle slots to issue the next
-batch, the optimal worst elapsed time is
+With one slot per reply and a nonoverlapping wait $w$ between batches
+(none for final decoding), the optimal worst elapsed time is
 
 $$\min\{(2t+1)d,\ (t+1)d+t+w\}.$$
 
-Charge one slot per reply, no wait for final decoding and no overlap.
-A first batch shorter than the preset bound needs a second on some
-path. The longest read path then also uses a second batch, so it pays
-at least one wait on top of the adaptive lower bound. Batching beats
-the preset exactly for $w<t(d-1)$. With four bits, one lie and one
-wait slot, it finishes in ten even on the late mismatch. Serial
-confirmation wins on a first-pair mismatch in seven; the preset wins
-against both worst cases at four wait slots.
+A first batch shorter than the preset bound needs a second somewhere,
+so the longest read path pays at least one wait. The shared wait wins
+exactly for $w<t(d-1)$.
 
-The [replay](../../../src/polynomial/noisy_coordinate_tests.rs)
-searches literal one-lie words and adaptive subtrees on small cubes,
-counts distinct openings with spare coordinates, and enumerates
-fault patterns through $t=3$ for the batched reader.
-Run `cargo test --locked --offline -p morph --lib noisy_coordinate`.
+Serial confirmation can still win early. With $r$ lies left, read
+one bit until a value gets $r+1$ votes, then subtract its minority
+from $r$. Total minority is at most $t$, so this also meets the read
+bound. With one lie, compare pairs until a split, resolve it with one
+more vote, then read singles. A first-pair split costs $d+2$ reads, no
+split $2d$. With four bits and a one-slot wait per comparison, a
+first-pair split finishes in seven versus ten with a shared wait.
+A last-pair split costs nine reads but finishes in thirteen, missing
+the preset cutoff of twelve. At four wait slots the preset beats
+both worst cases.
 
 ### Can a pending reply redirect the last read?
 
@@ -934,7 +922,9 @@ or $B$ on agreement. With $B,A$ pending, the final choice sees only
 one vote per bit. Either first $B$ value admits a clean opening.
 Each bit still needs three visits in total: if a bit ends with only
 two, split those votes and let the two openings spend their lies
-on opposite visits. Five slots cannot supply six.
+on opposite visits. Five slots cannot supply six. Pending counts
+suffice for a [fixed last batch](#how-many-more-votes-must-the-last-batch-buy),
+not for deciding when to commit it.
 
 For any fault allowance, keep each opening's remaining lies (or mark
 it impossible) and a queue of the last $w$ commands, including idle
@@ -951,28 +941,27 @@ reader ignores it; this uses unrestricted reads and no separate fee.
 
 **A split need not exhaust the faults.** Two bits, three lies and
 lag four require twelve issue slots. Send four $A$, then five $B$.
-If the four $A$ reports disagree, spend the last three issues on $A$:
-seven votes settle it and at most two lies remain on $B$. Otherwise
-$A$ is settled and eight $B$ visits suffice.
+Before slot ten, four $A$ and one $B$ have arrived; four more $B$
+are pending. If $A$ split, the last-batch rule requires three more
+$A$ and no new $B$ for either a 3:1 or a 2:2 split. If unanimous,
+only two more $B$ are needed: finish issuing at eleven instead.
 
-To rule out eleven, only the first six slots can affect routing.
-Fix their reports. Two openings differing in one bit can still tie
-if the number of outstanding visits to it is at most the sum of
-their remaining allowances: split the disagreements between them.
-These outstanding visits include reads in flight; no later report
-can change their number. On an honest run some bit $B$ has at most
-three visits in the first six. Its opposite still fits, so it needs
-seven visits overall. This leaves just four for $A$, necessarily all
-in the first six by the same argument. Now invert the fourth $A$
-reply. It arrives too late to change the first six issues. The two
-$A$ values retain two and zero lies, forcing three more $A$ visits.
-The $B$ alternatives with majority $A$ have spent one lie in common,
-so $B$ still needs five visits overall. That requires twelve, even
-allowing different later orders on this branch.
+To rule out eleven, only the first six reports can affect routing.
+Fix them and apply the rule to all outstanding visits, including
+those in flight. On an honest run some bit $B$ has at most three
+of the first six visits, so it needs seven overall. That leaves at
+most four for $A$, necessarily all in the first six by the same
+argument. Now invert the fourth $A$ reply. It arrives too late to
+change the first six issues. With $R=2$ and both margins two,
+each bit needs three more deliveries, forcing twelve in total.
 
-The [pending-reply game](../../../src/polynomial/pipelined_coordinate_tests.rs)
-checks both sides of the deadline, reverses the queue and replays
-the twelve issues under every allowed flip pattern:
+The [literal replays](../../../src/polynomial/noisy_coordinate_tests.rs)
+search preset one-lie words, count openings with spare coordinates
+and enumerate flips through $t=3$. The
+[pending game](../../../src/polynomial/pipelined_coordinate_tests.rs)
+checks adaptive deadlines including zero lag, drains fixed suffixes
+one vote short, reverses the queue and replays every allowed flip
+pattern on the three-lie schedule. Run
 `cargo test --locked --offline -p morph --lib noisy_coordinate`.
 
 [All recurrence and plastic-number proofs](../algebra.md).
