@@ -1,43 +1,6 @@
 //! The observer sees the label, late map, physical starts, replies and verdict.
 use super::{Budget, fault_masks};
-
-fn arc(n: usize, width: usize, start: usize) -> u32 {
-    (start..start + width).fold(0, |set, i| set | (1 << (i % n)))
-}
-
-fn probes(n: usize, widths: std::ops::RangeInclusive<usize>) -> Vec<u32> {
-    widths
-        .flat_map(|w| (0..n).map(move |start| arc(n, w, start)))
-        .collect()
-}
-
-// One public label or continuation. An absent rank has -1. If two histories
-// of a rank emit the same label, its larger allowance admits both futures.
-fn receive<const N: usize>(mut left: [i8; N], scan: u32, bit: bool) -> [i8; N] {
-    for (rank, remaining) in left.iter_mut().enumerate() {
-        if *remaining >= 0 && (scan & (1 << rank) != 0) != bit {
-            *remaining -= 1;
-        }
-    }
-    left
-}
-
-// Try immediate publication or every physical start with independent
-// continuations. No minimum-overlap choice or prescribed lie path here.
-fn wins<const N: usize>(left: [i8; N], goal: u32, slots: u32, floor: u32, menu: &[u32]) -> bool {
-    let live = left.iter().enumerate().fold(0, |set, (rank, &remaining)| {
-        set | (u32::from(remaining >= 0) << rank)
-    });
-    if live & goal == 0 || live & !goal == 0 {
-        return live == 0 || live.count_ones() >= floor;
-    }
-    slots > 0
-        && menu.iter().any(|&scan| {
-            [false, true]
-                .into_iter()
-                .all(|bit| wins(receive(left, scan, bit), goal, slots - 1, floor, menu))
-        })
-}
+use crate::ring_oracle::{arc, probes, receive, wins};
 
 fn every_label<const N: usize>(width: usize, faults: u32) {
     let menu = probes(N, width..=N - width);
@@ -82,6 +45,8 @@ fn public_half_a_fresh_rank_prevents_saving_one_scan() {
     assert!(wins([1, 0, 0, 0], 3, 2, 1, &half)); // exactness alone
     assert!(!wins([1, 0, 0, 0], 3, 2, 2, &half));
     assert!(!wins([1, 1], 1, 3, 2, &[1, 2])); // the verdict identifies the rank
+    // The other reply to this scan is impossible, not a floor violation.
+    assert!(wins(receive([0, 0, -1, -1], 3, false), 3, 0, 2, &half));
 }
 
 #[test]

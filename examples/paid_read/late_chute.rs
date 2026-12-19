@@ -1,8 +1,8 @@
 //! Pay for half-window reads before the routing map is known.
 use super::physical;
 use crate::inspection_half::{bisect, recheck};
+use crate::ring_oracle::{first, probes, wins};
 use std::cell::Cell;
-use std::collections::HashMap;
 
 #[path = "public_half.rs"]
 mod public_half;
@@ -189,65 +189,25 @@ fn ring_inspections_late_chute_last_answer_can_lie() {
     );
 }
 
-// Tiny minimax referee: try every physical question at every node, with
-// disclosure chosen at the boundary. Neither boundary repeats nor binary
-// search nor repetition of the disclosed map is assumed.
-type Losses = [u8; 4];
-type Key = (Losses, u32, Option<u32>);
-
-struct Tree {
-    budget: Budget,
-    memo: HashMap<Key, bool>,
-}
-
-impl Tree {
-    fn wins(&mut self, losses: Losses, left: u32, goal: Option<u32>) -> bool {
-        let Budget { m, faults, suffix } = self.budget;
-        if let Some(gap) = goal {
-            let mut sides = [false; 2];
-            for rank in 0..2 * m {
-                if u32::from(losses[rank as usize]) <= faults {
-                    sides[usize::from(literal(m, gap, rank))] = true;
-                }
-            }
-            if sides != [true; 2] {
-                return true;
-            }
-        }
-        if left == 0 {
-            return goal.is_none() && (0..2 * m).all(|g| self.wins(losses, suffix, Some(g)));
-        }
-        let key = (losses, left, goal);
-        if let Some(&result) = self.memo.get(&key) {
-            return result;
-        }
-        let result = (0..2 * m).any(|gap| {
-            [false, true].into_iter().all(|answer| {
-                let mut next = losses;
-                for rank in 0..2 * m {
-                    let lost = &mut next[rank as usize];
-                    *lost =
-                        (*lost + u8::from(literal(m, gap, rank) != answer)).min(faults as u8 + 1);
-                }
-                self.wins(next, left - 1, goal)
-            })
-        });
-        self.memo.insert(key, result);
-        result
-    }
-}
-
+// The blind controller may disclose only where every map has a suffix.
+// Neither stage assumes bisection, boundary probes or target repetition.
 #[test]
 fn ring_inspections_late_chute_tiny_prefix_optima() {
     let prove = |m, faults, suffix, prefix| {
         let budget = Budget { m, faults, suffix };
-        let mut tree = Tree {
-            budget,
-            memo: HashMap::new(),
-        };
-        assert!(tree.wins([0; 4], prefix, None), "{budget:?}");
+        let menu = probes(2 * m as usize, m as usize..=m as usize);
+        let mut clean = [-1; 4];
+        clean[..2 * m as usize].fill(faults as i8);
+        let ready = |_, _, left| menu.iter().all(|&goal| wins(left, goal, suffix, 1, &menu));
+        let blind = |k| first(clean, 0, k, &menu, 1, &|_, _| true, &ready).is_some();
+        assert!(blind(prefix), "{budget:?}");
         if prefix > 0 {
-            assert!(!tree.wins([0; 4], prefix - 1, None), "{budget:?}");
+            assert!(!blind(prefix - 1), "{budget:?}");
+        }
+        if (m, faults, suffix) == (2, 0, 0) {
+            // One read per known map wins, but no one blind read works for all.
+            assert!(menu.iter().all(|&goal| wins(clean, goal, 1, 1, &menu)));
+            assert!(!blind(1));
         }
     };
     for (suffix, prefix) in [(3, 0), (2, 2), (1, 4), (0, 5)] {

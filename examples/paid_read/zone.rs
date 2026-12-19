@@ -1,6 +1,6 @@
 //! One contiguous decision on a stationary mark, not a rank search.
 use super::physical;
-use std::collections::HashMap;
+use crate::ring_oracle::{probes, wins};
 
 #[derive(Clone, Copy, Debug)]
 enum Plan {
@@ -70,52 +70,6 @@ fn reject(
     inside ^ (width > m)
 }
 
-// Independent strategy search. Keep each physical bin's observed mismatch
-// count, capping dead bins at t+1. No assumption on useful scan positions.
-struct Search {
-    zone: Vec<bool>,
-    t: u32,
-    memo: HashMap<(u32, Vec<u32>), bool>,
-}
-
-impl Search {
-    fn wins(&mut self, misses: Vec<u32>, remaining: u32) -> bool {
-        let mut possible = [false; 2];
-        for (&lost, &inside) in misses.iter().zip(&self.zone) {
-            if lost <= self.t {
-                possible[inside as usize] = true;
-            }
-        }
-        if possible != [true; 2] {
-            return true;
-        }
-        if remaining == 0 {
-            return false;
-        }
-        let key = (remaining, misses);
-        if let Some(&result) = self.memo.get(&key) {
-            return result;
-        }
-        let n = self.zone.len() as u32;
-        let result = (0..n).any(|gap| {
-            [false, true].into_iter().all(|reply| {
-                let next = key
-                    .1
-                    .iter()
-                    .enumerate()
-                    .map(|(rank, &k)| {
-                        let truth = physical(n / 2, gap, rank as u32);
-                        (k + u32::from(truth != reply)).min(self.t + 1)
-                    })
-                    .collect();
-                self.wins(next, remaining - 1)
-            })
-        });
-        self.memo.insert(key, result);
-        result
-    }
-}
-
 fn replay(m: u32, start: u32, width: u32, t: u32, plan: Plan, zone: &[bool]) -> u32 {
     let bound = if width == 0 || width == 2 * m {
         0
@@ -167,16 +121,18 @@ fn ring_inspections_zone_all_cuts_and_faults() {
                     let calls = replay(m, start, width, t, Plan::Pause, &zone);
                     assert_eq!(replay(m, start, width, t, Plan::Feedback, &zone), calls);
                     if m <= 3 && start == 0 {
-                        let mut search = Search {
-                            zone: zone.clone(),
-                            t,
-                            memo: HashMap::new(),
-                        };
-                        let clean = vec![0; zone.len()];
+                        let n = zone.len();
+                        let menu = probes(n, n / 2..=n / 2);
+                        let goal = zone
+                            .iter()
+                            .enumerate()
+                            .fold(0, |mask, (i, &in_zone)| mask | (u32::from(in_zone) << i));
+                        let mut clean = [-1; 6];
+                        clean[..n].fill(t as i8);
                         if calls > 0 {
-                            assert!(!search.wins(clean.clone(), calls - 1));
+                            assert!(!wins(clean, goal, calls - 1, 1, &menu));
                         }
-                        assert!(search.wins(clean, calls));
+                        assert!(wins(clean, goal, calls, 1, &menu));
                     }
                 }
             }
