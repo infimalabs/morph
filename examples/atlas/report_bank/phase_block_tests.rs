@@ -1,6 +1,9 @@
 //! Enumerate vote multiplicities but check the orders on named suppliers.
 use super::{literal_suffices, optimum};
 
+#[path = "phase_corner_tests.rs"]
+mod corner;
+
 type Masks = [u32; 3];
 
 fn low(n: u32) -> u32 {
@@ -50,15 +53,19 @@ fn follow(t: u32, [x, xy, z]: Masks, [rx, ry, rz]: Masks) -> Masks {
 
 // Independent of the voting rule: compare the eight possible truths,
 // charging every conflicting domain once, across all coordinates.
-fn bill(t: u32, first: Masks, reply: Masks) -> u32 {
-    let bad = std::array::from_fn::<_, 8, _>(|i| {
+fn conflicts(first: Masks, reply: Masks) -> [u32; 8] {
+    std::array::from_fn(|i| {
         let mut mask = 0;
         for axis in 0..3 {
             let expected = if i & (1 << axis) != 0 { first[axis] } else { 0 };
             mask |= expected ^ reply[axis];
         }
         mask
-    });
+    })
+}
+
+fn bill(t: u32, first: Masks, reply: Masks) -> u32 {
+    let bad = conflicts(first, reply);
     if bad.iter().all(|m| m.count_ones() > t) {
         return 0;
     }

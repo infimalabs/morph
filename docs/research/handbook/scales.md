@@ -664,8 +664,94 @@ pairs, and enumerates literal fixed faults on the five-fault boundary:
 
 ##### Can three orders match the sequential receipt bill?
 
-**At four faults, three orders are necessary and sufficient to spend at most
-19 receipts.** Start by asking five suppliers for \(xy\), without
+**Three orders match the sequential bill \(4t+3\) for every fault
+budget.** The [two-order minimum](#when-does-limiting-feedback-to-one-turnaround-cost-a-receipt)
+makes the third necessary exactly when \(t\ge4\). No supplier loses
+the right to sell its remaining signs between orders.
+
+Buy \(xy\) at \(t+1\) suppliers. A corner of the \(xy\) square seen
+\(n\) times can spend only \(n-1\) more faults; unseen corners are
+impossible. Flip signs and swap axes for the calculation so that a
+most frequent corner is `00` and its more frequent neighbor is `10`.
+In \(xy\) order write the counts
+\[
+00:a,\qquad 10:b,\qquad 01:e,\qquad 11:d.
+\]
+Break ties arbitrarily. Thus \(a\ge b\ge e,\ a\ge d\) and the sum
+is \(t+1\).
+
+**Spread the middle order.** Among the untouched \(t\) suppliers
+buy \(x\) from the first \(X\) and \(z\) from the last \(Z\), where
+\[
+u=\max(1,d,e),\qquad X=\max(0,b+e-1),\qquad Z=\min(t,a+u-1).
+\]
+This maximizes the number of distinct suppliers consulted, allowing
+overlap if necessary.
+
+Two different corners of counts \(n,m\) cannot both survive
+\(n+m-1\) middle suppliers queried on a sign where their predictions
+differ. Each such supplier spends a fault in at least one world.
+In particular `10` and `01` cannot coexist, by the \(x\) order.
+If two worlds disagree on \(z\), they must have **the same** \(xy\):
+
+- For different corners agreeing on \(x\), the possible count sums
+  are \(a+e,b+d\). The \(z\) order covers either sum minus one.
+- For corners differing on \(x\), the union of the two orders counts.
+  It has at least \(a+\max(b,d)-1\) suppliers: this fits in \(t\)
+  when the second corner exists, \(Z\) alone covers \(a+d-1\),
+  and \(X+Z\) covers \(a+b-1\). The floor \(u\ge1\) matters when
+  only `00` and `10` occur.
+
+**Finish only the disputes left.** For each opposite-product pair
+buy one more than its combined remaining fault budget on its differing
+axis. There is at most one pair per axis. If the two already blamed
+sets are \(B,C\), at least \(2t+1-|B|-|C|\) suppliers remain outside
+both. None sold that axis yet, or one world would have blamed it.
+
+If both \(z\) values survive only one corner remains, so at most
+\(2a-1-Z\) further \(z\) suffice. Including the middle order costs
+at most \(X+2a-1\le2t+1\). Otherwise \(z\) is fixed. Without a
+neighbor the product is known. With a neighbor, \(b>0\), so
+\(X=b+e-1\) and \(Z=a+u-1\). The third order has these upper bounds:
+
+| Surviving neighbor | More \(x\) | More \(y\) |
+| --- | ---: | ---: |
+| `10` | \(a+b-1-X=a-e\) | \(b+d-1\) |
+| `01` | \(\max(0,d+e-1-X)=\max(0,d-b)\) | \(a+e-1\) |
+
+For each edge subtract the middle suppliers that already distinguish
+its endpoints. The remaining allowance \(2t+1-X-Z=a+b+2d+e+1-u\)
+covers either row since \(u\le d+e+1\) and \(b\ge e\). Adding the
+first \(2(t+1)\) receipts proves the bill.
+
+**Why the placement matters.** With both neighbors but no diagonal,
+one can also buy \(Z'=a+b-1\) and nest all \(X\) purchases there:
+the longer \(z\) order separates every cross-corner \(z\) dispute.
+Only one neighbor can remain, so the final order needs at most
+\(\max(a-e,a+e-1,a-b)\), within \(2t+1-X-Z'=a+e+1\).
+Simply nesting inside the shorter order can fail.
+
+Take counts \(t-2,2,1,0\). At \(t=8\), six unanimous \(z\) alone
+leave demands of seven \(x\) and six \(y\), with only eleven receipts
+left. Adding \(xy\) at two of those six still fails. Let one of the
+two report `10` with the majority \(z=0\), the other `00` with the
+only \(z=1\). Truth `000` blames five suppliers; `100` and `001`
+each blame eight. Four more \(x\) and four more \(z\) are needed,
+but only seven receipts remain. At \(t=10\), omit the two middle
+\(y\) purchases and keep the same pattern: the demands are six
+each, with eleven left. Moving the two \(x\) purchases to the
+untouched end of the bank fixes it at the same price.
+
+The [corner replay](../../../examples/atlas/report_bank/phase_corner_tests.rs)
+checks every normalized first histogram through eight faults and
+every feasible middle reply, enumerates final deliveries under one
+fixed set of faulty domains per world, and minimizes actual axis
+orders on the losing branches. Run it with `cargo test --locked --offline --features experimental --example atlas phase_purchase`.
+
+**A simpler four-fault schedule.** At \(t=4\) one can instead spend
+19 receipts without buying any \(x\) in the middle. With counts
+\(3,1,1,0\), one dissenting \(z\) and honest extra \(x\), this
+uses 15 rather than 16 receipts. Start by asking five suppliers for \(xy\), without
 ordering any \(z\). Let \(a\) be the largest \(xy\) multiplicity.
 If \(a=5\), \(xy\) is known: order nine \(z\) receipts and stop.
 Otherwise the middle order buys \(z\) from \(a\) of the other four
