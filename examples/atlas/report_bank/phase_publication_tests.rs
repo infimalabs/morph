@@ -70,22 +70,28 @@ fn compatible(runs: &[Run], masks: &[u16], at: usize, by: usize, k: usize) -> u8
         .fold(0, |set, (r, _)| set | (1 << r.opening))
 }
 
+fn assert_two_openings<'a>(k: usize, cases: impl Iterator<Item = (&'a Run, u16, u32)> + Clone) {
+    for by in 0..=DRAIN {
+        let mut groups = BTreeMap::<_, u8>::new();
+        for (r, mask, certificate) in cases.clone() {
+            *groups
+                .entry((certificate, observation(r, mask, k, by)))
+                .or_default() |= 1 << r.opening;
+        }
+        let floor = groups.values().map(|s| s.count_ones()).min().unwrap();
+        assert!(floor >= 2, "slot {by}");
+        if by == DRAIN {
+            assert_eq!(floor, 2);
+        }
+    }
+}
+
 #[test]
 fn phase_purchase_publication_two_slots_uses_only_the_first_public_reply() {
     const WAIT: usize = 2;
     let runs = runs(Orders::Capped, PAYLOADS);
     let masks: Vec<_> = runs.iter().map(|r| flags(r, WAIT, false, adapt)).collect();
-    for slot in 0..=DRAIN {
-        let mut support = BTreeMap::<_, u8>::new();
-        for (r, &mask) in runs.iter().zip(&masks) {
-            *support.entry(observation(r, mask, WAIT, slot)).or_default() |= 1 << r.opening;
-        }
-        let floor = support.values().map(|s| s.count_ones()).min().unwrap();
-        assert!(floor >= 2, "slot {slot}");
-        if slot == DRAIN {
-            assert_eq!(floor, 2);
-        }
-    }
+    assert_two_openings(WAIT, runs.iter().zip(&masks).map(|(r, &mask)| (r, mask, 0)));
     for (r, &mask) in runs.iter().zip(&masks) {
         assert_eq!(mask.count_ones(), 4);
         if r.trace.invalid & (1 << A) != 0 {
