@@ -14,6 +14,70 @@ fn grid_share(n: usize, p: usize) -> Share {
     Share::of(p as u64, (n - p) as u64).unwrap()
 }
 
+struct Issuer {
+    word: [Credit; 2],
+    n: usize,
+    width: u64,
+    opening: usize,
+    total: usize,
+    paid_a: usize,
+    grants: usize,
+    lie_at: usize, // zero means no lie, otherwise one-based
+}
+
+impl Issuer {
+    fn new(n: usize, opening: usize, lie_at: usize) -> Self {
+        let width = cell_width(n);
+        Self {
+            word: Self::edges(width, opening).map(Credit::from_bits),
+            n,
+            width,
+            opening,
+            total: opening,
+            paid_a: 0,
+            grants: 0,
+            lie_at,
+        }
+    }
+
+    fn edges(width: u64, x: usize) -> [u64; 2] {
+        [0, width - 1].map(|tail| x as u64 * width + tail)
+    }
+
+    fn assert_cell(&self, x: usize) {
+        assert_eq!(self.word.map(Credit::bits), Self::edges(self.width, x));
+    }
+
+    fn assert_returned(&self) {
+        self.assert_cell(self.opening);
+    }
+
+    fn pay(&mut self, p: usize, share: Share) -> bool {
+        let [(a, low), (b, high)] = self.word.map(|word| word.grant(1, share));
+        self.word = [low, high];
+        self.total += p;
+        self.grants += 1;
+        self.paid_a += a as usize;
+        // Independent cumulative divmod model on both edges.
+        assert_eq!(a, b);
+        assert_eq!(self.paid_a, self.total / self.n);
+        self.assert_cell(self.total % self.n);
+        a == 1
+    }
+
+    fn grant(&mut self, p: usize) -> bool {
+        self.pay(p, grid_share(self.n, p)) ^ (self.grants == self.lie_at)
+    }
+}
+
+#[test]
+fn fixed_tape_zero_full_and_wrapping_payments_keep_both_edges() {
+    let tape = Tape::replay(4, &[0, 4, 1, 3]);
+    assert_eq!(tape.cuts, [0, 0, 0, 3, 0]);
+    assert_eq!(tape.words[0], [false, true, false, true]);
+    assert_eq!(tape.words[3], [false, true, true, false]);
+}
+
 struct Tape {
     cuts: Vec<usize>,
     words: Vec<Vec<bool>>,
@@ -21,7 +85,6 @@ struct Tape {
 
 impl Tape {
     fn replay(n: usize, steps: &[usize]) -> Self {
-        let width = cell_width(n);
         let mut cuts = Vec::with_capacity(steps.len() + 1);
         let mut shares = Vec::with_capacity(steps.len());
         cuts.push(0);
@@ -32,20 +95,13 @@ impl Tape {
         let end_cut = *cuts.last().unwrap();
         let words = (0..n)
             .map(|x| {
-                // Both edges of each high-bit cell pay alike and keep the low bits.
-                let tails = [0, width - 1];
-                let mut credit = tails.map(|tail| Credit::from_bits(x as u64 * width + tail));
-                let word = shares
+                let mut issuer = Issuer::new(n, x, 0);
+                let word = steps
                     .iter()
-                    .map(|&share| {
-                        let [(first, a), (last, b)] = credit.map(|c| c.grant(1, share));
-                        assert_eq!(first, last);
-                        credit = [a, b];
-                        first == 1
-                    })
+                    .zip(&shares)
+                    .map(|(&p, &share)| issuer.pay(p, share))
                     .collect();
-                let closing = ((x + n - end_cut) % n) as u64 * width;
-                assert_eq!(credit.map(Credit::bits), tails.map(|tail| closing + tail));
+                issuer.assert_cell((x + n - end_cut) % n);
                 word
             })
             .collect();
