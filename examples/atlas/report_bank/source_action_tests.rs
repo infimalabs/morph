@@ -180,19 +180,21 @@ fn source_action_domain_disagreement_equals_fixed_assignments() {
         for second in ALPHABET {
             let prefix = [(A, first), (B, second)];
             assert_eq!(
-                band(&meter, packets(&prefix), 1),
+                band(&meter, packets(&prefix)),
                 literal_band(&worlds, &prefix)
             );
             for follow in [C, COPY] {
                 for third in ALPHABET {
                     let trace = [prefix[0], prefix[1], (follow, third)];
-                    assert_eq!(
-                        band(&meter, packets(&trace), 1),
-                        literal_band(&worlds, &trace)
-                    );
+                    assert_eq!(band(&meter, packets(&trace)), literal_band(&worlds, &trace));
                 }
             }
         }
+    }
+
+    for value in [7, 9, u8::MAX] {
+        let trace = [(DIRECT, value)];
+        assert_eq!(band(&meter, packets(&trace)), literal_band(&worlds, &trace));
     }
 
     // Coherent adversary: A always speaks for the low world, B for high.
@@ -211,7 +213,7 @@ fn source_action_domain_disagreement_equals_fixed_assignments() {
     // If replacements are charged independently per receipt, the duplicate
     // counts as a third position. On the same split transcript it favours low.
     meter.source[COPY] = COPY as u8;
-    assert_eq!(band(&meter, packets(&split), 1), Decision::Waive);
+    assert_eq!(band(&meter, packets(&split)), Decision::Waive);
     // A new epoch with its own budget is not a third domain under the OLD
     // budget. Each candidate can spend one replacement in each separate epoch.
     let old = &split[..2];

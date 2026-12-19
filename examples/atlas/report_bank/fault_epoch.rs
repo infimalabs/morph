@@ -56,12 +56,13 @@ impl Evidence {
         let admitted: [Option<Packet>; EXTRA + 1] =
             std::array::from_fn(|i| meter.admit(i, ISSUE, *frames.get(i)?));
         let mut pairs = 0;
-        for (row, omit) in SOURCES.into_iter().enumerate() {
-            for total in 0..=1 {
-                if admitted.iter().flatten().all(|p| {
-                    Some(meter.source[p.id]) == omit
-                        || meter.offers[p.id].read(p.id, &cells(total)).total == p.total
-                }) {
+        for total in 0..=1 {
+            let Some(forced) = meter.forced(admitted.iter().flatten().copied(), &cells(total))
+            else {
+                continue;
+            };
+            for (row, omit) in SOURCES.into_iter().enumerate() {
+                if forced & !omit.map_or(0, |source| 1 << source) == 0 {
                     pairs |= 1 << (2 * row + usize::from(total));
                 }
             }

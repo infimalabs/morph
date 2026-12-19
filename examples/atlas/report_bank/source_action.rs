@@ -55,28 +55,8 @@ struct Fault {
     values: [u8; DIRECT], // Replacement chosen separately on each route.
 }
 
-fn band(meter: &Meter, packets: impl Iterator<Item = Packet> + Clone, faults: u32) -> Decision {
-    let mut totals = 0;
-    for cells in WORLDS {
-        let mut disagreeing = 0_u16;
-        let mut compatible = true;
-        for packet in packets.clone() {
-            let offer = meter.offers[packet.id];
-            if offer.read(packet.id, &cells).total != packet.total {
-                let source = meter.source[packet.id];
-                if source == TRUSTED {
-                    compatible = false;
-                    break;
-                }
-                disagreeing |= 1 << source;
-            }
-        }
-        if compatible && disagreeing.count_ones() <= faults {
-            let total: i64 = cells[QUERY.0..QUERY.1].iter().sum();
-            totals |= 1 << total;
-        }
-    }
-    decide(totals, LIMIT)
+fn band(meter: &Meter, packets: impl Iterator<Item = Packet> + Clone) -> Decision {
+    decide(meter.one_fault_totals(WORLDS, packets), LIMIT)
 }
 
 #[derive(Clone, Copy)]
@@ -137,11 +117,7 @@ impl Ledger {
     }
 
     fn verdict(&self, meter: &Meter) -> Decision {
-        band(
-            meter,
-            self.paid.iter().flatten().filter_map(|p| p.packet),
-            1,
-        )
+        band(meter, self.paid.iter().flatten().filter_map(|p| p.packet))
     }
 
     fn issue(&self, verdict: Decision) -> Decision {
@@ -212,14 +188,12 @@ fn cost(ledger: &Ledger, action: Decision) -> u32 {
 
 fn print_case(meter: &Meter, route: Route, policy: Policy, fault: Fault) {
     let (ledger, action) = run(meter, &WORLDS[1], Some(fault), route, policy);
-    let drained =
-        band(
-            meter,
-            ledger.paid.iter().flatten().filter_map(|p| {
-                meter.admit_by(usize::from(p.frame[2]), p.arrival, p.frame, p.arrival)
-            }),
-            1,
-        );
+    let packets = ledger
+        .paid
+        .iter()
+        .flatten()
+        .filter_map(|p| meter.admit_by(usize::from(p.frame[2]), p.arrival, p.frame, p.arrival));
+    let drained = band(meter, packets);
     println!("source cutoff {route:?} {policy:?}:");
     for p in ledger.paid.iter().flatten() {
         println!(

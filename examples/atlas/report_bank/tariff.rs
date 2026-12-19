@@ -75,22 +75,35 @@ impl Meter {
         })
     }
 
-    // For each candidate omitted source, intersect the remaining equations
-    // with the public finite support. Keep totals, not just one fitted world.
-    fn totals(&self, packets: &[Packet]) -> u16 {
-        let mut possible = 0;
-        for omit in std::iter::once(None).chain(packets.iter().map(|p| Some(self.source[p.id]))) {
-            for cells in support() {
-                if packets.iter().all(|p| {
-                    Some(self.source[p.id]) == omit
-                        || self.offers[p.id].read(p.id, &cells).total == p.total
-                }) {
-                    let total: i64 = cells[QUERY.0..QUERY.1].iter().sum();
-                    possible |= 1 << total;
-                }
+    // Every disagreeing domain must be omitted; trusted evidence cannot be.
+    fn forced(&self, packets: impl IntoIterator<Item = Packet>, cells: &Cells) -> Option<u16> {
+        packets.into_iter().try_fold(0, |forced, p| {
+            if self.offers[p.id].read(p.id, cells).total == p.total {
+                return Some(forced);
             }
-        }
-        possible
+            let source = self.source[p.id];
+            (source != TRUSTED).then(|| forced | 1 << source)
+        })
+    }
+
+    fn one_fault_totals(
+        &self,
+        worlds: impl IntoIterator<Item = Cells>,
+        packets: impl Iterator<Item = Packet> + Clone,
+    ) -> u16 {
+        worlds
+            .into_iter()
+            .filter(|cells| {
+                self.forced(packets.clone(), cells)
+                    .is_some_and(|sources| sources.count_ones() <= 1)
+            })
+            .fold(0, |totals, cells| {
+                totals | 1 << cells[QUERY.0..QUERY.1].iter().sum::<i64>()
+            })
+    }
+
+    fn totals(&self, packets: &[Packet]) -> u16 {
+        self.one_fault_totals(support(), packets.iter().copied())
     }
 }
 
