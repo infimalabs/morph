@@ -904,6 +904,68 @@ comparisons include drained unused traffic, not just successful replies.
 cargo test --locked --offline --features experimental --example session meter_release_certificate
 ```
 
+#### What must an archive remember when its support returns?
+
+**Keep the totals still possible for the observer, not just the live
+support.** The actual sum is stationary here. A public threshold reply
+filters the possible totals; a public removal rules out the removed
+total. Restoring a value to the live support does not restore it as a
+possible value of this same sum. The restoration and private proposal
+schedule in this replay convey no additional fact about the actual sum.
+A new draw or another state transition needs its own observation model.
+
+Start with a public high reply to `sum ≥ 2` on \(\{0,1,3,4,5\}\).
+Remove and restore 5 in archive A, and do the same with 0 in B. Both
+restore before restart. They have the same current support, revision count,
+upper flank, cutoff, and fresh membership reply. Actual sum 3 permits the
+same private proposal to remove 4 in both. A must withhold: its observer
+has \(\{3,4\}\), so publication leaves only 3. B can publish: its observer
+still has \(\{3,4,5\}\), and publication leaves \(\{3,5\}\).
+In A, actual sum 4 with a private proposal to remove 3 produces the same
+withholding trace, including proposal and receipt traffic. The proposal
+schedule and the set of permitted private histories matter: withholding
+an edit already known to the observer would not hide its implications.
+
+An on-time reply from the current revision can authorize use of the
+membership bit; it does not authorize publication by itself. The replay
+charges the same request and response for a stale or one-tick-late
+receipt, neither of which permits the publication. Even a fresh reply
+containing the whole current support cannot distinguish A from B.
+Keeping the possible-total set across restart and replaying the timely
+public prefix make the same decision. Keeping only live support wrongly
+publishes in A. Withholding everything loses the lawful publication in B,
+where no high-branch total had previously been excluded.
+
+**Batch removals can require the whole possible set.** Take a fixed universe
+of \(N\) distinct values and require each observed prefix to leave at least
+\(k\ge2\). With no timely public-prefix replay, matched opaque revision
+metadata and a publication check for arbitrary valid batches, every
+possible set \(H\) of size at least \(k\) can be prepared by removing
+its complement publicly and then restoring it. A no-op confirmation can
+occupy either edit slot. The live support is again full in every case.
+
+For two distinct prepared sets, name them so \(H_1\setminus H_2\) is
+nonempty. Choose \(k\) values in \(H_1\) including one outside \(H_2\).
+If none belongs to \(H_2\), add one value from \(H_2\). Propose deleting
+everything except the chosen values. At least one actual value survives
+in each history, so this is a valid private proposal in both. Its
+publication leaves at least \(k\) possibilities in \(H_1\) but fewer than
+\(k\) in \(H_2\). Thus the decision state needs a different value for every
+such \(H\): at least \(\sum_{j=k}^N\binom Nj\) states. A set (or its index
+within the fixed universe) suffices for this publication check; there is
+no need to retain the entire trace. This is a bound for arbitrary batches.
+If only one value may be removed and the surviving count is already
+above \(k\), that count alone decides the same floor check.
+
+The [replay](../../examples/session/meter_release_restart_tests.rs)
+enumerates compatible physical histories, including both alternative
+private proposals, and compares literal public prefixes. It also tries
+all small batch publications against distinct prepared possible sets.
+
+```sh
+cargo test --locked --offline --features experimental --example session meter_release_certificate_restart
+```
+
 ## Can a warm checkpoint accept a newly legal command?
 
 **The old checkpoint cannot supply information it omitted.** In the

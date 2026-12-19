@@ -3,6 +3,9 @@
 #[path = "meter_release_bridge_tests.rs"]
 mod bridge_tests;
 
+#[path = "meter_release_restart_tests.rs"]
+mod restart_tests;
+
 const Z: u8 = 2;
 const QUERY: u8 = 7;
 const LAST: u8 = 5;
