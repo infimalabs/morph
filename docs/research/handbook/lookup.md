@@ -84,9 +84,9 @@ left interval both contain $i$ and $i+1$ when present. Choose the one
 the survivor accepts. All other blocks also intersect, so $k$ leaves
 suffice.
 
-The [replay](../../../tests/research_witnesses/ordered_trip.rs) checks
-each returned policy on every key and tries sites and terminal positions
-independently on each failed subset. Run
+The [replay](../../../tests/research_witnesses/ordered_trip.rs) walks
+winning policies and prices stopping and each cut on reduced supports.
+Each cut pays its fee and travel plus the dearer reply. Run
 `cargo test --locked --offline --test research_witnesses ordered_trip`.
 
 ### When do safe terminal actions need more than pairs?
@@ -132,9 +132,8 @@ point/constraint pairs used in the deletion argument. Each intact
 triple stays impossible and the same deletion plans still work.
 
 The [referee](../../../tests/research_witnesses/ordered_convex.rs)
-tries affordable sites and both truthful replies without the tail
-argument. For disks it checks centers and pairwise circle intersections,
-not the exhibited deletion points. Run
+uses the same price oracle with free terminal actions. It checks disks by
+centers and circle intersections, not the exhibited deletion points. Run
 `cargo test --locked --offline --test research_witnesses ordered_convex`.
 
 ### Can the final move defeat every small failure witness?
@@ -299,8 +298,8 @@ The full set needs at least $M(n+1)$ in fees alone. Its cheapest trip
 visits $g_1$ then $s_1$, reaching rank $n+2$, the first possible right
 cut. Reversing those tests adds $n+1$ edges on the middle branch.
 
-The [policy replay](../../../tests/research_witnesses/probe_tariff.rs)
-tries every first cut, independent continuations and immediate action:
+The [replay](../../../tests/research_witnesses/probe_tariff.rs)
+checks every constrained first-cut price, not just the minimum:
 `cargo test --locked --offline --test research_witnesses probe_tariff`.
 
 ### What if only a few probe prices occur?
@@ -326,10 +325,8 @@ travel the arbitrary-price deletion family above needs all $2n+2$
 histories at depth two with $n$ fees.
 
 The [replay](../../../tests/research_witnesses/probe_price_levels.rs)
-compares extracted witnesses and winning decisions against the
-unpruned tariff policy search. It checks sparse and noncontiguous
-price groups and a trip that needs a different fee on its second
-test. Run `cargo test --locked --offline --test research_witnesses probe_price_levels`.
+keeps the full menu, including fee changes on a later probe:
+`cargo test --locked --offline --test research_witnesses probe_price_levels`.
 
 ### How many histories prove an overspend beyond tolerance?
 

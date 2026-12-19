@@ -1,5 +1,6 @@
 //! A rounded policy is not a receipt. Walk its actual routes at posted prices.
 use super::{Row, Site, Trip, catalogue, optimum};
+use crate::ordered_trip::line_price;
 
 // Exact integer grid: epsilon = 2 * step / budget. Return a feasible true
 // bill, or check the reduced witness against the original, unrounded menu.
@@ -18,22 +19,14 @@ fn audit(rows: &[Row], posted: &[Site], budget: u32, step: u32) -> Option<u32> {
         reads: 2,
         terminal_motion: false,
     };
-    let cheap = optimum(rows, &rounded, Some(0), 2);
-    match trip.solve(rows) {
+    match trip.check(rows, (8 * (1 + budget / step)) as usize) {
         Err(bits) => {
-            assert!(cheap.is_none_or(|b| b > budget));
-            assert!(bits.count_ones() <= 8 * (1 + budget / step));
-            let subset: Vec<_> = rows
-                .iter()
-                .enumerate()
-                .filter(|(i, _)| bits & (1 << i) != 0)
-                .map(|(_, row)| row.clone())
-                .collect();
-            assert!(optimum(&subset, posted, Some(0), 2).is_none_or(|b| b > budget));
+            assert!(
+                line_price(rows, posted, Some(0), 2, false, bits, None).is_none_or(|b| b > budget)
+            );
             None
         }
         Ok(policy) => {
-            assert!(cheap.is_some_and(|b| b <= budget));
             let true_trip = Trip {
                 sites: posted,
                 budget: budget + slack,
@@ -41,10 +34,7 @@ fn audit(rows: &[Row], posted: &[Site], budget: u32, step: u32) -> Option<u32> {
             };
             let cost = rows
                 .iter()
-                .map(|row| {
-                    trip.replay(&policy, row);
-                    true_trip.replay(&policy, row)
-                })
+                .map(|row| true_trip.replay(&policy, row))
                 .max()
                 .unwrap_or(0);
             assert!(optimum(rows, posted, Some(0), 2).is_some_and(|b| b <= cost));

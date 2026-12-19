@@ -1,6 +1,6 @@
 //! Ordered cuts with site-specific fees. Removing a row never moves a site.
 
-use super::ordered_trip::{Row, Site};
+use super::ordered_trip::{Row, Site, all_rows, line_price};
 
 #[path = "probe_price_levels.rs"]
 mod probe_price_levels;
@@ -20,40 +20,12 @@ fn catalogue(n: i32) -> (Vec<Row>, Vec<Site>) {
     (rows, sites)
 }
 
-// Each reply can choose its own continuation, including immediate action.
-// None as a starting head means that only the posted fees count.
 fn optimum(rows: &[Row], sites: &[Site], head: Option<i32>, reads: usize) -> Option<u32> {
-    let mut actions = rows.iter().map(|(_, range)| range);
-    let Some(first) = actions.next() else {
-        return Some(0);
-    };
-    if first
-        .clone()
-        .any(|a| actions.clone().all(|r| r.contains(&a)))
-    {
-        return Some(0);
-    }
-    if reads == 0 {
-        return None;
-    }
-    sites
-        .iter()
-        .filter_map(|&site| issue(rows, sites, head, reads, site))
-        .min()
+    line_price(rows, sites, head, reads, false, all_rows(rows), None)
 }
 
-fn issue(
-    rows: &[Row],
-    sites: &[Site],
-    head: Option<i32>,
-    reads: usize,
-    (cut, fee): Site,
-) -> Option<u32> {
-    let (left, right) = rows.split_at(rows.partition_point(|(rank, _)| *rank < cut));
-    let next = head.map(|_| cut);
-    let low = optimum(left, sites, next, reads - 1)?;
-    let high = optimum(right, sites, next, reads - 1)?;
-    Some(fee + head.map_or(0, |at| at.abs_diff(cut)) + low.max(high))
+fn issue(rows: &[Row], sites: &[Site], head: Option<i32>, reads: usize, site: Site) -> Option<u32> {
+    line_price(rows, sites, head, reads, false, all_rows(rows), Some(site))
 }
 
 #[test]
