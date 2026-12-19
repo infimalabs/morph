@@ -42,6 +42,8 @@ mod recoupling;
 mod spin_edge;
 #[path = "research_witnesses/swap_mean.rs"]
 mod swap_mean;
+#[path = "research_witnesses/traffic_shift.rs"]
+mod traffic_shift;
 #[path = "research_witnesses/unnamed_marks.rs"]
 mod unnamed_marks;
 
