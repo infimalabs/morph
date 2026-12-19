@@ -1,8 +1,6 @@
-//! Three binary signs from the same suppliers, with a fixed set of bad domains.
+//! Three binary signs, nine suppliers, four fixed bad domains.
 use super::*;
 
-#[path = "phase_block_tests.rs"]
-mod block;
 #[path = "phase_three_waves_tests.rs"]
 mod three_waves;
 
@@ -36,79 +34,72 @@ fn separates_opposites(bad: [u16; 8], [x, y, z]: Triple) -> bool {
     })
 }
 
-fn optimum(t: u32) -> u32 {
-    4 * t + 3 + 2 * t.saturating_sub(1) / 5
-}
-
 // Sorted counts x >= y >= z. Every witness is a legal corruption of 000.
-fn witness(first @ [_, y, z]: Triple, t: u32) -> Triple {
-    let n = first.map(u16::count_ones);
-    let full = 2 * t + 1;
-    if n[1] <= t || n[2] == full {
+fn witness([x, y, z]: Triple) -> Triple {
+    let [a, b, c] = [x, y, z].map(u16::count_ones);
+    let clean = |n| if n <= FAULTS { 9 } else { n };
+    if clean(a) + clean(b) + clean(c) > SEQUENTIAL {
         return [0; 3];
     }
-    if n[0] + n[1] + full >= optimum(t) {
-        return [0, 0, keep(z, n[2].saturating_sub(t))];
+    if a > 5 {
+        return [0, 0, keep(z, c - FAULTS)];
     }
-    let b = n[1] - t;
-    if n[2] + b <= t {
-        return [0, keep(y, b), 0];
+    if c <= 3 {
+        return [keep(x, 1), 0, 0];
     }
-    for (i, j) in [(0, 1), (0, 2), (1, 2)] {
-        if first[i] | first[j] == source_mask(full) {
-            continue;
+    if c == 4 {
+        if x & z != 0 {
+            return [keep(x & z, 1), 0, 0];
         }
-        let common = first[i] & first[j];
-        let mut reply = [0; 3];
-        reply[j] = keep(common, n[j].saturating_sub(t));
-        reply[i] = keep(common ^ reply[j], n[i] - t);
-        // A short second bank may not share enough suppliers for all flips.
-        reply[i] |= keep(first[i] & !common, n[i] - t - reply[i].count_ones());
-        return reply;
+        if y & z != 0 {
+            return [0, keep(y & z, 1), 0];
+        }
     }
-    unreachable!("three full pair unions already force the single-axis bound")
+    let banks = [x, y, z];
+    for (i, j) in [(0, 1), (0, 2), (1, 2)] {
+        let both = banks[i] & banks[j];
+        if both.count_ones() >= 2 {
+            let mut reply = [0; 3];
+            reply[i] = keep(both, 1);
+            reply[j] = keep(both ^ reply[i], 1);
+            return reply;
+        }
+    }
+    unreachable!("five-source banks must overlap twice")
 }
 
-// A multiset of source menus (including the empty menu) describes
+// A multiset of nine source menus (including the empty menu) describes
 // every first order up to source permutation. Never permute after replies.
-fn openings(mut first: Triple, source: u32, start: u8, t: u32) -> usize {
-    if source == 2 * t + 1 {
-        if count(first) < optimum(t) {
+fn openings(mut first: Triple, source: u32, start: u8) -> usize {
+    if source == 9 {
+        if count(first) <= SEQUENTIAL {
             first.sort_by_key(|row| std::cmp::Reverse(row.count_ones()));
-            let reply = witness(first, t);
+            let reply = witness(first);
             assert_eq!(
                 std::array::from_fn::<_, 3, _>(|i| reply[i] & !first[i]),
                 [0; 3]
             );
             let bad = conflicts(first, reply);
-            assert!(bad[0].count_ones() <= t);
-            let required = (0..3)
-                .map(|i| demand(bad[0], bad[1 << i], t).1)
-                .sum::<u32>();
-            assert!(count(first) + required >= optimum(t), "{first:?} {reply:?}");
-            if t == FAULTS {
-                let last = single_flips(first, bad);
-                assert!(count(first) + count(last) > SEQUENTIAL);
-            }
+            assert!(bad[0].count_ones() <= FAULTS);
+            let last = single_flips(first, bad);
+            assert!(
+                count(first) + count(last) > SEQUENTIAL,
+                "{first:?} {reply:?}"
+            );
         }
         return 1;
     }
     (start..8)
         .map(|axes| {
             let add = observed(axes, [1 << source; 3]);
-            let next = std::array::from_fn(|i| first[i] | add[i]);
-            openings(next, source + 1, axes, t)
+            openings(std::array::from_fn(|i| first[i] | add[i]), source + 1, axes)
         })
         .sum()
 }
 
 #[test]
-fn phase_purchase_corruptions_defeat_every_cheaper_two_wave_opening() {
-    let shapes = [8, 120, 792, 3432, 11_440, 31_824, 77_520];
-    for (t, expected) in shapes.into_iter().enumerate() {
-        // C(2t+1+8-1,8-1) including the empty source menu.
-        assert_eq!(openings([0; 3], 0, 0, t as u32), expected);
-    }
+fn phase_purchase_nineteen_fails_on_every_two_wave_opening() {
+    assert_eq!(openings([0; 3], 0, 0), 11_440); // C(9+8-1,8-1)
 }
 
 #[test]

@@ -1,8 +1,5 @@
 use super::*;
 
-#[path = "phase_carry_tests.rs"]
-mod carry;
-
 const DRAIN: usize = LAST + LAG;
 const Y_B: usize = Y * SOURCES + B;
 const Y_C: usize = Y * SOURCES + C;

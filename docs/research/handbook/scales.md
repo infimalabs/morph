@@ -547,124 +547,71 @@ legal action.
 
 #### When does limiting feedback to one turnaround cost a receipt?
 
-**For three independent signs and \(t\ge1\) faulty sources, two
-atomic orders need exactly**
-\[
-4t+3+\left\lfloor\frac{2(t-1)}5\right\rfloor
-\]
-**receipts in the worst case.** Under the [same fixed fault
-budget](#which-first-wave-spends-the-fault-budget-best), each of the
-\(2t+1\) sources sells each binary sign once. Preset costs \(6t+3\);
-sequential costs \(4t+3\). At zero faults all three bills are three.
-At four faults they are 27, 20 and 19 respectively. These are receipt
-counts; the second order uses the first replies and actuation still
-needs its own turn.
+**Three signs and four faulty sources need 27 receipts preset,
+20 in two waves, but only 19 sequentially.** Here all nine sources
+sell each binary sign once, under the [same fixed fault
+budget](#which-first-wave-spends-the-fault-budget-best). The counts
+price receipts, not latency. The final actuation still has its own turn.
 
-**Which order to place.** Put \(p=\lceil t/5\rceil\). Buy \(xy\)
-at \(t+p\) sources and \(z\) at the remaining \(t+1-p\). Only when
-\(t=5p\), also buy one \(x\) at a \(z\) source. That extra purchase
-saves one receipt overall and beats every disjoint split of this
-form. For instance at five faults, spend 18 then at most six instead
-of 17 then up to eight.
+**Spend 14 first.** Ask five sources for both \(x,y\), the other
+four for \(z\). Let \(v\) count replies outside a most frequent
+two-bit answer, \(u\) the minority count on \(z\). A possible
+truth requires \(v+u\le4\).
 
-First ignore the extra \(x\). For any \(1\le p\le t\) the split
-costs \(3t+1+p\) up front. Let \(v\) count reports outside a most
-frequent \(xy\) answer and \(u\) the minority count on \(z\).
-Feasibility requires \(v+u\le t\).
+- If \(v\le u\), any other two-bit answer would cost at least
+  \(5-v+u>4\) faults. Read \(z\) at \(5-2v\) agreeing two-bit
+  sources, enough to exceed the two remaining budgets combined.
+- Otherwise \(z\) is fixed: reversing it costs \(4-u+v>4\).
+  Each possible two-bit answer must occur at least \(u+1\) times.
+  Opposite products now differ in one bit. For two such answers
+  with counts \(a,b\), ask for that bit from \(a+b-1-2u\) sources
+  agreeing on \(z\). Use the largest requirement per bit. Each fits
+  among the \(4-u\) agreeing sources. For \(u\ge1\) at most two
+  answers survive, costing at most two receipts. For \(u=0\), if
+  both bits need orders the two maximizing edges of the square
+  share a corner. With counts \(c,a,b\) at the common corner and
+  its neighbors, the total is \(2c+a+b-2\le6\) since \(c\le3\).
+  `00,00,00,10,01` with unanimous \(z\) needs all six.
 
-- If \(v<p+u\), any other \(xy\) costs at least \(t+p-v+u>t\)
-  faults. Buy \(\max(0,t+p-2v)\) further \(z\) at sources agreeing
-  on \(xy\): the two \(z\) alternatives together blame the entire
-  \(z\) bank and twice the \(v\) dissenters. Clean replies require
-  all \(t+p\).
-- Otherwise reversing \(z\) costs \(t+1-p-u+v>t\). A viable \(xy\)
-  must occur at least \(p+u\) times. Opposite products now differ on
-  one axis. For an edge of the two-bit square with viable endpoint
-  counts \(a,b\), the remaining budgets are \(a-p-u,b-p-u\).
-  Buy the differing sign at \(a+b+1-2(p+u)\) sources agreeing on
-  \(z\), taking the maximum per axis. Each fits: at most
-  \(t+1-p-2u\) are needed. If both axes need orders the maximizing
-  edges meet at a corner of count \(c\le t-p-2u\), since both
-  neighbors survive. Summing counts on the two edges counts that
-  corner twice, so the total is at most
-  \(t+p+c+2-4(p+u)\le 2t-4p+2-6u\).
+**Why no opening gets 19.** Let \(n\) be the initial number bought
+on a coordinate. All-zero replies force every coordinate with
+\(n\le4\) to reach nine in the second order: compare zero with the
+single flip. Thus either all three counts are at least five or
+the counts must be \(5,5,k\) with \(k\le4\).
 
-Thus the split's exact bill is
-\(\max(4t+1+2p,5t+3-3p)\). When the second term strictly dominates,
-\(t\ge3p\), and counts \(t-p,p,p,0\) at a corner, its two neighbors
-and its opposite with unanimous \(z\) require both full edge orders.
-A smaller \(xy\) bank of at most \(t\) already loses on clean replies;
-buying \(xy\) everywhere still needs every \(z\) on that path.
+- If all are at least five and some count exceeds five, take the
+  smallest count \(n\) (at most six within budget). Return four
+  zeros and \(n-4\) ones there, zeros elsewhere. Both values fit,
+  requiring another \(9-n\) distinct sources. The other two counts
+  already total at least eleven.
+- For \(5,5,k\), \(k\le3\), return a single one on \(x\). Against
+  zero, flipping \(x\) needs four more \(x\) receipts; flipping
+  \(z\) needs at least \(7-k\) more \(z\) receipts. For \(k=4\)
+  with any overlap, place the one on the five-source coordinate
+  at a source also selling \(z\). Each comparison then needs four.
+- For \(k=4\) without overlap, the two five-source banks coincide.
+  For \(5,5,5\), some two banks share at least two sources (there
+  are at least six repeat uses among fifteen purchases). Return one
+  on each of those coordinates at **different** shared sources,
+  zero elsewhere. Zero blames two sources; either single flip blames
+  four. Each axis needs three more receipts, breaking the budget.
 
-**Why prepay one sign?** At \(t=5p\) the last order must fall from
-\(6p+2\) to \(6p\), not merely save one. Only two-axis orders with
-unanimous \(z\) can exceed \(6p\). Include the prepaid source in the
-planned \(x\) order whenever it agrees on \(z\), never buying the
-stamp twice. This suffices one below the peak. At the peak equality
-forces the corner counts just given. Both neighbors have spent all
-their faults and predict different \(x\) at the prepaid source.
-Discard the contradicted neighbor and its entire edge order. The
-other needs at most \(3p+1\). On a split \(z\) reply the prepaid
-source may already be blamed: do not count a minority voter as fresh.
-
-**Why no other opening wins.** Sort the three initial bank sizes
-as \(t+a\ge t+b\ge t+c\), allowing negative excesses. Against
-all-zero truth, return zeros except for the stated flips. Every
-single-sign rival requires its own axis order by the
-[two-budget test](#which-first-wave-spends-the-fault-budget-best).
-If \(b\le0\), clean replies force at least two banks to reach
-\(2t+1\) and the third at least \(t+1\), costing at least \(5t+3\).
-Otherwise put \(s=a+b\ge2\). We show the worst bill is at least
-\[
-\max\big(4t+1+s,\;5t+3-s-\lfloor s/2\rfloor\big).
-\]
-
-The first term follows by forcing the smallest bank to reach
-\(2t+1\). If not already full, flip \(\max(c,0)\) of its replies:
-both values fit and together blame precisely that bank. When
-\(s>t\) the first term dominates. For \(s\le t\) consider two cases.
-
-1. If \(c\le-b\), flip \(b\) replies on the middle bank. Zero
-   blames \(b\) sources, the middle rival \(t\), the smallest
-   rival at most \(t+c+b\). The two demands add at least
-   \(t+1-b\) and \(t+1-c-2b\) to the opening, giving
-   \(5t+2+a-2b\) or more, enough since \(a\ge b\ge1\).
-2. Otherwise \(c\ge1-b\). If every pair of banks covers every
-   source, each source sold at least two signs, so
-   \(s+\lfloor s/2\rfloor\ge s+c\ge t+2\) and the first term
-   suffices. Else take a pair missing a source, with excesses
-   \(i\ge j\). They share at least \(i+j\ge1\) sources. Flip
-   \(i\) on the first, \(\max(j,0)\) on the second, using distinct
-   sources and putting **at least** \(i+j\) flips in the overlap.
-   For positive \(j\) put all there; otherwise at most \(-j\)
-   first-bank flips lie outside the second. Each single rival
-   therefore blames at most \(t\), zero at most \(s\). Each axis
-   needs at least \(t+1-s\) more receipts. This gives
-   \(5t+2+c-s\ge5t+3-s-\lfloor s/2\rfloor\).
-
-For \(t=5k+r\), \(0\le r<5\), take \(s=2k+1\) for \(r=0\)
-and \(s=2k+2\) otherwise. Substitution gives the displayed optimum:
-decreasing \(s\) by one puts the second term at least that high,
-increasing it by one does the same for the first. For \(r=0\) both
-neighbors cost one more. Since even \(s=2p\) gives exactly the
-symmetric bill, only this residue needs the prepaid order.
-
-The [opening referee](../../../examples/atlas/report_bank/phase_three_tests.rs)
-checks the corruptions through six faults up to source permutation.
-At four it also minimizes over actual unused masks on each axis and
-checks every block reply. Four `000` and three `111` leave one fault
-between two opposite worlds: buying two bits at the eighth source
-cannot replace separating them across the eighth and ninth. A late
-frame can resolve the product through drain but miss actuation.
-The [block replay](../../../examples/atlas/report_bank/phase_block_tests.rs)
-enumerates vote counts through eleven faults, distinguishing the
-prepaid source, checks the resulting masks against opposite-product
-pairs, and enumerates literal fixed faults on the five-fault boundary:
+The [replay](../../../examples/atlas/report_bank/phase_three_tests.rs)
+checks these replies on every opening up to source permutation.
+Even minimizing over actual unused masks separately per axis costs
+too much, before imposing any three-bit demands. For a three-bit
+difference, count the **union** of separating sources: four `000`
+and three `111` replies leave room for one more bad source between
+the two worlds. Buying two bits from the eighth source still leaves
+a collision; splitting them across the eighth and ninth resolves it.
+The literal referee fixes bad sources and enumerates replies. A
+delayed decisive frame can settle the product through drain but not
+in time to issue. Run both the staggered control and three-sign case:
 `cargo test --locked --offline --features experimental --example atlas phase_purchase`.
 
 ##### Can three orders match the sequential receipt bill?
 
-**At four faults, three orders are necessary and sufficient to spend at most
+**Yes: three orders are necessary and sufficient to spend at most
 19 receipts.** Start by asking five suppliers for \(xy\), without
 ordering any \(z\). Let \(a\) be the largest \(xy\) multiplicity.
 If \(a=5\), \(xy\) is known: order nine \(z\) receipts and stop.
@@ -977,75 +924,6 @@ every eligible clean mask at one slot. It also shows why access to
 a private reply is not innocuous: an off flag for `zA` alone can
 reveal a privately held `xA` on the agreement route.
 Run `cargo test --locked --offline --features experimental --example atlas phase_purchase_public`.
-
-#### When does a carried sign buy a fifth public receipt?
-
-**Three slots suffice, and two do not, when a public certificate
-links the old \(x\) to the current epoch.** Require four publications
-on agreement and five on a split, with at least two possible current
-openings after every public prefix. Both other signs can change
-independently; the eight orders and four-slot delivery lag do not
-change. Expose `xA`, `xB`, and `xC` if bought. Expose both \(y,z\)
-from A if `xA` disagrees with the certified \(x\) (including a
-non-sign), and from B otherwise. The first relevant flag is for
-`yA`, issued at three. With three slots of deferral it binds at six,
-after `xA` arrives at five.
-
-On a split, the selected source must be faulty. On agreement,
-B need not be faulty, but the observer can posit that it is:
-`xA,xB` still agree and B can reproduce either released payload.
-In both cases flipping \(y,z\) together preserves the product,
-orders, and every public flag and payload. Conversely once \(x\)
-is known, two openings with the same product must differ in both
-\(y,z\). On a split the culprit is forced by the three \(x\) replies
-if exposed, or by either of the two early \(x\) replies and the
-known \(x\). Five publications must include an early \(x\) reply:
-without any early \(x\) reply at least four \(y,z\) receipts would
-need to come from the alternative world's single faulty source.
-Thus five requires all three \(x\) replies and just the culprit's
-two other replies. Opposite culprits and the same certified \(x\)
-require opposite `yA` flags, but with two slots that flag binds
-before either \(x\) delivery. The four-on-every-route rule above
-still works as a rival; it does not buy the fifth.
-
-**A public fault identity can bind flags at issue**, if it still
-identifies the only source allowed to misreport in the new epoch.
-Publish the same \(x\) replies plus \(y,z\) from that source, even
-on agreement (the agreement route buys both for C as well).
-Flipping \(y,z\) preserves the whole transcript with this fixed
-identity. Merely carrying a past diagnosis is insufficient:
-if the fault moves from A to B and B flips `xB`, releasing A's
-\(y,z\) and all three \(x\) replies identifies the opening.
-
-**Without either guarantee, even four slots cannot buy the fifth
-on every split.** Compare two runs with `xA=1,xB=0`, identical
-\(y,z\), and opposite true \(x\): A is faulty when \(x=0\), B
-when \(x=1\). All flags bind before `xC` arrives at twelve, so the
-runs share a mask even if private deliveries inform flags and
-flags may bind earlier. If the shared mask publishes `xC`, then
-\(x\) is known. Five requires all \(x\) replies plus the culprit's
-\(y,z\), which cannot be the same choice on both runs. If `xC`
-is withheld, at least one early \(x\) reply must be public (all
-five \(y,z\) replies would identify both signs). With three or
-more \(y,z\) payloads, an alternative must change \(x\), thereby
-swapping the culprit and flipping exactly one of \(y,z\).
-At least one of the two axes has multiple exposed replies, so
-both alternatives must flip the other axis. A reply on that axis
-would have to come from opposite culprits on the two runs. Thus
-the only shared mask has `xA,xB` and the whole \(y\) triple,
-with \(z\) entirely private.
-
-On the B-fault run replace `yB` with a non-sign. Its flag binds
-at eight before that delivery can be used, and the earlier `yA`
-and \(x\) flags are also unchanged. The observer now identifies
-B and obtains true \(x,y\) from A; the product gives \(z\). This
-rules out the last shared mask even ignoring other flag evidence.
-A retired certificate whose old value happens to match the new \(x\)
-in one run gives no right to exclude the other. The
-[replay](../../../examples/atlas/report_bank/phase_carry_tests.rs)
-checks every small source tape, including the reset and the non-sign,
-with actual issue times, flag deadlines and the drain:
-`cargo test --locked --offline --features experimental --example atlas phase_purchase_publication`.
 
 #### When does adaptive reading lower the worst fee?
 

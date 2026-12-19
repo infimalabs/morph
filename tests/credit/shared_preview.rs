@@ -1,7 +1,10 @@
 //! A private shared schedule changes which owner can be omitted.
-use super::super::{literal, mask};
+use super::super::literal;
 use super::{Owners, install, notices, order, peak};
 use std::collections::BTreeMap;
+
+#[path = "shared_preview_bits.rs"]
+mod bits;
 
 #[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
 struct Trace<const D: usize> {
@@ -220,115 +223,4 @@ fn shared_preview_bias_changes_which_owners_must_split_a_ticket() {
     let six = state_capacity::<6>(4);
     assert!(fits(six, 4, 1, 2));
     assert!(!fits(six, 4, 3, 5));
-}
-
-#[test]
-fn shared_preview_short_block_uses_bias_but_full_blocks_use_equal_mass() {
-    fn check<const D: usize>(m: usize, blocks: &[&[usize]], posterior_denominator: usize) {
-        let (rows, paths) = shared::<D>(m, blocks);
-        audit(m, &rows, &paths, None);
-        let mut seed_mass = vec![0; blocks.len()];
-        let mut trace_mass = BTreeMap::<_, Vec<usize>>::new();
-        for (&(seed, trace), weights) in &paths {
-            seed_mass[seed] += weights[0];
-            let combined = trace_mass
-                .entry(trace)
-                .or_insert_with(|| vec![0; rows.len()]);
-            for (out, w) in combined.iter_mut().zip(weights) {
-                *out += w;
-            }
-        }
-        let total: usize = seed_mass.iter().sum();
-        for (mass, block) in seed_mass.into_iter().zip(blocks) {
-            assert_eq!(mass * m, total * block.len());
-        }
-        for weights in trace_mass.into_values() {
-            assert_eq!(
-                weights.iter().sum::<usize>(),
-                posterior_denominator * weights.iter().max().unwrap()
-            );
-        }
-    }
-
-    check::<7>(5, &[&[2, 3], &[4, 5], &[6]], 15);
-    check::<8>(6, &[&[2, 3], &[4, 5], &[6, 7]], 21);
-}
-
-#[test]
-fn shared_preview_equal_three_states_cannot_place_the_missing_ticket() {
-    const DIRECTIONS: usize = 4;
-    const ALL: usize = (1 << DIRECTIONS) - 1;
-    const TICKET: usize = 12;
-    const STATE_MASS: usize = 5 * TICKET / 3;
-
-    let notices = notices::<7>(5);
-    for (supports, split) in [
-        ([3, 12, 48, 64], None),
-        ([3, 6, 24, 96], Some(2)),
-        ([3, 6, 24, 96], Some(4)),
-        ([3, 6, 24, 96], Some(5)),
-        ([3, 6, 24, 96], Some(6)),
-    ] {
-        // Relabel the sole overlap onto owner 1. By symmetry its split
-        // weight lies in (0, 1/2]. The arm filters and capacity comparisons
-        // below change only at 1/3 (or at its reflected 2/3).
-        let supply = |notice: Owners, direction: usize| {
-            let members = notice & supports[direction];
-            let mut mass = members.count_ones() as usize * TICKET;
-            if let Some(left) = split
-                && direction < 2
-                && members & (1 << 1) != 0
-            {
-                mass -= if direction == 0 { TICKET - left } else { left };
-            }
-            mass
-        };
-        let saturates = |arm: usize| {
-            let whole = if split.is_some() { 0b1100 } else { 0b0111 };
-            arm & whole != 0 || (split.is_some() && arm & 3 == 3)
-        };
-        let fits = |arm: usize| {
-            arm.count_ones() > 1 || supply(mask::<7>(), arm.trailing_zeros() as usize) >= STATE_MASS
-        };
-        let mut arms = Vec::new();
-        for a in 1..=ALL {
-            for b in a + 1..=ALL {
-                // A state saturated on both sides would weigh two full
-                // tickets, not 5/3. A forced singleton must have room.
-                if a & b == 0 && !(saturates(a) && saturates(b)) && fits(a) && fits(b) {
-                    arms.push([a, b]);
-                }
-            }
-        }
-        if split == Some(2) || split == Some(4) {
-            assert!(!arms.is_empty()); // Each state can pass the local filters.
-        }
-        for (i, a) in arms.iter().enumerate() {
-            for (j, b) in arms[i..].iter().enumerate() {
-                for c in &arms[i + j..] {
-                    let feasible = notices.iter().copied().all(|s| {
-                        let active = supports
-                            .iter()
-                            .enumerate()
-                            .fold(0, |bits, (i, t)| bits | (usize::from(s & t != 0) << i));
-                        let legal = [a, b, c].map(|&[left, right]| {
-                            [left, right].map(|arm| if arm & !active == 0 { arm } else { 0 })
-                        });
-                        if legal.contains(&[0, 0]) {
-                            return false;
-                        }
-                        (0..DIRECTIONS).all(|i| {
-                            let single = 1 << i;
-                            let providers =
-                                legal.iter().filter(|[l, r]| (l | r) & single != 0).count();
-                            let forced = legal.iter().filter(|[l, r]| l | r == single).count();
-                            let mass = supply(s, i);
-                            forced * STATE_MASS <= mass && mass <= providers * STATE_MASS
-                        })
-                    });
-                    assert!(!feasible, "{split:?}: {a:?} {b:?} {c:?}");
-                }
-            }
-        }
-    }
 }
