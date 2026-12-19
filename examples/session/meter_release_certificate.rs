@@ -1,5 +1,8 @@
 //! A fixed two-cut tape. Private service messages are charged but only their metadata is public.
 
+#[path = "meter_release_bridge_tests.rs"]
+mod bridge_tests;
+
 const Z: u8 = 2;
 const QUERY: u8 = 7;
 const LAST: u8 = 5;
@@ -14,7 +17,64 @@ type Tick = u8;
 struct Stamp {
     cut: u8,
     query: u8,
+    epoch: u8,
     revision: u8,
+}
+
+const OPENING: Stamp = Stamp {
+    cut: Z,
+    query: QUERY,
+    revision: 0,
+    epoch: 0,
+};
+
+#[derive(Clone, Copy)]
+enum Publication {
+    Guarded,
+    Unchecked,
+}
+
+#[derive(Clone, Copy)]
+struct Edit {
+    at: Tick,
+    member: u8,
+    publication: Publication,
+}
+
+#[derive(Clone, Copy)]
+struct Link {
+    from: Stamp,
+    to: Stamp,
+    removed: u8,
+}
+
+fn carries_absence(
+    mut at: Stamp,
+    booked: Option<&Receipt>,
+    links: &[(Tick, Link)],
+    deadline: Tick,
+) -> bool {
+    loop {
+        if booked.is_some_and(|r| r.stamp == at && !r.value) {
+            return true;
+        }
+        let Some(link) = links.iter().find_map(|(arrival, link)| {
+            (*arrival <= deadline
+                && link.to == at
+                && link.from.revision.checked_add(1) == Some(at.revision)
+                && Stamp {
+                    revision: at.revision,
+                    ..link.from
+                } == at)
+                .then_some(link)
+        }) else {
+            return false;
+        };
+        if link.removed == Z {
+            return true;
+        }
+        at = link.from;
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,7 +87,18 @@ enum Service {
 enum Arm {
     Retain,
     Read(Service),
+    Bridge,
     Hold,
+}
+
+impl Arm {
+    fn service(self) -> Option<Service> {
+        match self {
+            Self::Read(service) => Some(service),
+            Self::Bridge => Some(Service::Membership),
+            Self::Retain | Self::Hold => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -37,23 +108,28 @@ enum Flight {
     Absent,
     OtherCut,
     OtherQuery,
+    OtherEpoch,
 }
 
 #[derive(Clone, Copy)]
-struct Tape {
+struct Tape<'a> {
     ack: Option<Tick>,
     request: Tick,
     arrival: Tick,
     flight: Flight,
-    remove: Option<(Tick, u8)>,
+    last: Tick,
+    edits: &'a [Edit],
+    links: &'a [(Tick, Link)],
 }
 
-const BASE: Tape = Tape {
+const BASE: Tape<'static> = Tape {
     ack: Some(4),
     request: 1,
     arrival: LAST,
     flight: Flight::Complete,
-    remove: None,
+    last: LAST,
+    edits: &[],
+    links: &[],
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,6 +137,7 @@ enum Visible {
     First,
     ServiceRequest(Service),
     ServiceTraffic,
+    BridgeTraffic,
     CertifiedRemoval(u8),
     Acknowledged(bool),
     Second,
@@ -92,93 +169,161 @@ fn present(support: u8, sum: u8) -> bool {
     support & (1 << sum) != 0
 }
 
-fn run(initial: u8, actual: u8, arm: Arm, tape: Tape) -> Run {
+fn publishable(remaining: u8, announced: Option<bool>) -> bool {
+    super::splits(remaining, Z)
+        .into_iter()
+        .enumerate()
+        .filter(|&(i, _)| announced.is_none_or(|high| i == usize::from(high)))
+        .all(|(_, side)| side.count_ones() != 1)
+}
+
+#[derive(Default)]
+struct ServiceFlight {
+    sealed: Option<Receipt>,
+    received: Option<Receipt>,
+}
+
+impl ServiceFlight {
+    fn advance(
+        &mut self,
+        tick: Tick,
+        service: Service,
+        tape: Tape<'_>,
+        support: u8,
+        stamp: Stamp,
+    ) -> Option<Visible> {
+        if tick == tape.request {
+            return Some(Visible::ServiceRequest(service));
+        }
+        if tick == tape.request + 1 {
+            let stamp = match tape.flight {
+                Flight::OtherCut => Stamp {
+                    cut: Z + 1,
+                    ..stamp
+                },
+                Flight::OtherQuery => Stamp {
+                    query: QUERY + 1,
+                    ..stamp
+                },
+                Flight::OtherEpoch => Stamp {
+                    epoch: stamp.epoch + 1,
+                    ..stamp
+                },
+                _ => stamp,
+            };
+            let value = match service {
+                Service::Membership => present(support, Z),
+                Service::HighAdmission => super::safe(super::splits(support, Z)[1], [], Z + 1),
+            };
+            self.sealed = Some(Receipt { stamp, value });
+        }
+        if tick == tape.arrival && !matches!(tape.flight, Flight::Absent) {
+            if !matches!(tape.flight, Flight::Partial) {
+                self.received = self.sealed.take();
+            }
+            return Some(Visible::ServiceTraffic);
+        }
+        None
+    }
+}
+
+fn issue(
+    announced: Option<bool>,
+    support: u8,
+    stamp: Stamp,
+    arm: Arm,
+    retained: Option<bool>,
+    received: Option<&Receipt>,
+    tape: Tape<'_>,
+) -> Decision {
+    match announced {
+        Some(false) => return Decision::PublicNo,
+        None => return Decision::Hold,
+        Some(true) => {}
+    }
+    // Absence is the admission criterion only while the upper flank
+    // can still support two distinct totals.
+    let upper = super::splits(support, Z + 1)[1];
+    if upper.count_ones() < 2 {
+        return Decision::Hold;
+    }
+    let allowed = match arm {
+        Arm::Retain => retained == Some(false),
+        Arm::Read(service) => received
+            .is_some_and(|r| r.stamp == stamp && r.value == (service == Service::HighAdmission)),
+        Arm::Bridge => carries_absence(stamp, received, tape.links, tape.last),
+        Arm::Hold => false,
+    };
+    if allowed {
+        Decision::Issue
+    } else {
+        Decision::Hold
+    }
+}
+
+fn run(initial: u8, actual: u8, arm: Arm, tape: Tape<'_>) -> Run {
     let mut trace = vec![(0, Visible::First)];
     let mut support = initial;
-    let mut stamp = Stamp {
-        cut: Z,
-        query: QUERY,
-        revision: 0,
-    };
+    let mut observable = initial;
+    let mut stamp = OPENING;
     let mut member = matches!(arm, Arm::Retain).then(|| present(initial, Z));
-    let mut frozen = None;
-    let mut received = None;
+    let mut service = ServiceFlight::default();
     let mut public = None;
-    let private_high = actual >= Z;
     let mut decision = Decision::Hold;
     let mut private_messages = 0;
-    let mut answer = None;
-    let drain = (LAST + 1).max(tape.ack.unwrap_or(0)).max(tape.arrival);
+    let drain = [tape.last + 1, tape.ack.unwrap_or(0), tape.arrival]
+        .into_iter()
+        .chain(tape.edits.iter().map(|e| e.at))
+        .chain(tape.links.iter().map(|&(at, _)| at))
+        .max()
+        .unwrap();
     for tick in 1..=drain {
-        if let Some((at, removed)) = tape.remove.filter(|&(at, _)| at == tick) {
-            support &= !(1 << removed);
+        for edit in tape.edits.iter().filter(|e| e.at == tick) {
+            support &= !(1 << edit.member);
             stamp.revision += 1;
-            if removed == Z {
+            if edit.member == Z {
                 member = member.map(|_| false);
             }
-            trace.push((at, Visible::CertifiedRemoval(removed)));
-        }
-        if let Arm::Read(service) = arm {
-            if tick == tape.request {
-                // Prebook regardless of the unreleased first result.
-                trace.push((tick, Visible::ServiceRequest(service)));
-                private_messages += 1;
-            }
-            if tick == tape.request + 1 {
-                let expected = match tape.flight {
-                    Flight::OtherCut => Stamp {
-                        cut: Z + 1,
-                        ..stamp
-                    },
-                    Flight::OtherQuery => Stamp {
-                        query: QUERY + 1,
-                        ..stamp
-                    },
-                    _ => stamp,
-                };
-                let value = match service {
-                    Service::Membership => present(support, Z),
-                    Service::HighAdmission => super::safe(super::splits(support, Z)[1], [], Z + 1),
-                };
-                frozen = Some(Receipt {
-                    stamp: expected,
-                    value,
-                });
-            }
-            if tick == tape.arrival && !matches!(tape.flight, Flight::Absent) {
-                trace.push((tick, Visible::ServiceTraffic));
-                private_messages += 1;
-                if !matches!(tape.flight, Flight::Partial) {
-                    received = frozen.take();
-                }
+            let next = observable & !(1 << edit.member);
+            if matches!(edit.publication, Publication::Unchecked) || publishable(next, public) {
+                observable = next;
+                trace.push((tick, Visible::CertifiedRemoval(edit.member)));
             }
         }
         if tape.ack == Some(tick) {
-            public = Some(private_high);
-            trace.push((tick, Visible::Acknowledged(private_high)));
+            let high = actual >= Z;
+            public = Some(high);
+            trace.push((tick, Visible::Acknowledged(high)));
         }
-        if tick == LAST {
-            let allowed = match arm {
-                Arm::Retain => member == Some(false),
-                Arm::Read(service) => received.as_ref().is_some_and(|r| {
-                    r.stamp == stamp && r.value == (service == Service::HighAdmission)
-                }),
-                Arm::Hold => false,
-            };
-            decision = match public {
-                Some(false) => Decision::PublicNo,
-                Some(true) if allowed => Decision::Issue,
-                _ => Decision::Hold,
-            };
-            if decision == Decision::Issue {
-                trace.push((tick, Visible::Second));
-                answer = Some(actual > Z);
+        if arm == Arm::Bridge {
+            for _ in tape.links.iter().filter(|&&(at, _)| at == tick) {
+                trace.push((tick, Visible::BridgeTraffic));
+                private_messages += 1;
             }
         }
-        if tick == LAST + 1
-            && let Some(value) = answer
+        if let Some(event) = arm
+            .service()
+            .and_then(|kind| service.advance(tick, kind, tape, support, stamp))
         {
-            trace.push((tick, Visible::Answer(value)));
+            trace.push((tick, event));
+            private_messages += 1;
+        }
+        if tick == tape.last {
+            decision = issue(
+                public,
+                support,
+                stamp,
+                arm,
+                member,
+                service.received.as_ref(),
+                tape,
+            );
+            if decision == Decision::Issue {
+                trace.push((tick, Visible::Second));
+            }
+        }
+        if tick == tape.last + 1 && decision == Decision::Issue {
+            trace.push((tick, Visible::Answer(actual > Z)));
         }
     }
     Run {
@@ -201,10 +346,14 @@ fn literal_allows(set: u8, first: bool) -> bool {
         && branch().all(|s| branch().any(|other| s != other && (s > Z) == (other > Z)))
 }
 
-fn privacy(initial: u8, arm: Arm, tape: Tape) {
-    let survivors = tape
-        .remove
-        .map_or(initial, |(_, removed)| initial & !(1 << removed));
+fn survivors(initial: u8, tape: Tape<'_>) -> u8 {
+    tape.edits
+        .iter()
+        .fold(initial, |set, edit| set & !(1 << edit.member))
+}
+
+fn privacy(initial: u8, arm: Arm, tape: Tape<'_>) {
+    let survivors = survivors(initial, tape);
     let logs: Vec<_> = sums(survivors)
         .map(|actual| run(initial, actual, arm, tape))
         .collect();
@@ -319,8 +468,13 @@ fn meter_release_certificate_cannot_read_a_pending_branch_or_stale_revision() {
     // Removing an exterior sentinel keeps two on each side, and does not
     // change the value of the bit. It does change the authenticated support.
     let with_extra = SPARSE | 1 << 5;
+    let edits = [Edit {
+        at: 3,
+        member: 5,
+        publication: Publication::Guarded,
+    }];
     let revised = Tape {
-        remove: Some((3, 5)),
+        edits: &edits,
         ..BASE
     };
     for arm in [STAGED, DIRECT] {
