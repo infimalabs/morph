@@ -44,6 +44,7 @@ Replay the promise decision with `cargo run --locked --offline --no-default-feat
 ### Choose what to observe
 
 - **Time series:** the [five-sample Rust demixer](proofs/frame/histories.md#can-five-samples-separate-two-added-histories) separates two *assumed* laws; the sixth observation can contradict them.
+- **Trajectories:** [keep a near-still bit on the same track](research/response.md#can-two-pictures-distinguish-a-pause-from-a-slow-clock) when every single-picture distribution and covariance tie. Re-pairing the pictures loses the test.
 - **Space:** [equal skin and bulk shares can hide a different cut](research/recursive/conditioning.md#would-another-physical-interface-be-visible), and [the same camera histogram can hide depth](research/handbook/cameras.md#an-interior-law-can-change-everything-the-picture-remembers). A [second equator](research/recursive/view-heartbeat.md) can recover a sign the first misses.
 - **Queues:** [the same two-minute job total can require a different reserve](research/recursive/replay.md#what-does-a-two-minute-total-forget). Ordered minute totals recover peak and timing, not which class led.
 - **Recovery:** [test whether equal readings force equal answers](research/recursive/ring/transfer.md#a-sharp-limit-for-preserving-both-marginals). In an ordered stream, [branch counts can lose the route](research/recursive/fork-views.md#what-counts-forget).
