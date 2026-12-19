@@ -69,6 +69,7 @@ fn save(possible: u8, menu: u8, floor: u32, left: usize) -> Admission {
 
 #[derive(Clone, Copy)]
 enum Memory {
+    LowMenu,
     Retained,
     Replay,
     Lookup,
@@ -177,18 +178,19 @@ impl Gate {
             }
             return;
         }
-        let allowed_target = match restart.memory {
-            Lookup => i == 0,
-            Preannounced(target) => i == 0 && target == value,
-            _ => true,
-        };
-        if self.ready
-            && allowed_target
-            && self
+        if !self.ready {
+            return;
+        }
+        let publish = match restart.memory {
+            LowMenu => restart.menu & !BELOW == 0, // Public high excludes every target.
+            Lookup if i != 0 => false,
+            Preannounced(target) if i != 0 || target != value => false,
+            _ => self
                 .proof
                 .as_mut()
-                .is_some_and(|p| p.admit(value, offers.len() - i - 1))
-        {
+                .is_some_and(|p| p.admit(value, offers.len() - i - 1)),
+        };
+        if publish {
             trace.push((tick, Visible::CertifiedRemoval(1 << value)));
         }
     }
@@ -432,21 +434,26 @@ fn meter_release_certificate_restart_offer_rights_can_replace_history() {
     const A: u8 = (1 << 3) | (1 << 4);
     const B: u8 = A | (1 << 5);
     for (removed, possible) in [(5, A), (0, B)] {
-        let play = |menu, memory, offers: &[u8]| {
+        let replay = |menu, memory, offers: &[u8], delivery| {
             let restart = Restart {
                 menu,
                 pending_at: Some(DEADLINE),
                 ..Restart::idle(OPEN, offers, memory)
             };
-            run_tape(1 << removed, restart, TIMELY).trace
+            run_tape(1 << removed, restart, delivery).trace
         };
+        let play = |menu, memory, offers: &[u8]| replay(menu, memory, offers, TIMELY);
+        let stale = (DEADLINE, Flight::Stale);
         for target in sums(BELOW) {
             let offers = [target];
-            let direct = play(BELOW, Retained, &offers);
+            let direct = play(BELOW, LowMenu, &offers);
             assert!(publishes(&direct, DEADLINE));
-            assert_eq!(direct, play(OPEN, Retained, &offers));
+            assert_eq!(direct, play(BELOW, Retained, &offers));
+            let denied = replay(BELOW, LowMenu, &offers, stale);
+            assert!(!publishes(&denied, DEADLINE));
+            assert!(denied.contains(&(DEADLINE, Visible::ServiceTraffic)));
             for cold in [Replay, Lookup] {
-                let log = play(OPEN, cold, &offers);
+                let log = play(BELOW, cold, &offers);
                 assert!(!publishes(&log, DEADLINE));
                 assert_eq!(log.last(), Some(&(DEADLINE + 1, Visible::ArchiveDelivery)));
                 assert!(bill(&direct, 0) < bill(&log, 0));
@@ -459,10 +466,9 @@ fn meter_release_certificate_restart_offer_rights_can_replace_history() {
             (BELOW | (1 << 4), 4, without_target),
             (1 << 4, 4, without_target),
         ] {
-            let worlds = histories(OPEN, removed, menu, 1, |offers| {
-                play(menu, Retained, offers)
-            });
-            let log = play(menu, Retained, &[target]);
+            let memory = if menu == BELOW { LowMenu } else { Retained };
+            let worlds = histories(OPEN, removed, menu, 1, |offers| play(menu, memory, offers));
+            let log = play(menu, memory, &[target]);
             assert!(log.contains(&(DEADLINE, Visible::PendingDelivery)));
             assert_eq!(publishes(&log, DEADLINE), target == 0 || removed == 0);
             assert_eq!(literal_totals(&worlds, &log, DEADLINE - 2), possible);
@@ -473,6 +479,17 @@ fn meter_release_certificate_restart_offer_rights_can_replace_history() {
             };
             assert_eq!(literal_totals(&worlds, &log, DEADLINE - 1), on_offer);
             assert_eq!(literal_totals(&worlds, &log, DEADLINE + 1), after);
+            if menu == BELOW | (1 << 4) {
+                let denied = replay(menu, Retained, &[target], stale);
+                let stale_worlds = histories(OPEN, removed, menu, 1, |offers| {
+                    replay(menu, Retained, offers, stale)
+                });
+                assert!(!publishes(&denied, DEADLINE));
+                assert_eq!(literal_totals(&stale_worlds, &denied, DEADLINE), possible);
+                if removed == 5 {
+                    assert_eq!(denied, log); // The observer cannot see the stale stamp.
+                }
+            }
             if menu == BELOW | A && removed == 5 {
                 let other = play(menu, Retained, &[3]);
                 assert_eq!(other, log);
