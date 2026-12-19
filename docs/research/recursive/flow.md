@@ -77,24 +77,21 @@ floor quantization. `STATUS` (`ready`, `late`, `clip`) controls the last
 lit probe, and `RIGHT` (`dark` or `lit`) permits or forbids the independent
 all-off observation. Up to 24 stationary scenes; no device qualification.
 
-Measure a 16-tick pulse window by integrating the received one-hot masks.
-The controller gets achieved counts, a quantized count interval, sample
-and arrival ticks, not the plant parameters. With one lit channel every
-tick, replacing ambient with ambient minus one and every gain with gain
-plus one changes neither the waveform counts nor any window integral.
-The fixtures include a channel with zero gain in one world and nonzero
-gain in the other. An authorized all-off window separates them. Predicting
-the lit sum does not diagnose that channel.
+Each received 16-tick window gives achieved pulse counts $n$, an ADC
+interval $[L,U]$ and timing, not plant parameters. For candidate gains
+$g$, intersect $[L-n\cdot g,U-n\cdot g]$ over admitted readings with
+$[0,48]$. Every multiple of 16 left gives one possible ambient rate
+and one plant. Rank duties once per surviving triple: equal service
+durations add the same ambient count to every exact score. Unequal
+durations can reverse the winner. A duty must maximize service in every
+plant; keep the current duty on ties or without a common winner.
 
-Three independent achieved rows can identify the effective lit rates in
-the exact model. At finite precision the replay instead keeps all feasible
-integer gains and ambient values. It issues a new duty only when one
-allowed setting maximizes next-window counts in **every** feasible world.
-On a tie keep the current duty if eligible. Repeating a row supplies no
-new direction. Alternating the child command only when the pair misses
-produces `[0,4,4]`, not the commanded product's `[2,2,4]`. Adding pure B
-and pure C windows still leaves A unobserved, even though the nominal
-three-row determinant is nonzero.
+Three independent rows identify the effective lit rates with exact
+readings. Lowering ambient by one and raising each gain by one still
+preserves every lit tick, even hiding a zero gain. An authorized dark
+window separates those plants. Repeated rows add no direction: switching
+the child only on pair misses gives `[0,4,4]`, not `[2,2,4]`. Even with
+pure B and C windows, A remains unobserved despite nominal full rank.
 
 Every policy has the same decision tick and acquisition rights.
 The first scene trains the fixed duty; the causal rule measures again and
