@@ -235,3 +235,151 @@ fn every_local_basis_label_keeps_its_residue_not_its_digit() {
         }
     }
 }
+
+// At four the source, tag Hadamards and quarter turns need only Gaussian
+// integers. The squared scale is 4³ input words times 2⁴ from the Hadamards.
+const SCALE: i32 = 4_i32.pow(SITES as u32 - 1) * WORDS as i32;
+const QUARTERS: [[i32; 2]; 4] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+type Amplitudes = [[[i32; 2]; WORDS]; WORDS];
+
+// Site a is the low bit. Apply the source sign and chosen phase on r_a y_a,
+// then expand the actual four local gates, without grouping words by carry.
+fn calibrated_tags(
+    words: impl Iterator<Item = [usize; SITES]>,
+    marked: bool,
+    pre_turns: u32,
+    residue_turns: u32,
+) -> Amplitudes {
+    let mut tags = [[[0; 2]; WORDS]; WORDS];
+    for word in words {
+        let (r, y) = split(word, 2, [IDENTITY; SITES]);
+        let mut phase = residue_turns * (r & 1) as u32;
+        if r & y & 1 != 0 {
+            phase += 2 * u32::from(marked) + pre_turns;
+        }
+        for (t, [re, im]) in tags[r].iter_mut().enumerate() {
+            let turns = phase + 2 * (y & t).count_ones() + (r & t).count_ones();
+            let [a, b] = QUARTERS[turns as usize % QUARTERS.len()];
+            *re += a;
+            *im += b;
+        }
+    }
+    tags
+}
+
+fn complex_trace(tags: &Amplitudes) -> [Density; 2] {
+    let mut re = [[0; WORDS]; WORDS];
+    let mut im = re;
+    for (r, left) in tags.iter().enumerate() {
+        for (s, right) in tags.iter().enumerate() {
+            for (&[a, b], &[c, d]) in left.iter().zip(right) {
+                re[r][s] += a * c + b * d;
+                im[r][s] += b * c - a * d;
+            }
+        }
+    }
+    [re, im]
+}
+
+// Apply (1 - sign*i)/√2 on the retained |1⟩ at a. Keep rational and
+// 1/√2 coefficients separate all the way through the X measurement.
+fn assert_late_correction([re, im]: &[Density; 2], sign: i32) {
+    let mut fixed = [[0; WORDS]; WORDS];
+    let mut rotated = fixed;
+    for r in 0..WORDS {
+        for s in 0..WORDS {
+            let direction = sign * ((r & 1) as i32 - (s & 1) as i32);
+            if direction == 0 {
+                fixed[r][s] = re[r][s];
+                assert_eq!(im[r][s], 0);
+            } else {
+                rotated[r][s] = re[r][s] + direction * im[r][s];
+                assert_eq!(im[r][s] - direction * re[r][s], 0);
+            }
+        }
+    }
+    assert_z(&fixed, SCALE);
+    assert_x(fixed, SCALE, 1, 2);
+    assert_x(rotated, SCALE, 1, 2);
+}
+
+#[test]
+fn calibration_after_discard_breaks_the_immediate_tie() {
+    let ideal = complex_trace(&calibrated_tags(legal_words(4), false, 0, 0));
+    assert_z(&ideal[0], SCALE);
+    assert_x(ideal[0], SCALE, 1, 1);
+    let mut dephased = ideal;
+    for (r, row) in dephased[0].iter_mut().enumerate() {
+        for (s, entry) in row.iter_mut().enumerate() {
+            if (r ^ s) & 1 != 0 {
+                *entry = 0;
+            }
+        }
+    }
+    let imaginary = complex_trace(&calibrated_tags(legal_words(4), false, 0, 1));
+    assert_eq!(imaginary[0], dephased[0]);
+    assert_ne!(imaginary[1], dephased[1]);
+    assert_x(dephased[0], SCALE, 1, 2);
+
+    for marked in [false, true] {
+        let prepare = |turns| complex_trace(&calibrated_tags(legal_words(4), marked, turns, 0));
+        let guesses = [prepare(0), prepare(2)];
+        assert_eq!(guesses[usize::from(marked)], ideal);
+        assert_eq!(guesses[usize::from(!marked)], dephased);
+        let balanced = prepare(1);
+        let sign = if marked { -1 } else { 1 };
+        for r in 0..WORDS {
+            for s in 0..WORDS {
+                // Every real-basis probability ties after averaging over the coin.
+                let sum = guesses[0][0][r][s] + guesses[1][0][r][s];
+                assert_eq!(2 * balanced[0][r][s], sum);
+                assert_eq!(guesses[0][1][r][s], 0);
+                assert_eq!(guesses[1][1][r][s], 0);
+                assert_eq!(2 * balanced[1][r][s], sign * imaginary[1][r][s]);
+            }
+        }
+        assert_z(&balanced[0], SCALE);
+        assert_x(balanced[0], SCALE, 3, 4);
+        assert_late_correction(&balanced, sign);
+    }
+}
+
+#[test]
+fn a_tag_outcome_is_not_a_private_coin() {
+    let ideal = complex_trace(&calibrated_tags(legal_words(4), false, 0, 0));
+    for marked in [false, true] {
+        let tags = calibrated_tags(legal_words(4), marked, 0, 0);
+        for eigenvalue in [-1, 1] {
+            let mut branch = tags;
+            for (r, row) in branch.iter_mut().enumerate() {
+                let phase = if marked && r & 1 != 0 { eigenvalue } else { 1 };
+                for pair in row.chunks_exact_mut(2) {
+                    // Contract with ⟨0| - i·eigenvalue·⟨1|, then correct r_a.
+                    let [a, b] = pair[0];
+                    let [c, d] = pair[1];
+                    pair[0] = [phase * (a + eigenvalue * d), phase * (b - eigenvalue * c)];
+                    pair[1] = [0; 2];
+                }
+            }
+            // Omitted 1/√2 on the bra: equality gives probability 1/2 per branch.
+            assert_eq!(complex_trace(&branch), ideal);
+        }
+    }
+}
+
+#[test]
+fn calibration_never_changes_a_basis_residue() {
+    for x in 0..4 {
+        let word = [x, 0, 0, 0];
+        for marked in [false, true] {
+            for (pre, retained) in [(0, 0), (1, 0), (2, 0), (0, 1)] {
+                let tags = calibrated_tags(std::iter::once(word), marked, pre, retained);
+                let [re, im] = complex_trace(&tags);
+                let mut expected = [[0; WORDS]; WORDS];
+                expected[x % 2][x % 2] = WORDS as i32;
+                assert_eq!(re, expected);
+                assert_eq!(im, [[0; WORDS]; WORDS]);
+            }
+        }
+    }
+}

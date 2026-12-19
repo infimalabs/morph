@@ -256,10 +256,6 @@ With trusted \(Z,X\) observables, perfect even support and X unanimity
 certify \(\lvert E\rangle\). Without that trust, prearrange an even word
 for \(Z\) and a shared fair sign for \(X\); the two reported tables are
 then identical without a coherent preparation. No device was tested.
-To reopen the question, hold the gate fixed and change only the input
-phase: contrast a sign depending on retained bits with one depending on
-a retained bit **and** its tag. A different outcome would locate a new
-limit of this reduction, not a failure of the original calculation.
 
 Replay with `cargo test --locked --offline --test research_witnesses digit_discard`.
 The [integer replay](../../../tests/research_witnesses/digit_discard.rs)
@@ -267,3 +263,103 @@ enumerates the fine words, contracts equal output tags and applies separate
 local Hadamards for the X tally. It checks all \(2^4\) and \(6^4\) relative
 permutations: a common output renaming fixes each even arm to the identity
 without changing the trace.
+
+### Can a calibration bit still help after the digit is gone?
+
+**Yes, if the reader kept a phase.** At \(4\to2\), guessing a correction
+and making a quarter turn both give \(3/4\) unanimous X. If calibration
+arrives after discard but before measurement, only the quarter turn of
+these two can improve. No printed parity probability changes.
+
+At one known site \(a\), multiply each fine amplitude by
+\((-1)^{s r_a y_a}\). The host knows the setting \(s\in\{0,1\}\);
+the reader wants the **same** unsigned target \(\lvert E\rangle\) for
+either setting. Score one use, not learning from repeated trials:
+average over private coins independent of the source, then take the
+worse of the two X unanimity probabilities.
+
+| When the host tells \(a\) the setting | Best guaranteed probability | What to do |
+| --- | ---: | --- |
+| Before discard | \(1\) | Undo the sign, then use the gate above. |
+| After discard, before the read | \((1+1/\sqrt2)/2\) | Keep a phase, then turn the retained bit. |
+| After the read or never | \(3/4\) | A fair guess already ties the optimum. |
+
+Each local quantum channel must preserve the residue on every basis
+input. Use independent ancillas, no communication, shared systems or
+postselection. Only the residues and pre-drawn coins survive discard.
+The only late adjustment is a diagonal phase on \(r_a\) before the same
+calibrated read. The host supplies the bit, not a new copy of the tag.
+
+**What survives?** Write \(G=(|0000\rangle+|1111\rangle)/\sqrt2\) for
+the common discarded state after the original repair. On the \(r_a=1\)
+arm the gate conjugates the extra tag sign \(Z\) to \(Y\): the Hadamard
+sends \(Z\) to \(X\), then the phase \(\operatorname{diag}(1,i)\) sends
+\(X\) to \(Y\). Thus the two possible tag states on this arm are \(G\)
+and \(Y_aG\), which are orthogonal. On the \(r_a=0\) arm both give \(G\).
+
+Let \(\lambda\) multiply the \(1,0\) block of the target density matrix
+across these arms. The reverse block gets its conjugate. Within each arm
+nothing changes. Tracing out the tags replaces \(\lambda\) by the overlap
+of their two conditional states. By the X projection above, the score is
+\((1+\operatorname{Re}\lambda)/2\).
+
+- Guess the inverse sign by a fair coin before the gate. Right gives
+  \(\lambda=1\); wrong gives \(0\), exactly dephasing the first residue.
+  Even knowing the guess later cannot improve either branch by a phase.
+- Instead apply \(i^{r_a y_a}\) before the gate. On the one arm the
+  combined factor on \(y_a=1\) is \(z=(-1)^s i\). Decomposing
+  \(\operatorname{diag}(1,z)\) into \(I,Z\) gives tag state
+  \(((1+z)G+(1-z)Y_aG)/2\). Hence \(\lambda=(1+z)/2\).
+  Once told \(s\), rotate the retained one by \((1-z)/\sqrt2\).
+  This makes \(\lambda=1/\sqrt2\).
+
+Both policies have the same real density entries after averaging over
+the coin, hence the same entire Z and X distributions by the Born rule.
+They differ in the imaginary entries. As a control, applying \(i^{r_a}\)
+alone to the unsigned target gives \(\lambda=i\), the same immediate
+score as dephasing but reversible by a local phase. These comparisons
+require aligned phase references, not just matching word counts.
+
+**Why no channel does better.** Fix the coins. Dilate each local
+trace-preserving quantum channel to an isometry, keeping all discarded
+systems in its environment. A basis input has a certain, pure residue
+output, so its image factors as
+\(|r\rangle V_r|y\rangle\). For fixed \(r\) the tag images are orthonormal
+because the dilation preserves inner products. Thus the conditional
+environment of each even word is a product of local isometries applied
+to the normalized sum of its eight legal tag words, with the source sign.
+
+Across site \(a\) versus the other three, the unsigned tag state has two
+equal Schmidt coefficients \(1/\sqrt2\): fixing \(y_a\) leaves four words
+of one parity on the other sites, orthogonal to the other parity. Local
+isometries preserve these coefficients. For any ordered pair of residue
+words differing at \(a\), split their environment overlap as
+\(u+(-1)^s v\) according to \(y_a=0,1\) on the one arm. Each summand
+overlaps a product vector of norm \(1/\sqrt2\) with the opposite state,
+whose largest overlap with a unit product vector is \(1/\sqrt2\).
+Therefore \(|u|,|v|\le1/2\).
+
+The X score averages all 64 ordered overlaps. Half are within arms,
+bounded in real part by one. For each cross pair, average over the two
+settings to bound the worse score. Without calibration the real part
+averages to at most \(|u|\le1/2\). Even with a late choice of phase it
+averages to at most
+\[
+\frac{|u+v|+|u-v|}{2}
+\le\sqrt{|u|^2+|v|^2}\le1/\sqrt2 .
+\]
+These bounds survive averaging over the coins before taking the worse
+setting. The constructions attain both bounds; no probability exceeds one.
+
+**Why a saved outcome costs extra.** Measure the transformed tag at \(a\)
+in Y before discard using the original gate. Either eigenvalue \(e=\pm1\)
+is fair, but its projection turns \(Y_aG\) into \(e\) times the projected
+\(G\). Saving that one outcome lets a late reader multiply the retained
+one by \(e^s\), restoring the target perfectly. Its distribution matches
+a coin; its correlation with the residue does not.
+
+The same `digit_discard` replay enumerates both settings, sums complex
+amplitudes before tracing equal tags and checks the X read with separate
+rational and \(1/\sqrt2\) coefficients. It checks the examples, not the
+universal bound, which follows from the argument above. As before,
+untrusted reports cannot establish coherent preparation or these operations.
