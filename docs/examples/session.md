@@ -800,11 +800,14 @@ Both can choose a surviving actual. At floor two, \(\{3,4,5\}\) and
 With three possible exclusions, a single saved bit cannot decide all
 unknown targets, but it suffices if the target is known before restart.
 
-This is an admission summary, not the observer's state. At floor, a
-visible hold excludes the sole member of \(M\cap H\), if unique; with
-two or more, each actual can offer another member. An empty intersection
-cannot hold. A mandatory singleton menu containing a possible actual
-leaks by silence in that actual's world even above floor, where every
+This is an admission summary, not the observer's state. At a mandatory
+hidden offer with a valid target for every actual, if timely authority
+and maximal publication are known, a hold at floor excludes the sole
+member of \(M\cap H\). With two or more, each actual can offer another
+member; an empty intersection cannot hold. Without current authority,
+even an offer outside \(H\) can hold, so that traffic need not exclude anyone.
+A mandatory singleton menu containing a possible actual leaks by
+silence in that actual's world even above floor, where every
 submitted offer passes. A published deletion excludes its target.
 
 With the delivery slot at 10 occupied, menu \(\{0,1\}\) needs no retained
