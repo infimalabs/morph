@@ -224,6 +224,15 @@ struct Bill {
     updates: usize,
 }
 
+fn verified(bytes: &[u8], stamp: Stamp, expected: &[Option<i64>]) -> Wire<Bill> {
+    let values = receive(bytes, stamp)?;
+    assert_eq!(values, expected);
+    Ok(Bill {
+        bytes: bytes.len(),
+        updates: values.len(),
+    })
+}
+
 fn measure(data: &[Option<i64>], cut: usize) -> Wire<[Bill; 3]> {
     let Some(expected) = data.get(cut..).filter(|rows| !rows.is_empty()) else {
         return Err("reconnect slot must address an input row");
@@ -240,26 +249,10 @@ fn measure(data: &[Option<i64>], cut: usize) -> Wire<[Bill; 3]> {
     let mut resume = envelope(CHECKPOINT, stamp, expected.len());
     stream.checkpoint.write(&mut resume);
     resume.extend(&stream.bytes[stream.boundary..]);
-    let raw = raw(stamp, expected);
-    let replayed = receive(&stream.bytes, start)?;
-    let resumed = receive(&resume, stamp)?;
-    let literal = receive(&raw, stamp)?;
-    assert_eq!(replayed, data);
-    assert_eq!(resumed, expected);
-    assert_eq!(literal, expected);
     Ok([
-        Bill {
-            bytes: stream.bytes.len(),
-            updates: replayed.len(),
-        },
-        Bill {
-            bytes: resume.len(),
-            updates: resumed.len(),
-        },
-        Bill {
-            bytes: raw.len(),
-            updates: literal.len(),
-        },
+        verified(&stream.bytes, start, data)?,
+        verified(&resume, stamp, expected)?,
+        verified(&raw(stamp, expected), stamp, expected)?,
     ])
 }
 
@@ -273,38 +266,26 @@ fn fixture() -> Vec<Option<i64>> {
 }
 
 pub(super) fn run(args: &[String]) -> Result<(), Box<dyn Error>> {
-    let (data, cuts) = match args {
-        [] => {
-            let data = fixture();
-            let last = data.len() - 1;
-            (data, [56, last])
-        }
-        [file] => {
-            let data = read_counts(file)?;
-            let last = data.len().saturating_sub(1);
-            let middle = data.len() / 2;
-            (data, [middle, last])
-        }
-        [file, cut] => {
-            let data = read_counts(file)?;
-            let cut = cut.parse()?;
-            let [prefix, checkpoint, raw] = measure(&data, cut)?;
-            announce(cut, data.len(), [prefix, checkpoint, raw]);
-            return Ok(());
-        }
+    let data = match args {
+        [] => fixture(),
+        [file] | [file, _] => read_counts(file)?,
         _ => return Err("usage: session --reconnect [FILE [SLOT]]".into()),
     };
-    for cut in cuts {
-        announce(cut, data.len(), measure(&data, cut)?);
+    let first = match args {
+        [] => 56,
+        [_, slot] => slot.parse()?,
+        _ => data.len() / 2,
+    };
+    let last = (args.len() < 2).then(|| data.len().saturating_sub(1));
+    let slots = data.len();
+    for cut in std::iter::once(first).chain(last) {
+        let [prefix, checkpoint, raw] = measure(&data, cut)?;
+        println!(
+            "generation={GENERATION} next_slot={cut} slots={slots} verified_suffix={} prefix={prefix:?} checkpoint={checkpoint:?} raw={raw:?}",
+            slots - cut
+        );
     }
     Ok(())
-}
-
-fn announce(cut: usize, slots: usize, [prefix, checkpoint, raw]: [Bill; 3]) {
-    println!(
-        "generation={GENERATION} next_slot={cut} slots={slots} verified_suffix={} prefix={prefix:?} checkpoint={checkpoint:?} raw={raw:?}",
-        slots - cut
-    );
 }
 
 #[cfg(test)]
