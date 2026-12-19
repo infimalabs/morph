@@ -1,65 +1,11 @@
 use super::*;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(super) struct Bill {
-    pub(super) moves: usize,
-    pub(super) parked: usize,
-    pub(super) routed: usize,
-    pub(super) held: usize,
-}
-
-fn turn(
-    desk: &Desk<'_>,
-    start: State,
-    bin: u8,
-    damage: usize,
-    prefix: usize,
-    bill: &mut Bill,
-    trace: bool,
-) {
-    let mut memo = HashMap::new();
-    let mut state = start;
-    let mut tick = prefix;
-    loop {
-        let command = desk.solve(state, &mut memo).1;
-        if trace {
-            println!(
-                "    head={} ticks={} command={command:?}",
-                state.gap, state.left
-            );
-        }
-        match command {
-            Command::Read(gap) => {
-                assert!(desk.legal(state.gap, gap) && state.left != 0);
-                if gap == state.gap {
-                    bill.parked += 1;
-                } else {
-                    bill.moves += 1;
-                }
-                let got = frame::reply(desk.n(), bin, gap, tick, damage);
-                state = desk.step(state, gap, got);
-                tick += 1;
-            }
-            Command::Route(chute) => {
-                assert_eq!(chute as u8, desk.chutes[usize::from(bin)]);
-                bill.routed += 1;
-                return;
-            }
-            Command::Hold => {
-                bill.held += 1;
-                return;
-            }
-            Command::Inconsistent => panic!("physical rank must remain possible"),
-        }
-    }
-}
-
 pub(super) fn replay(
     desk: &Desk<'_>,
     start: Option<State>,
     log: &[(u8, bool)],
     trace: bool,
-) -> Bill {
+) -> frame::Bill {
     replay_with(desk, |_| start, log, trace)
 }
 
@@ -68,30 +14,15 @@ fn replay_with(
     record: impl Fn(u8) -> Option<State>,
     log: &[(u8, bool)],
     trace: bool,
-) -> Bill {
-    let mut bill = Bill::default();
-    for bin in 0..desk.n() {
-        // The inclusive last index means never damage a purchased reading.
-        for damage in 0..=log.len() + usize::from(TICKS) {
-            if log
-                .iter()
-                .enumerate()
-                .any(|(i, &(gap, yes))| frame::reply(desk.n(), bin, gap, i, damage) != yes)
-            {
-                continue;
-            }
-            let show = trace && bill.routed + bill.held == 0;
-            if let Some(state) = record(bin) {
-                turn(desk, state, bin, damage, log.len(), &mut bill, show);
-            } else if desk.chutes == OLD {
-                assert_eq!(desk.chutes[usize::from(bin)], b'A');
-                bill.routed += 1;
-            } else {
-                bill.held += 1;
-            }
-        }
-    }
-    bill
+) -> frame::Bill {
+    frame::replay(
+        desk,
+        log,
+        TICKS,
+        record,
+        (desk.chutes == OLD).then_some('A'),
+        trace.then_some(frame::Trace::Menu),
+    )
 }
 
 // Compare byte padding in one frame per row with a block. Same epoch,

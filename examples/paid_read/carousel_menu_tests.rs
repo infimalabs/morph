@@ -10,39 +10,44 @@ fn mismatch(bin: u8, log: &[(u8, bool)], n: u8) -> usize {
         .count()
 }
 
-fn literal(logs: &[&[(u8, bool)]], chutes: &[u8], left: u8) -> Command {
+fn destination(logs: &[&[(u8, bool)]], chutes: &[u8], extra: Option<(u8, bool)>) -> Command {
     let n = chutes.len() as u8;
-    let route = |extra: Option<(u8, bool)>| {
-        let mut bins = (0..n).filter(|&bin| {
-            logs.iter().any(|log| {
-                mismatch(bin, log, n)
-                    + extra.map_or(0, |(gap, yes)| {
-                        usize::from(literal_reply(bin, gap, n) != yes)
-                    })
-                    <= 1
-            })
-        });
-        let Some(first) = bins.next() else {
-            return Command::Inconsistent;
-        };
-        let destination = chutes[usize::from(first)];
-        if bins.all(|b| chutes[usize::from(b)] == destination) {
-            Command::Route(destination as char)
-        } else {
-            Command::Hold
-        }
+    let mut bins = (0..n).filter(|&bin| {
+        logs.iter().any(|log| {
+            mismatch(bin, log, n)
+                + extra.map_or(0, |(gap, yes)| {
+                    usize::from(literal_reply(bin, gap, n) != yes)
+                })
+                <= 1
+        })
+    });
+    let Some(first) = bins.next() else {
+        return Command::Inconsistent;
     };
-    let zero = route(None);
+    let chute = chutes[usize::from(first)];
+    if bins.all(|b| chutes[usize::from(b)] == chute) {
+        Command::Route(chute as char)
+    } else {
+        Command::Hold
+    }
+}
+
+fn legal_reads(logs: &[&[(u8, bool)]], chutes: &[u8]) -> [bool; 3] {
+    [0, 1, chutes.len() as u8 - 1].map(|gap| {
+        let replies = [false, true].map(|yes| destination(logs, chutes, Some((gap, yes))));
+        replies.into_iter().all(|reply| reply != Command::Hold)
+    })
+}
+
+fn literal(logs: &[&[(u8, bool)]], chutes: &[u8], left: u8) -> Command {
+    let zero = destination(logs, chutes, None);
     if zero != Command::Hold || left == 0 {
         return zero;
     }
-    [0, 1, n - 1]
+    [0, 1, chutes.len() as u8 - 1]
         .into_iter()
-        .find(|&gap| {
-            [false, true]
-                .into_iter()
-                .all(|answer| route(Some((gap, answer))) != Command::Hold)
-        })
+        .zip(legal_reads(logs, chutes))
+        .find_map(|(gap, safe)| safe.then_some(gap))
         .map_or(Command::Hold, Command::Read)
 }
 
@@ -108,6 +113,30 @@ fn carousel_menu_partition_is_minimal_and_not_a_pairwise_test() {
 }
 
 #[test]
+fn carousel_menu_fastest_requires_three_labels() {
+    let optimum = |set| {
+        let logs = members(set, &LOGS);
+        (destination(&logs, SPLIT, None), legal_reads(&logs, SPLIT))
+    };
+    assert_eq!(optimum(1), (Command::Hold, [false, true, true]));
+    assert_eq!(optimum(2), (Command::Hold, [true, false, false]));
+    assert_eq!(optimum(3), (Command::Hold, [false; 3]));
+    assert_eq!(optimum(4).0, Command::Route('A'));
+    for pair in [5, 6] {
+        assert_eq!(optimum(pair).0, Command::Hold);
+    }
+    for (state, log) in options().into_iter().zip(&LOGS) {
+        for map in MAPS {
+            let desk = desk(map);
+            assert_eq!(
+                desk.solve(state, &mut HashMap::new()).1,
+                literal(&[log], map, TICKS)
+            );
+        }
+    }
+}
+
+#[test]
 fn carousel_menu_restarts_before_receiving_the_destination() {
     let starts = options();
     let classes = best_partition(&starts);
@@ -136,6 +165,10 @@ fn carousel_menu_restarts_before_receiving_the_destination() {
             let direct = replay::replay(&desk, Some(starts[i]), log, false);
             assert_eq!(stats.routed, direct.routed);
             assert_eq!(stats.held, 0);
+            if i == 2 && map == SPLIT {
+                assert_eq!(stats.moves + stats.parked, stats.routed);
+                assert_eq!(direct.moves + direct.parked, 0);
+            }
             let refused = replay::replay(&desk, None, log, false);
             if map != OLD {
                 assert_eq!(refused.held, stats.routed);
@@ -157,24 +190,22 @@ fn carousel_menu_restarts_before_receiving_the_destination() {
 #[test]
 fn carousel_menu_payload_saving_can_disappear_in_link_bytes() {
     let states = options();
-    let classes = best_partition(&states);
-    let frames = LOGS.map(|log| frame::send(&desk(OLD), TICKS, &log).unwrap());
-    let labels = std::array::from_fn(|i| {
-        let old = &frames[i][1];
-        let label = seal(&classes, i, old);
-        assert_eq!(label.len(), old[..5].len() + 1);
-        label[5]
-    });
+    let relaxed = best_partition(&states);
+    let [_, masks, _] = frame::send(&desk(OLD), TICKS, &LOGS[0]).unwrap();
     let raw = states.map(|s| (s.support.0 | (s.support.1 << 4)) as u8);
-    let mut header = frames[0][1][..5].to_vec();
-    header[0] = b'K';
-    let packed = replay::block(&header, labels, 1);
+    for (classes, width) in [(&relaxed[..], 1), (&[1, 2, 4], 2)] {
+        let frames = std::array::from_fn(|i| seal(classes, i, &masks));
+        let packed = replay::block(&frames[0], frames.map(|f| f[5]), width);
+        assert_eq!(packed.len(), 7);
+        assert_eq!(packed[..6], [b'K', EPOCH, 0, TICKS, 4, 3]);
+        for (i, frame) in frames.iter().enumerate() {
+            let code = (packed[6] >> (i as u32 * width)) & ((1 << width) - 1);
+            assert_eq!(code, frame[5]);
+        }
+    }
+    let mut header = masks;
     header[0] = b'N';
     let unpacked = replay::block(&header, raw, 8);
-    assert_eq!(packed.len(), 7);
     assert_eq!(unpacked.len(), 9);
-    for (i, label) in labels.into_iter().enumerate() {
-        assert_eq!((packed[6] >> i) & 1, label);
-        assert_eq!(unpacked[6 + i], raw[i]);
-    }
+    assert_eq!(unpacked[6..], raw);
 }

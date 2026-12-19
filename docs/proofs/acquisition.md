@@ -1107,54 +1107,45 @@ support instead flags inconsistent evidence. The small search is not
 used for the 128-bin sweep.
 
 The [handoff](../../examples/paid_read/carousel_frame.rs) assumes a
-trusted sender and intact transport. Five bytes carry format, epoch,
-gap, ticks left and prefix length. One byte per observation beats two
-one-byte masks after one read, ties after two and loses thereafter.
-Fresh restart forgets bins, retaining only whether a lie is still
-possible in the format tag. It does not reset time or move the head.
-The referee counts one continuation per compatible bin and damage tick
-through the deadline, plus no damage if compatible. Damage scheduled
-after early routing has no effect. Totals count suffix moves, stationary
-reads, routes and misses across those cases, not expected costs. Only
-the receiver's first such run is traced.
+trusted sender and intact transport. The five-byte context gives format,
+epoch, head, ticks and prefix length. Journal entries cost one byte each;
+exact masks cost two. Fresh keeps only whether a lie remains possible,
+without moving the head or resetting time. Both handoffs count physical
+continuations by compatible rank and damage tick through the deadline.
+Damage after an early route changes nothing; totals are not expectations.
 
 #### What if the next shift changes the chute map?
 
-Three four-bin histories all certify chute A in the old `AAAA` map.
-After the switch to `ABCD`, two have one read left and need different
-first reads: the spent-lie candidates \(\{0,1\}\) need gap 1 or 3
-(the replay picks 1), while \(\{1,2\}\) need gap 0. Their union
-cannot reach three chutes on two branches. But the third history leaves
-only rank 0, and can share a label with \(\{0,1\}\). **Two labels
-are necessary and sufficient** for this public family and the menu
-`AAAA`, `ABCD`, `ABBA`. Sharing a label can add a read on the
-already-settled rank 0; the label certifies a common continuation,
-not that every member takes its own fastest path.
+All three histories settle `AAAA`. On `ABCD`, spent-lie supports
+\(\{0,1\}\) and \(\{1,2\}\) need different reads (1 or 3 versus 0);
+the third settles rank 0. **Two labels suffice within one tick** across
+`AAAA`, `ABCD`, `ABBA`: join the rank-0 history with \(\{0,1\}\).
+Filtering the union of live masks and of clean masks equals filtering
+each history then taking the union, so the common policy must solve
+the union. Check whole groups on every map: three spent singletons
+cannot share, though each pair can.
 
-For histories at the same head and deadline, take the unions of
-their live masks and their clean masks separately. Each next sensor
-result filters the union exactly as filtering the individual histories
-and then taking their union. Thus a policy on that union works for
-every member, and any common policy must work on the union. Test each
-candidate group for **every** allowed map before minimizing the
-partition. Pairwise checks do not suffice: any pair of spent
-singletons from ranks 0, 1 and 2 can answer `ABCD` in one read,
-while all three together cannot.
+**Three labels preserve each history's fastest worst-case finish.**
+Rank 0 must route immediately on `ABCD`, so cannot share with either
+unsettled history. In the two-label policy it pays one extra read.
+This stricter obligation is a score, not a signaled deadline; both
+arms use the same public one-tick header and seal before the map.
+For \(n\) independent ordered occurrences the message counts are
+exactly \(2^n\) and \(3^n\). At the first differing coordinate of two
+words the same earlier histories, maps and replies can reach `ABCD`;
+its two incompatible cases need different first commands. For the
+two-label lower bound use only the two unsettled histories. Per-record
+labels attain both counts. Tight block payloads cost \(n\) and
+\(\lceil n\log_2 3\rceil\) bits, not necessarily \(2n\) for three labels.
 
+Three packed labels of either width fit in one byte, so both blocks cost
+7 bytes with context and count; exact masks cost 9. Individually framed
+labels and tight masks both cost 6 bytes. A direct rank also fits in 6
+but requires a separate paid acquisition. The old verdict routes only
+on `AAAA`; stale frames and undeclared maps are refused.
 Run `cargo run --locked --offline --features experimental --example paid_read -- --carousel menu split`
-(or `old` or `join`). The [replay](../../examples/paid_read/carousel_menu.rs)
-enumerates actual routes, moves, stationary reads and holds on every
-compatible damage location. A verdict alone still serves the old map;
-at a new map it holds if the old journal is no longer available. A
-stale stamp or an undeclared map is refused. Journals, exact masks
-and the menu code all use the same trusted handoff context. With that
-context amortized over three ordered records, the one-bit labels use
-7 bytes versus 9 for byte-packed exact masks. Each separately framed
-label and tightly packed mask instead costs 6 bytes. A trusted direct
-rank fits in the same 6 bytes and settles every map, but needs a
-separate paid acquisition right. The small partition check is for
-this public menu and support, not arbitrary unknown histories.
-Check the literal decoder enumeration with `cargo test --locked --offline --features experimental --example paid_read carousel_menu`.
+(also `old`, `join`) and check the [literal replay](../../examples/paid_read/carousel_menu_tests.rs):
+`cargo test --locked --offline --features experimental --example paid_read carousel_menu`.
 
 #### Can two ordered probes handle a remaining false reply?
 
