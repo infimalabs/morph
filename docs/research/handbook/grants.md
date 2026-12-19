@@ -564,69 +564,61 @@ one move to the named recipient. [Replay the transfers and compare with
 literal vectors and trees](../../../tests/credit/owner_probe.rs):
 `cargo test --locked --offline --no-default-features --features experimental-grants --test credit_handbook owner_probe`.
 
-#### When can randomized grant completions keep every posterior at most one half?
+#### When do pairwise shared traces decide a posterior cap?
 
-**Each group of notices needs at least as much conditional mass among its
-neighbors as it has itself.** Condition on the entire public preview and
-committed prefix. Give each possible private notice $i$ its resulting
-positive mass $\mu_i$. After learning the notice, the issuer can privately
-randomize over finitely many lawful completions. Connect two distinct notices
-if they can produce the **same complete public trace**: all visible issues,
-order, timing and receipts, not just the same allocation. For a notice set
-$U$, let $N(U)$ be the union of its neighbors. A lawful policy with posterior
-at most $1/2$ on every possible trace exists exactly when
-$\mu(U)\le\mu(N(U))$ for every $U$.
+**Exactly for caps from one half up, as a guarantee over all menus.**
+Condition on the entire public preview and committed prefix. Each notice
+$i$ has positive mass $\mu_i$ and at least one lawful completion (otherwise
+service is impossible). The issuer learns the notice and can privately
+choose any distribution on its finite menu. Join distinct notices if they
+share a **complete public trace**, including issue order, timing and receipts.
 
-To see necessity, put the joint masses of the notices reaching one trace on
-consecutive arcs of a circle whose circumference is their total mass. Each
-arc is at most half the circle. Pair opposite points: except at endpoints,
-they belong to distinct notices. Splitting the column this way assigns an
-equal mass to the two ends of each pair, and restores every notice's mass
-when summed over traces. Conversely, given nonnegative edge weights summing
-to $\mu_i$ around each notice $i$ (a weighted fractional perfect matching),
-send each edge's weight from both endpoints to any one common trace.
-For notice $i$, choose an incident edge with probability its weight divided
-by $\mu_i$. Each pair contributes an equal split, and their mixtures keep
-every posterior at most $1/2$.
+Write $N(I)$ for all neighbors of $I$. The least feasible cap in $[1/2,1]$ is
 
-To find the edge weights, make left and right copies of the notices, with
-supply and demand $\mu_i$ on the two copies of $i$. Permit transport only to
-neighbors. The max-flow min-cut theorem gives exactly the stated weighted
-Hall inequalities: separating a left set $U$ from the sink also puts its
-neighbors on the source side, so the cut has capacity at least total mass
-exactly when $\mu(U)\le\mu(N(U))$. Average the resulting transport with its
-transpose; each undirected edge then gets the mean of its two directed
-amounts, and incident weights sum to $\mu_i$. If $U$ violates the inequality,
-$U\setminus N(U)$ still violates it: subtract the shared mass and note that
-its neighbors lie in $N(U)\setminus U$. It is independent, so a failing group
-can be certified by notices that cannot share traces with one another and
-whose combined outside partners have too little mass.
+$$\max\left\{\tfrac12,\ \max_{I\ne\varnothing\ \text{independent}}
+  \frac{\mu(I)}{\mu(I)+\mu(N(I))}\right\}.$$
 
-For example, use four owners capped at one, three total issues, and prefix
-$\{1,4\}$. After a low preview ruling out owner 1 from the notice, the three
-remaining notices are $\{2,4\},\{2,3\},\{3,4\}$. Each requires service to
-every owner outside the notice. With one issue left, the outer notices force
-omissions 2 and 3 respectively; the middle can choose either. Under uniform
-conditional masses, sending the middle to omission 2 with probability $p$
-leaves the larger of $1/(1+p)$ and $1/(2-p)$ as the peak posterior. A fair
-split attains $2/3$, not $1/2$, even though every trace still has two possible
-origins. At conditional weights $1:2:1$, send one unit of middle mass to
-each omission to attain $1/2$. Any deterministic completion leaves one
-outer notice alone. If the middle notice may omit 2 only by issuing a tick
-later than the outer notice, the allocation is unchanged but those traces
-no longer share mass; even the balanced weights fail.
+Indeed, a trace touching an independent set uses just one of its notices;
+all remaining mass on that trace comes from neighbors. Summing gives the
+bound. A cap of one needs only service. For a smaller cap $p$ meeting
+the bound, put $c=p/(1-p)\ge1$. Then $\mu(U)\le c\mu(N(U))$ for **every**
+set: from a violation remove $U\cap N(U)$ on both sides. The remaining
+left set is independent and its neighbors are still on the right.
 
-The graph is specific to the half cap. Three notices with trace menus
-$\{a,b\},\{b,c\},\{c,a\}$ form a triangle in it, but no trace can retain
-all three. A cap of $1/3$ needs at least three origins on each trace that
-occurs. This test does not choose the preview, or count a later release
-of the same notice as part of this single completion.
+By max-flow min-cut send each mass $\mu_i$ to neighbors of capacity
+$c\mu_j$ on a second copy: the inequalities above are precisely the cuts.
+Let $K_{ij}$ be the fraction sent, so $K^\top\mu\le c\mu$. Solve
+$cx+K^\top x=\mu$. For $c=1$ take $x=\mu/2$. Otherwise
+$x\mapsto(\mu-K^\top x)/c$ preserves $[0,\mu/c]$ and contracts in
+$\ell^1$ by $1/c$ since rows of $K$ sum to one. For each directed edge
+place masses $(c,1)x_iK_{ij}$ from its endpoints on any shared trace.
+This restores each row's mass and mixtures preserve the cap. Divide each
+row by its mass to implement it. This construction does not price the
+preview or enforce independent redraws of the same plan.
 
-The [replay](../../../tests/credit/prefix_posterior.rs) installs the grants
-and independently enumerates assignments of mass to literal trace columns
-on small menus. With integer masses, an integer bipartite flow exists
-whenever a real one does, so half-units suffice after averaging in this
-referee. Run `cargo test --locked --offline --features experimental-grants --test credit_handbook owner_prefix::posterior`.
+With four unit owners, prefix $\{1,4\}$ and one issue left, consider
+notices $\{2,4\},\{2,3\},\{3,4\}$ demanding service outside the notice.
+The outer two force omissions 2 and 3; the middle can share either.
+With equal masses the outer pair forces $2/3$, attained by splitting the
+middle equally. The same split at weights $1:2:1$ attains $1/2$.
+Deterministic choice exposes one outer notice, as does making the middle's
+omission of 2 a tick later than its neighbor's.
+
+**How many notices must share one trace?** For any $0<p<1$, knowing
+which $r=\lceil1/p\rceil$ notices can meet suffices. The normalized prior
+must be a mixture of permutations of $(p,\ldots,p,1-(r-1)p)$ on these
+$r$-sets. Indeed, split any capped posterior along two coordinates strictly
+between zero and $p$, transferring mass in either direction up to a bound.
+Iterate until at most one such coordinate remains. Conversely send each
+mixture component to a common trace and normalize rows as above.
+For $p<1/2$, even all $(r-1)$-way contacts miss the distinction: $r$
+uniform notices with one common trace meet the cap, but a separate trace
+per $(r-1)$-subset gives the same contacts and cannot.
+
+The [replay](../../../tests/credit/prefix_posterior.rs) compares literal
+mass assignments with the bound. At half, averaging an integral flow
+with its transpose needs only half-units; no general ticket grid is assumed.
+Run `cargo test --locked --offline --features experimental-grants --test credit_handbook owner_prefix::posterior`.
 
 #### How many demands defeat a grant made before notice?
 
