@@ -14,6 +14,9 @@ fn notices<const D: usize>(m: u32) -> Vec<Owners> {
     (1..=mask::<D>()).filter(|s| s.count_ones() == m).collect()
 }
 
+#[path = "preview_slots.rs"]
+mod preview_slots;
+
 fn omitted<const D: usize>(assigned: Owners, live: &[Owners]) -> Option<usize> {
     let allowed = live.iter().fold(mask::<D>() & !assigned, |c, &s| c & s);
     (allowed != 0).then(|| allowed.trailing_zeros() as usize)
