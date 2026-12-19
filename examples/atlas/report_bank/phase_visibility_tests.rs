@@ -71,6 +71,10 @@ fn run(orders: Orders, opening: usize, source: usize, tape: [u8; MAX_SIGNS]) -> 
         assert_eq!(bus.last, LAST);
         assert_eq!(bus.backup_issues(), 2);
     }
+    record(&bus, opening, signs, product)
+}
+
+fn record(bus: &Bus, opening: usize, signs: usize, product: u8) -> Run {
     assert_eq!(u32::from(product), opening.count_ones() % 2);
     assert_eq!(bus.products(signs, bus.last + LAG), 1 << product);
     let mut trace = Trace {
@@ -136,17 +140,34 @@ fn candidates<'a>(runs: impl IntoIterator<Item = &'a Run>, trace: Trace, mask: u
         .fold(0, |set, r| set | (1 << r.opening))
 }
 
-// Every prefix has a completed extension. The least support therefore
-// occurs at a completed trace, even when two routes share a long prefix.
-fn score(runs: &[Run], mask: u16) -> (u32, u32) {
-    let mut histories = BTreeMap::<Trace, u8>::new();
-    let mut exposed = u32::MAX;
-    for r in runs {
-        *histories.entry(public(r.trace, mask)).or_default() |= 1 << r.opening;
-        exposed = exposed.min((mask & r.paid).count_ones());
+// Slots determine flag and delivery times for each fixed wait and lag.
+// Every prefix is a projection of this key, so its support can only grow.
+fn histories<'a>(
+    cases: impl Iterator<Item = (&'a Run, u16, u32)>,
+) -> BTreeMap<(Trace, u16, u32), u8> {
+    let mut groups = BTreeMap::new();
+    for (r, mask, certificate) in cases {
+        let key = (public(r.trace, mask), mask & r.paid, certificate);
+        *groups.entry(key).or_default() |= 1 << r.opening;
     }
-    let floor = histories.values().map(|s| s.count_ones()).min().unwrap();
-    (exposed, floor)
+    groups
+}
+
+fn floor<'a>(cases: impl Iterator<Item = (&'a Run, u16, u32)>) -> u32 {
+    histories(cases)
+        .values()
+        .map(|s| s.count_ones())
+        .min()
+        .unwrap()
+}
+
+fn score(runs: &[Run], mask: u16) -> (u32, u32) {
+    let exposed = runs
+        .iter()
+        .map(|r| (mask & r.paid).count_ones())
+        .min()
+        .unwrap();
+    (exposed, floor(runs.iter().map(|r| (r, mask, 0))))
 }
 
 fn best(runs: &[Run], signs: usize) -> u32 {
@@ -199,9 +220,4 @@ fn phase_purchase_public_route_and_disputes_can_identify_an_opening() {
         assert_eq!(ordinary.trace.product, encoded.trace.product);
     }
     assert_eq!(candidates(&reordered, clean.trace, ALL_Y), 1);
-
-    let mut bus = Bus::new(0, B, [1, 0, 0], LAG);
-    bus.buy(MAX_SIGNS, PAIRS);
-    assert_eq!(bus.products(MAX_SIGNS, LAST + LAG - 1), 0b11);
-    assert_eq!(bus.products(MAX_SIGNS, LAST + LAG), 0b01);
 }

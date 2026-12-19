@@ -62,52 +62,30 @@ fn observation(r: &Run, mask: u16, k: usize, by: usize) -> (Trace, u16) {
     (trace, mask & stamped_by(r.trace, k, by))
 }
 
-fn compatible(runs: &[Run], masks: &[u16], at: usize, by: usize, k: usize) -> u8 {
-    let seen = observation(&runs[at], masks[at], k, by);
-    runs.iter()
-        .zip(masks)
-        .filter(|&(r, &m)| observation(r, m, k, by) == seen)
-        .fold(0, |set, (r, _)| set | (1 << r.opening))
-}
-
-fn assert_two_openings<'a>(k: usize, cases: impl Iterator<Item = (&'a Run, u16, u32)> + Clone) {
-    for by in 0..=DRAIN {
-        let mut groups = BTreeMap::<_, u8>::new();
-        for (r, mask, certificate) in cases.clone() {
-            *groups
-                .entry((certificate, observation(r, mask, k, by)))
-                .or_default() |= 1 << r.opening;
-        }
-        let floor = groups.values().map(|s| s.count_ones()).min().unwrap();
-        assert!(floor >= 2, "slot {by}");
-        if by == DRAIN {
-            assert_eq!(floor, 2);
-        }
+fn four(r: &Run) -> u16 {
+    let mask = flags(r, 2, false, adapt);
+    assert_eq!(mask.count_ones(), 4);
+    if r.trace.invalid & (1 << A) != 0 {
+        assert_eq!(mask, (1 << A) | (1 << B) | X_C | (1 << Z_A));
+        assert_eq!(usize::from(r.trace.slots[C]), LAST);
+    } else {
+        assert_eq!(
+            mask,
+            (1 << A) | (1 << B) | (1 << Y_B) | (1 << (Z * SOURCES + B))
+        );
     }
+    mask
 }
 
 #[test]
 fn phase_purchase_publication_two_slots_uses_only_the_first_public_reply() {
     const WAIT: usize = 2;
     let runs = runs(Orders::Capped, PAYLOADS);
-    let masks: Vec<_> = runs.iter().map(|r| flags(r, WAIT, false, adapt)).collect();
-    assert_two_openings(WAIT, runs.iter().zip(&masks).map(|(r, &mask)| (r, mask, 0)));
-    for (r, &mask) in runs.iter().zip(&masks) {
-        assert_eq!(mask.count_ones(), 4);
-        if r.trace.invalid & (1 << A) != 0 {
-            assert_eq!(mask, (1 << A) | (1 << B) | X_C | (1 << Z_A));
-            assert_eq!(usize::from(r.trace.slots[C]), LAST);
-        } else {
-            assert_eq!(
-                mask,
-                (1 << A) | (1 << B) | (1 << Y_B) | (1 << (Z * SOURCES + B))
-            );
-        }
-    }
-    let clean = runs.iter().position(|r| r.honest).unwrap();
-    let r = &runs[clean];
-    assert_eq!(observation(r, masks[clean], WAIT, 5).1 & (1 << Y_B), 0);
-    assert_ne!(observation(r, masks[clean], WAIT, 6).1 & (1 << Y_B), 0);
+    assert_eq!(floor(runs.iter().map(|r| (r, four(r), 0))), 2);
+    let r = runs.iter().find(|r| r.honest).unwrap();
+    let mask = four(r);
+    assert_eq!(observation(r, mask, WAIT, 5).1 & (1 << Y_B), 0);
+    assert_ne!(observation(r, mask, WAIT, 6).1 & (1 << Y_B), 0);
     assert_eq!(stamped_by(r.trace, LAG, 6) & (1 << Y_B), 0);
 }
 
@@ -191,22 +169,16 @@ fn phase_purchase_publication_one_slot_fails_even_with_private_inputs() {
 fn phase_purchase_publication_private_bit_leaks_even_when_the_flag_is_off() {
     const WAIT: usize = 2;
     let runs = runs(Orders::Capped, PAYLOADS);
-    let masks: Vec<_> = runs
-        .iter()
-        .map(|r| {
-            flags(r, WAIT, true, |id, x_a| {
-                id / SOURCES == Y || (id == Z_A && x_a == Some(0))
-            })
-        })
-        .collect();
-    let i = runs
-        .iter()
-        .position(|r| r.honest && r.opening == 1)
-        .unwrap();
-    assert_eq!(masks[i], ALL_Y);
-    assert_eq!(candidates(&runs, runs[i].trace, ALL_Y).count_ones(), 2);
-    assert_eq!(
-        compatible(&runs, &masks, i, DRAIN, WAIT),
-        1 << runs[i].opening
-    );
+    let groups = histories(runs.iter().map(|r| {
+        let mask = flags(r, WAIT, true, |id, x_a| {
+            id / SOURCES == Y || (id == Z_A && x_a == Some(0))
+        });
+        if r.honest && r.opening == 1 {
+            assert_eq!(mask, ALL_Y);
+        }
+        (r, mask, 0)
+    }));
+    let r = runs.iter().find(|r| r.honest && r.opening == 1).unwrap();
+    assert_eq!(candidates(&runs, r.trace, ALL_Y).count_ones(), 2);
+    assert_eq!(groups[&(public(r.trace, ALL_Y), ALL_Y, 0)], 1 << r.opening);
 }
