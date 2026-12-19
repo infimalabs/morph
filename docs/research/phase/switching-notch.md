@@ -187,3 +187,83 @@ For each fresh preparation, multiply the first site’s $|1\rangle$ amplitude by
 One ideal unshifted trial separates the promised alternatives $0,\pi$. For an unknown fixed phase, estimate even minus odd at both settings: $(\cos\theta,-\sin\theta)$ versus $(0,0)$. One setting always has a blind phase. With two, at least one absolute contrast is $1/\sqrt2$ or greater, with equality at $\pi/4$. Use repeated preparations and aligned phase references: a finite run cannot exclude the mixture with certainty, and a uniformly wandering phase reproduces it exactly.
 
 **Moving a reader changes a different quantity.** Each pure state has two equal Schmidt coefficients $1/\sqrt2$ across every one-versus-two cut, hence one bit of entanglement. The mixture is separable despite the same pair readings. [Arithmetic tensor geometry, Appendix A, p. 96](https://raw.githubusercontent.com/openai/math/0a7d702ba75db81ba09de7600adeefcd637588c1/preprints/Arithmetic-tensor-geometry-December-11-2026/paper.pdf) gives the equal coefficients for the normalized code tensor at phase zero; a local phase leaves them unchanged. By Theorem 4.2 the shared binary index at $0,1,1/2+ih$ has geometric value $1/2+\sqrt{1/4+h^2}$ in bits, rising from 1 to $3/2$ as $h$ goes from 0 to $\sqrt3/2$. That price implies neither a coherent preparation nor physical gates implementing arbitrary local linear maps.
+
+### Can four readers discard a digit before choosing a basis?
+
+**At \(4\to2\), preserve interference by mixing the tags before discarding
+them. At \(6\to2\), relabeling is already enough.** In both cases positional
+discard gives the correct printed parities. It need not preserve the outcome
+of a later measurement.
+
+Prepare the normalized equal-amplitude sum of the four-site words
+\(x\in(\mathbb Z/m)^4\) with \(\sum_i x_i=0\bmod m\), as in the subgroup
+construction in [Arithmetic tensor geometry, Appendix A](../../math/ladder/reader-shares.md#what-does-the-cut-rank-see).
+Coherent preparation and calibrated local measurements are extra assumptions,
+not consequences of the subgroup rank. Each site keeps \(r=x\bmod2\)
+on **every basis input**, with tag \(y=\lfloor x/2\rfloor\). Sites may
+change their own tag conditional on \(r\) before discarding it, with no
+communication, shared auxiliary systems or postselection. On identically
+prepared outputs, choose only after discard: read the full four-bit \(Z\)
+word, or measure all four sites in \(X\) and count unanimous trials.
+
+| Modulus | Positional tags | Best tag permutations | Coherent processing |
+| --- | ---: | ---: | ---: |
+| \(4\) | \(5/8\) | \(5/8\) | \(1\) |
+| \(6\) | \(19/32\) | \(1\) | \(1\) (no mixing needed) |
+
+The entries are probabilities of X unanimity, not device data. Every method
+gives probability \(1/8\) on each even \(Z\) word and zero on every odd word.
+Write \(\lvert E\rangle\) for the uniform coherent even word. On even support
+the two unanimous \(X\) product states project to the same vector,
+\(\lvert E\rangle/\sqrt2\), so their summed probability is
+\(\langle E|\sigma|E\rangle\) for the reduced state \(\sigma\).
+
+For positional tags the sum of the four tags is \(-|r|/2\bmod (m/2)\), where
+\(|r|\) counts ones. For each allowed \(r\) there are \((m/2)^3\) fine words.
+Two residue words have identical normalized tag states when their tag sums
+agree and orthogonal states otherwise. Tracing out tags thus gives X unanimity
+\(\sum_c n_c^2/8^2\), where \(n_c\) counts the residue words in sector \(c\).
+The sector sizes are \(2,6\) at four and \(1,6,1\) at six.
+
+- **At four:** Any bit-conditioned tag permutation adds an affine binary
+  function of \(r\) to the carry parity. If its linear part changes on the
+  all-ones word, each complement pair splits, giving \(4,4\). Otherwise
+  it descends to a linear function on the four complement pairs. On those
+  pairs the carry is zero at the zero pair and one at each of the other
+  three; adding a nonzero linear character swaps the counts \(1,3\) to
+  \(3,1\) (up to labels). Thus no permutation beats \(2,6\).
+  Instead apply a Hadamard to each tag, then multiply the local
+  \((r,\text{tag})=(1,1)\) component by \(i\). The Hadamards send the two
+  tag parity sectors to \((|0000\rangle+(-1)^{|r|/2}|1111\rangle)/\sqrt2\).
+  The local phases contribute \(i^{|r|}=(-1)^{|r|/2}\) on \(|1111\rangle\);
+  the tag state now factors out independently of \(r\).
+- **At six:** Use \(x\bmod3\) as the tag instead of \(\lfloor x/2\rfloor\).
+  At each fixed \(r\) this is a permutation. The Chinese remainder
+  decomposition makes the parity and tag-sum constraints independent,
+  so the state factors without a basis rotation.
+
+**Controls and limits.** A fully dephased source gives the same \(Z\) table
+but only \(1/8\) X unanimity. At four, discarding first and trying the same
+gate with fresh zero tags gives \(21/64\), not \(1\). At six, a late relabel
+with fresh zero tags records the residue in those tags and drops back to
+\(1/8\). More generally, a local
+repair that fixes the two residue basis states can only multiply existing
+off-diagonal entries by overlaps of its ancillary states. It cannot fill
+an off-diagonal zero left by discard. This is preservation on the promised
+state, not an inverse: the basis labels 0 and 2 already collide.
+
+With trusted \(Z,X\) observables, perfect even support and X unanimity
+certify \(\lvert E\rangle\). Without that trust, prearrange an even word
+for \(Z\) and a shared fair sign for \(X\); the two reported tables are
+then identical without a coherent preparation. No device was tested.
+To reopen the question, hold the gate fixed and change only the input
+phase: contrast a sign depending on retained bits with one depending on
+a retained bit **and** its tag. A different outcome would locate a new
+limit of this reduction, not a failure of the original calculation.
+
+Replay with `cargo test --locked --offline --test research_witnesses digit_discard`.
+The [integer replay](../../../tests/research_witnesses/digit_discard.rs)
+enumerates the fine words, contracts equal output tags and applies separate
+local Hadamards for the X tally. It checks all \(2^4\) and \(6^4\) relative
+permutations: a common output renaming fixes each even arm to the identity
+without changing the trace.
