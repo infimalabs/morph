@@ -77,6 +77,66 @@ The test enumerates legal offer strings on small grids, exercises
 both real 64-bit boundary crossings and checks the next grant after
 restoring the matched checkpoint.
 
+### When does a dispatcher need the next permission before sending?
+
+**One turn of permission preview suffices for two matching freezes.**
+Both FIFO heads are eligible on every turn. Fix the ordinary unit share
+at \(P/D\) with period greater than two, and start the live credit two
+ordinary steps ahead of the known comparator. A permission allows an
+endpoint offer (nothing or all) for the comparator's winner: it sends
+the same head and freezes live credit. Use at most two such offers.
+No credit writes, skipped turns, or intermediate shares are allowed.
+This extends the [paid dispatch rejoin](../../proofs/acquisition.md#can-one-matching-send-also-restore-the-ordinary-credit)
+to an advance of two ordinary steps.
+
+Number turns from one and write \(w_t\) for the comparator's ordinary
+winner. After \(f\) freezes the live ordinary winner on turn \(t\) is
+\(w_{t+2-f}\). The period assumption means exact reunion takes exactly
+two freezes, so horizons zero and one cannot rejoin. For \(n\ge2\):
+
+- The first freeze \(i\) must be no later than \(L\), the first
+  \(w_t\ne w_{t+2}\) capped at \(n-1\) (use the cap if none occurs).
+- The second \(j>i\) must be no later than \(J(i)\), the first
+  \(w_t\ne w_{t+1}\) after \(i\), capped at \(n\).
+
+The deadlines include the mismatching turn: a permitted endpoint
+can still send the right head then; a later permission cannot repair
+that missed send. These bounds plus permission at \(i,j\) suffice:
+ordinary offers match in each interval between freezes, and after
+\(j\) the two credits are equal.
+
+**Choose on arrival, not from the whole tape.** Up through \(w_{L+1}\)
+the word has period two. If it is constant there, \(J(i)\) is the same
+for all \(i\le L\); take the first permission and then the next by the
+second deadline. If it alternates, any \(i<L\) requires \(j=i+1\):
+freeze at the first observed pair of consecutive permissions. If
+none was used before \(L\), use a permission at \(L\) and then the
+first available one by \(J(L)\); at \(L\) the second freeze need not
+be adjacent. If a deadline arrives without its required permission,
+refuse there rather than issue an unmatched or unauthorized offer.
+In the constant case a future-bit purchase changes no decision.
+
+**Sixteen-cell control.** Take \(P=7\), live credit 3, comparator 5 and
+four turns. The target is `BABA`. Permissions on \(\{1,2\}\) require
+freezes on both; \(\{1,3,4\}\) requires waiting until turns 3 and 4.
+The current permission is identical at turn 1. Preview after its offer
+is too late. Without a rejoin requirement, ordinary offers match
+through three turns at zero repair cost but mismatch on turn four.
+On the six-turn extension, \(\{4,6\}\) works and \(\{5,6\}\) misses
+the first deadline. At \(P=3\) with comparator credit 0, \(\{1,4\}\)
+and \(\{1,5\}\) work with the same first freeze and no preview;
+\(\{1,6\}\) misses the second deadline.
+
+Each exact rejoin changes two offers, not two service decisions.
+The share movement is \(P\) per forced B, \(D-P\) per forced A;
+charge preview separately. A saved credit restores credit, not a
+queue, undelivered packet, or receipt. The
+[replay](../../../tests/credit/mirror_permissions.rs) enumerates
+literal offer strings and checks the same rights through a restart,
+with matching ordered FIFO identities and the next ordinary grant
+on the native 64-bit grid:
+`cargo test --locked --offline --test credit_handbook credit_mirror::permissions`.
+
 ## Predicting payments from partial information
 
 ### Can two auditors decide from one bit each?
