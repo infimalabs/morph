@@ -861,6 +861,49 @@ wire format or restart behavior in the replay.
 cargo test --locked --offline --features experimental --example session meter_release_certificate
 ```
 
+#### Which booked receipts survive a certified deletion?
+
+**A booked absence survives known-member deletions in the same lineage.**
+If \(S'\) is \(S\) with the certified members \(D\) removed, then
+\(1_{z\in S'}=1_{z\in S}\,1_{z\notin D}\). A booked presence only
+becomes absence when the deletion path names \(z\). A link that names \(z\)
+certifies absence without the booked bit if every later link through the
+current revision is present. Links identify their consecutive revisions,
+cut, query and epoch; a missing link or a different identity does not carry
+the bit. A duplicate delivery costs traffic but does not apply the edit
+twice. This assumes authorized deletion links, not a way to authenticate
+them. The acknowledged high branch and the upper flank of at least two
+current totals are still required.
+
+**Authority to use the link is not permission to publish the edit.**
+After a public high on \(\{0,1,3,4,5\}\), announcing the deletion of 5
+leaves \(\{3,4\}\) and the cut can proceed. Announcing the next deletion
+of 4 would expose 3 before any second cut. Instead the archive checks the
+projected public support before publication. In the replay the alternative
+private deletion of 3 leaves actual sum 4 and gives the same public trace:
+both updates are withheld on the same schedule, both private links cost
+traffic, and the remaining private upper flank is too small to issue.
+If publication is forced, holding the cut does not restore the second
+possibility. The observer counts distinct still-possible **actual sums**
+over the permitted hidden edit histories, not copies due to different
+histories. Publication and traffic can reveal support metadata; these are
+not claims of privacy for that metadata or for other edit models.
+
+At turn 5 the booked turn-1 receipt and the link arrive on time, after
+the public high at turn 4. Exact-stamp checking holds; the linked route
+issues with eight messages through its answer (including the announcement,
+the booked request and reply, and one private link). Retaining membership
+issues with five messages. With the same four-turn service, a fresh
+request at acknowledgment seals on the edited support and returns at
+turn 8, too late for issue turns 5–7. At turn 8 direct service issues
+with seven messages through its answer. A link arriving one tick after
+the last issue is still billed but cannot rescue that issue. These
+comparisons include drained unused traffic, not just successful replies.
+
+```sh
+cargo test --locked --offline --features experimental --example session meter_release_certificate
+```
+
 ## Can a warm checkpoint accept a newly legal command?
 
 **The old checkpoint cannot supply information it omitted.** In the
