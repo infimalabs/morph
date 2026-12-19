@@ -58,7 +58,7 @@ may reduce the number further. Replay the unrestricted split at thresholds
 
 ## What it does not say
 
-Precision is relative to $P/D$, not necessarily to an input real ratio. Over $M$ offered units a per-unit share truncation smaller than $1/D$ can accumulate; the half-unit theorem does not remove it. A zero-share party gets zero on that offer, not a retroactive clawback. Counting equal units says nothing about heterogeneous task effort or actual completion. At nested splits, a child receives guarantees on units it was **offered**, not nominal root shares: see the [odd-parent/even-child witness](../../research/handbook/grants.md#fair-grants-when-priorities-change-midstream). This is not an $N$-party theorem; the [many-recipient proof](serve.md#statement) has a different bound.
+Precision is relative to $P/D$, not necessarily to an input real ratio. Over $M$ offered units a per-unit share truncation smaller than $1/D$ can accumulate; the half-unit theorem does not remove it. A zero-share party gets zero on that offer, not a retroactive clawback. Counting equal units says nothing about heterogeneous task effort or actual completion. At nested splits, a child receives guarantees on units it was **offered**, not nominal root shares: see [the downstream retuning term](../../research/handbook/grants.md#when-does-changing-a-child-share-cost-the-leaf). This is not an $N$-party theorem; the [many-recipient proof](serve.md#statement) has a different bound.
 
 In a full checkout, compare [smaller checkpoints and missing replies](../../research/handbook/grants.md#what-do-i-need-to-restart). Restricting future shares can reduce the state needed to predict payments. It cannot turn a proposed grant into a receipt.
 

@@ -8,6 +8,13 @@ use std::ops::Range;
 const MEMORY: usize = 240;
 const GAPS: [usize; 5] = [1, 5, 15, 60, 240];
 
+#[path = "clock_retune.rs"]
+pub(crate) mod retune;
+
+fn backoff_gap(gap: usize, changed: bool) -> usize {
+    if changed { 1 } else { (2 * gap).min(MEMORY) }
+}
+
 #[derive(Clone, Copy)]
 enum Clock {
     Hold(u64),
@@ -51,7 +58,7 @@ fn run(case: &Case, mut pool: Pool, range: Range<usize>, clock: Clock) -> Bill {
                 Clock::Fixed(g) => g,
                 Clock::Backoff => {
                     bill.outer += 1;
-                    if changed { 1 } else { (2 * gap).min(MEMORY) }
+                    backoff_gap(gap, changed)
                 }
                 Clock::Hold(_) => unreachable!(),
             };

@@ -137,3 +137,118 @@ With \(n\) candidate sites, spread the pixel intensity \(A\) evenly over them. E
 The scan-backed locator loses to a full read even at zero distortion: when the mark is first, exact search inspects the other 63 pixels via disjoint suffixes and pays more than one negative-answer charge, versus 64 credits to read everything. An ideal native answer can instead rule out that entire interior without paying a separate pixel-read charge. Do not transfer the ideal result to an instrument that implements the answer by scanning.
 
 With several marks and a known nonempty root, a positive parent can have two live children. They compete along with other unresolved regions: a probe against a queried area of \(m\) pixels gets the conservative exposure bound \(m A^2\) divided by its maximum observation cost. Select the highest ratio above the common price that fits the remaining grant. Unknown siblings must earn their own probe; a negative answer against a positive parent can certify its other child is nonempty. Unresolved pixels are left black. The scorer reports the worst remaining region by missed marks, not only the total found. The exposure bound is not an expected improvement and the multi-mark policy has no optimality claim.
+
+## Answer a crop from exact tile sums
+
+Ship the 64 Morton-ordered 8×8 tile sums before the crop is known.
+For a declared menu, group each tile's pixels by which rectangles contain
+them. An atom of \(n_i\) pixels realizes every integer sum from \(0\) to
+\(255n_i\) by filling pixels in order. Retain only atom assignments with
+total \(S\), then identify assignments giving the same vector of rectangle sums.
+For one cut through \(k\) of \(n\) pixels this gives the exact interval
+\([\max(0,S-255(n-k)),\min(S,255k)]\). Tiles vary independently.
+
+If the menu exposes the disjoint atoms covering the tile, the number \(C\)
+of answer vectors is \([z^S]\prod_i(1+\cdots+z^{255n_i})\). A shared enumeration
+of the attainable vectors takes \(\lceil\log_2 C\rceil\) fixed payload bits
+given the total. For overlapping rectangles count the **distinct answers**:
+the two diagonals of a 2×2 tile agree on its total and its top and left strip
+sums, but adding a corner separates them. With levels 0–3 and total 3,
+the strips have 16 possible answers; adding the corner gives 20, raising
+the payload from four bits to five. This is not a wire bill, a new tile
+right, or a renewed lease.
+
+Both hosts stop when the aggregate interval decides the threshold. Otherwise
+they can request the eligible tile with the widest interval, breaking ties in
+Morton order. This priority does not optimize the bill.
+
+```sh
+refine() { cargo run --quiet --locked --offline --example refine -- --crop "$@"; }
+refine encode 17 < image.gray > summary.bin
+refine ask 17 7 7 2 2 200 2 all summary.bin
+# If the receiver requests Morton tile 0:
+refine tile 17 0 < image.gray > tile.bin
+refine ask 17 7 7 2 2 200 2 all summary.bin 1 tile.bin
+```
+
+The image is exactly 4,096 row-major gray bytes. The ask arguments after
+the snapshot stamp are `X Y WIDTH HEIGHT THRESHOLD DEADLINE RIGHTS SUMMARY`,
+followed by `ARRIVAL FILE` pairs in request order. `RIGHTS` is `all`, `-`
+for no pixels, or a hexadecimal bitmask of authorized Morton tiles. The
+receiver knows only transported values, not the original image. A tile
+packet must answer the current request, carry the same stamp, arrive on
+time, and agree with the corresponding exact sum. A copy of a different
+image under the same stamp is not authenticated; retention and stamps are
+host responsibilities. The byte format is a fixture, not an image format.
+
+`refine --crop demo` compares one shared summary for coherent tile rounds,
+a crop crossing four tiles, and a dense crop with direct row-major crop
+and full-plane transfers. Both raw controls have the same source access
+and deadline. It counts payload and framing, not disk or transport
+latency. A one-off small crop can cost less as raw bytes, and packets
+that miss the deadline do not improve the result.
+Run `cargo test --locked --offline --example refine crop` for exhaustive
+tiny menu counts, the equal-summary patch, and rejected refinement controls.
+
+### When can a paid tile answer another crop?
+
+`refine --crop series` sends the common summary before any crop is released.
+The receiver may reuse a validated tile of the same capture for eight turns
+from its arrival, excluding the expiry turn. Reuse never extends that clock
+and still requires the later query's tile permission. A reply arriving after
+one cutoff still costs bytes; it may answer a later permitted crop before
+expiry. A stale reply, denied release, or tile the source never retained
+cannot. The retaining and forgetful arms have the same expiry; the latter
+also drops access across query IDs.
+
+The replay compares those arms to prepublishing the explicitly authorized
+tile bank and to requesting each raw row-major crop. All use the same
+half-duplex link: 64 stuffed bytes per turn, each frame starting on a fresh
+turn. The bill includes addresses, stamps, escapes and frame terminators,
+and counts late traffic through drain. The tiny four-tile witness has a
+two-read hindsight certificate that the widest-first rule finds in three;
+the first wide reading is truthful but cannot decide the threshold. For a
+single one-pixel crop the direct request and reply are cheaper than the
+summary alone.
+
+```sh
+cargo run --locked --offline --example refine -- --crop series
+cargo run --locked --offline --example refine -- --crop series queries.txt < image.gray
+```
+
+Each `queries.txt` row is `ID RELEASE X Y WIDTH HEIGHT LIMIT DEADLINE RIGHTS`.
+Windows must be ordered and disjoint except for shared endpoints. In caller
+mode the producer retains and preauthorizes the whole capture; the per-row
+mask still limits what evidence can be used for that crop. The built-in tape
+has a smaller prepublication grant.
+
+### Can a tile survive a new capture?
+
+**Equal sums do not authorize reuse.** Swap the pixel at `(8,7)` with
+the one at `(8,0)`. The tile sum stays fixed, but a point crop can cross
+its limit. The [two-capture replay](../../../examples/refine/crop_series/change.rs)
+lets the trusted camera compare all 4,096 pixel pairs. It publishes one
+equality bit per tile, with its source and both capture stamps. These are
+trusted statements, not authentication. Producing the map requires the
+old plane at the camera; the client carries only admitted, unexpired tile
+payloads and their original leases.
+
+```sh
+cargo run --locked --offline --example refine -- --crop series --change
+cargo run --locked --offline --example refine -- --crop series --change old.gray new.gray 10 queries.txt
+```
+
+Use two 64 by 64 row-major grayscale byte files and the query format
+above. The number is the change turn. Include queries on both sides:
+an old window must close by that turn, and a release on it uses the new
+capture. Both planes allow fresh reads subject to the query mask. The
+certifying arm waits for the new summary and the separately authorized
+map; neither extends pixel expiry or overrides a denial. An old reply
+still in flight at the change consumes link time but cannot cross over.
+
+On the wide crop the unchanged boundary tile is usable at turn 14;
+dropping it and buying it again takes until 16. The sparse point query
+instead needs a changed tile. Direct pixels win and the extra map pushes
+the new tile past the cutoff. Compare the printed wire totals, occupied
+turns, final arrival and client pixel bytes separately from the camera's
+comparison work. No exchange rate between them is assumed.

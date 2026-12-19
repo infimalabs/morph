@@ -826,6 +826,140 @@ $(u,v)$ to $(-u,u-v)$ and the original read is still $v$. Two
 value-only histories agreeing is therefore not evidence of equivalence
 for the slope reader.
 
+#### What changes when the clock wraps?
+
+For $(x+1)^2$ modulo $m\ge2$, a coefficient-of-$x$ tap at native tick $j$
+reads $(-1)^j[b-j(a-b)]$ at opening $a+bx$. Indeed, $u=x+1$ has
+$u^2=0$, so $x^j=(-1)^j(1-ju)$. With $b$ trusted, two openings separated
+by $\delta$ agree on a bank of taps exactly when $j\delta=0\bmod m$ at
+every tap. Thus $g=\gcd(m,j_1,\ldots,j_n)$ leaves $m/g$ classes of $a$,
+or $m^2/g$ classes when the record includes the tick-zero $b$. A full
+stride-$k$ tape gives no more than $j=k$ and $j=0$: the other indices are
+multiples of $k$.
+
+Modulo eight, strides 2, 4 and 8 leave 32, 16 and 8 classes; one more odd
+native tap restores all 64. The $x^2-1$ control has only eight at every
+even stride, while a full snapshot of the repeated-root clock retains
+all 64. Odd alone is not enough at every word size: modulo six, tick 3
+with trusted $b$ leaves two classes of $a$, whereas ticks 2 and 3 together
+distinguish all six.
+
+**Count domains, not replies.** For held taps, group reports that can be
+replaced by the same fault. At fixed trusted $b$, the minimum number of
+domains in which different openings disagree is
+
+$$
+D=\min_{p\mid m,\ p\ \mathrm{prime}}
+       \#\{\text{domains with a tap }j\not\equiv0\bmod p\}.
+$$
+
+A nonzero difference $\delta$ has additive order $d>1$; its reports
+disagree at precisely the indices not divisible by $d$. For each prime
+$p\mid d$, all taps not divisible by $p$ therefore disagree. Conversely
+the difference $m/p$ has order $p$ and hits just the domains counted for
+that prime. One arbitrary bad domain is correctable exactly when $D\ge3$:
+at distance three two openings cannot both agree with a reply except in
+one domain each; at distance at most two, mix their reports by domain to
+make such a reply.
+
+Modulo six, ticks $(2,4,8)$ and $(3,9,15)$ in six separate domains attain
+$D=3$ even though no tap alone recovers $a$. Drop tick 8, or put ticks 2
+and 4 in the same domain, and $D$ drops to two. With $b=1$, the openings
+$a=0$ and $a=2$ agree on all the odd ticks; taking the first even domain
+from one opening and the other even domain from the second leaves both
+compatible with one bad domain. Three independently delivered unit taps
+at 1, 5 and 7 also attain three and need fewer reports here if those ticks
+are available. Neither reply count nor distance prices acquisition or
+says when a reply arrives. The [wrapping clock replay](../../src/polynomial/cadence_tests.rs)
+advances the native states by polynomial remainders, compares every
+opening pair in these banks, and checks every single-report replacement
+on the independent positive controls.
+
+**When is it worth fetching both held taps?** Modulo six, take the
+six openings at known \(b\) as equally likely. Guess the full opening;
+a mistake costs 12. Fetching the sealed tick-2 report costs 5 and
+leaves two candidates; tick 3 costs 3 and leaves three. Stopping costs
+10, either tap alone costs 11, and fetching both with timely delivery
+costs 8. Paying twice for the same tick-3 report costs 14; a direct
+opening at price 8 ties the clean joint read with no second retrieval.
+
+Now let the tick-3 retrieval succeed by the follow-up cutoff with
+probability \(p\), independently of the opening, or be absent by the
+common final deadline. An attempted read is charged either way. Buy
+both in advance and the tick-2 reply still arrives if tick 3 fails:
+the bill is \(8+6(1-p)\). Try tick 3 first and buy tick 2 only on
+success: the bill is \(3+5p+10(1-p)\). At \(p=5/8\) those are
+\(41/4\) and \(79/8\), on opposite sides of 10. The contingent policy
+ties stopping at \(p=3/5\); buying both in advance ties at \(p=2/3\).
+If tick 3 instead arrives after the cutoff but by the final
+answer, it can affect the guess but cannot trigger a timely second
+purchase. At the same visible rate \(5/8\), that first-read-only bill
+is \(47/4\). Equal final delivery rates need not give equal buying
+rights.
+
+Replay with `cargo test --locked --offline -p morph --lib paid_clock_taps`.
+The [replay](../../src/polynomial/paid_tap_tests.rs) prices exact joint
+losses against every literal terminal action. These are ordered
+retrievals of already sealed, same-epoch reports, not fresh clock
+ticks or a measurement of real latency.
+
+#### How many native phases repair a blind stride?
+
+**One phase reads $\lceil d/r\rceil$ independent combinations; exactly
+$\min(d,r)$ phases suffice for the whole opening.** Here the word is
+$f\in\mathbb F_p[u]/(u^d)$, a native tick multiplies by $T=1+u$, the
+tap is $[u^{d-1}]$, and a stride $k>0$ has $r=p^{v_p(k)}$.
+Count phases as separate streams $t,t+k,t+2k,\ldots$, not repeats
+of the same observation at one time.
+
+The bilinear pairing $[u^{d-1}]\,(fg)$ is nondegenerate: the monomials
+pair with their reversed order. Thus the rank of a bank is the dimension
+of its multiplier span. Write $k=rh$, with $p\nmid h$. In characteristic
+$p$, $T^k=(1+u^r)^h$; the difference $V=T^k-1$ has leading term
+$hu^r$. Its powers with $rj<d$ form a triangular basis of the
+multiples-of-$r$ band in the multiplier space, and higher powers vanish.
+Binomial differencing exchanges stride powers for powers of $V$.
+A phase $t$ multiplies the span by the unit $T^t$ without changing its
+dimension. At phase zero the read therefore determines precisely the
+opening band $d-1\bmod r$.
+
+For consecutive phases $0\le t<\min(d,r)$, binomial differencing across
+phases gives $u^t V^j$. The leading degrees $t+rj<d$ cover every degree
+once, so triangular solution recovers the entire opening. Conversely
+restrict openings to the top $\min(d,r)$ coefficients. The stride
+acts as identity there, so each phase gives at most one direction,
+even with arbitrarily many repeats. Over $\mathbb F_2$ with $d=7$ and
+$k=4$, one phase gives rank two, every three-phase bank fails, and
+four consecutive phases give rank seven.
+
+Over $\mathbb Z/p^w$, a separate formula holds for $d\le p$. The
+truncated $z=\log(1+u)$ has unit linear term and uses only denominators
+prime to $p$; $(1+u)^k=\exp(kz)$ in the truncated ring. For $0\le j<d$,
+the powers of $\exp(kz)-1$ and the powers of $kz$ are related by a unit
+triangular change of generators. The pairing remains invertible, so
+the stride bank has diagonal factors $k^j$ in suitable bases, with
+clipped valuations $\min(w,jv_p(k))$. Its number of continuations is
+$p^{\sum_{j=0}^{d-1}(w-\min(w,jv_p(k)))}$.
+
+Modulo 25 at stride 5 this gives 125 classes for $d=4$ and $d=5$.
+At $d=6$ the $u^5$ coefficient of $(1+u)^5$ is a unit, so the first
+stride read recovers a full second residue alongside tick zero: 625
+classes, not 125. The stride difference squares to zero in this fixture
+(the lower coefficients are multiples of five, and products involving
+$u^5$ truncate). That makes the first two reads sufficient even over
+unlimited repeats. The [replay](../../src/polynomial/phase_count_tests.rs)
+advances basis openings one native tick at a time, row-reduces the
+prime-field banks, and checks the modular image by the integer minors
+of the two-read matrix augmented with $25 I$. Run
+`cargo test --locked --offline -p morph --lib native_phase_count`.
+
+#### Can a restart record survive a command-menu change?
+
+On the [modulo-four clock](recurrences/repair.md#what-does-one-new-legal-clock-command-cost-the-restart-record),
+allowing one more command can split openings the old record merged. A
+partial repair can still run a safe prefix. A live diagnostic that
+restores the new record need not restore the raw state.
+
 ### Does the mounting of one driven component change its neighbor?
 
 A golden sender $G(x,y)=(y,x+y)$ drives a unity-shear receiver through one

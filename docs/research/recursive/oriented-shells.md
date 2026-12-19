@@ -139,8 +139,79 @@ Apply $h f_g h^{-1}$ in the image and adjacent chart changes cancel.
 Thus every intermediate read agrees, not just the final one. The midpoint
 and cross-ratio survive; raw lengths and uniform screen density need not.
 For $g=0$ the physical step has no inverse even with a perfect camera.
-[Camera check](../../../viz/src/camera.rs):
+
+### What if I saved only one endpoint depth?
+
+**For a non-end-on straight edge, one positive eye-depth stamp suffices.**
+Keep the two calibrated image rays and the projected physical midpoint.
+Write $r_A=(u_A,v_A,1)$ and $r_B=(u_B,v_B,1)$ in the same camera frame.
+The endpoints are $z_A r_A,z_B r_B$. Perspective divides the midpoint by
+its depth, so its projected position is
+$(z_A r_A+z_B r_B)/(z_A+z_B)$. On either varying screen axis its
+fraction from $A$ toward $B$ is therefore $q=z_B/(z_A+z_B)$.
+Recover $z_B=z_A q/(1-q)$, then project both reconstructed endpoints
+through the orthographic lens. The camera calibration and the identity
+of the marked physical midpoint must still be known.
+
+Scaling the edge about the eye leaves all three image marks unchanged
+but can change the orthographic length, so the marks alone do not fix
+the scale. In an end-on image the endpoint rays coincide; even knowing
+$z_A$ leaves $z_B$ free. If the caller only needs to tell which side of
+the midpoint a mark is on, the [image-only comparison](#which-end-leads-if-i-only-have-pixels)
+already answers that question without the stamp.
+
+With exact $z_A$ and an admitted interval for $q$, intersect that
+interval with $(0,1)$ and map its surviving endpoints. The depth map has
+derivative $z_A/(1-q)^2>0$. A band reaching $q=0$ has infimum zero,
+not a zero-depth point; a band reaching $q=1$ gives no finite upper
+depth. A band disjoint from $(0,1)$ is inconsistent. This treats
+uncertainty in the fraction, not independent pixel error or a
+misidentified midpoint.
+
+The [camera check](../../../viz/src/camera.rs) compares recovered edges
+and depth limits with direct projection:
 `cargo test --locked --offline -p morph-viz --lib camera::tests::changing_lenses`.
+
+#### Settle a signed clearance from the transported marks
+
+**Pass if every compatible signed clearance is at or below the limit.**
+For an oriented orthographic gauge $g=(g_x,g_y)$ in the image plane,
+project the difference of the reconstructed endpoints onto $g$:
+$z_B(g\cdot r_{B,xy})-z_A(g\cdot r_{A,xy})$. Map both depth bounds, swapping
+them when the coefficient of $z_B$ is negative. If it is zero, the gauge
+is constant even when the depth is unbounded. A lower bound equal to the
+limit rejects only when the bound is open. Otherwise a band allowing
+both pass and reject is unresolved. An unbounded interval can still lie
+wholly on one side of the limit.
+
+```text
+marks 7 3 1 2 2 4 4 4 1 2 3 4
+depth 7 3 2
+gauge 1 0 1 3
+```
+
+After exposure and calibration version, `marks` lists the two rays as
+integer triples `(u,v,w)` standing for `(u/w,v/w,1)`, then the inclusive
+lower and upper midpoint fractions as numerator/denominator pairs.
+`depth` repeats the stamps and gives $z_A$ in integer millimetres.
+`gauge` gives the oriented unit axis as `(gx,gy,gden)` with a common
+denominator and an integer limit in millimetres. Ray and axis triples
+and fractions use signed 16-bit fields with positive divisors;
+depth and limit use signed 32-bit fields. Stamps are unsigned 64-bit
+integers. The supplied marks and depth must share one held exposure and
+calibration. The sender certifies the actual physical midpoint fraction
+band; the example does not infer one from uncalibrated pixels.
+
+The sample spans 1 to 5 mm and is unresolved at 3 mm. Replacing the
+fraction band by the exact $2/3$ gives 3 mm, a pass. Doubling both
+physical endpoints leaves all image marks intact but doubles the depth
+stamp and gives 6 mm, a rejection. Inconsistent stamps, invalid geometry
+and an end-on edge do not become a wide but valid fraction band.
+
+Run `cargo run --locked --offline --example clearance_gauge -- marks.txt`
+or pass `-` for stdin. Omit the path to replay the table above.
+`cargo test --locked --offline --example clearance_gauge` checks against
+direct 3D projection, including signed and unbounded cases.
 
 ## Which end leads if I only have pixels?
 

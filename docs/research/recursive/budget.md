@@ -16,6 +16,128 @@ The [experiment](../../../examples/budget.rs) runs six rules on the same tasks, 
 - **Fairness in turns is not fairness in spending.** On eight even shares, a rule can give each task one turn per round and still hand most of the budget to the task whose turns always cost 64.
 - **The size of a turn matters.** One turn of 640 units puts its task seven eighths of that ahead under every ordered rule. It is still just one turn: the bound concerns bytes or tokens, not turn counts.
 
+## Who pays for escaping binary data?
+
+Run `cargo run --locked --offline --example budget -- serial`. The
+[link](../../../examples/budget/serial.rs) sends up to four payload bytes
+per frame. Stream 0 sends only delimiters and escapes; stream 1 starts
+with NUL and `ff` (hex). Each frame carries a stream byte, a two-byte
+little-endian payload offset and the data. Replace each `7e` or `7d`
+with `7d` followed by the byte XOR `20`, then append `7e`.
+
+Both runs require room for 14 bytes before picking: the ID and terminator
+take one each, everything else may double. The first two frames carry
+four bytes each but cost 12 and 8. **Stream 1 gets the third turn when
+paying by transmitted bytes; stream 0 gets it when paying by turns.**
+Both reconstruct both inputs under the same 82-byte allowance. An
+exhausted stream stops earning and keeps its balance.
+
+Appending to the local link spends the bytes. Only a complete in-order
+decode acknowledges the next offset. Until then the sender blocks, even
+though it has settled the bill. Pause after acknowledgment with both
+endpoints intact: retain the inputs, offsets, balances, remaining allowance
+and received prefixes. This is not crash recovery. It assumes a reliable
+ordered link and trusted receipts, not detection of arbitrary byte changes.
+
+`cargo test --locked --offline --example budget serial::` checks the
+balances, byte counts, interruption and refusal cases.
+
+## When does a larger serial frame earn its turn?
+
+`cargo run --locked --offline --example budget -- frame-tune` compares
+ceilings of two, four and six payload bytes on one link. Before every
+pick the host checks one common worst-case reservation $2n+6$ for all
+released streams. The owed-bytes rule keeps its original ranking
+parameter; it settles the actual wire bytes, then a trusted receipt
+advances the stream's offset. No second frame is outstanding. A
+boundary restart restores acknowledged offsets, balances, received
+prefixes and the tuner observations; this is not crash recovery.
+
+The tuner moves one size at a time. It aims small when both streams
+have data and the oldest released byte has waited at least 14 ticks,
+or when a currently eligible stream's last settled frame had at
+least one escape per two payload bytes. Otherwise it aims large.
+Header escapes count toward transmission but not this observed
+payload ratio. The comparison includes fixed small and large,
+last settled ratio without the wait rule, and a fixed size trained
+on a separate, earlier tape. The sender tries both fixed sizes on
+that history, chooses the cheaper one (large on ties) and pays both
+training bills once. Only the chosen ceiling carries into delivery.
+Training on the measured bytes instead would leak their escape
+density into the very first decision.
+The two ablations print the first ceiling that removing the
+corresponding observation changes.
+
+The tape swaps the streams' escape density and then switches back.
+Other arms repeat quiet data or reverse each release's content
+under a tight cap. Release counts are visible; future byte values
+are not. The modeled link sends one octet per tick; arrival time
+includes header and escape bytes, and an entire frame completes
+before the receiver credits its original byte offsets. The bill
+counts emitted octets, encoder header/payload and decoder scan/parse
+inspections, queued byte-ticks, size switches, decision work and
+missed original byte deadlines. It distinguishes an unreservable
+frame from a drained stream. These units and costs are chosen for
+the replay, not measurements or a parameter recommendation.
+On the quiet tape, fixed six delivers all 72 bytes on time for a
+bill of 1449. The tuner downsizes after observing wait, but pays
+1820 and delivers only 66 on time. The oldest wait alone does not
+tell the host whether more turns will shorten the queue.
+
+Supply a text tape with `budget frame-tune FILE`. The first line is
+the reservation cap. Each other line is `STREAM RELEASE DEADLINE HEX`;
+releases are nondecreasing by stream and a deadline includes its final
+tick. The default history sends `ABC` on stream 0 at tick 0, due at
+tick 6. To substitute an independent history with the same cap and
+format, use `budget frame-tune FILE HISTORY`. Each tape starts its
+own clock. For example, a delivery file:
+
+```text
+10
+0 1 7 7e7d
+0 10 30 002a
+1 2 30 00
+```
+
+The first two bytes drain intact but miss their deadline.
+`cargo test --locked --offline --example budget frame_tune`
+checks literal wire lengths, deadlines by byte offset, exact receive
+and restart, tight admission, and the losing and ablation controls.
+
+## Does a shorter vibration report arrive sooner?
+
+Run `cargo run --locked --offline --example budget -- alarm`. The
+[replay](../../../examples/budget/alarm.rs) seals two 16-pair blocks and
+a 64-byte binary transfer before service starts. The nonzero counts
+are $a_{15}=2$ and $b_{18}=-3$ (indices from zero). Each block alone
+scores zero. Together they score six: the decisive lag product crosses
+the packet boundary. The alarm requires a strictly positive score.
+
+Send either the [ordered summaries](plastic-selector.md#can-a-receiver-score-a-window-cut-into-packets)
+or the original signed pairs with the same epoch, serial, tick and count
+headers. Epoch 7 starts at sample tick 40. Both arms use the same
+byte-charged link above, with 16-byte chunks. Each service tick adds
+64 or 512 bytes to a bank initially empty. Reserve 38 before each
+frame and refund unused bytes immediately. The host supplies the window
+address, count, encoding, threshold and deadline independently.
+
+At 64 bytes per tick the summary answers by tick four; the literal
+samples miss. At 512 both answer in tick one despite different lengths.
+`wire` counts transmitted bytes per stream including escapes. `current`
+is the answer available at the deadline; `None` is not a negative.
+`outstanding` gives unacknowledged payload bytes at that cut. Keep
+sending, count the extra wire bytes through `drain`, and compare the
+recovered file byte for byte. The final score checks against a direct
+scan, never as an input to the receiver.
+
+Append `PAIRS FILE` for two signed 16-bit integers per text line and
+an arbitrary binary file. Each encoded stream must fit 65,535 bytes.
+This measures service after collection, not sampling latency, CPU
+time or a network with loss. `cargo test --locked --offline --example
+budget alarm_` checks escaping, exact and one-short reservations, late
+delivery, interruption, duplicate refusal and resume at an acknowledged
+prefix with the same budget and balances.
+
 ## The setting and what is counted
 
 There are $n$ tasks. Before each turn every task has a whole-number share $w_i$ of one fixed total $W$; shares may be zero and may change before any turn. The rule picks a task. The task takes its turn and only then reports the cost $c$, a whole number of spent units with $0\le c\le C$.

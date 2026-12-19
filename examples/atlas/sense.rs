@@ -2,8 +2,32 @@
 //! lines two readings up, what a reading is worth, and how sampling aliases.
 
 #[cfg(test)]
+#[path = "cube_reports.rs"]
+mod cube_reports;
+
+#[cfg(test)]
 #[path = "interval_cover.rs"]
 mod interval_cover;
+
+#[cfg(test)]
+#[path = "report_compatibility.rs"]
+mod report_compatibility;
+
+#[cfg(test)]
+#[path = "report_adaptive.rs"]
+mod report_adaptive;
+
+#[cfg(test)]
+#[path = "report_faults.rs"]
+mod report_faults;
+
+#[cfg(test)]
+#[path = "signed_retrieval.rs"]
+mod signed_retrieval;
+
+#[cfg(test)]
+#[path = "source_faults.rs"]
+mod source_faults;
 
 use std::f64::consts::{FRAC_PI_3, FRAC_PI_6, TAU};
 

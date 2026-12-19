@@ -258,6 +258,344 @@ comparison, not a guarantee for every pair above the stated angle.
 Replay the exact row ranks, losing controls and equal-budget pair checks:
 `cargo test --locked --offline --test research_witnesses fixed_angle_views`.
 
+### What if one exact phase report is replaced?
+
+**Ten fixed views suffice, and nine cannot guarantee recovery.** Each report
+is an exact signed ray in its calibrated plane, or a distinct dark symbol.
+Append the forms with complex rows $(2+2i,i,3)$ and $(i,2+2i,3)$ to the eight
+above. Both satisfy $cJc^*=0$ for $J=\operatorname{diag}(1,1,-1)$ since
+$8+1=9$. The replay checks rank eight modulo 101 for the integer Hermitian
+rows of all 45 eight-view subsets. A nonzero minor modulo 101 is nonzero
+over the reals; normalizing each view only scales its row by a positive
+factor. Thus each subset has Hermitian kernel exactly $\mathbb R J$.
+
+If two directions agree on such a subset, the projected determinants
+vanish there, including at dark views. As above, $H=(xy^*-yx^*)/(2i)$
+cannot be a nonzero multiple of $J$, so $x,y$ are real proportional. They
+cannot be opposite rays with identical signs: a nonzero vector dark at
+every surviving view would put its rank-one $xx^*$ in the same kernel.
+Every eight reports therefore identify a direction. The ten-report words
+of distinct directions differ in at least three positions, so a word
+with one replaced report has at most one valid explanation.
+
+For any nine views, some seven have a collision by the clean lower bound
+above. The two words then differ in at most two positions; a received
+word can be within one replacement of both. On this bank's first nine,
+take the two rays $(1,1,0)$ and $(1,2,0)$: keep the first eight reports
+from one and use the ninth from the other. Both explanations require
+exactly one replacement.
+
+The same ten views tolerate two *marked* erasures, not one erasure plus
+one arbitrary replacement in general. As with
+[winner reports](../handbook/checkpoints.md#how-many-damaged-winner-reports-can-identify-the-opening),
+each replaced position costs two units of distance and each marked
+erasure one. A fault capable of changing several views in one acquisition
+does not obey the one-position contract. The certificate is digital; it
+does not bound noise, quantization or sensitivity near darkness.
+
+Replay:
+`cargo test --locked --offline --test research_witnesses fixed_angle_views_correct_one_replaced_report`.
+
+### When does a finite phase word separate distant directions?
+
+**All 45 surviving eight-view banks certify directions at least $30°$
+apart at 24 bits per view and disk error at most $2^{-24}$.** This
+is a sufficient bound, not a minimum width. Ten acquisitions carry 240
+bits before erasures. A dark report uses the reserved code of a delivered
+word; an erasure discards the entire word and identifies its position.
+The bound applies after up to two marked
+erasures, or against one arbitrary replacement: two competing explanations
+would still have eight common unaltered positions. The additive disk
+error applies to every nonreplaced normalized report.
+
+For normalized row $c_i$, let $P_i=c_i^*c_i$. The projector Gram
+$G_{ij}=\operatorname{tr}(P_iP_j)=|c_ic_j^*|^2$ has rational entries.
+The replay bounds $\operatorname{tr}(G^{-1})$ by $2^{20}$ for each
+survivor, using integer determinants and weighted principal cofactors.
+Thus the least singular value $\sigma$ on $J^\perp$ is at least
+$2^{-10}$. For the rank-two Hermitian determinant witness $H$ above,
+$\|H\|_F\ge\sin(\theta)/\sqrt2$, where $\theta$ is the real angle.
+Writing $H=\alpha J+K$ with $K\perp J$, the two possible nonzero
+eigenvalues $\lambda_1,\lambda_2$ of $H$ give
+$|\operatorname{tr}(HJ)|\le|\lambda_1|+|\lambda_2|\le\sqrt2\|H\|_F$:
+every unit eigenvector has $|u^*Ju|\le1$.
+Since $\|J\|_F^2=3$, this gives $\|K\|_F\ge\|H\|_F/\sqrt3$.
+At least one of the eight absolute disk determinants is therefore at
+least $\sigma\sin(\theta)/\sqrt{48}$.
+
+If $\|x+y\|\ge1/16$ and $\theta\ge30°$, then
+$\sin(\theta)=\|x-y\|\|x+y\|/2>1/64$. The port determinant exceeds
+$2^{-19}$. Perturbing each disk by at most $\eta$ changes the
+determinant by at most $2\eta+\eta^2$. If two perturbed phases
+share a bin of width $h$, their absolute determinant is at most
+$(1+\eta)^2 h$. The replay checks a strict rational upper bound for the
+sum of those two allowances. Both radii before noise exceed $2\eta$:
+neither exceeds one, and their product bounds the determinant.
+
+For $\|x+y\|\le1/16$ use the coverage Gram $\sum_i P_i$ instead.
+On the real coordinates of the complex space, the replay bounds the
+trace of its inverse by eight. Some port has radius at least $1/8$ for
+$x$ and at least $1/16$ for $y$. After perturbation the sum of the
+two disks has norm at most $1/16+2\eta$, smaller than the first
+perturbed radius when $3\eta<1/16$. Their dot product is then negative;
+one bin narrower than a right angle cannot contain both. This includes
+exact antipodes, missed by the determinant test.
+
+At 23 bits with the same disk error this sufficient bound leaves the
+all-pairs claim unresolved. The earlier 72-bit experiment instead
+compares selected pairs at error $1/10$; this bound does not certify
+the ten-view bank at that error and budget. It neither outranks the
+eight- or nine-view fixture there nor disproves their selected-pair
+results. Additional acquisitions and report bits are separate costs.
+
+**Full exact rank can still lose a clean 72-bit pair.** Keep the original
+eight acquisitions and replace their last row by
+$(3,4e^{i\epsilon},5)$ with $\tan(\epsilon/2)=1/1024$. The Hermitian
+rows still have rank eight, but the normalized directions along
+$(2,1,0)$ and $(1,2,0)$ make an angle $\arccos(4/5)>30°$ and both
+give the same eight nine-bit codes, without any noise. Their last
+disks have different exact phases strictly inside the same first bin;
+the other disks are on its included positive real endpoint. The
+replay forms the two disks independently and checks bin membership
+without relying on a floating-point rank or on rounding at the endpoint.
+
+Replay:
+`cargo test --locked --offline --test research_witnesses fixed_angle_views`.
+
+### When should a phase reader change the view rather than the width?
+
+Run `cargo run --locked --offline --example phase_read -- --view-action`.
+Keep the opening word and change the job: instead of deciding whether
+the third coordinate is zero, decide whether the first exceeds the
+second. The directions along $(2,1,0)$ and $(1,2,0)$ agree at the
+opening view and need opposite new answers. That view gives its first
+two coefficients the same value, so the two *disks*, not just the
+two words, agree. No precision increase can separate them there.
+
+The tilted view instead gives slopes $49/96$ and $50/96$. Both are
+below the original $\pi/4$ cut; a finer bin boundary of slope
+$33/64$ separates them. The alternate view gives raw coordinates
+$(6,4)$ and $(3,8)$, so one phase bit is enough at the original
+$\pi/4$ cut. After unit-direction and form normalization, the nearer
+disk center has squared distance $2/125$ from that ray. The squared
+error $1/2048^2$ is strictly smaller. At error squared $2/125$ the
+first disk touches the included ray at raw $(5,5)$ and the two
+possible words overlap. Words are half-open sectors; only the
+sector on the increasing-angle side owns the boundary.
+
+The receiver intersects compatible directions using the stamped
+words and the declared disk radius, not the hidden direction. The
+alternate costs 2 for the read and 1 for setup, against loss 7 for
+holding; the steady decision costs nothing beyond the retained
+word. A denied read sends nothing, darkness is not a phase word,
+and a late word is billed without changing the verdict. The
+direct-vector control sends three exact coordinate counts under
+the same issue and deadline. Payload bits and actual stamped
+packet bytes are reported separately. These are finite-catalog
+guarantees for a synthetic calibrated instrument, not a general
+inverse, an error bound for hardware, or fault correction.
+
+`cargo test --locked --offline --example phase_read view_action`
+checks the sectors by independently forming the normalized disks.
+
+### Can a pilot leave enough time to issue the route?
+
+**A booked pilot can settle a route when a last-slot read cannot.**
+Booking pays in the changed-gain fixture, not on an already separated
+scene. Run `cargo run --locked --offline --example phase_read -- --gain-action`.
+The view is fixed, in the positive quadrant. With stable positive gains
+\(g_x,g_y\), known zero offsets and a same-epoch equal-coordinate pilot
+of positive amplitude \(p\), the pre-normalization counts satisfy
+\(S=(g_x x,g_y y)\), \(P=(g_x p,g_y p)\). The sign of
+\(S_yP_x-S_xP_y = g_xg_y p(y-x)\) decides the side of \(\pi/4\) without
+estimating either gain or dividing.
+
+For positive count intervals, the lower determinant uses the two lower
+ends in the first product and the two upper ends in the second; the
+upper determinant reverses those choices. Strictly positive or negative
+bounds certify a stroke; the point interval zero certifies a tie and
+abstains. Any other interval containing zero leaves the side unresolved.
+The rectangular bound can be conservative when several counts share a
+gain. Without a same-epoch pilot, use the host's gain band, here
+\([1,2]\) per axis with unit pilot amplitude.
+
+The exact scene `(6,4)` can be true `(6,4)` at gains `(1,1)` or true
+`(3,4)` at gains `(2,1)`. Finer counts cannot distinguish the two
+equal observations. The pilot does distinguish them: `(1,1)` versus
+`(2,1)`. But if offset `(1,0)` is allowed, gains `(1,1)` and true
+`(5,4)` emit the same pilot `(2,1)` and scene `(6,4)` as the second
+world, with the opposite route. Neither fit proves a zero offset or
+the epoch of a reading.
+
+The two runs share the same valid opening and booking decision. A booked
+pilot samples the new epoch at tick 1. Ordering at tick 2 can return the
+same pilot immediately but consumes the only tick-2 command slot; a
+tick-3 reply is already late. An old pilot must match the current
+epoch, and a new one must also match the job and strobe. Reservation
+alone supplies no counts. The actuator adds the issued stroke to its
+independent motion and settles at tick 3. On the gain change the booked
+arm costs 3 and reaches zero; the shared-slot arm costs 8 and misses
+despite knowing the side. On the already separated steady case the
+retained arm costs 1 and also reaches zero, so booking loses.
+
+A scene or pilot report carries nine bytes including kind, job, epoch,
+sample and error allowance. Finer measurement costs a separate read,
+not necessarily a longer word. The direct side instrument is a separately
+permitted parallel read, not a side inferred from the scene. Byte
+counts through drain, reservation, exposure, issue and settlement have
+distinct columns; prices are fixture units, not per-byte charges.
+Check the literal grid and the timing and price controls with
+`cargo test --locked --offline --example phase_read gain_action`.
+
+### When can one steerable sign route every scene?
+
+**The distance from the signed scene hull to the polar cone is the
+positive action margin.** A scene \(p_i\) requires action
+\(a_i\in\{-1,+1\}\). In the wired convention write \(q_i=a_i p_i\).
+For a unit normal \(w\) in the closed convex cone \(K\), a mandatory
+action survives every additive error in \([-e,e]\) exactly when
+\(w\cdot q_i>e\) for every scene. Touching zero is refusal. This is a
+test of one common read, not a test of how well all the coordinates
+could be recovered.
+
+Let \(C=\operatorname{conv}\{q_i\}\) and
+\(K^\circ=\{z:w\cdot z\le0\ \text{for every }w\in K\}\). For any
+\(c\in C,z\in K^\circ\) and unit \(w\in K\),
+\(\min_i w\cdot q_i\le w\cdot c\le \lVert c-z\rVert\). Choose a nearest
+pair \(c_*,z_*\). Projection onto the two convex sets gives
+
+\[
+u=c_*-z_*,\qquad
+u\cdot(c-c_*)\ge0,\qquad u\cdot(z-z_*)\le0.
+\]
+
+Taking \(z=0,2z_*\) gives \(u\cdot z_*=0\); the polar inequality
+then gives \(u\in (K^\circ)^\circ=K\). If the distance is positive,
+\(u/\lVert u\rVert\) attains it. Thus the exact test is
+\(\operatorname{dist}(C,K^\circ)>e\). When the distance is zero there
+is no positive-margin read; the best *unit* margin may be negative
+(e.g. one scene opposite the only permitted normal), or undefined
+if \(K=\{0\}\). The distance is the margin clipped at zero, which
+is attainable on the closed unit ball by the zero vector. Global
+inversion tests \(C\) and \(-C\) separately and chooses one polarity
+before the read. Neither per-scene inversion nor a hull of both is
+the same decision.
+
+**At most \(d+1\) scenes witness failure at fixed polarity.** In the
+unit ball of \(K\), take the intersection of the open halfspaces
+\(w\cdot q_i>e\); a feasible vector scales to unit length because
+\(e\ge0\). An empty intersection has an empty subfamily of at most
+\(d+1\) by Helly's theorem, treating the ball and cone as common to
+all constraints. A signed regular simplex around the origin is
+sharp at zero error even if the scene labels use both actions: the
+full set fails and every facet separates strictly. Permitting a
+constant act when all labels agree invalidates a homogeneous
+obstruction by itself. For a mixed catalogue and fixed polarity the
+same \(d+1\) bound still holds. If the first witness is homogeneous,
+fix one scene of the other label. Scale candidate normals to
+\(w\cdot q_{\rm anchor}=1\). The common domain now also requires
+\(1>e\lVert w\rVert\); the homogeneous witness contributes
+\(w\cdot q_i>e\lVert w\rVert\). These convex constraints live in
+dimension \(d-1\), so at most \(d\) of the homogeneous scenes plus
+the anchor still fail.
+
+**Free global polarity changes the sharp failure count.** For
+\(d\ge2\), the worst-case smallest witness has
+\(\max(d+1,2d-2)\) scenes if a probe is mandatory, or \(2d-1\)
+if the host also accepts a constant action on a homogeneous support.
+A certificate must rule out both \(K\) and \(-K\) for the *same*
+catalogue. Convexifying their union can authorize a nonexistent read.
+
+Take an inclusion-minimal failing catalogue. If even the whole
+sphere fails, use the fixed-polarity bound above with \(K=\mathbb R^d\):
+without the constant option at most \(d+1\), and with it at most
+\(d+1\) including both labels. Otherwise all the scene constraints
+are jointly feasible before imposing the instrument cone. For any
+anchor scene \(q_a\), normalize an effective normal to the affine
+chart \(q_a\cdot v=1\). Such an anchor is nonzero by whole-sphere
+feasibility, so the chart has dimension \(d-1\).
+In the common domain \(e\lVert v\rVert<1\), each remaining scene
+imposes \(q_i\cdot v>e\lVert v\rVert\), a convex constraint even for
+positive noise. The chart is equivalent to unit feasibility by
+normalizing \(v\) back to unit length. Put the chosen polarity slice
+in Helly's family as *one* convex set, and intersect each member with
+the common domain. An empty subfamily has at most \(d\) members.
+It must include the slice: without it the sphere gave a common
+solution. Thus a given polarity has a certificate consisting of
+the anchor and at most \(d-1\) other scenes.
+
+Assign each deletion to a polarity that succeeds after it, when there
+is one. Every deletion assigned to a polarity must remove a scene
+in its certificate; otherwise that certificate survives the deletion.
+If both groups are nonempty, choose the anchor for each polarity
+from the opposite group. Each group then has size at most \(d-1\).
+If there is only one group, any anchor gives a bound of \(d\).
+With the constant option, a deletion can instead leave a homogeneous
+support. For three or more scenes this happens only when the deleted
+scene alone has its label. Use that scene as the shared anchor:
+both groups of remaining deletions exclude it, giving at most
+\(1+2(d-1)\) scenes. Two scenes already fit the bound.
+Neither argument presupposes a positive margin inside the physical
+cone. For \(K=\{0\}\) no unit direction exists; for a line its two
+unit normals are already both available without reversal.
+
+Two families attain the bounds with strictly positive noise:
+
+- On the whole sphere, use the signed simplex with rows \(e_i\) and
+  \(-\mathbf{1}\). Their sum is zero, so no direction gives strict
+  positive projections. When deleting the last row use the all-ones
+  direction; when deleting \(e_i\) replace component \(i\) of that
+  direction by \(-d\). Every remaining projection is at least
+  \(1/\sqrt{d^2+d-1}\) after normalization, clearing \(e=1/(d+1)\).
+  Assign the last row the opposite label, using \(\mathbf{1}\) as its
+  unsigned scene.
+- Write \(m=d-1\) and use \(2m\) signed rows \((1,\pm e_j)\) with
+  \(K=\{(z,x):\sum_j x_j\ge m|z|\}\). Their strict inequalities
+  require \(z>0\) and \(|x_j|<z\), so neither polarity works even
+  at zero noise. Delete row \((1,s e_j)\); the effective normal
+  \((1,-s m e_j)\) is on the boundary of one of the two cones.
+  Its remaining normalized projections are at least
+  \(1/\sqrt{1+m^2}>1/(m+1)\). The whole sphere succeeds already
+  along the first axis. Give all rows one label, then add the
+  signed row \((1,0)\) with the opposite label. This extra row
+  cannot fix the probing impossibility and is cleared by each
+  cube deletion's normal at the same noise. Deleting only the
+  extra row leaves the original probing failure but permits the
+  host's constant action. Thus the mixed obstruction has \(2m+1\)
+  indispensable scenes under that contract.
+
+In the plane, positive scenes \((2,0),(0,2)\) and negative scene
+\((1,1)\) pass every pair at error \(1/4\) but fail jointly even at
+zero. Moving the negative scene to \((-1,1)\), outside the original
+positive cone, gives exact squared margin \(2/5\) along the normal
+\((3,1)/\sqrt{10}\). The two active signed projections agree there;
+their segment meets that normal at \((3/5,1/5)\), proving optimality
+also by the hull distance.
+
+Changing the instrument rights changes the prediction. Positive
+\((2,0)\) and negative \((1,0)\) fail for a through-origin sign but
+allow the threshold \(3/2\) along the first axis, for \(e<1/2\).
+Positive \(e_1\) and negative \(-e_2\) are robust at \(e=1/4\)
+on the positive quadrant's diagonal, but neither positive
+coordinate axis alone can route both. The two-ray menu is not
+convex. Negate those two scenes and the quadrant needs a global
+polarity reversal. A dark scene cannot be routed by a mandatory
+through-origin sign even in zero noise. A homogeneous support can
+still take its permitted action without reading.
+
+```sh
+cargo run --locked --offline --example phase_read -- --sign-action
+cargo test --locked --offline --example phase_read sign_action
+```
+
+The replay compares exact positive margins on small integer
+catalogues with literal angular acceptance ranges and checks both
+error endpoints. A successful sign arriving in the only remaining
+command slot still cannot issue the action. On the unchanged
+catalogue the fixed diagonal delivers the same route with no
+steering fee. These slot and fee controls are separate from the
+geometric guarantee.
+
 ## Angular resolution as dimension grows
 
 Tilt the $xy$ plane about its $x$ axis by $\tau$. The two disk readings differ by $0.8|\sin\tau|$. Suppose the Euclidean error in each reported disk is bounded by $\eta=0.1$ independently of orientation. The two closed error disks are disjoint exactly when $0.8|\sin\tau|>0.2$. Between $0°$ and $90°$ the tilt must exceed $14.477512°$. At equality the disks touch. The same planned $xz$ view works after padding both points with arbitrarily many zeros.

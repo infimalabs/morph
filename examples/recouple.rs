@@ -12,13 +12,21 @@ use std::error::Error;
 
 #[path = "recouple/check.rs"]
 mod check;
+#[path = "recouple/guard.rs"]
+mod guard;
 #[path = "recouple/plastic.rs"]
 mod plastic;
+#[path = "recouple/refinement.rs"]
+mod refinement;
+#[path = "recouple/staged_phase.rs"]
+mod staged_phase;
+#[path = "recouple/voltage.rs"]
+mod voltage;
 
 type Four = [i64; 4];
 type Details = [i64; 3]; // indexed by the boundary between consecutive original cells
 
-// All masses in a frame sum to 64 or less, all input levels fit i16.
+// Frame mass is at most 64. Even signed i32 sample sums times mass fit i64.
 fn predict(sum: i64, left: i64, total: i64) -> i64 {
     (sum * left).div_euclid(total)
 }
@@ -125,8 +133,42 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mass = ranges.each_ref().map(|r| r.len() as i64);
     let mut levels = [2, -1, 3, 5];
     let mut args = std::env::args().skip(1).peekable();
+    if args.next_if(|arg| arg == "--voltage").is_some() {
+        return voltage::run(args);
+    }
+    if args.next_if(|arg| arg == "--voltage-link").is_some() {
+        return voltage::link::run(args);
+    }
     if args.next_if(|arg| arg == "--plastic").is_some() {
         return plastic::run(args);
+    }
+    if args.next_if(|arg| arg == "--refine").is_some() {
+        if args.next().is_some() {
+            return Err("expected no arguments after --refine".into());
+        }
+        refinement::report();
+        return Ok(());
+    }
+    if args.next_if(|arg| arg == "--phase-cover").is_some() {
+        if args.next().is_some() {
+            return Err("expected no arguments after --phase-cover".into());
+        }
+        refinement::phase_cover::run();
+        return Ok(());
+    }
+    if args.next_if(|arg| arg == "--staged-phase").is_some() {
+        if args.next().is_some() {
+            return Err("expected no arguments after --staged-phase".into());
+        }
+        staged_phase::report();
+        return Ok(());
+    }
+    if args.next_if(|arg| arg == "--guard").is_some() {
+        if args.next().is_some() {
+            return Err("expected no arguments after --guard".into());
+        }
+        guard::report();
+        return Ok(());
     }
     if args.peek().is_some() {
         for level in &mut levels {

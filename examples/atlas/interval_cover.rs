@@ -1,12 +1,14 @@
 // One continuously renewed specialist per distinct width. An edge exists
 // only for a full, aligned lifetime; stopping cannot seal a partial lifetime.
+pub(super) const DYADIC: [usize; 6] = [1, 2, 4, 8, 16, 32];
+
 const MENUS: [(&str, [usize; 6]); 3] = [
-    ("dyadic", [1, 2, 4, 8, 16, 32]),
+    ("dyadic", DYADIC),
     ("Fibonacci", [1, 2, 3, 5, 8, 13]),
     ("Padovan", [1, 2, 3, 4, 5, 7]),
 ];
 
-fn pieces(widths: &[usize], start: usize, stop: usize) -> Vec<usize> {
+pub(super) fn pieces(widths: &[usize], start: usize, stop: usize) -> Vec<usize> {
     let mut d = vec![usize::MAX; stop - start + 1];
     d[0] = 0;
     for end in start + 1..=stop {

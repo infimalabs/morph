@@ -115,6 +115,36 @@ The [path sines](../research/phase/dark-junction.md#operators-and-ideal-controls
 
 For $N$ masses, take $2(N-d)$ consecutive hub samples and $2d$ consecutive samples of the sum on the same grid, with $0<\omega\Delta t<\pi$ for every frequency. The visible modes have distinct frequencies: a repeated eigenspace would allow a hub zero, and at any such resonance **all** vectors vanish at the hub. The factors $e^{\pm i\omega\Delta t}$ are distinct, so the hub's Vandermonde system fixes the visible motion. Subtract it from the sum; the same argument resolves the rest. Fewer than $2d$ extra real linear readings leave a kernel even given the entire hub trace. This is exact identifiability, not noise tolerance: close frequencies can be hard to separate. Check the spatial ranks with `cargo test --locked --offline --features experimental --example pump_entry joined_spring_hidden`.
 
+#### Read the dark motion at one epoch
+
+**The same $2d$ readings suffice without waiting for a time series** if the
+host can access bridge sites and measure signed displacement and velocity
+independently at one epoch. Restrict the input to dark motion or subtract the
+known visible displacement **and** velocity at that epoch first.
+
+Let $g=\gcd(p,L)$. Read the sites $j=1,\ldots,g-1$ measured from the left
+hub. Normalize each resonant mode on the bridge to $\sin(\pi jk/g)$ for
+$1\le k<g$. If $L$ is even, also read site $g$: the resonant sines vanish
+there, while the one-site arm mode is $\sin(\pi g/2)=\pm1$ since $g$ is
+odd. Read its coefficient and subtract that mode from the earlier sites.
+For either corrected coordinate array $r_j$, the corresponding coefficients
+are $(2/g)\sum_{j=1}^{g-1} r_j\sin(\pi jk/g)$ by discrete sine orthogonality.
+If $g=1$ only the extra read can remain; with no dark motion neither read
+is needed.
+
+Opposite initial velocities of one hidden mode give the same complete
+displacement snapshot and both hubs stay dark for all time. Measuring
+velocity is not a second calculation on the displacement. The comparator
+uses the calibrated arm-neighbor sum instead, with $2d$ real samples
+spanning $(2d-1)\Delta t$ when $d>0$. Neither plan uses fewer readings;
+one needs spatial and velocity access, the other needs time and access
+to the arm sum. Neither result guarantees recovery at finite resolution.
+
+The [replay](../../examples/pump_entry/springs_snapshot.rs) checks each
+dark position/velocity basis start against the joined adjacency equations
+and decodes the sequential port by canceling the other frequencies.
+Run `cargo test --locked --offline --features experimental --example pump_entry joined_spring`.
+
 ### Can two forward turns make a hub turn backward?
 
 Yes, and the two hubs take turns. Give each mass **two** independent coordinates obeying the same [joined spring equations](../research/phase/salem/ladders.md#what-do-two-twisted-clocks-conserve). A scalar displacement alone has no handedness. Use $p=3,L>12$ and excite the two below-band modes in forward circles. With even and odd frequencies $\omega<\nu$, positive hub amplitudes $a,b$ and $\Delta=\nu-\omega$, the hub displacements in a fixed oriented plane are
@@ -237,6 +267,136 @@ $$
 For the physical loop use $(a,b,c)=(H,C_\pm,D)$ in the trace. Conjugation reflects the Stokes $y$ coordinate: dot products stay fixed and the oriented volume (the pseudoscalar coefficient) changes sign. This is why three powers miss the distinction, not a recipe for reconstructing a phase from intensities.
 
 The [loop witness](../../examples/harmonic_read/polarizer.rs) applies each projector directly to the carried field and checks, to $10^{-12}$, the trace formula, equal pair powers $1/2$, the amplitudes $(1\mp i)/4$, the interference readings $(9\mp4)/8$ and $13/8$, conjugation on reversal, invariance under rephasing, and a zero loop through an orthogonal pair: `cargo test --locked --offline --features experimental --example harmonic_read polarizer`.
+
+### Which loop measurements determine the phases between rays?
+
+**The measured loops must generate the integer cycle lattice, not
+just span it over the reals.** Let \(g_{ij}=\langle v_i,v_j\rangle\)
+for labeled complex unit rays. Keep the magnitudes and use only the
+declared edges with nonzero overlap. Replacing \(v_i\) by \(u_i v_i\),
+\(|u_i|=1\), multiplies \(g_{ij}\) by \(\bar u_i u_j\). Products of
+normalized overlaps \(g_{ij}/|g_{ij}|\) along ordered loops cancel
+these arbitrary choices. Reversal conjugates the phase; a zero edge
+does not supply one.
+
+Make a spanning forest of the available graph positive by choosing
+the phases from each root outward. Its remaining edges now carry
+one independent phase each; each such edge plus its return path in
+the forest gives an oriented fundamental cycle. Write a measured
+loop as its signed integer counts on these non-forest edges. If
+the measured vectors generate the lattice, multiply and invert
+their phases to get every fundamental phase. More generally, the
+phase of a specified target loop is determined exactly when its
+vector belongs to the generated sublattice. For necessity, integer
+row and column changes put the subgroup in Smith normal form.
+A missing direction leaves a free phase; a diagonal generator
+\(d>1\) leaves a choice of \(d\)-th roots. For a target outside
+the subgroup, one of these choices changes its phase while leaving
+all measured loops fixed.
+
+This necessity assumes phases may range independently. It applies
+to genuine Grams when the fixed magnitudes in each row sum to less
+than one: every Hermitian choice of phases with unit diagonal is
+then positive definite. At a singular margin or fixed smaller
+ambient rank, Gram constraints can remove some choices. Even exact
+recovery of the supplied edges up to rephasing says nothing about a
+missing edge unless there is an independent completion constraint.
+Unlike the [Icosian center ratios](golden/icosian.md#how-many-relative-taps-do-several-centers-need),
+these overlaps are not ratios of vertex values; their cycle
+products need not be one.
+
+**Pair distances can agree while rank or oriented phase changes.**
+Take three cyclic overlaps \(1/2,1/2,e^{i\theta}/2\). Their
+distance table is equilateral, so on these three rays it even
+satisfies the ultrametric inequality. The Gram determinant is
+\((1+\cos\theta)/4\). The Grams at \(0\) and \(\pi\) are positive
+semidefinite of ranks three and two; at \(\pm\pi/2\) their ranks
+and determinants agree but their loop phases are opposite. A
+chordless square with edge magnitude \(1/2\) and zero diagonally
+opposite overlaps is a separate failure of triple reads. Give all
+edges positive sign, or just one edge negative sign. Every induced
+triple is a path and agrees up to local rephasing; the full Gram
+has rank three in the first case and rank four in the second.
+Only the four-edge loop detects the changed sign.
+
+**Even a menu of triangles of full real rank can miss a sign.**
+On six rays with all overlap magnitudes \(1/6\), measure the ordered
+triangles \(123,124,135,146,156,236,245,256,345,346\), all with phase
+one. Make the star at vertex 1 positive. The first five triangles
+fix \(23,24,35,46,56\) to phase one. Triangles \(236,245,256\)
+identify the phases of \(25,26,36,45\) as one common \(u\).
+Triangle \(345\) needs phase \(u^{-1}\) on \(34\), while \(346\)
+needs \(u\). Thus \(u^2=1\): both signs agree on every measured
+triangle. Reading \(125\) reveals \(u\); before that, its square
+but not its sign was determined. These Grams are both strictly
+positive definite. The ambiguity is a discrete phase, not an
+unmeasured infinitesimal direction.
+
+The [exact check](../../tests/research_witnesses/closure_phase.rs)
+tests principal minors independently of the loop products, compares
+all induced triples in the square, and checks real rank and all
+gauged sign choices for the six-ray menu:
+
+```sh
+cargo test --locked --offline --test research_witnesses closure_phase
+```
+
+### Which phase survives a faulty source?
+
+**Delete any $2t$ sources. The remaining loop vectors must still
+generate the requested vector by integer combinations.** Test every
+deletion of *at most* $2t$ sources, not $2t$ individual loops. The
+whole lattice need not survive. For instance, an unknown sign on
+$125$ does not prevent reporting its square in the six-ray example.
+
+Fix one epoch and a bank of exact unit phases. First discard reports
+not delivered by the decision cutoff. The loops, their orientations
+and [source stamps](../research/handbook/scales.md#can-another-source-still-authorize-a-timely-tariff)
+are known and immutable. Up to $t$ sources may each replace any or
+all of their delivered values. Two explanations of one transcript
+agree off the union of their faulty sets. If the test passes, multiplying
+the remaining phases to the indicated integer powers gives the same
+target in both explanations.
+
+Conversely, suppose a deletion fails. The [integer ambiguity](#which-loop-measurements-determine-the-phases-between-rays)
+gives two phase assignments agreeing on every survivor but differing
+on the target. They are legal Grams under the same strict row bound
+as above. Split the deleted sources into two sets of size at most $t$.
+Report the first assignment on one set, the second on the other, and
+their common values elsewhere. Either assignment explains the result.
+This necessity need not hold under extra rank constraints.
+
+To decode, try omitting each set of at most $t$ sources, including
+none. Reduce the remaining integer rows to Smith form, applying the
+same row operations to the payloads by products and inverses. Reject
+a system if a zero row has phase other than one. This suffices for
+consistency in the independent-phase model: every nonzero diagonal
+equation has a unit root of the required order. Express the target
+in the retained rows and evaluate that product. Under the guarantee
+at least one system fits and all fitting systems return the same
+phase. Without the guarantee, a **particular** transcript can still
+settle the question: each fitting system must generate the target
+and all answers must agree. No fitting system means the data violate
+the model, not that a default phase is safe.
+
+For a concrete purchase, ask for $126$. The ten triangles above
+cannot distinguish its two signs, however often repeated. Add $125$
+to each copy: writing $P$ for oriented loop phase,
+$P_{126}=P_{125}P_{156}/P_{256}$. With one faulty source, three
+independently stamped copies suffice. Two agreeing copies also settle
+this transcript, but a split on $125$ admits either sign if the third
+diagnostic arrives late. Routing one source three ways buys no such
+protection. This prices the specified copies, not an optimal bank.
+
+The fault boundary matters even on the square. Reverse the sign of
+one **raw** edge before computing any products. Every downstream
+copy now correctly reports the opposite phase for a different legal
+Gram. Protect the raw acquisition itself or count all reports exposed
+to that common fault together; authenticating the routes alone cannot
+restore the original sign. The [signed replay](../../tests/research_witnesses/closure_phase.rs)
+tries every binary replacement word at each of three sources against
+both six-ray witnesses and checks the square upstream of delivery:
+`cargo test --locked --offline --test research_witnesses closure_phase`.
 
 ### How much can one binary port distinguish?
 

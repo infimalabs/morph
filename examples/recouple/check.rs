@@ -1,3 +1,4 @@
+use super::staged_phase::{MASS, WITNESS};
 use super::{Details, Four, pentagon, turn};
 use std::ops::Range;
 
@@ -5,7 +6,7 @@ use std::ops::Range;
 // never reconstruct a child using the rotation's predictor.
 type Shape = [[usize; 3]; 3];
 pub(super) const LEFT: Shape = [[0, 1, 2], [0, 2, 3], [0, 3, 4]];
-const OTHERS: [Shape; 4] = [
+pub(super) const OTHERS: [Shape; 4] = [
     [[0, 1, 3], [1, 2, 3], [0, 3, 4]],
     [[0, 1, 4], [1, 2, 3], [1, 3, 4]],
     [[0, 1, 4], [1, 2, 4], [2, 3, 4]],
@@ -52,9 +53,9 @@ pub(super) fn exhaust() {
     println!("same input details [0,-1]; at phases 2 and 0 the outputs are [0,-1] and [-1,0]");
 
     // At S = -1 and S + 16, four bits suffice for the first turn but not the second.
-    let mass @ [a, b, c, d] = [28, 20, 10, 6];
+    let mass @ [a, b, c, d] = MASS;
     let [_, nested, right, balanced] = OTHERS;
-    for (sums, bc) in [([-1, 0, 0, 0], 0), ([6, 5, 2, 2], 1)] {
+    for (sums, bc) in WITNESS.into_iter().zip([0, 1]) {
         let phase = sums.iter().sum::<i64>().rem_euclid(32);
         let mut details = encode(mass, sums, balanced);
         assert_eq!(details, [0; 3]);
@@ -176,24 +177,22 @@ fn one_split_needs_only_the_distinct_rounding_offsets() {
 
 #[test]
 fn requesting_the_inner_bc_split_separates_every_root_label_tie() {
-    let mass = [28, 20, 10, 6];
+    use super::staged_phase::offset;
     let [_, nested, right, balanced] = OTHERS;
     let ab = |s: i64| super::predict(s, 3, 4);
-    let offset = |s| 7 * ab(s) - 12 * super::predict(s, 7, 16);
+    // Construct actual signed leaves, independently of the contrast decoder.
     let read = |s, u, v| {
         let left = ab(s) + u;
         let a = super::predict(left, 7, 12) + v;
         let c = super::predict(s - left, 5, 8);
         let sums = [a, left - a, c, s - left - c];
-        assert_eq!(encode(mass, sums, balanced), [v, u, 0]);
-        let root = encode(mass, sums, right)[0];
+        assert_eq!(encode(MASS, sums, balanced), [v, u, 0]);
+        let root = encode(MASS, sums, right)[0];
         assert_eq!(root, v + (7 * u + offset(s)).div_euclid(12));
-        (root, encode(mass, sums, nested)[1])
+        (root, encode(MASS, sums, nested)[1])
     };
 
-    let mut labels = [false; 13];
     for s in 0..32 {
-        labels[(offset(s) + 3) as usize] = true;
         for t in s + 1..32 {
             if offset(s) != offset(t) {
                 // Seven is its own inverse mod 12. Land the larger floor on a jump.
@@ -210,7 +209,6 @@ fn requesting_the_inner_bc_split_separates_every_root_label_tie() {
             }
         }
     }
-    assert!(labels.into_iter().all(|used| used));
 }
 
 fn varint_bytes(x: u64) -> u32 {

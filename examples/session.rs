@@ -1,10 +1,22 @@
 //! A marked integer stream, one causal forecast at a time. Checkout instrument only.
+#[path = "session/clock_repair.rs"]
+mod clock_repair;
+#[path = "session/crossings.rs"]
+mod crossings;
+#[path = "session/energy.rs"]
+mod energy;
 #[path = "session/feedback.rs"]
 mod feedback;
+#[path = "session/meter_wire.rs"]
+mod meter_wire;
 #[path = "session/probe.rs"]
 mod probe;
+#[path = "session/reconnect.rs"]
+mod reconnect;
 #[path = "session/recovery.rs"]
 mod recovery;
+#[path = "session/review.rs"]
+mod review;
 #[path = "session/trial.rs"]
 mod trial;
 use morph::experimental::rank::{Abstain, AfterMiss, Reader, Verdict};
@@ -156,12 +168,13 @@ fn read_sample(
     input: &mut impl BufRead,
     line: &mut String,
     slots: usize,
+    limit: usize,
 ) -> Result<Option<Option<i64>>, Box<dyn Error>> {
-    if slots == LIMIT {
+    if slots == limit {
         if input.fill_buf()?.is_empty() {
             return Ok(None);
         }
-        return Err("more than 512 slots".into());
+        return Err(format!("more than {limit} slots").into());
     }
     line.clear();
     let bytes = input.take(32).read_line(line)?;
@@ -178,10 +191,14 @@ fn read_sample(
 }
 
 fn read_counts(file: &str) -> Result<Vec<Option<i64>>, Box<dyn Error>> {
+    read_counts_up_to(file, LIMIT)
+}
+
+fn read_counts_up_to(file: &str, limit: usize) -> Result<Vec<Option<i64>>, Box<dyn Error>> {
     let mut input = BufReader::new(File::open(file)?);
     let mut line = String::new();
     let mut data = Vec::new();
-    while let Some(value) = read_sample(&mut input, &mut line, data.len())? {
+    while let Some(value) = read_sample(&mut input, &mut line, data.len(), limit)? {
         data.push(value);
     }
     Ok(data)
@@ -202,6 +219,12 @@ fn main() -> Result<(), Box<dyn Error>> {
         recovery::run(price);
         return Ok(());
     }
+    if args[0] == "--crossings" {
+        return crossings::run(&args[1..]);
+    }
+    if args[0] == "--clock-repair" {
+        return clock_repair::run(&args[1..]);
+    }
     if args[0] == "--seattle" {
         if args.len() == 1 {
             return Err("usage: session --seattle FILE ...".into());
@@ -212,13 +235,39 @@ fn main() -> Result<(), Box<dyn Error>> {
         feedback::run();
         return Ok(());
     }
+    if args == ["--review"] {
+        review::demo();
+        return Ok(());
+    }
+    if args == ["--meter-menu"] {
+        meter_wire::menu::demo();
+        return Ok(());
+    }
+    if args == ["--meter-release"] {
+        meter_wire::menu::release::demo();
+        return Ok(());
+    }
+    if args[0] == "--meter" {
+        return meter_wire::run(&args[1..]);
+    }
+    if args == ["--energy-bill"] {
+        energy::run();
+        return Ok(());
+    }
+    if args[0] == "--reconnect" {
+        return reconnect::run(&args[1..]);
+    }
+    read_stream(&args)
+}
+
+fn read_stream(args: &[String]) -> Result<(), Box<dyn Error>> {
     let (score, args) = match args.split_first() {
         Some((flag, rest)) if flag == "--score" => (true, rest),
-        _ => (false, args.as_slice()),
+        _ => (false, args),
     };
     let [unit, cadence, files @ ..] = args else {
         return Err(
-            "usage: session --seattle FILE ... | --feedback | --recovery [WORD_PRICE_IN_SIXTEENTHS] | [--score] UNIT CADENCE FILE ... (one i64 count or ? per slot)".into(),
+            "usage: session --clock-repair [FILE] | --crossings [revise | EPOCH FILE] | --energy-bill | --seattle FILE ... | --feedback | --meter [FILE] | --meter-menu | --meter-release | --reconnect [FILE [SLOT]] | --recovery [WORD_PRICE_IN_SIXTEENTHS] | --review | [--score] UNIT CADENCE FILE ... (one i64 count or ? per slot)".into(),
         );
     };
     if files.is_empty() {
@@ -246,7 +295,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         )?;
         loop {
             if s.next == LIMIT {
-                let _ = read_sample(&mut input, &mut line, s.next)?;
+                let _ = read_sample(&mut input, &mut line, s.next, LIMIT)?;
                 break;
             }
             // Announce the next forecast even to a producer that has not sent
@@ -265,7 +314,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             )?;
             out.flush()?;
             old = Some(f.model);
-            let Some(value) = read_sample(&mut input, &mut line, s.next)? else {
+            let Some(value) = read_sample(&mut input, &mut line, s.next, LIMIT)? else {
                 break;
             };
             writeln!(

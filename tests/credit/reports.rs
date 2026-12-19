@@ -1,6 +1,11 @@
 //! What a complete report proves for independent writers and for cyclic routing.
 use morph::credit::{Credit, Share};
 
+#[path = "hub.rs"]
+mod hub;
+#[path = "ring.rs"]
+mod ring;
+
 type Offer = (u64, Share);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -398,6 +403,7 @@ fn feedback_two_arms_need_every_acyclic_checkpoint() {
                 .clone()
                 .map(|i| [0, 1, 2].map(|s| step(i, s)))
                 .collect();
+            hub::check(&edges, p, d);
             if (p, d) == (3, 4) {
                 assert_eq!(edges[index([0, 0, 1])][1].0, 2);
                 assert_eq!(edges[index([0, 1, 2])][1].0, 1);
@@ -405,22 +411,9 @@ fn feedback_two_arms_need_every_acyclic_checkpoint() {
 
             // Refine by one more observed exit at a time, without consulting last sends.
             for labelled in [false, true] {
-                let mut class = vec![0; states.len()];
-                let mut refined = Vec::with_capacity(states.len());
-                loop {
-                    let mut ids = std::collections::BTreeMap::new();
-                    refined.clear();
-                    for row in &edges {
-                        let key = row.map(|(exit, next)| (labelled.then_some(exit), class[next]));
-                        let id = ids.len();
-                        refined.push(*ids.entry(key).or_insert(id));
-                    }
-                    if class == refined {
-                        assert_eq!(ids.len(), if labelled { 2 * p * d } else { 1 });
-                        break;
-                    }
-                    std::mem::swap(&mut class, &mut refined);
-                }
+                let class = hub::refine(&edges, [0, 1, 2], labelled);
+                let count = class.iter().copied().max().unwrap() + 1;
+                assert_eq!(count, if labelled { 2 * p * d } else { 1 });
                 if !labelled {
                     continue;
                 }

@@ -7,6 +7,8 @@ use std::error::Error;
 use std::io::{Read, Write};
 use std::path::Path;
 
+#[path = "refine/crop.rs"]
+mod crop;
 #[path = "refine/locate.rs"]
 mod locate;
 #[path = "refine/optimal.rs"]
@@ -108,6 +110,10 @@ fn greedy(tree: &[Cell], splits: usize, score: fn(Cell) -> u32) -> Vec<usize> {
     open.into_iter().map(|(_, _, _, id)| id).collect()
 }
 
+fn morton_spread(v: usize) -> usize {
+    (0..W.ilog2()).fold(0, |bits, k| bits | (((v >> k) & 1) << (2 * k)))
+}
+
 fn render(tree: &[Cell], leaves: &mut [usize], pixels: &[u8; N], dest: &mut [u8; N]) -> u32 {
     leaves.sort_unstable_by_key(|&id| tree[id].start);
     let ends: Vec<_> = leaves
@@ -116,8 +122,7 @@ fn render(tree: &[Cell], leaves: &mut [usize], pixels: &[u8; N], dest: &mut [u8;
         .collect();
     let partition = Partition::from_ends(&ends).unwrap();
     assert_eq!(partition.total(), N as u64);
-    let spread = |v: usize| (0..6).fold(0, |bits, k| bits | (((v >> k) & 1) << (2 * k)));
-    let interleaved: [_; W] = std::array::from_fn(spread);
+    let interleaved: [_; W] = std::array::from_fn(morton_spread);
     let mut error = 0;
     for (i, (&src, out)) in pixels.iter().zip(dest).enumerate() {
         let rank = interleaved[i % W] | (interleaved[i / W] << 1);
@@ -190,10 +195,11 @@ const PRICE: u64 = 1024;
 const MAX_PRICE: u64 = (u64::MAX - 1 - N as u64 * 255 * 255) / (8 * N as u64 + (N as u64 - 1) / 3);
 
 fn main() -> Result<(), Box<dyn Error>> {
-    const USAGE: &str = "usage: refine [--raw [LEAVES [NEW_OUTPUT.pgm]] | --priced [PRICE [CAP]] | --patterns | --locate]";
+    const USAGE: &str = "usage: refine [--raw [LEAVES [NEW_OUTPUT.pgm]] | --priced [PRICE [CAP]] | --patterns | --locate | --crop MODE]";
     let mut args = std::env::args_os().skip(1);
     match args.next() {
         None => {}
+        Some(arg) if arg == "--crop" => return crop::run(args),
         Some(arg) if arg == "--raw" => return raw_input(args),
         Some(arg) if arg == "--priced" => return priced_input(args),
         Some(arg) if arg == "--patterns" && args.next().is_none() => {

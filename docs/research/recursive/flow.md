@@ -29,6 +29,83 @@ four links, initial stock [0, 0, 0, 0]: post-service peaks [1, 1, 1, 1]; complet
 four links, initial stock [0, 1, 0, 1]: post-service peaks [1, 1, 1, 1]; completed 24576
 ```
 
+## Which channel actually fired?
+
+Two dividers can both meet their local targets and still leave a channel
+dark. Run this eight-tick example with an observation window `[1,5)`:
+
+```sh
+cargo run --locked --offline --example flow -- --pulses 1 5 1:2:0 1:2:4 1:2:0 1:2:4 1:2:0 1:2:4 1:2:0 1:2:4
+```
+
+Each `ticks:outer:inner` run sets two shares in quarters (0 through 4).
+Use positive runs totaling at most 256 ticks. The outer divider chooses
+the pair A+B or C. Only on a pair tick does the inner divider choose A
+or B. The [receiver](../../../examples/flow/pulses.rs) gets one mask
+per tick: A is 1, B is 2, C is 4. It counts on-ticks and the longest
+uninterrupted dark stretches, including either end, not a cyclic gap.
+
+```text
+carry: [2, 4, 2, 4, 2, 4, 2, 4] on=[0, 4, 4] dark=[8, 1, 1] 1..5=[0, 2, 2]
+  A local=0/4 root=-32/16 retune=-32/16
+```
+
+A requests every tick the pair **misses**. Against actual pair arrivals
+A is exactly on target; against the product of the settings it is two
+pulses short. The [retuning term](../handbook/grants.md#when-does-changing-a-child-share-cost-the-leaf)
+accounts for the entire difference. Restarting both dividers at each
+run gives the pair every tick instead. To resume between ticks, keep both
+credit words and the run and offset in the same schedule.
+
+The flat control applies `serve` to product shares on sixteenths, keeping
+all three channels eligible. It hits `(2,2,4)` here, but may pay earlier
+debt on a zero-share tick. Neither totals nor debt specify the waveform:
+`1212` and `1122` have the same totals, but A stays dark for one tick
+versus two. This measures pulses, not light output.
+
+Run `cargo test --locked --offline --example flow pulse` for the integer
+entitlement and restart comparisons.
+
+## What can one aggregate pulse meter learn?
+
+Run `cargo run --locked --offline --example flow -- --pulse-meter`.
+An optional file supplies one scene per line:
+`AMBIENT GAIN_A GAIN_B GAIN_C QUANTUM ERROR STATUS RIGHT`. The ambient
+range is 0–3 and each gain range is 0–6, in ADC counts per tick.
+`QUANTUM` is 1–32 counts; `ERROR` is a signed offset in −1…1 before
+floor quantization. `STATUS` (`ready`, `late`, `clip`) controls the last
+lit probe, and `RIGHT` (`dark` or `lit`) permits or forbids the independent
+all-off observation. Up to 24 stationary scenes; no device qualification.
+
+Each received 16-tick window gives achieved pulse counts $n$, an ADC
+interval $[L,U]$ and timing, not plant parameters. For candidate gains
+$g$, intersect $[L-n\cdot g,U-n\cdot g]$ over admitted readings with
+$[0,48]$. Every multiple of 16 left gives one possible ambient rate
+and one plant. Rank duties once per surviving triple: equal service
+durations add the same ambient count to every exact score. Unequal
+durations can reverse the winner. A duty must maximize service in every
+plant; keep the current duty on ties or without a common winner.
+
+Three independent rows identify the effective lit rates with exact
+readings. Lowering ambient by one and raising each gain by one still
+preserves every lit tick, even hiding a zero gain. An authorized dark
+window separates those plants. Repeated rows add no direction: switching
+the child only on pair misses gives `[0,4,4]`, not `[2,2,4]`. Even with
+pure B and C windows, A remains unobserved despite nominal full rank.
+
+Every policy has the same decision tick and acquisition rights.
+The first scene trains the fixed duty; the causal rule measures again and
+the dark variant uses the separate all-off slot only when authorized.
+Late and clipped probes still cost their fee, but cannot change the
+decision. Then the same divider emits the chosen service window and the
+meter reads it. Prices are 2 per lit probe, 5 per dark probe, and 3 per
+duty change, in count-equivalent units. The output separates ADC readings
+from scorer-only service totals. Hidden gain changes, delayed or clipped
+windows and a return use the same three duty settings. The host still
+supplies the model range, permissions and within-scene stationarity; old
+scenes are never fused as if they measured one plant. Replay the controls
+with `cargo test --locked --offline --example flow pulse_meter`.
+
 ## A fork needs a bound on what reaches each leaf
 
 Route every source grant to exactly one receiver. A fixed-share binary split sends a fraction $r$ of admitted items down a given branch (use $1-r$ for the other child). Over **any interval** its actual grant differs from $r$ times its parent's actual count by strictly less than one: subtract the two prefix floors. This holds for either child and every starting phase. A source clock has interval error $<e_0=1$ relative to its entitlement. If its parent has error $<e$, the child's error is $<1+re$ by the triangle inequality. Iterate down the route.
@@ -93,3 +170,176 @@ byte-paced: peak bytes before/after 969/885, all 143780 bytes verified in order 
 ```
 
 Byte pacing cut the receiver's post-service peak from 5,347 to 885 bytes and finished 23 ticks earlier on this input. For equal-length lines the mismatch between units disappears. Use carried credit where grants, service and the bottleneck agree on the unit; use actual costs or backpressure where they do not. All bounds here concern queueing and packetization around the existing `Credit::grant`, not a new kernel primitive.
+
+## Resume a byte range across files
+
+`flow --range` builds cumulative byte ends from a caller-ordered file
+list, reads only the touched fragments, and writes raw payload to stdout.
+Its checkpoint on stderr names the caller's snapshot, unit, next byte
+and original exclusive end. Resume with the same files, order and
+snapshot. Short writes advance only by the bytes accepted by the sink;
+the CLI prints a checkpoint only after successful output and flush.
+
+```sh
+dir=$(mktemp -d)
+printf 'A\342' > "$dir/a"
+: > "$dir/empty"
+printf '\202\254B\000C' > "$dir/b"
+flow() { cargo run --quiet --locked --offline --example flow -- "$@"; }
+flow --range s1 4 5 8 "$dir/a" "$dir/empty" "$dir/b" > "$dir/inside" # B
+flow --range s1 7 7 8 "$dir/a" "$dir/empty" "$dir/b" > "$dir/eof"    # empty
+flow --range s1 1 6 2 "$dir/a" "$dir/empty" "$dir/b" > "$dir/reply"  # s1:byte:3:6
+flow --resume-range s1 s1:byte:3:6 8 "$dir/a" "$dir/empty" "$dir/b" >> "$dir/reply"
+printf '\342\202\254B\000' > "$dir/expected"
+cmp "$dir/reply" "$dir/expected"
+```
+
+The first two output bytes of the resumed example split a UTF-8 code
+point; neither the sender nor the checkpoint needs to know that. The
+empty file keeps its index but has no payload. The snapshot name is a
+host promise, not a digest: replacing a file with different contents
+of the same length under the old name can change the answer. Use a
+fresh name for a new snapshot. The example does not detect out-of-band
+replacements, authorize files, or provide an exactly-once network protocol.
+
+The bill separates payload read and written, API request counts, the
+in-memory index's end words and the checkpoint text. It makes one
+metadata request per file, even for an empty range, and counts actual
+seek/read calls, not device I/O. The metadata calls are not a claim
+about their OS byte cost. For one known file, an ordinary seek and read
+avoids building the index. In the eight-one-byte-file test, a range
+over the last two files still builds all eight ends but opens only two
+payload sources; the one-file direct control needs one seek and one
+read. The [range replay](../../../examples/flow/range_tests.rs)
+compares complete bytes and the next address against a concatenated
+slice: `cargo test --locked --offline --example flow file_range`.
+
+## Resume the same bytes after repacking
+
+`flow --repack [CUT [FILE]]` writes two actual layouts of a short binary
+log in a scratch directory. It consumes the old prefix through `CUT`,
+retires the old chunks but keeps their manifest, then emits only the
+verified suffix on stdout. With no arguments it cuts inside a four-byte
+UTF-8 sequence in a ten-byte fixture that also contains NUL and `ff`.
+`FILE` supplies any binary payload up to one MiB, including an empty
+file. Both layouts keep empty chunks and use different boundaries.
+
+A chunk-local cursor pins the stream's SHA-256 and the source layout
+revision. It uses `Partition::rank` on that manifest, then
+`Partition::locate` on the new manifest. EOF is a separate cursor case,
+not an offset inside the final chunk. A stale revision or a lost source
+manifest cannot recover a local byte address. The manifest must be the
+trusted record for that revision; the fixture does not authenticate
+the publisher or pin concurrent writers. A same-length rewrite with
+the old digest is refused by checking the ordered chunk contents.
+
+The absolute cursor pins the same stream digest and just the next
+logical offset. It avoids both address mappings and the old manifest
+read. At the default cut the local cursor reads 53 cursor bytes and two
+manifests (152 bytes), the absolute cursor 40 cursor bytes and one
+manifest (80 bytes). Both verify all ten bytes of the target, open
+five chunks, seek zero times and return seven payload bytes from the
+validated buffer. Neither scheme makes the full identity check free.
+Prefer an absolute cursor when nobody needs the local address; keep
+the source manifest when that is the address the producer publishes.
+These are format bytes and file operations, not device timings.
+
+`cargo test --locked --offline --example flow repack` compares every
+prefix-plus-suffix with the independent literal byte slice, including
+empty input, EOF, chunk boundaries and an equal-length rewrite.
+
+## Fetch overlapping byte ranges once
+
+`flow --batch-range FIXED PER_BYTE LIMIT REQUESTS PERMITTED OUT_DIR FILE...`
+reads a frozen, caller-ordered file list. The request manifest has one
+`ID START LENGTH` per line; IDs are unique letters, digits, underscores or
+hyphens. The read permission manifest has one `START END` per line, with
+exclusive ends. Empty lines are ignored. Set `LIMIT` to `-` for no length
+limit. Fees are unsigned 32-bit integers in the same unit. Reply files are
+created in an existing output directory named by ID, and the reply bill is
+printed in input order. A zero-length request gets an empty file, even at EOF.
+
+Fetching an authorized gap does not authorize sending its contents. The
+reader rejects any request that spans a forbidden byte before opening a
+payload source; it never combines reads across a file boundary. For one
+legal span, merge a gap of length \(g\) exactly when
+\(g\,\mathrm{PER\_BYTE}\le\mathrm{FIXED}\), taking fewer reads at a tie.
+Every merged gap adds its own byte fee and saves exactly one fixed fee.
+With a maximum length, those choices are coupled. With requests for
+bytes 0, 3 and 5, length limit 4 and fees 3+1 per byte, merging the first
+eligible gap costs 11; reading byte 0 alone and grouping 3 with 5 costs 10.
+The bounded planner chooses the cheapest segmentation of the requested union.
+For a read starting at the first uncovered byte, candidates end at each
+reachable run end or the length limit within a run: pulling an earlier
+end right within that same run removes only a prefix of subsequent reads.
+
+```sh
+dir=$(mktemp -d)
+mkdir "$dir/replies"
+printf 'A\000B\377CdeFGH' > "$dir/log"
+printf 'tail 6 3\nfirst 0 3\nsame 6 3\noverlap 2 2\nempty 10 0\n' > "$dir/requests"
+printf '0 4\n6 10\n' > "$dir/allowed"
+cargo run --quiet --locked --offline --example flow -- --batch-range \
+  3 1 - "$dir/requests" "$dir/allowed" "$dir/replies" "$dir/log"
+dd if="$dir/log" bs=1 skip=6 count=3 2>/dev/null | cmp - "$dir/replies/tail"
+```
+
+The bill compares logical read spans and bytes with direct per-request
+reads (one request has no batching gain) and a single bounding read, only
+when legal. It also reports seeks, actual bytes read and emitted, peak
+payload in the single streaming chunk and index sizes. These tariffs are
+not filesystem timing, I/O amplification, or memory footprint. The host
+still owns the frozen-file and authorization promises; the example does
+not authenticate manifests or resume a partially delivered batch.
+`cargo test --locked --offline --example flow batch` checks the segmentation
+against literal byte partitions and the separate sinks against direct slices.
+
+## Wait for another byte request, or flush now?
+
+Run `cargo run --locked --offline --example flow -- --flush-range` for a
+generated clustered → scattered → clustered stream, followed by sparse
+requests and a source switch. Append `REQUESTS SOURCES OUT_DIR` to run on
+your own files. Request rows are `ARRIVAL ID VERSION OFFSET LENGTH DUE`,
+in nondecreasing arrival order. Each source row is `VERSION FILE PERMITTED`;
+paths are relative to the source manifest, and permission rows are the
+same half-open `START END` pairs as for `--batch-range`. Each policy writes
+binary replies by request ID in its own output directory. Use fresh reply
+paths. The host guarantees frozen versions; a version number does not
+authenticate a file. The replay bounds arrival ticks and request count
+to 4096 and total reply payload to 1 MiB per policy.
+
+Settle replies, admit the current tick's arrivals, then decide. A source
+change flushes the preceding pending batch, and a deadline requiring
+issue now overrides every waiting rule. Issue captures the bytes; receipt
+comes two logical ticks later, including for an empty reply. Later
+arrivals cannot join issued batches. Timers keep running in silence.
+The checkpoint is the logical tick, pending requests, in-flight replies
+and their due dates, and the policy and its settled evidence, with the
+same host-owned version and permission table on resumption.
+
+The replay uses one fee per requested operation of 4, plus 1 per byte, an
+eight-byte read cap, 1 per request per tick from arrival through receipt,
+and 8 per miss. A policy comparison costs 1 and a change of wait setting
+costs 2; common validation and planner work are not priced as comparisons.
+All live rules issue promptly through the first five ticks. The fixed
+rule scores candidate waits 0–3 on those prefix rows only; the break-even
+rule compares accrued pre-issue wait with the setup fee. The learned
+rule adjusts its timer within 1–3 using the sum of the last three settled
+direct-read savings less pre-issue wait fees. These are not estimates
+of an unbought future request. Bills are booked at issue or settlement,
+including drain costs after the last arrival.
+
+For identical single-byte requests without deadlines, an offline batch
+never needs to issue after its last arrival: that only adds wait. The
+exact scorer tries all contiguous arrival groups. Counting only reads and
+pre-issue wait, one request costs 5 issued at arrival versus 9 at the
+break-even timer. The timer also pays for five comparisons, including
+the one at arrival. With a second request one tick later, waiting for it
+costs 6 versus 10 for immediate separate issues. The first observed
+prefix is identical. For two overlapping reads with no excess bytes,
+waiting is worthwhile only if the savings on operations and bytes exceed the added
+waiting, comparison and switch charges. For scattered or isolated work
+with no source savings, positive delay or tuning cost cannot beat
+immediate issue. This is a logical cost model, not an OS latency claim.
+`cargo test --locked --offline --example flow flush` checks literal schedules,
+binary payloads, permission boundaries and a restart with two pending effects.

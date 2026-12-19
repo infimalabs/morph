@@ -93,6 +93,7 @@ An auto-tuner closes another loop: observe the settled residual or bill, propose
 
 - [Can I split a sum into integer histories?](recurrences/separation.md#when-one-law-can-read-through-another) Compare a split that accepts every input with one that rejects incompatible words.
 - [Can I restore a missing word or locate a bad tick?](recurrences/repair.md#restore-one-reading) A known hole and an error of unknown position need different evidence.
+- [Can a clock restart after the command menu changes?](recurrences/repair.md#restart-a-clock-after-a-command-menu-change) Keep enough evidence for the requested prefix, or acquire the missing parities before continuing.
 - [Can I tell which source contributed a shared mode?](recurrences/labels.md#recover-labels-with-two-fixed-taps) Repairing the sum does not recover its labels; this route requires readings taken before summation.
 
 ### Measure a change or find what stays fixed

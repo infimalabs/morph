@@ -1,0 +1,126 @@
+//! One local byte stream, two sources. The return path carries trusted receipts.
+use super::{Rule, Sharing, Zero};
+
+#[path = "alarm.rs"]
+pub(super) mod alarm;
+#[path = "frame_tune.rs"]
+pub(super) mod frame_tune;
+#[path = "reservations.rs"]
+pub(super) mod reservations;
+
+#[path = "framing.rs"]
+mod framing;
+use framing::{END, ESC, HEADER, Receipt, Receiver, encode, frame_bound};
+
+struct Sender<'a> {
+    input: [&'a [u8]; 2],
+    confirmed: [usize; 2],
+    pending: Option<Receipt>,
+    sharing: Sharing,
+    chunk: usize,
+    bound: usize,
+    remaining: usize,
+}
+
+impl<'a> Sender<'a> {
+    fn new(
+        input: [&'a [u8]; 2],
+        chunk: usize,
+        remaining: usize,
+        bytes: bool,
+    ) -> Result<Self, &'static str> {
+        let max = usize::from(u16::MAX);
+        if !(1..=max).contains(&chunk) || input.iter().any(|s| s.len() > max) {
+            return Err("need a positive 16-bit chunk and 16-bit stream lengths");
+        }
+        let bound = frame_bound(chunk);
+        let rule = if bytes {
+            Rule::Owed(bound as u64)
+        } else {
+            Rule::Turns
+        };
+        Ok(Self {
+            input,
+            confirmed: [0; 2],
+            pending: None,
+            sharing: Sharing::with(rule, 2, 0, Zero::Kept),
+            chunk,
+            bound,
+            remaining,
+        })
+    }
+
+    // Appending is transmission here. Settle on bytes written, not on receipt.
+    fn send(&mut self, wire: &mut Vec<u8>) -> Result<Option<usize>, &'static str> {
+        if self.pending.is_some() {
+            return Err("awaiting receipt");
+        }
+        let [a, b] = std::array::from_fn(|i| self.confirmed[i] < self.input[i].len());
+        let ends = match (a, b) {
+            (false, false) => return Ok(None),
+            (true, true) => [1, 2],
+            (true, false) => [2, 2],
+            (false, true) => [0, 2],
+        };
+        if self.remaining < self.bound {
+            return Err("cannot reserve a frame");
+        }
+        let id = self.sharing.pick(&ends).ok_or("reservation refused")?;
+        let start = self.confirmed[id];
+        let through = self.input[id].len().min(start + self.chunk);
+        let before = wire.len();
+        encode(wire, id, start as u16, &self.input[id][start..through]);
+        let cost = wire.len() - before;
+        self.remaining -= cost;
+        self.pending = Some(Receipt { id, through });
+        self.sharing
+            .charge(&ends, id, cost as u64)
+            .expect("two bounded streams");
+        Ok(Some(id))
+    }
+
+    fn confirm(&mut self, receipt: Receipt) -> bool {
+        if self.pending != Some(receipt) {
+            return false;
+        }
+        self.confirmed[receipt.id] = receipt.through;
+        self.pending = None;
+        true
+    }
+}
+
+const CHUNK: usize = 4;
+const INPUT: [&[u8]; 2] = [
+    &[END, ESC, END, ESC, END, ESC, END, ESC, END, ESC, END, ESC],
+    b"\x00\xffplain data here",
+];
+const ALLOWANCE: usize = 82;
+
+pub(super) fn run() -> Result<(), &'static str> {
+    for bytes in [true, false] {
+        let mut sender = Sender::new(INPUT, CHUNK, ALLOWANCE, bytes)?;
+        let mut receiver = Receiver::default();
+        let mut wire = Vec::with_capacity(sender.bound);
+        let mut spent = [0; 2];
+        let name = if bytes { "bytes" } else { "turns" };
+        println!("{name}: stream  reserved  sent  cumulative octets");
+        while let Some(id) = sender.send(&mut wire)? {
+            spent[id] += wire.len();
+            println!(
+                "{id:>13}  {:>8}  {:>4}  {spent:?}",
+                sender.bound,
+                wire.len()
+            );
+            let receipt = receiver.receive(&mut wire.as_slice())?;
+            assert!(sender.confirm(receipt));
+            wire.clear();
+        }
+        assert_eq!(receiver.0, INPUT);
+        println!("verified both streams; {} octets left", sender.remaining);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+#[path = "serial_tests.rs"]
+mod tests;

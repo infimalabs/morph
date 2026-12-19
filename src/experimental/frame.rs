@@ -664,6 +664,67 @@ mod tests {
     }
 
     #[test]
+    fn padded_golden_two_ticks_keep_prefix_refusal_and_reading() {
+        let (min, max) = (i64::MIN, i64::MAX);
+        // Independent position formulas over Z. Narrow a position only after
+        // computing all its coordinates, not while forming its linear map.
+        fn in_box<const N: usize>(position: [i128; N]) -> Option<[i64; N]> {
+            position
+                .iter()
+                .all(|&slot| (i128::from(i64::MIN)..=i128::from(i64::MAX)).contains(&slot))
+                .then(|| position.map(|slot| i64::try_from(slot).unwrap()))
+        }
+
+        for (entry, first_fits, endpoint_fits) in [
+            ([1, 2, min, 4, 5, 6], false, true),
+            ([1, 2, min + 1, 4, 5, 6], true, true),
+            ([1, 2, 3, 4, 5, min], false, true),
+            ([1, 2, 3, 4, 5, min + 1], true, true),
+            ([max, 1, 3, 4, 5, 6], false, false),
+            ([0, max, 3, 4, 5, 6], true, false),
+            ([1, (max - 1) / 2, 3, 4, 5, 6], true, true),
+            ([1, 2, 3, -1, max, 6], false, false),
+            ([1, 2, 3, max, 0, 6], true, false),
+            ([1, 2, 3, max / 2, -1, 6], true, true),
+        ] {
+            let [a, b, c, x, y, z] = entry.map(i128::from);
+            let first = in_box([b, a + b, -c, y - x, x, -z]);
+            let endpoint = in_box([a + b, a + 2 * b, c, 2 * x - y, y - x, z]);
+            assert_eq!(
+                (first.is_some(), endpoint.is_some()),
+                (first_fits, endpoint_fits),
+                "prefix and endpoint domains at {entry:?}",
+            );
+            let actual = PaddedGolden.pair(entry);
+            assert_eq!(actual, first, "first pair at {entry:?}");
+            assert_eq!(
+                actual.and_then(|pair| PaddedGolden.pair(pair)),
+                first.and(endpoint),
+                "second pair at {entry:?}",
+            );
+
+            let vector = [entry[0], entry[1], entry[2]];
+            let first = in_box([b, a + b, -c]);
+            let endpoint = in_box([a + b, a + 2 * b, c]);
+            let actual = PaddedGolden.vector(vector);
+            assert_eq!(actual, first, "first vector at {vector:?}");
+            assert_eq!(
+                actual.and_then(|vector| PaddedGolden.vector(vector)),
+                first.and(endpoint),
+                "second vector at {vector:?}",
+            );
+        }
+
+        let first = PaddedGolden.pair([1, 2, 3, 4, 5, 6]).unwrap();
+        let last = PaddedGolden.pair(first).unwrap();
+        // Read the marked spare coordinates, not the invariant dot product.
+        assert_eq!(
+            ([first[2], first[5]], [last[2], last[5]]),
+            ([-3, -6], [3, 6])
+        );
+    }
+
+    #[test]
     fn frame_step_refuses_overflow_in_either_triple() {
         let (min, max) = (i64::MIN, i64::MAX);
         for step in [Plastic, PaddedGolden] {

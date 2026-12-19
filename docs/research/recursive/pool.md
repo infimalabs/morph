@@ -10,13 +10,13 @@ The [throttle](throttle.md) controls admission; this [Rust example](../../../exa
 
 ## What a worker and an allowance mean
 
-All trials start with an empty bank and a hard limit of 24. The policy comparison starts with four ready workers; the hindsight comparator tries every starting size from one through 24 and holds it fixed. In tick order:
+All trials start with an empty bank and a hard limit of 24. In the six-arm comparison the policy starts with four ready workers; the hindsight comparator tries every starting size from one through 24 and holds it fixed. In tick order:
 
 1. Complete the calls finishing now. Each releases its reservation and charges its **actual** cost. Finish any warm-ups.
 2. Move toward the controller's target. A new worker warms for three ticks. Only ready or warming workers can be removed. A busy worker keeps its slot until its call finishes, even if the target is now smaller.
 3. Add this tick's allowance, discarding what does not fit in the bank. A ready worker with a released FIFO call may start only if there is enough **unreserved** allowance for the largest permitted call. Hold that amount until completion. Another worker may start in the same tick; none can use another's reservation.
 
-The simulator knows each call's release tick, duration and eventual cost. The controller sees none of these, nor queue length, available balance, actual spending, or the changing incoming rate. It knows its own commands, constants and the clock. It receives just two sums per eight-tick window: **waste** (discarded allowance) and **waiting** (ready worker-ticks denied funds with work queued). A ready worker with nothing queued is *not* waiting by this definition. Extra delay of three windows means that the first window, ticks 0–7, is acted on at tick 32 rather than tick 8. No arm sees a partial or future window.
+The simulator knows each call's release tick, duration and eventual cost. The six controllers see none of these, nor queue length, available balance, actual spending, or the changing incoming rate. They know their own commands, constants and the clock. They receive just two sums per eight-tick window: **waste** (discarded allowance) and **waiting** (ready worker-ticks denied funds with work queued). A ready worker with nothing queued is *not* waiting by this definition. Extra delay of three windows means that the first window, ticks 0–7, is acted on at tick 32 rather than tick 8. No arm sees a partial or future window.
 
 **Six arms, one actuator.** Fixed keeps its starting size. AddHalve halves the target (round down) on any waiting, otherwise adds one on any waste. AddOne subtracts just one instead of halving. GatedHalve holds the initial target until it sees its first overflow, then follows AddHalve. All three ignore size of waste and give waiting priority in a mixed window.
 
@@ -102,3 +102,145 @@ On the steady run AddOne reverses most often in the last half (15 times); Fixed 
 **Where tuning buys nothing.** In bursts AddOne, Proportional and Paced all match the best fixed pool's completions and its unavoidable waste. But they occupy more worker-ticks than the smallest equally good fixed pool's $6\times256=1536$, Proportional and Paced more than twice as many. Two governors reach 24 workers although the bank can reserve at most eight. Delay makes an observation about an old size look like evidence about the current one.
 
 **Variable costs.** The generated field-record run gives the bank 512 bytes a tick and reserves the longest line for each call. Waiting on the initial refill is a credit constraint, not evidence of too many workers. The reservation maximum $\lfloor K/C\rfloor$ is a concurrency ceiling, not an optimal fixed pool size.
+
+## Would one more worker help?
+
+**A spill of two and zero waits can mean either add or hold.** In the
+short replay at the end of `pool`, AddOne first requests a second worker
+at tick 24. Both histories have one busy worker and one queued job.
+With two free allowance units the new worker can start the job at 25
+and finish by 26. With nothing free it must wait for the refill at 26,
+when the original worker can already do the work.
+
+The host permits one sample after tick 23, delivered by the tick-24
+decision, of any subset of four flags: released work still queued,
+room for one reservation, a ready worker, a warming worker. Each flag
+costs one read. **Queue and funds together** are the cheapest sufficient
+choice across the short traces with a three-tick leading call or no
+leading call. Neither flag alone suffices. This is a comparison of
+information, not permission to read in the six-arm trial.
+
+The scorer alone tries both targets for ticks 24–26, then returns to
+one worker at 27. One live worker-tick costs one, each job unfinished
+after tick 26 costs eight, and starts and releases are free. By the end
+of tick 27 all calls have settled under both choices. If the leading
+call can instead finish at 24, **even all four flags leave the decision
+open**: the original worker can start the queued job in time. No future
+completion is a sensor reading.
+
+Replay the [sensor and event ledger](../../../examples/pool/sensor.rs)
+with `cargo test --locked --offline --example pool bottleneck`.
+
+## Did the new worker serve a call in time?
+
+```sh
+cargo run --locked --offline --example pool -- --tune
+printf '4 3 2\n0 1 4\n' | cargo run --locked --offline --example pool -- --tune -
+```
+
+Each line is a tick: refill, then zero or more `duration cost` pairs released
+in that order. Use a file instead of `-` to replay it. Allow 1–512 ticks,
+0–64 refill per tick, at most 512 calls, durations 1–64 and costs 0–4.
+The second command admits the first call and holds four units. At cutoff
+one call is running and one queued. The first finishes at tick 3 for two
+units; the second can never reserve four. Its smaller or larger actual
+cost cannot enter the admission decision.
+
+All arms start with one ready worker, an empty bank of capacity 16, a
+four-unit reservation, three ticks of warm-up and a limit of four workers.
+They share the delayed eight-tick totals above (one extra window), start
+and completion receipts and permission to buy status after admissions.
+The first review at tick 16 can change the request for tick 17. No arm
+sees the duration or price of a running job.
+
+* **Hold** stays at one. **Prefix** fits once at the first review. Take
+  only finished calls, shift their measured service intervals back to
+  release time and keep their peak overlap, bounded to 1–4. Slow jobs
+  absent from the receipts can bias this estimate.
+* **AddOne** adjusts on each delivered window. **Fresh** takes the same
+  proposal but buys queue, funds and idle-ready flags before a move.
+  Grow only with a funded queue and no idle worker; shrink only with
+  an idle worker and no free reservation. Missing or refused evidence
+  does not authorize a move.
+* **Gated** also waits for the first completion on each newly started
+  worker, identified by slot and start tick. Keep the increase on service
+  by the call's release tick plus eight; reverse on a late finish or
+  after two review windows without a finish. A lower target cannot cancel
+  a busy call. This tests actual service, not whether another worker
+  would have finished the same job.
+
+The host sets these rights, delays and cutoffs, and the following prices.
+Each review evaluated and each status bit requested costs one; routine
+delivery of totals and receipts is free. A new start costs three, a release
+one (including terminal releases), a warming or idle tick one, a busy tick
+two and a denied ready tick one extra. Add completed spending and 32 per
+late or permanently blocked call. At cutoff freeze the target and stop
+refills. Drain until all calls finish or none can reserve, then release
+the pool. The [event tally](../../../examples/pool/tune_score.rs) checks
+the bill against the plant totals. `needless` counts new starts with no
+timely finish, not a claim about optimal capacity.
+
+The generated runs compare quiet demand, a sustained increase, a refill
+cut and restoration, a surge and return, and the same surge with tick
+bundles permuted. No change marker goes to the controller. `first` gives
+the first request differing from hold. In the middle and final thirds,
+`recover` counts ticks until a complete nonempty eight-tick release
+window and all its timely finishes have been observed within that third,
+or `None`. The quiet run needs no tuning: one worker already meets every
+deadline. Compare losses per run, not a pooled score.
+
+On `load`, AddOne grows at tick 17, **before** demand increases. It
+meets all 72 deadlines. Fresh and Gated wait for a queue until tick 41.
+Fresh meets 41 deadlines; Gated meets only 11. A new worker serving an
+already late FIFO head can fail the trial even when keeping that worker
+would help the queue. Do not interpret a missed deadline as evidence of
+zero marginal capacity.
+
+Replay the restarts and bills with
+`cargo test --locked --offline --example pool worker_tune`.
+
+## Can both controls spend the same slot?
+
+Run `cargo run --locked --offline --example pool -- --coupled` and
+`cargo test --locked --offline --example pool coupled::`. The
+[dispatcher](../../../examples/pool/coupled.rs) sizes one pool, then
+splits **ready, funded starts**, never the requested worker count.
+It starts with two workers, caps at four, warms for two ticks and holds
+two allowance units per active call against a bank of eight. Completion
+returns the hold and charges actual cost before refill. A busy slot
+cannot be withdrawn. Refused jobs never enter the two FIFO queues.
+
+The host chooses both review clocks. At tick $t$ the reading is from
+$t-2$ only, not the backlog or the price of a running job. Every four
+ticks, Size uses AddOne on that tick's spill and funding waits. Every
+two ticks, Split weights each branch by one plus its admissions in the
+reading. Those admissions are lower bounds on demand. With two branches
+and at least two starts, reserve one for each; divide the rest by the
+integer weighted boundary, ties to even. An empty branch can strand its
+share while the other waits. A lone configured branch gets all starts.
+
+Fixed uses two workers and equal weights. Both changes the controls
+independently. Gated gives sizing priority and waits for a delivered
+report of installation without warm-up, or of an admission under a new
+split, before another change. Neither proves that the change helped.
+Reactive grows on full nonempty service without funding waits and
+shrinks otherwise, giving the busier branch double weight on a strict
+lead. It receives no earlier readings. The offset run puts split
+reviews on odd ticks instead of even ones.
+
+The synthetic reversal moves releases from A to B and back in eight-tick
+legs. Quiet, stopped refill and one-branch controls use the same clocks.
+After cutoff, freeze headcount, stop refills and give starts to the oldest
+eligible heads until only permanently unfunded jobs remain. Count those
+as misses too; worst wait is for jobs that started. Reject runs without a
+timely finish on **each** eligible branch, regardless of average cost.
+The [ledger](../../../examples/pool/coupled_score.rs) charges one per
+review, weight change, live tick, busy tick, funding wait and release
+(including final release), three per worker start, actual spending and
+32 per missed deadline. Deadlines include the sixth tick after release.
+
+The interaction is the change in loss from adding Split with Size minus
+that change without Size. It is a paired diagnostic, not permission to
+deploy an unsafe arm. On the quiet tape there is no deadline gain to buy:
+even a correct review adds cost. These finite replays establish neither
+stability nor a universal choice of clocks.

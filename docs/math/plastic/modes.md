@@ -12,6 +12,47 @@ Use mode coordinates $y=s_0/\rho+\rho s_1+s_2$ and $z=s_0/\lambda+\lambda s_1+s_
 
 **Decay is not exact removal.** A rational polynomial filter vanishing at $\lambda$ is divisible by $x^3-x-1$ and also kills growth. From $(1,0,0)$, $y\lvert z\rvert^2$ stays 1 while $\lvert z\rvert$ falls from 1.151 to 0.282 at tick 10 and 0.001 at tick 50. On Perrin's history, $P(n)-\rho^n=\lambda^n+\bar\lambda^n$ is the spiral's contribution to a single count. Its magnitude is at most $2\rho^{-n/2}<1/2$ for $n\ge10$. Thus $P(9)=12$ versus $\rho^9\approx12.56$ is the last nearest-integer miss; $P(20)=277$ versus $\rho^{20}\approx276.9928$. See [power sums](../recurrences/steps.md#one-step-its-reverse-and-its-stride).
 
+### Can equal finite-place distances hide a different sign decision?
+
+**Every pair passes, but the third scene can rule out every direction.**
+Take physical scenes $1,\lambda,-\lambda^j$ with required signs
+$+,+,-$. Choose [one unit normal through the origin](../../research/recursive/view-heartbeat.md#when-can-one-steerable-sign-route-every-scene)
+before seeing the scene. Zero refuses. Multiplying each scene by its
+required sign gives the three vectors $1,\lambda,\lambda^j$ on which
+the same real linear reading must be strictly positive.
+
+For $j=2$ the quadratic factor left after removing the growth root gives
+
+$$\rho^{-1}+\rho\lambda+\lambda^2=0.$$
+
+All coefficients are positive, so no such reading exists. Yet each
+pair is independent over the reals: its oriented area in cyclic order,
+divided by $\Im\lambda$, is $1,\rho^{-1},\rho$ respectively. One can
+read both members as one and then normalize. On the golden clock the
+negative real conjugate already opposes one; two vectors suffice there.
+
+For $j=3$, $\lambda^3=1+\lambda$. Any normal serving the first pair
+serves the third. The best strict error margin is the distance from
+zero to the segment from $1$ to $\lambda$, namely
+$\Im\lambda/|1-\lambda|$: the perpendicular foot is interior since
+$\Re\lambda<0$, and the third projection is the sum of the first two.
+Shifting all exponents by $n$ rotates the available normal with the
+scenes and scales the margin by $\rho^{-n/2}$.
+
+**The two signed tables, including zero, have identical distances at
+every finite place.** Indeed $\lambda(\lambda-1)(\lambda+1)=1$, so
+each factor is an algebraic unit. Differences among $0,1,\lambda,\lambda^2$
+are products of those units up to sign. Replacing $\lambda^2$ by
+$1+\lambda$ keeps this true. A unit and its inverse are integral, so
+every non-Archimedean absolute value gives the unit magnitude one.
+This does not preserve Euclidean distances or describe the unsigned
+physical table. Simply negating $\lambda^2$ would spoil the comparison:
+$1+\lambda^2$ has norm five.
+
+The [exact replay](../../../examples/frame_rulers/symmetry.rs) tests
+the gaps and cyclic areas by integer norms:
+`cargo test --locked --offline --features experimental --example frame_rulers plastic_sign`.
+
 ### Can one address approximate any real and complex pair?
 
 **Either target separately, not both at will.** An address is one integer

@@ -1,3 +1,26 @@
+#[path = "paid_read/audit.rs"]
+mod audit;
+#[path = "paid_read/audit_cadence.rs"]
+mod audit_cadence;
+#[path = "paid_read/calibration.rs"]
+mod calibration;
+#[path = "paid_read/carousel.rs"]
+mod carousel;
+#[path = "paid_read/dispatch.rs"]
+mod dispatch;
+#[path = "paid_read/headroom.rs"]
+mod headroom;
+#[path = "paid_read/inspection_half.rs"]
+mod inspection_half;
+#[path = "paid_read/joint.rs"]
+mod joint;
+#[path = "paid_read/queue.rs"]
+mod queue;
+#[path = "paid_read/shared.rs"]
+mod shared;
+#[path = "paid_read/stamped.rs"]
+mod stamped;
+
 use morph::{
     experimental::evidence::{Verdict, decide},
     paid_read::price_read,
@@ -86,7 +109,44 @@ fn priced_queue() {
     );
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    match args.as_slice() {
+        [] => previews(),
+        [mode] if mode == "--audit" => audit::demo(),
+        [mode] if mode == "--audit-cadence" => audit_cadence::run(),
+        [mode] if mode == "--calibration" => calibration::demo(),
+        [mode, rest @ ..] if mode == "--carousel" => carousel::cli(rest)?,
+        [mode] if mode == "--dispatch" => dispatch::demo(),
+        [mode] if mode == "--dispatch-rejoin" => dispatch::rejoin(),
+        [mode] if mode == "--guarded-dispatch" => dispatch::guarded()?,
+        [mode] if mode == "--drift" => calibration::drift::demo(),
+        [mode] if mode == "--headroom" => headroom::demo(),
+        [mode] if mode == "--stamped" => stamped::demo(),
+        [mode] if mode == "--queue" => queue::cli(None)?,
+        [mode, path] if mode == "--queue" => queue::cli(Some(path))?,
+        [mode] if mode == "--joint-queue" => joint::cli(None)?,
+        [mode, path] if mode == "--joint-queue" => joint::cli(Some(path))?,
+        [mode, rest @ ..] if mode == "--paired-audit" => joint::paired::cli(rest)?,
+        [mode] if mode == "--shared-queue" => shared::run(),
+        [mode] if mode == "--effort" => queue::effort::run(None)?,
+        [mode, tape] if mode == "--effort" => queue::effort::run(Some(tape))?,
+        _ => {
+            return Err(concat!(
+                "usage: paid_read [--queue [FILE|-] | --joint-queue [FILE|-]",
+                " | --paired-audit [CAP FILE|-] | --paired-audit tune [[CAP] FILE|-]",
+                " | --dispatch | --shared-queue | --effort [TAPE] | --audit | --audit-cadence",
+                " | --guarded-dispatch | --dispatch-rejoin",
+                " | --calibration | --drift | --headroom | --stamped",
+                " | --carousel EPOCH CHUTES jump|slide|home TICKS GAP+|- ...]"
+            )
+            .into());
+        }
+    }
+    Ok(())
+}
+
+fn previews() {
     // World 0: empty. 1/2: young, different owners. 3/4: old, different owners.
     let old = 0b11000;
     let occupied = 0b11110;
@@ -140,29 +200,26 @@ fn main() {
 }
 
 #[cfg(test)]
+#[path = "paid_read/jumping.rs"]
+mod jumping;
+#[cfg(test)]
+#[path = "paid_read/ring_oracle.rs"]
+mod ring_oracle;
+#[cfg(test)]
+#[path = "paid_read/starts.rs"]
+mod starts;
+
+#[cfg(test)]
 mod tests {
     use super::price_read;
 
-    type Support = (u128, u128); // Live ranks, then those still clean.
+    use super::carousel::{Support, arc_mask, update};
 
-    fn arc_mask(n: u32, first: u32, len: u32) -> u128 {
-        assert!(first < n && (1..n).contains(&len));
-        let mask = (u128::MAX >> (128 - len)) << first;
-        let wrap = (first + len).saturating_sub(n);
-        mask | ((1 << wrap) - 1)
-    }
-
-    fn inspect(
-        n: u32,
-        (live, clean): Support,
-        (first, len): (u32, u32),
-        rank: u32,
-        lie: bool,
-    ) -> Support {
+    fn inspect(n: u32, state: Support, (first, len): (u32, u32), rank: u32, lie: bool) -> Support {
         let answer = ((rank + n - first) % n < len) ^ lie;
         let yes = arc_mask(n, first, len);
         let matching = if answer { yes } else { !yes };
-        ((live & matching) | clean, clean & matching)
+        update(state, matching)
     }
 
     // Pair opposite ends. Each gap needs one end plus one for each
@@ -283,9 +340,13 @@ mod tests {
             unreachable!("the complementary half reverses the imbalance")
         }
 
-        for n in [2u32, 4, 8, 16, 32, 64, 128] {
+        let perfect_packing = 16;
+        for n in [2u32, 4, 8, perfect_packing, 32, 64, 128] {
             let all = u128::MAX >> (128 - n);
             let price = (1..).find(|&q| n * (q + 1) <= 1 << q).unwrap();
+            if n == perfect_packing {
+                assert_eq!(price, 7);
+            }
             if n == 128 {
                 assert_eq!(price, 11);
             }

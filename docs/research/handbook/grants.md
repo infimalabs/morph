@@ -39,11 +39,334 @@ of fixed intervals cannot guarantee fairness under moving cuts. A lottery
 at fixed ¼ gives no grant in eight independent draws with probability
 $(3/4)^8$; credit gives exactly two. See [fixed rhythms](../recursive/grant-words.md).
 
-**Nested failure.** Give a parent the odd turns. Its child asks for
-100% only on even turns. In eight turns the child gets zero, not the
-two predicted by multiplying shares. Each fork accounts only for what
-arrives. Charge at the root for a root guarantee. Compare [conditioning](../recursive/conditioning.md)
-and [time shares](../recursive/renewal.md#why-the-morph-split-gives-the-fastest-source-in-this-channel).
+#### When does changing a child share cost the leaf?
+
+**Opposite phases can starve a leaf without either splitter missing its
+local target.** Give the parent half of one unit per turn starting even.
+It gets the odd turns. The child asks for everything on even turns
+and nothing on odd turns. After eight turns it has zero, not the two
+units predicted by the product of the shares. Charge at the root if
+the root must guarantee that product.
+
+On turn $t$ offer $m_t$ units at parent share $p_t$. Offer the child only
+the parent's actual grant $a_t$ at child share $q_t$. Write $c_t,r_t$
+for the closing parent and child debts (entitlement minus grants).
+The parent grants $a_t=m_tp_t+c_{t-1}-c_t$. The leaf grants
+$a_tq_t+r_{t-1}-r_t$. Subtract the root target
+$Y_T=\sum_{t=1}^T m_tp_tq_t$ from the issued leaf total $G_T$:
+
+$$
+G_T-Y_T
+=r_0-r_T+\sum_{t=1}^T q_t(c_{t-1}-c_t)
+=r_0-r_T+c_0q_1-c_Tq_T+
+  \underbrace{\sum_{t=1}^{T-1}c_t(q_{t+1}-q_t)}_{\text{retuning term}}.
+$$
+
+The signed term charges a change at the debt **before** the next offer,
+including turns on which nothing reaches the child. Keep its running
+sum, the previous share, and the opening boundary contribution to
+recover the prefix error without replaying old offers. The retuning
+magnitude is at most half the total variation
+$\sum_{t<T}|q_{t+1}-q_t|$; that bound need not track cancellation.
+Including the boundary terms gives
+$|G_T-Y_T|\le 1+(q_1+q_T+\sum_{t<T}|q_{t+1}-q_t|)/2$ for arbitrary
+opening debts. Constant shares remove the retuning term, not the
+boundary debts.
+
+| Child gets a full share on | Leaf issued | Root product target | Retuning term |
+| --- | ---: | ---: | ---: |
+| Even turns | 0 | 2 | −2 |
+| Odd turns | 4 | 2 | +2 |
+| Turns 3–4 and 7–8 | 2 | 2 | 0 |
+
+All three close with both debts zero. Repeat the first two schedules
+and the error grows by one unit per pair, in opposite directions.
+The third schedule applies the requests `0,1,1,0,0,1,1,0` only
+when the parent debt is zero, holding the previous share otherwise.
+The turn-two request for a full share waits until turn three.
+This suppresses the retuning term against the **applied** target; it
+does not promise to meet the original request on time.
+
+Opposite phases can also cancel without waiting for neutral debt. Use the
+even phase for four turns and the odd phase for four: the retuning term is
+minus one at the midpoint and zero at the end, despite further switches.
+
+**Down a fixed path.** For stage $i$ let $d_{i,t}$ be its closing debt
+and $w_{i,t}$ the product of all shares strictly below it on that turn
+(one at the leaf). Substituting each stage's grant into the next gives
+the leaf's excess on a turn as $\sum_i w_{i,t}(d_{i,t-1}-d_{i,t})$.
+Sum by parts at every stage: the boundary contribution is
+$\sum_i(w_{i,1}d_{i,0}-w_{i,T}d_{i,T})$, and the retuning contribution
+is $\sum_i\sum_{t<T}d_{i,t}(w_{i,t+1}-w_{i,t})$. The total magnitude
+is bounded by half the sum of the endpoint weights and the variation
+of all the downstream products, since every debt has magnitude at most
+half a unit.
+
+Run `cargo test --locked --offline --test credit_handbook nested_grant_retuning_meter`.
+The replay uses quarter shares through three stages, with at most eight
+turns of up to eight units: the leaf total needs at most 4,096 ticks
+on the $4^3$ grid. It checks every prefix against actual grants and
+independent accrued-entitlement rounding, including a restart after the
+parent grant but before its child offer. Restore the issued parent
+amount and pending shares, not just the two credit words. These are
+represented shares and **issued** units, not a measurement of delivery,
+a right to spend, or a claim that a deferred change was accepted.
+
+#### How far behind can either child fall?
+
+**Less than $5/4$ turns, even with arbitrary retuning, if both children
+can accept old debt.** This requires changing who gets the next turn.
+The error meter above can detect starvation but cannot prevent it.
+
+Start the parent at `Credit::EVEN`. Let $Y,Z$ be cumulative nominal
+entitlements from the root, increasing by $mpq,mp(1-q)$ respectively,
+including on releases when neither child gets a turn. The actual
+parent total is $P=\lfloor Y+Z+1/2\rfloor$. Assign all new turns
+irrevocably. Pay A as many as possible without exceeding $Y+3/4$:
+
+$$
+A'=\min(A+\Delta P,\lfloor Y+3/4\rfloor),\qquad B'=P-A'.
+$$
+
+Here $A$ is the previous grant total and $Y,Z,P$ include this release.
+Neither count decreases: the cap on A never falls, and A takes at most
+the increase in $P$. If A takes all new turns, B stays under its old
+cap and hence under $Z+3/4$. Otherwise $A'>Y-1/4$, so
+$B'<Z+3/4$ since $P\le Y+Z+1/2$. Thus the chosen integer is also
+above or on the required lower bound $P-Z-3/4$. Each child is at most
+$3/4$ ahead. Their combined debt is less than $1/2$, so neither can
+be $5/4$ behind.
+
+**Sharp on each grid.** If parent increments are multiples of $1/D$,
+with $D$ a power of two at least four, combined debt is at most
+$1/2-1/D$. Hence the worst absolute error is at most $5/4-1/D$.
+Give the parent half a turn, divided equally: one whole turn arrives.
+Whichever child loses, direct the next $1-1/D$ entirely to it.
+No further turn arrives, leaving that child exactly $5/4-1/D$ behind.
+This defeats every causal split, including one that knows the horizon
+is two. Thus $5/4$ is the supremum across grids; for represented
+64-bit parent shares the sharp bound subtracts $2^{-64}$.
+
+**Permission matters.** With the alternating full shares above, only
+B has positive weight whenever a turn arrives. If zero weight forbids
+service, every legal rule pays B every time and A falls arbitrarily far
+behind. Exclude ineligible recipients, not just their new entitlements;
+if nobody can accept a mandatory turn the contract is infeasible. Do
+not apply this guarantee to that host. For fixed child share $q$,
+ordinary nested `EVEN` grants already have error at most $(1+q)/2$
+for A and $(2-q)/2$ for B. At a full parent turn and quarter A, the
+local rule pays B (error $1/4$); the cap rule pays A (error $3/4$).
+
+**Restart.** Keep parent credit and just one signed balance $Y-A$.
+Add $mpq$ before testing the cap, then subtract the new A grant.
+Two quarter-parent offers demonstrate why: if the first names A or
+B exclusively, both deliver nothing and leave identical parent and
+local credits. A second quarter naming B delivers one turn, which
+goes to **A** only in the first history. The [replay](../../../tests/credit/nested_fairness.rs)
+uses sixteenth shares, so the carried balance fits in `i16` in units
+of $1/256$. It refuses unrepresentable `i64` offers or scaled
+intermediates before installation. Full precision would need the
+product grid, not a second rounded share. Test every two-offer
+unit prefix on this grid and a separate two-release minimax game:
+`cargo test --locked --offline --test credit_handbook nested_grant`.
+
+#### Which promise fits the eligible turns?
+
+On a **sealed** schedule, a pair of prefix times can certify that even
+perfect foresight cannot keep both children within a promised error.
+In the alternating example above, a tolerance of one turn suffices
+through release four. At release five the third turn must go to B,
+already owed only $3/2$ in total. The minimum tolerance has risen to
+$3/2$. After eight releases it is two. By contrast, at a single full
+turn with quarter share for A, paying B immediately is already optimal.
+
+Keep the same $Y,Z,P$. At release $t$ the host permits between $l_t$
+and $u_t$ inclusive of the new turns to go to A, with the rest to B.
+An empty grant range is an immediate obstruction: if neither child
+can accept a mandatory turn, no error budget repairs that. For
+tolerance $E$, the two inequalities on $A_t$ and $P_t-A_t$ give
+
+$$
+L_t=\lceil\max(Y_t,P_t-Z_t)-E\rceil,\qquad
+U_t=\lfloor\min(Y_t,P_t-Z_t)+E\rfloor.
+$$
+
+Begin at $L_0=U_0=0$. Shift the previous reachable interval by
+$[l_t,u_t]$ (add the lower ends and the upper ends), then intersect
+with $[L_t,U_t]$. This loses no assignments: sums of consecutive
+integers have no gaps. An empty local interval fails even without a
+lock. Otherwise, carry the time $s$ of the last binding endpoint on
+each side. If the shifted lower end exceeds $U_t$, then
+$L_s+\sum_{s<i\le t}l_i>U_t$; if the shifted upper end falls below
+$L_t$, then $U_s+\sum_{s<i\le t}u_i<L_t$. Either inequality rules
+out **every** assignment just from those endpoints and intervening
+locks. For instance, if A is due all of turn one and B all of turn
+two, locking the second to A rules out zero error between times one
+and two, even though each time separately admits an integer total.
+
+On success, start at the final maximum and walk backward. Take the
+smaller of the previous reachable maximum and $A_t-l_t$; the forward
+intersection ensures this predecessor is at least $A_t-u_t$ and still
+reachable. The differences give the grants. Feasibility persists as
+$E$ increases, so bisect in exact product ticks up to the final
+parent issue plus half a turn, which bounds both nominal totals and
+all payments. This prices a known schedule, not permission to consult
+future locks or a promise of completed work.
+
+The [replay](../../../tests/credit/corridor.rs) uses quarter shares
+and sixteenth-turn ticks. It checks the actual parent grants against
+cumulative rounding, the minimum against literal assignments, and
+each reported conflict without imposing the intermediate error bounds.
+Run `cargo test --locked --offline --test credit_handbook nested_grant_corridor`.
+
+#### How early must a lock be announced?
+
+**No fixed amount of preview suffices for a half-turn promise.** Pay
+one turn due equally to A and B. Then issue $k\ge0$ turns, each owed
+and locked to A. The last turn is again owed equally but locked to
+one child. The public family consists of the two possible last locks.
+All $k+2$ releases pay real turns.
+
+On either sealed tape give the first turn to the child **not** locked
+in at the end. Each intervening payment preserves the half-turn error
+and the last clears it. The first split already costs half a turn, so
+this is optimal. With $h$ future releases visible in addition to the
+current one, the least sufficient $h$ is $k+1$. Any shorter preview
+forces the same opening choice on both tapes. On one tape its recipient
+gets both split turns and ends one whole turn ahead. One is also an
+upper bound, whichever child starts. Extra time to watch the intervening
+turns does not help once the opening grant is committed.
+
+**Test a public family, not each tape separately.** Group together
+all tapes with the same visible prefix at each release. For a proposed
+tolerance, work backward. Start each group's safe cumulative A count
+at the local integer interval $[L_t,U_t]$ above. For every possible
+next observation, let $[a,b]$ be its safe count and $[l,u]$ its legal
+grant to A. Intersect the current interval with
+
+$$[a-u,b-l].$$
+
+This is exact: a count $x$ can enter that child precisely when
+$[x+l,x+u]$ meets $[a,b]$. The current count must work for **every**
+next observation, but the next grant can differ **after** observing it.
+Reject empty intervals or illegal splits. From zero each possible
+opening group must be reachable. At issue time take the smallest legal
+grant entering the observed group's safe interval. Bisect as for a
+sealed tape. No warning rescues a mandatory turn with neither recipient
+eligible.
+
+**Price the bit, not hindsight.** The [restart](../../../tests/credit/preview_notice.rs)
+prepends a forced A payment, then uses $k=1$. Keep the public policy,
+epoch, observed prefix and cumulative A paid. A trusted bit naming the
+last lock, stamped for this epoch and release, can select the corresponding
+policy before the split. With the final turn locked to B, the resumed
+A grants change from `0,1,0` to `1,1,0`. With A locked the same purchase
+changes nothing. Price peak error at one per sixteenth of a turn. Across
+the two tapes a guaranteed timely bit saves eight before fees; at eight
+the buyer ties skipping. At fee one, the worst bill is nine versus
+sixteen. Missing, stale or one-release-late notice still costs one,
+giving seventeen. The late policy cannot undo the committed grant.
+
+Run `cargo test --locked --offline --test credit_handbook nested_grant_preview -- --nocapture`.
+The [policy check](../../../tests/credit/preview.rs) independently tries
+all legal grants after each distinct observation on small branching tapes,
+including zero issues. The unbounded preview claim follows from the
+two-lock construction, not the sweep.
+
+#### How many lock bits need to travel?
+
+**One bit per hidden lock, not per release.** Concatenate independent
+copies of the split, forced payments and last lock above. Block lengths
+are public. A dispatcher sees $h$ releases ahead, plus one fixed-width
+message sent before service by a host that knows the tape. A half-turn
+promise forces exact payment at each block end: both ideal totals there
+are integers. Thus each opening must pay the opposite of its last lock.
+Send the locks at distances $k+1>h$ in block order. This suffices.
+For necessity, fix every visible lock and vary the $r$ hidden ones.
+At the first differing block the visible prefixes still match, including
+the preview, but the grants must differ. So all $2^r$ labels are needed.
+No advice permits a grant to an ineligible child.
+
+For a general public finite family, first reject any tape infeasible on
+its own, including a mandatory turn with neither recipient. Join two tapes
+by an edge if they cannot share a causal policy at the proposed error.
+**The fewest labels equal the fewest colors that separate adjacent
+tapes.** Different colors can select different policies. Why can a whole
+color class share one policy when only pairs were tested?
+
+In the preview tree include a root with paid count fixed at zero. At
+any node with feasible descendants, the safe interval is the intersection
+of the intervals obtained along its individual tapes. Work up from the
+leaves: pulling back a nonempty intersection through one observed grant
+range $[l,u]$ subtracts $u$ from the largest lower bound and $l$ from the
+smallest upper bound. This is exactly intersecting the separate pullbacks.
+Intersect across observations and with the local error interval as before.
+At a deepest failure two tapes therefore witness the crossing bounds.
+Equal endpoints still permit their common integer. This argument needs
+intervals; it fails for [chute choices](../../proofs/acquisition.md#what-if-the-next-shift-changes-the-chute-map).
+
+The [small check](../../../tests/credit/notice_labels.rs) tries label
+assignments against literal grant trees. That offline search and the
+shared family are not sender bits. The [priced replay](../../../tests/credit/notice_blocks.rs)
+uses distances one through nine, alternating final locks starting with A,
+and a trusted four-byte epoch. Each epoch fixes the public schedule,
+preview and message format. At $h=1$, eight bits take five bytes with
+the stamp versus six for all nine. At $h=8$ the lone bit still takes
+five bytes. Price one per byte, extra preview release and sixteenth-turn
+of peak error. The compact, full, skip and nine-release preview bills
+at the first comparison are 13, 14, 16 and 16. A late or stale compact
+message misses the single admission cutoff and costs 21 with fallback.
+
+Run `cargo test --locked --offline --test credit_handbook nested_grant_notice -- --nocapture`.
+
+#### Can the reservation arrive before the split?
+
+**Send the first lock separately for a split at byte 26. Wait for the
+packed locks if the split is at 31.** In this [serial replay](../../../examples/budget/reservations.rs)
+the other stream sends six escaped bytes first, spending 16 wire bytes.
+The next ten buy either one complete stamped lock or just the first
+frame of the bitmap. Its last byte needs another frame. At 30 the first
+opening is still lost, but the next opening can use the same bitmap.
+Changing just one competing escape to an ordinary byte brings the
+bitmap in at 30. No later receipt can reverse a grant.
+
+```sh
+cargo run --locked --offline --example budget -- reservations
+```
+
+Append a file or `-` for standard input. For example:
+
+```text
+# epoch, future releases visible, chunk limit, total wire allowance
+17 1 6 512
+# competing bytes in hex
+7e 7d 7e 7d 7e 7d 7e 7d 7e 7d 7e 7d
+# opening tick, distance to the final lock, recipient of that lock
+25 2 B
+64 1 A
+```
+
+Here the one-byte compact and full bitmaps tie. Move the opening to 24
+to miss both. Use 1–64 disjoint blocks; distance $d$ means $d-1$ forced
+A turns. The trusted four-byte little-endian epoch binds the schedule
+and format. Bitmaps use low bit first, A set. Individual notices instead
+append the zero-based block number and a byte for its lock to each
+stamp, in order, skipping visible locks. Neither purchase nor preview
+alters eligibility.
+
+The [same sender](../../../examples/budget/serial.rs) shares the line
+by actual escaped bytes. One byte takes one tick. It must reserve a
+worst-case frame before sending; unsent bytes at refusal are listed.
+Only complete records confirmed by the opening tick count. Frame length,
+arrival time and partial bytes are not inputs to the grant rule. With
+no announced lock or timely notice, pay A if behind, otherwise B.
+Report cumulative service and signed A error in half-turns after each
+block, tracking the peak on every turn. This example prices wire bytes
+and delay to the last competing receipt versus skip at one each,
+unserved competing bytes at 16 each and peak error at 128 per half-turn.
+The built-in 17 hidden locks cost 15 wire bytes packed versus 170
+separately; once both arrive in time, the extra frames buy no service.
+These are four policies at chosen prices, not a coding optimum.
 
 #### What do I need to restart?
 
@@ -186,6 +509,289 @@ ceilings alone does not. No allocation. Revalidate before committing:
 input order breaks ties, not host priorities. [`settle`](../../proofs/credit/settle.md)
 reprices work without moving it.
 
+**How many histories can rule out a common grant?** For $d\ge2$ owners
+and at most $q$ truthful threshold questions, **$d\,2^q$ suffice and
+sometimes all are needed**. Each history has a distinct ordered rank and
+an integer interval per owner. The dispatcher knows this table but not
+the rank. All cuts are available before commitment, with no travel cost.
+Keep supply, opening assignments, locks and transfer authority fixed.
+The host must permit any allocation obeying the surviving bounds, with
+interchangeable unlocked units. This is not permission to undo service.
+
+Intersect the bounds of a candidate block, raising floors to the locks.
+A crossed coordinate needs at most two histories to exhibit it. If the
+floors require too many units, keep one maximizing history per owner.
+If the ceilings leave too little room, keep the minimizers instead.
+Even a transfer cap preserves the bound: at unchanged supply the
+minimum price above is $\max(X,D)$. Excess $X$ depends only on ceilings,
+deficit $D$ only on floors. Keep the extrema for the sum that breaks
+the cap. These are witnesses of at most $d$ histories in every case.
+The replay uses `u64` counts and supply; `repair` accumulates bounds
+in `u128`, so a sum of ceilings above `u64::MAX` need not disqualify a
+grant.
+
+As in [ordered search](lookup.md#how-many-histories-rule-out-every-search),
+take longest feasible prefixes. A bad singleton already suffices.
+Otherwise each failed extension forces a cut within its witness's rank
+span. Successive spans can share an endpoint but no gap. With $k=2^q$,
+the first $k$ failures therefore require more than $k$ leaves even on
+just their witnesses. With at most $k$ blocks, bisect the list of blocks
+by asking whether the rank precedes the first rank of the right half.
+Run `repair` on the chosen block's common bounds, not on the hidden row.
+
+For sharpness, take supply $k+d-2$ and allow all transfers. In each
+block $i=1,\ldots,k$ give each owner one successive rank, imposing only
+a lower bound for that owner. In owner order the demands are
+
+$$k+1-i,\quad \underbrace{1,\ldots,1}_{d-2},\quad i.$$
+
+Each block needs one more unit than exists, forcing its own internal
+cut. Remove any rank in block $i$. Cut just before the last rank in
+each **earlier** block and just after the first rank in each **later**
+block. Ordinary pieces between cuts take their last-owner demand from
+block $j$ and their first-owner demand from $j+1$, saving one unit.
+The piece through $i$ loses a middle demand or replaces a missing
+end demand by one smaller from its neighbor (zero at the edge).
+Outer pieces missing an end also fit. Distribute any slack. This gives
+$k$ leaves without changing rank names, including one leaf for $q=0$.
+At $d=2$ there are no middle owners: fixing the first count determines
+the second, recovering the scalar bound.
+
+For example, A holds two units and either B or C needs one. Without
+notice move one to each. Lock one A unit **before** the search or cap
+transfers at one: the same supply now needs a comparison, followed by
+one move to the named recipient. [Replay the transfers and compare with
+literal vectors and trees](../../../tests/credit/owner_probe.rs):
+`cargo test --locked --offline --no-default-features --features experimental-grants --test credit_handbook owner_probe`.
+
+#### When do pairwise shared traces decide a posterior cap?
+
+**Exactly for caps from one half up, as a guarantee over all menus.**
+Condition on the entire public preview and committed prefix. Each notice
+$i$ has positive mass $\mu_i$ and at least one lawful completion (otherwise
+service is impossible). The issuer learns the notice and can privately
+choose any distribution on its finite menu. Join distinct notices if they
+share a **complete public trace**, including issue order, timing and receipts.
+
+Write $N(I)$ for all neighbors of $I$. The least feasible cap in $[1/2,1]$ is
+
+$$\max\left\{\tfrac12,\ \max_{I\ne\varnothing\ \text{independent}}
+  \frac{\mu(I)}{\mu(I)+\mu(N(I))}\right\}.$$
+
+Indeed, a trace touching an independent set uses just one of its notices;
+all remaining mass on that trace comes from neighbors. Summing gives the
+bound. A cap of one needs only service. For a smaller cap $p$ meeting
+the bound, put $c=p/(1-p)\ge1$. Then $\mu(U)\le c\mu(N(U))$ for **every**
+set: from a violation remove $U\cap N(U)$ on both sides. The remaining
+left set is independent and its neighbors are still on the right.
+
+By max-flow min-cut send each mass $\mu_i$ to neighbors of capacity
+$c\mu_j$ on a second copy: the inequalities above are precisely the cuts.
+Let $K_{ij}$ be the fraction sent, so $K^\top\mu\le c\mu$. Solve
+$cx+K^\top x=\mu$. For $c=1$ take $x=\mu/2$. Otherwise
+$x\mapsto(\mu-K^\top x)/c$ preserves $[0,\mu/c]$ and contracts in
+$\ell^1$ by $1/c$ since rows of $K$ sum to one. For each directed edge
+place masses $(c,1)x_iK_{ij}$ from its endpoints on any shared trace.
+This restores each row's mass and mixtures preserve the cap. Divide each
+row by its mass to implement it. This construction does not price the
+preview or enforce independent redraws of the same plan.
+
+With four unit owners, prefix $\{1,4\}$ and one issue left, consider
+notices $\{2,4\},\{2,3\},\{3,4\}$ demanding service outside the notice.
+The outer two force omissions 2 and 3; the middle can share either.
+With equal masses the outer pair forces $2/3$, attained by splitting the
+middle equally. The same split at weights $1:2:1$ attains $1/2$.
+Deterministic choice exposes one outer notice, as does making the middle's
+omission of 2 a tick later than its neighbor's.
+
+**How many notices must share one trace?** For any $0<p<1$, knowing
+which $r=\lceil1/p\rceil$ notices can meet suffices. The normalized prior
+must be a mixture of permutations of $(p,\ldots,p,1-(r-1)p)$ on these
+$r$-sets. Indeed, split any capped posterior along two coordinates strictly
+between zero and $p$, transferring mass in either direction up to a bound.
+Iterate until at most one such coordinate remains. Conversely send each
+mixture component to a common trace and normalize rows as above.
+For $p<1/2$, even all $(r-1)$-way contacts miss the distinction: $r$
+uniform notices with one common trace meet the cap, but a separate trace
+per $(r-1)$-subset gives the same contacts and cannot.
+
+The [replay](../../../tests/credit/prefix_posterior.rs) compares literal
+mass assignments with the bound. At half, averaging an integral flow
+with its transpose needs only half-units; no general ticket grid is assumed.
+Run `cargo test --locked --offline --features experimental-grants --test credit_handbook owner_prefix::posterior`.
+
+#### How many demands defeat a grant made before notice?
+
+**Failure can require all $\binom{d}{m}$ possible notices**, rather
+than the $d$ histories for one common final owner box. Use $d$
+owners, each capped at one, with final supply $d-1$. Install exactly
+$m$ whole units irrevocably ($1\le m<d$) before notice. Each
+nonempty notice set $S$ requires every owner outside $S$ to receive
+one unit by the deadline. It need not disclose a preferred
+allocation. The dispatcher knows the possible notice sets, not the
+one that will arrive.
+
+Write $T$ for the prefix owners. After a full notice, omit one owner
+from $S\setminus T$ and install the rest. Thus $T$ is safe precisely
+when that difference is nonempty for every possible $S$. If all
+prefixes fail, one defeating notice per prefix certifies failure.
+The family of all $m$-subsets is sharp: each $S$ defeats only $T=S$.
+Delete a notice $S_0$ and prefix $S_0$ works on every remaining
+notice. With four owners and two early units, all six demands are
+necessary. With one early unit the bound falls to $d$. Private
+randomization cannot guarantee success: any prefix selected with
+positive probability loses on the matching notice.
+
+No notice requires one final allocation on the entire menu:
+the omitted owner must lie in every $S$. A partial notice after
+the prefix has exactly the same intersection rule on its remaining
+possibilities, except that a paid owner in $T$ cannot be omitted.
+For prefix AB, notices AC and BD admit omissions C and D respectively,
+but no common omission. Full notice before commitment instead lets
+the dispatcher choose an omission first and put all $m$ early units
+elsewhere. Even one truthful bit before commitment suffices on the
+hard family if a full notice follows: ask whether A is in $S$ and
+give A the opposite membership in $T$. A bit that can be arbitrarily
+replaced provides no such guarantee: each report can reach the
+prefix on its own defeating notice, and an accurate late notice
+does not undo that commitment.
+
+**The price of a repair.** Deferring one early unit gives a prefix
+of size $m-1$, too small to contain an entire $m$-subset. It works
+if the late window can install $d-m$ units instead of $d-1-m$.
+Alternatively leave the prefix solely as movable reservations.
+On $T=S$, move one queued unit from $S$ to its complement, then
+omit its old owner. This needs one transfer before the final issue
+deadline, not permission to move spent service. In the four-owner
+fixture, either repair uses two late slots: two issues after
+deferral, or one transfer and one issue. With only one late slot,
+neither suffices on the hard input.
+
+**A bit can arrive on time for service but too late for privacy.**
+For the six uniform two-owner notices on four owners, measure the worst
+posterior given the public bit and all ordered issues. Timing is fixed;
+the dispatcher learns the full notice privately only after the early issues.
+
+| Preview right | Bit arrives | Early / late issues | Best worst posterior |
+|---|---|---:|---:|
+| Recodable | Before first grant | 2 / 1 | $1/3$ |
+| Recodable | Between grants | 2 / 1 | $1/2$ |
+| Either | After both grants | 2 / 1 | No exact policy |
+| Native `A in S` | Before first grant | 2 / 1 | $2/3$ |
+| Native `A in S` | Between grants | 2 / 1 | $2/3$ |
+| Native `A in S` | Before first grant | 1 / 2 | $1/2$ |
+| Native `A in S` | After the one early grant | 1 / 2 | $2/3$ |
+
+The [recodable frontier](#what-does-the-preview-deadline-cost-in-disclosure)
+gives \(r=4,3,2\). Between grants, issue D, then A on AC/CD and C otherwise.
+Omit A on AB/AD, B on BC/BD and C on AC/CD; the whole word agrees in each pair.
+
+**Native membership.** For uniform \(m\)-subsets of \(d\), commit \(e\le m\)
+issues, the first \(L\le e\) before the bit; leave \(d-1-e\) slots for after
+notice. The ordered prefix depends only on the bit and independent coins,
+so conditioning on it preserves the uniform branch. If A is present and
+uninstalled, always omit A: the cap is the branch prior \(1/\binom{d-1}{m-1}\).
+Otherwise let \(n=d-1\), \(t=m\) for negative or \(m-1\) for positive, and
+\(j\) be the number of installed non-A owners. At \(j\ge t\), some notice
+has no eligible omission. Else take the notice containing all \(j\) locked
+owners and the \(t-j\) lightest omission marginals among the \(n-j\) others.
+It must put all probability on at most fraction \((t-j)/(n-j)\) of the
+public mass, giving cap at least \((n-j)/[\binom nt(t-j)]\) by Bayes.
+Uniformly omit a remaining hit and fix the tail order by prefix and
+omission. Equal marginals and the minimum hit count \(t-j\) attain the bound.
+
+If \(L<e\), hold A until the bit and install it only on negative. For
+\(L=e>0\), compare blind A (\(j=e-1\) on both branches) with no A (negative
+\(j=e\)); minimize the worse branch, rejecting infeasible choices.
+An empty notice demands all \(d\) issues, so it cannot be served.
+At \(e=0\), A is unissued; at \(L=e=m>0\), both choices fail. At \(6/4\)
+with \(L=e=1\), locking A wins \(1/4\) versus \(4/15\), reversing the
+four-owner choice. There a fixed or public completion coin discloses a
+notice; so does reversing the deferred tail only on CD.
+
+[Replay the locked restart, exact notice weights, slot failures, and
+ordered output](../../../tests/credit/preview_slots.rs):
+`cargo test --locked --offline --features experimental-grants --test credit_handbook preview_slots`.
+
+**Divisible relaxation.** Let $0\le p_i\le1$ be installed amounts
+with sum $m$. On the hard family, a history $S$ is feasible exactly when
+$\sum_{i\notin S}p_i\ge1$. Otherwise filling the complement requires
+more than the $d-1-m$ units still available. If it fits, remaining
+supply can fill any unused room. Averaging over the hard family,
+the complement sum is $m(d-m)/d$; the uniform prefix $p_i=m/d$
+attains that average for every notice. So divisible feasibility is
+exactly $m(d-m)\ge d$. Four half-units pass at $d=4,m=2$ but no
+whole prefix does. Even division cannot help at $m=1$ or $m=d-1$.
+
+The [replay](../../../tests/credit/owner_prefix.rs) compares the
+omission rule with literal sequential installations and applies
+[`repair`](../../../src/experimental/grants.rs) to each actual
+issue or allowed queued transfer. Run
+`cargo test --locked --offline --features experimental-grants --test credit_handbook owner_prefix`.
+
+#### What does the preview deadline cost in disclosure?
+
+**The delay and schedule bounds combine.** In the [unit-owner family](#how-many-demands-defeat-a-grant-made-before-notice)
+let $S$ be uniform on the $N=\binom{d}{m}$ notices of size $m$.
+After $L$ blind issues ($0\le L\le m$), the sender publishes one
+of $b$ symbols. The dispatcher sees $S$ privately only after issue
+$m$. Both actors may have private coins and a common secret draw
+with at most $q$ positive values, independent of $S$. The observer
+sees the symbol and the ordered issues, including which owner was
+omitted. Timing is fixed and the bit is recodable, not a named
+predicate. Put $h=d-m$, $k=1+q(b-1)$ and $r=\min(d-L,kh)$.
+**Service is impossible at $r\le h$; otherwise the smallest worst
+posterior is $r/[N(r-h)]$.**
+
+Condition on a realized blind order; $S$ is still uniform. Let
+$v$ denote the symbol and ordered early prefix, $P_v$ its paid set,
+and $\mu_v>0$ its marginal. A posterior cap $p$ on full histories also
+bounds any projection. Form $T_{vu}=\Pr(u\mid S=P_v)$: it is
+stochastic with zero diagonal, since a prefix cannot serve its own
+paid set as a notice. Given seed and symbol, the early order law
+does not depend on $S$. Each seed's symbol likelihoods sum to one,
+so these $q$ lists, even with random prefixes, span at most $k$
+dimensions and $\operatorname{rank}T\le k$.
+
+Set $A_{vu}=\sqrt{\mu_v/\mu_u}\,T_{vu}$. Bayes gives
+$T_{vu}\le Np\mu_u$, hence $\|A\|_F^2\le Np$ by summing
+$\mu_vT_{vu}^2/\mu_u$. In an orthonormal basis starting with
+$\sqrt{\mu}$ and then completing the image of $A$, the first diagonal
+entry is one and entries beyond the image vanish. Since the trace
+is zero, the at most $k-1$ other entries sum to minus one.
+Cauchy–Schwarz gives $\|A\|_F^2\ge1+1/(k-1)$; at $k=1$ the trace
+is impossible. Separately, choose the notice excluding the $h$
+heaviest omission marginals among the $d-L$ unissued owners. The
+remaining marginal mass is at most $(d-L-h)/(d-L)$ and must be
+at least $1/(Np)$ by Bayes. At $L=m$ this contradicts exact service.
+Together these give the stated bound.
+
+**Attain it.** Choose $r$ eligible owners $R$ outside the blind prefix,
+$h$ of them in a common fallback group. Partition the $n=r-h$
+outsiders into at most $q$ blocks of at most $(b-1)h$, each with at most
+$b-1$ subgroups of size at most $h$. Sample the shared block in
+proportion to size and a private uniform member of it. On a hit in
+$S$, name its subgroup with probability $n/|S\cap R|$; otherwise name
+the fallback. Keep the blind issues first, then complete a fixed
+prefix avoiding that group. Omit a uniform hit within it and issue
+all others in fixed order after the dispatcher receives $S$.
+Each subgroup receives its hit count divided by $|S\cap R|$, and
+the fallback receives the remaining mass, its own hit count divided
+by the same number. Thus omissions are uniform on $S\cap R$. Each
+omission determines the full word, independently of the block;
+its marginal is $1/r$, and the smallest possible hit count is $r-h$.
+
+At five owners with two early issues, a single unshared bit gives
+$1/4$ before the first issue and $2/5$ before the second; after both
+it is too late. At seven owners with five early issues, a blind first
+issue makes a second seed improve $2/21$ to $1/14$; a third cannot
+help unless the bit moves earlier, when it reaches $1/15$.
+Ordered completion matters: reversing the final two issues only on
+notices containing owner `1` can reveal `01` without changing any
+final count. The [replay](../../../tests/credit/owner_preview.rs) checks
+literal service and complete histories:
+`cargo test --locked --offline --features experimental-grants --test credit_handbook owner_prefix::preview::`.
+
 **Which reservation should move?** Keep four units in their original slots,
 with owners `AABC`, and demand final counts `(1,1,2)` at the same deadline.
 Initially no unit is locked and every destination is eligible. Price movement
@@ -291,6 +897,324 @@ steps are at totals $1$ and $2^{64}-2$. The last owner's first step
 is at zero. Its second would require a supply of $2^{64}$, so `rank(1)`
 returns `None` on the `u64` grid. The replay descends 63 forks without
 building the tree.
+
+**Does restoring supply restore the owners?** Not if you install each
+plan. Give A and B room for two each, no floors, and start at `(0,2)`.
+With A first, `repair` at supply one retires a B unit. Install `(0,1)`,
+then return to two: A gets the new unit, leaving `(1,1)`. Neither step
+transfers an old unit. Requiring `(1,1)` directly at unchanged supply
+would cost one transfer. Counts don't say which B unit retired.
+Going to three and back instead returns `(0,2)`, as does querying the
+original `SupplyPath` at two without installing anything.
+
+Start feasible. Keep the unit, order and individual bounds fixed, with
+no group quotas. In each prefix let $X$ count units above the effective
+floors $\max(\mathrm{min},\mathrm{locked})$ and let $C$ be the sum of
+ceilings minus those floors. At a feasible supply change $s$, `repair`
+adds or removes in input order, so the prefix absorbs as much of the
+change as fits:
+
+$$X'=\operatorname{clamp}(X+s,0,C).$$
+
+Adjacent prefix differences recover the owner counts above their floors.
+For a sequence of changes keep the net shift $S$ and the images $l,h$
+of $0,C$. The result is $\operatorname{clamp}(X+S,l,h)$: translating
+and clipping once more adds to $S$ and clips the two translated endpoints.
+Use widened signed arithmetic before clipping. A closed supply sequence
+therefore projects each prefix onto an interval. **A second lap leaves
+the first lap's final counts unchanged.** Order still matters: with
+capacity one each, `1 → 2 → 0 → 1` ends at `(1,0)` and
+`1 → 0 → 2 → 1` at `(0,1)`, regardless of the opening.
+
+A smaller reversal can preserve a peak even on the first lap. Rise by
+$a$, drop by $b\le a$, then regain $b$. Each peak prefix holds at least
+$\min(C,b)$, so the drop and regain restore it, even if $C<b$.
+Apply the same argument to $C-X$ for a trough.
+
+If the host can **fill from the left and drain from the right** and
+starts packed that way, supply alone suffices. At supply $N$ with total
+floor $L$, each prefix holds $\min(C,N-L)$ excess units: both moves
+preserve that packing. This changes the removal tie, not the price.
+
+[Replay](../../../tests/credit/resize.rs):
+`cargo test --locked --offline --no-default-features --features experimental-grants --test credit_handbook resize::`.
+
+#### Can supply alone bring back a chosen assignment?
+
+**Yes, if the allowed supply band contains the necessary turns.** From `(1,1)` above,
+repeating `2 → 1 → 2` just returns `(1,1)`. To recover `(0,2)` use
+`2 → 4 → 2`. A peak of three cannot work. This takes two issues and
+two retirements, no transfers. If each operation costs one, a single
+authorized direct transfer is cheaper. If only the total matters, do
+nothing.
+
+Retain a feasible target at the opening total. Keep the same flat bounds,
+locks, unit and left-first order for **both** directions. Subtract all
+effective floors from counts and supply. Work from the last owner toward
+the first, leaving each finished suffix alone. Skip an owner already at
+target. For owner $i$, write $C$ for the capacity strictly before it and
+$Y$ for the target sum from $i$ onward.
+
+- To raise $i$, go straight to total $C+Y$: fill the earlier owners,
+  then raise $i$ to target.
+- To lower $i$, go straight to $Y$: empty the earlier owners, then
+  lower $i$ to target.
+
+Each leg fits the box and leaves the earlier owners all full or all
+empty. That tells us which count to compare next without simulating
+individual issues. At most one leg per owner suffices. Add back the
+total floor before requesting each repair.
+
+**Why can't disturbing a later owner save a trip?** Expand any successful
+schedule into unit steps. This preserves each installed endpoint since
+successive changes in one direction combine. For the suffix starting at
+$i$, subtract the clipped prefix from new total $T$ to get
+$$R'=\operatorname{clamp}(R,T-C,T).$$
+Reaching $Y$ from below for the first time therefore forces $T=C+Y$,
+and reaching it from above forces $T=Y$. At that visit every earlier
+owner matches the construction, and the suffix **sum** agrees, even if
+individual later counts differ. Thus the next earlier cut starts with
+the same sum in both schedules. Repeat the argument, skipping equal
+counts. Every constructed total must occur in order on the expanded
+walk. Straight legs minimize both issues and retirements separately.
+
+An allowed band containing the opening works exactly when it contains
+those totals. The allocator accepts totals only through `u64::MAX`;
+compute the turns in a wider type before checking the band or converting
+them. With capacities `(u64::MAX, 1)` and zero floors, both `(1,0)` and
+`(0,1)` are feasible at total one, but the change requires a peak of
+`u64::MAX + 1`. Decrease the first capacity by one and the turn fits:
+issue to `u64::MAX`, then retire back to one.
+
+Even two unit capacities require a peak of two to change `(1,0)` to
+`(0,1)`, or a trough of zero for the reverse. With only one movable
+owner there is no distinct equal-total target. Changing a lock changes
+the problem; restoring counts cannot recover retired identities, undo
+work or authorize any of these moves.
+
+[Compare with shortest unit walks](../../../tests/credit/restore.rs):
+`cargo test --locked --offline --no-default-features --features experimental-grants --test credit_handbook restore_by_supply`.
+
+**Can the rare openings set the price of the whole record?**
+
+**Yes, even when dropping all of them costs vanishing relative error.**
+Start two owners of capacity $C$ at $(x,C-x)$, with zero floors. Issue
+$C-K$ units and retire as many, installing each repair, $0\le K\le C$.
+The first count rises to $\min(C,x+C-K)$ and returns to $f(x)=\min(x,K)$.
+Two sites distance $d>0$ apart record the opening; a third records the
+return. Let $\Delta$ be the half-perimeter of their convex hull. This
+prices a tensor, not a message, an instrument or an owner transfer.
+
+For **any** deterministic return, group the opening bases at both sites
+by $f$, and the last basis by its own label. A block of size
+$s_y=|f^{-1}(y)|>0$ shares one index between the first two sites with
+a fixed factor at the third. By [OpenAI, *Arithmetic tensor geometry*,
+Theorem 1.1](https://raw.githubusercontent.com/openai/math/0a7d702ba75db81ba09de7600adeefcd637588c1/preprints/Arithmetic-tensor-geometry-December-11-2026/paper.pdf),
+its value is $d\log_2 s_y$. Every compatible planar functional adds
+**before** the logarithm on these disjoint local blocks. Hence all agree:
+
+$$T=\sum_{x=0}^C e_x\otimes e_x\otimes e_{f(x)},\qquad
+P(T)=\Delta\log_2\sum_y s_y^{d/\Delta}.$$
+
+Between the opening readers the third site adds nothing: $\Delta=d$.
+Off the segment, strict concavity makes equal blocks most expensive
+for a fixed number of labels when equal sizes are possible. For ten
+openings, clipping at one gives sizes $(1,9)$ versus $(5,5)$ for parity.
+Both have cut ranks $(10,10,2)$ by disjoint nonempty row supports.
+At $d=2,\Delta=4$ the sums under the log square to 16 and 20.
+
+For the clip the sum is $K+M^{d/\Delta}$ with $M=C+1-K$.
+Take $K=\lfloor C^\gamma\rfloor$, $0<\gamma<1$. As $M\sim C$, the
+larger summand sets the coefficient of $\log_2 C$, **$\max(\gamma\Delta,d)$**;
+the price differs from its larger block-group price by at most $\Delta$.
+For opening readers at $(\pm1,0)$ move the third to $(0,h)$:
+$\Delta=1+\sqrt{1+h^2}$. With $\gamma=1/2$ the coefficient stays two
+through $\Delta=4$, then rises. The finite comparison is $K^\Delta$
+versus $M^2$; at four they tie exactly when $C=K^2+K-1$.
+
+**How accurate must an approximation be?** Deleting the $K$ terms
+with $x<K$ leaves just the wire of price $d\log_2 M$. The relative
+Frobenius error is $\sqrt{K/(C+1)}$: each omitted opening loses its
+entire entry. For a smaller error in the little-o sense, even a large
+divisible correction cannot save any leading coefficient.
+
+Indeed write $T=Z+G+L$ with $2^b Z,2^{-q}G$ integral entrywise for
+integers $b\ge0,q\ge1$, $b/q\to0$. Project **all three terms** onto
+the coordinates below $K$ at every site, or onto the remaining
+coordinates at both opening sites and label $K$ at the last. Only then
+renumber. These selectors preserve the arithmetic conditions, cannot
+increase $\|L\|_F$, and cannot increase $P(Z)$. The selected targets
+are diagonals of sizes $K$ (three sites) and $M$ (two sites).
+For size $n$ the norm is $\sqrt n$ and there are at most $n^3$ entries.
+Thus when $\|L\|_F=o(\sqrt n)$ the finite bound (1.1) applies:
+$\log_2(1+3\|L\|_F/\sqrt n)+b/(b+q)=o(1)$, so the loss in the lower
+bound is $o(\log n)$ at fixed placement. Vanishing relative error on
+$T$ alone protects $d\log_2 M-o(\log C)$; $\|L\|_F=o(\sqrt K)$ also
+protects $\Delta\log_2 K-o(\log C)$. Take the maximum, not the sum.
+Neither bound guarantees an exact restart on any specified opening.
+
+[Replay the installed counts and integer comparisons](../../../tests/credit/resize.rs):
+`cargo test --locked --offline --no-default-features --features experimental-grants --test credit_handbook clipped_reader_price`.
+
+**Resize a crew while jobs are still running.**
+`cargo run --locked --offline --features experimental-grants --example branch_capacity -- --resize`
+replays two crews with two slots each at most, starting at `(0,2)` in
+epoch 1. Append a trace file to use your own events, one per line:
+`job ID A|B UNITS` releases a job, `resize EPOCH TOTAL` requests supply,
+`done EPOCH ID` acknowledges a busy job, and `restart NEW_EPOCH` restores
+installed slots and outstanding work. Use increasing job IDs and epochs;
+blank lines and `#` comments do not advance the event clock. The host
+must get a fresh current-epoch acknowledgment after a restart; an old
+receipt cannot release a live slot.
+
+An infeasible shrink leaves installed counts untouched and stops new
+admissions until enough actual completions arrive or a new resize
+supersedes it. The drain control instead waits for **all** busy jobs
+before a shrink; both have the same slot limits and input tape. The
+built-in shrink reaches equality after one completion and installs
+while a job is still busy. Restoring supply installs `(1,1)` rather than
+the frozen opening's `(0,2)`. Slot starts and stops are not owner
+transfers. The bill counts release-to-start waits for started jobs,
+time with a resize pending in trace events, and completed work units;
+it lists busy and waiting jobs separately. Frozen queries do not issue
+instructions. The trace is a host model, not measured crew throughput.
+
+**Undo ownership without evicting a job.**
+`cargo run --locked --offline --features experimental-grants --example branch_capacity -- --resize --undo`
+saves a named `(0,2)` allocation, shrinks and regrows to `(1,1)`,
+then asks for the saved allocation. Each arm receives the same job
+releases and durations; a completion is due from the actual start in
+that arm. A restart preserves starts and work in flight, but acknowledgments
+must use the new epoch. The example injects an old reply and a duplicate.
+
+At each decision, the busy counts are the effective floors. If either
+saved count is below its floor, wait for a release. Otherwise, for a
+target `(a,b)`, increasing B requires supply `max_A + b`; decreasing B
+requires `locked_A + b`. At the first arrival of B at `b`, A must be
+full or at its floor, respectively. Hold B there and go to total `a+b`
+to finish. If B already has `b`, only `a+b` is needed. The opening,
+intermediate turn if any, and target total must all fit the allowed band.
+These tests are necessary and sufficient **while the locks stay fixed**.
+Recompute before the next command; even a legal start on a borrowed
+slot can pin it and prevent the second leg.
+
+In the replay borrowing needs a peak of four; a cap of three cannot
+replace that peak. Draining before the undo delays admissions without
+altering the source releases. With explicit transfer authority the
+saved owners can be restored at supply two for one transfer, once A's
+job really releases. Reversing `(0,2)` to `(1,1)` at zero locks needs a
+trough of one. The bill separates issues, retirements and transfers
+during undo, ticks at temporary supply, job waits, completed IDs and
+residual work. Equal owners recover neither retired slots nor work
+already performed. The prices and elapsed ticks are replay inputs,
+not estimates for a live crew.
+
+**Can a borrowed seat finish one more job before it is due back?**
+At `(2,2)` the operator can keep starting B jobs: both B seats
+survive the return to `(0,2)`. Start the next A job at tick $s$ only
+if its maximum busy time $b$ and maximum acknowledgment lag $l$ satisfy
+$s+b+l\le D$, where $D$ is the promised return tick. Apply this test
+to **every** A start. Completions post before the single install of
+the tick; new starts come last, in release order within each crew.
+Return on the first tick after borrowing with no A pinned.
+
+This test is exact for this two-leg loan. The peak must fit and the
+return needs a separate tick. Given those, all A seats will be free
+at the latest by $D$ under the bounds. Conversely, if the two maxima
+can occur together, a single failing start can keep A pinned past
+$D$. Without either bound an arbitrarily late receipt is possible.
+With correlated durations the relevant bound is on their sum.
+A broken promise never counts as a release: even after restart the
+current epoch must acknowledge the actual job ID.
+
+```sh
+cargo run --locked --offline --features experimental-grants --example branch_capacity -- --resize --undo --loan
+```
+
+Append a file or `-` for standard input to the [loan replay](../../../examples/branch_capacity/loan.rs).
+Supply shrinks at tick 0 and regrows at 1, requests four seats at 2
+and restarts at 3. Only the transfer control can instead move a seat
+directly at 2. A cap of three refuses the loan and leaves `(1,1)` in
+service. Try these rows, then change **only** the last lag from 0 to 1:
+
+```text
+return 4 4
+# tick ID crew units busy-bound lag-bound actual-busy actual-lag
+1 1 B 1 ? ? 5 0
+2 2 A 3 2 1 2 0
+```
+
+Admit-all returns at 4 or 5. The dated arm cannot tell which at
+issue, so it declines A on both tapes. Change the return date (first
+number) to 5 to allow both. Replace either bound by `?` to withdraw
+it, or promise lag 0 and deliver at lag 1 to see a breach. Use byte
+ticks, positive service and units, up to 64 rows in release order
+with increasing IDs, B from tick 1 and A from tick 2.
+
+The bill charges one per issue, retirement, transfer, extra seat-tick,
+dated check and tick waiting to start. Unstarted A jobs leave the
+queue at return or release, whichever is later. Charge eight per
+unit not acknowledged by the deadline and eight for a missed return.
+All started work drains. The built-in dated arm commits two A jobs
+that blocking A would forgo. Without A work, direct transfer saves
+the loan cost, but requires that extra right. These are example
+prices, not an optimal scheduling claim.
+
+**How long can a nested quota remember a resize?** At depth $d\ge1$
+(forks on the longest path), install every step of the same feasible
+supply cycle. By $\lfloor d/2\rfloor+1$ completed laps, the entire
+vector of counts repeats at that point of the cycle. This is sharp.
+Keep the quotas and tie order fixed and rebuild the groups from the
+installed leaves before each `split`. The claim is about counts, not
+unit identities, changed limits or an optimal plan over time.
+
+Even return to a previous peak can fail. Give A, B and C room for two
+each, but cap their left group AB at two. From `(0,2,0)`, supplies
+`3 → 2 → 3` give `(0,2,1) → (0,1,1) → (1,1,1)`. The first rise
+bypasses AB; the fall does not. Each change still costs zero transfers.
+
+At a fork let $S=L+R$ and let $[l,u]$ be the left child's feasible
+interval. At a feasible opening each child can keep its old count, so
+the split above gives
+
+$$L'=\operatorname{clamp}(L+S'-S,l,u),\qquad
+R'=\operatorname{clamp}(R,S'-u,S'-l).$$
+
+Mark one global low $a$ and high $b$ per period of the parent. Starting
+at the low, the next high has $R_b=\max(R_a,b-u)$, even on a winding
+path. No intervening upper bound is below $R_a$, no lower bound exceeds
+$b-u$, and the final lower bound is $b-u$. Similarly the next low has
+$R'_a=\min(R_b,a-l)$. Another high therefore gives exactly $R_b$.
+Starting high interchanges the argument. Both children repeat from
+the second mark because all subsequent steps are deterministic.
+
+In that repeating part, if $b-u\le a-l$, the right count stays in
+the common intersection and never moves. Otherwise it travels between
+$a-l$ and $b-u$ and the left reaches both its bounds. Either way both
+children attain their own extrema at the same marks. This includes
+constant children; ties need no extra marks. Starting at whichever mark
+comes first, each level costs at most one more mark. Mark $d+1$ falls
+within the stated lap bound. Constant root supply changes nothing.
+
+**A family attaining the bound.** Give the left spine at levels
+$j=0,\ldots,d$ counts $2(d-j)+x_j$ with $0\le x_j\le2$. Right leaves
+hold $2+x_{j-1}-x_j$ in $[0,4]$. Start $x_0=1$; below it set odd
+levels to zero and even levels to two. Drive the root by repeated
+$F=(1,-2,1)$. Each child on the spine clips its parent's increments
+against its own remaining room.
+
+Write $A=(0,-1,1)$, $B=(0,-2,1)$ and $Z=(0,0,0)$. Level one emits
+$(1,-1,1)$ then repeated $F$, so level two emits $A,B,F,F,\ldots$.
+Every further pair of levels prepends one $Z$: the child starting at
+zero turns $A,B,F,\ldots$ into $(0,0,1),A,F,\ldots$ and the next,
+starting at two, turns that into $Z,A,B,F,\ldots$. Leading zero laps
+pass unchanged. Thus level $2k$ first changes its lap-end count on
+lap $k+1$ for $k\ge1$, forcing a leaf change. Depth one changes on
+lap one. Use representable totals throughout.
+
+Compare every step against a one-unit leaf scan checking all ancestor
+quotas in the [tree replay](../../../tests/credit/quota.rs):
+`cargo test --locked --offline --no-default-features --features experimental-grants --test credit_handbook resize::quota`.
 
 **What if the quota moves instead?** Raise a single floor or ceiling
 by one. At a fixed supply feasible both ways, either nothing moves or
@@ -407,6 +1331,225 @@ Each tick belongs to exactly one owner. Starting both at half would award the fi
 Run `cargo run --offline --example grant_ticks -- 0,1,2,3,4 8@1:3 4@0:1 2@1:0`. A receives grants at ticks **1, 5, 12, 13**. Grant 4 does not exist. The four zero-share ticks occupy input ranks but no output ranks for A. `cargo test --offline --example grant_ticks` compares both owners and publication decisions against a labelled timeline for all $9^3$ small rate triples and checks the final grants of a `u64::MAX`-tick epoch without expanding it.
 
 This recovers issue order, not completion times or unrecorded intra-batch decisions.
+
+#### Can I resend a grant report without paying again?
+
+**Seal once.** To report a batch, send its ordered allocations or replay
+the original amounts on a private copy of its opening credit. The
+[offline example](../../../examples/grant_ticks/receipts.rs) does both:
+
+```sh
+cargo run --locked --offline --example grant_ticks -- --receipts 7 3 1@1:3 0@1:1 1@3:1 8@1:1
+```
+
+Batch 7 uses weight tape 3 and starts even. Its four receipts, in
+order, are `(0,1) (0,0) (1,0) (4,4)`. The zero offer still has an
+ordinal. Reverse the first and third shares: both the total and final
+credit stay fixed, but the two one-unit payments exchange recipients.
+Neither a terminal checkpoint nor a balanced total proves the order.
+
+The host fixes the recipients, units, channel format and immutable
+batch and tape identities. Every field is a little-endian `u64`.
+For $n$ grants compare the first complete report:
+
+| Channel | Fields in order | Bytes here | Reader work |
+|---|---|---:|---|
+| Literal | batch, count, $n$ pairs of A and B amounts, closing bits | 88 | no grant arithmetic |
+| Replay | batch, count, tape version, opening bits, $n$ amounts, closing bits | 72 | four scratch grants |
+| Tape if absent | version, count, $n$ pairs of weights | 80 | four share conversions |
+
+With verified shares already held, replay saves $8n-16$ bytes. Fetching
+this uncompressed tape instead costs 152 bytes in all; send the literal
+88. These prices exclude outer framing and authentication. A version
+is a lookup key, not a way to verify untrusted content.
+
+The receiver waits for a complete frame, checks the replay's version,
+count and closing word, and keeps one answer per batch and ordinal.
+A duplicate report adds no entries. No reporting operation can issue
+a grant or prove [external delivery](#did-b-get-paid). Replay all byte
+splits and truncated prefixes with
+`cargo test --locked --offline --example grant_ticks receipts`.
+
+#### When does drawing a fresh grant plan reveal the notice?
+
+**Balance for an unknown horizon; tuning can win at a fixed one.**
+Draw independent plans, not payments, for one uniform [notice](#how-many-demands-defeat-a-grant-made-before-notice)
+$S$ among $N=\binom{d}{m}$, $1\le m<d$. Use one rule with private coins.
+The issuer learns $S$ after $m$ issues. The public plan shows all $d-1$
+grants in order and a preview symbol after $\ell<m$ binding issues.
+
+By the [likelihood test](../../examples/session.md#when-does-refreshing-a-label-force-a-deterministic-alternative),
+projecting to omissions $j\in S$ gives lower bounds, exact here when
+$j$ fixes the plan but not for [arbitrary order](#what-does-the-preview-deadline-cost-in-disclosure).
+For one rule over **all horizons**, choose one possible omission per
+identical-law class. These hit every notice, requiring $h=d-m+1$
+owners. Some class has size at most $\lfloor N/h\rfloor$, so the
+supremum over all words is at least $1/\lfloor N/h\rfloor$.
+
+To attain it, assign each notice an eligible omission among $h$ fixed
+owners. If $p$ has at least two more assignments than $q$, swap their
+names on notices assigned to $p$. Some such notice $S$ has image $S'$
+not assigned to $q$, by injection. If $S=S'$, give it to $q$; otherwise
+move the assignment of $S'$ to $S$ (its owner is in both), then give
+$S'$ to $q$. Squared loads decrease until they differ by at most one:
+$2,2,2$ at $(d,m)=(4,2)$ and $2,2,3,3$ at $(5,2)$.
+Use the last $h$ owners. Announce which group contains the omission
+(first $h-1$ or last), issue $m$ owners outside it in index order,
+then finish in index order skipping the omission.
+
+Sealing the plan (or omission and rule) to the notice epoch keeps the
+one-draw cap. At $m=2$ with full coverage a uniform omission gives
+$1/(d-1)$ instead of $1/\lfloor d/2\rfloor$. Changed authority or
+notice requires a new decision.
+
+[Replay the ordered plans and their exact weights](../../../tests/credit/refresh.rs):
+`cargo test --locked --offline --features experimental-grants --test credit_handbook owner_prefix::refresh`.
+
+**Two fresh reports.** For $m\ge2$, $b(d-m)\ge d$ with $b$ symbols
+and $\ell=0$ (full coverage), the optimal cap is
+
+$$
+\frac{1}{\max\bigl(\lfloor N/h\rfloor,\binom{d-2}{m-2}\bigr)}.
+$$
+
+Two distinct omissions have at most $\binom{d-2}{m-2}$ origins;
+without such a pair, balance is optimal. Uniform choice from $S$
+leaves $\binom{d-r}{m-r}$ equal origins after $r$ distinct omissions.
+Balance wins at $m=2,3$ (for three, $\lfloor d(d-1)/6\rfloor\ge d-2$).
+At $(6,4)$ three symbols buy $1/6$ instead of $1/5$.
+
+**One binding issue loses $1/6$ even with three symbols.** Condition
+both draws on the same supported first owner, independent of $S$.
+Omissions remain iid with at most five choices. At $1/6$ each used
+mixed pair needs equal positive products on all six eligible notices.
+Mixed pairs form a clique: any two fit one notice, forcing every cross pair.
+With four or more members, replace one of four in a notice by the bound
+owner. The other three probabilities are fixed by their pair products
+($p_i^2=(p_ip_j)(p_ip_k)/(p_jp_k)$), yet must now sum to one.
+
+A clique of two or three forces six or twelve mixed rows respectively.
+Each pure-only owner needs six separate rows on its repeat. Thus at most
+three owners are used, even without mixing. Three are necessary to hit
+every notice; each is then forced alone somewhere, so the three repeat
+columns need mass 18 from 15 rows. The gap is strict: the cap inequalities
+are closed on a finite product of probability simplices.
+
+**Two binding issues force $1/5$, as do two immediate symbols.** In the
+latter case fix a supported issue prefix per symbol: each retained tape
+is rescaled independently of $S$. Either restriction leaves at most four
+omissions. Three force unit diagonals. With four, each pair is forced
+on the notice containing both unavailable owners. Sort maximum row
+probabilities $M_i=\max_S p_i(S)$ decreasingly. On forced pair $i<j$, $p_i$ lies in
+$[1-M_j,M_i]\subseteq[1-M_i,M_i]$. For each of the first two owners the
+diagonal and later pairs in both orders contribute column maxima at least
+$M_i^2+4M_i(1-M_i)\ge1$ since $M_i\ge1/2$; the last pair contributes another unit.
+Hence some posterior reaches $3/15$. Balance attains it by choosing the
+last three owners, always issuing the first two before the preview if
+required. [Uniform draws on four](../../../tests/credit/refresh_pair.rs)
+instead give $36/109$ on a mixed word and $2/15$ sealed.
+
+**A third report can restore balance.** If $L=N/h$ is integral and
+$\binom{d-3}{m-3}\le L$ (zero for $m=2$), the optimum is $1/L$.
+Even with shared coins within a draw, a cap below $1/L$ excludes
+triple supports: three different omissions have at most $L$ origins.
+Let $P$ contain owners forced alone somewhere. Each $j\in P$ needs
+summed likelihood $>L$ on $jjj$ (one row has likelihood one); together they use at most
+one unit per notice. Each used pair outside $P$ needs $>L$ separate rows
+for its mixed word, contributing nothing to those repeated columns.
+The picks in $P$ and one per outside pair hit every notice, so number
+at least $h$. Their combined demand exceeds $N=hL$. Balance attains
+the bound with two symbols.
+
+With full coverage at $(6,4)$, fresh uniform reports go from $1/6$ to
+$1/3$ at three; balance gives $1/5$ and sealing gives $1/10$. At $(14,8)$
+the threshold fails: uniform refresh at three gives $1/462$ vs $1/429$.
+
+**At $(7,4)$, every fixed horizon beats rounded balance.** Of ten
+$AB$ notices, exclude $ABCD$. Eight of the rest omit $A$ with probability
+$\epsilon$, one with $1-\delta$; otherwise omit $B$. Pure $B$ gets $BEFG$
+only; pure $A$ gets the seven non-$B$ notices with $A$ but not both $C,D$.
+Split the last 18 between $C,D$: four force each and the ten containing both
+split evenly. Preview $AB$ or $CD$ and use fixed order as in balance.
+
+Write $a=\ln(8/7)$, $u=1-e^{-a/H}$ and $D_H=8u^H/H$. If $p_H$ is
+the best worst posterior for $H$ fresh reports, then
+$$
+\Delta_H=1/p_H-8\ \sim\ \frac{D_H^{H-1}}{u(1-u)^{H-1}}.
+$$
+At $H\ge3$ use $\epsilon=u(1-H^{-3})$ and
+$\delta=8\epsilon^H(1-H^{-2})/H$ in the installed law above. Repeated
+$A,B$ have maximum likelihood one, and summed likelihoods exceed
+eight by at least $8\epsilon^H/H^2$ and
+$8H(u-\epsilon)(1-u)^{H-1}$ respectively. The other two repeated
+columns have nine pure rows. In a mixed word with $i$ letters $A$ the
+exceptional row contributes the following excess over eight in the
+sum divided by the maximum:
+$$
+\frac{(1-\delta)^i\delta^{H-i}}{\epsilon^i(1-\epsilon)^{H-i}}.
+$$
+The ratio increases with $i$ and is below one at $H-1$ (at most
+$8\epsilon/[H(1-\epsilon)]$), so the eight equal rows attain the
+maximum. The minimum is at $i=1$ and gives the equivalent above:
+$(\delta/D_H)^{H-1}\to1$. Both repeated-column excesses are larger
+asymptotically.
+
+**Why no other law buys a larger leading gain.** Project to omissions.
+To beat $1/8$ a mixed pair needs at least nine rows and a triple is
+impossible (only four origins). No two edges can share an owner: their
+eligible notices have union $10+10-4=16$, but need 18 different rows.
+Pick each pure owner and one endpoint per edge with neither pure.
+They hit every notice, so there are at least four picks. Every pick
+costs nine rows except that an edge with both endpoints pure can use
+17 for two picks: both repeated columns need mass greater than eight.
+With 35 rows this forces a 17-row component with two pure endpoints.
+
+There the total mixed likelihood is below one, after the two repeated
+columns. Each row contributes less than one eighth of it by the
+per-word cap. Thus $(1-q)^H+q^H>7/8$; this sum is at most
+$(1-q)^{H-1}$ for $q\le1/2$, giving $q<v=a/(H-1)$. The majorities split
+8 to 9: seven majorities could not reach eight even with all the
+minority contributions $q^H$. Put $\tau=\max q$ among the nine
+$B$-major rows and sum the minorities $\delta_i$ of the eight
+$A$-major rows. Repeated $A$ gives
+$\sum_i[1-(1-\delta_i)^H]<8\tau^H$, since at least one $B$ row
+is pure. Thus $\sum_i\delta_i\le(1+O(v^H))8\tau^H/H$, using
+$1-(1-x)^H\ge Hx(1-x)^{H-1}$ first with $x<v$, then with
+$x=O(v^H/H)$. On $AB^{H-1}$ the $B$-major rows contribute at most
+eight times its maximum, which is at least $\tau(1-\tau)^{H-1}$.
+The remaining likelihood is at most $(\sum_i\delta_i)^{H-1}$.
+The resulting upper bound increases with $\tau$ after substitution;
+$\tau\le u+O(v^H/H)$ from the mixed-event bound. Even after the
+$H(H-1)$ power this perturbation gives a ratio tending to one.
+
+**Grid and score are different prices.** There are at least nine
+mixed rows, hence some $\delta_i>0$. A dyadic grid must accommodate
+it below the summed-minority bound; this costs
+$B=H\log_2(H/a)+\log_2 H+O(1)$ denominator bits. For sufficiency
+choose $\epsilon<u$ within $O(H^{-2})$ and a grid point
+$\epsilon^H/(2H)\le\delta\le\epsilon^H/H$; the same columns beat
+$1/8$. A fixed mixed row cannot keep beating balance forever since
+its minority would have to tend to zero. The replay keeps the same
+possible words while retuning a law whose fourth repeated $A$ loses.
+Sealing instead stays below $1/8$; full-coverage uniform refresh
+gives $1/4$ at three.
+
+**What binary64 displays.** At $H=4$, the mixed probability
+$1-(1-q)^4-q^4$ is increasing up to $1/2$ and exceeds $1/8$
+at $q=329/10000$. The repeated-$A$ bound first gives
+$\sum\delta_i<3/10^6$, then
+$(\sum\delta_i/\tau^4)^3<81/10$ using
+$1-(1-x)^4\ge4x(1-3x)$. The mixed-word bound now gives
+$\Delta_4<(81/10)\,(329/10000)^{11}/(9671/10000)^3<2^{-51}$.
+Hence $1/8-p_4=\Delta_4/[8(8+\Delta_4)]<2^{-57}$, the midpoint
+gap to the preceding binary64 number. Longer horizons inherit the
+bound by projection. Their **exact** optimal score rounds to $1/8$
+under round-to-nearest; evaluating likelihoods in floating point
+need not correctly round it. The installed three-report law does
+clear the midpoint. Extra precision only helps a decision whose
+threshold can distinguish that gain.
+
+The [integer replay](../../../tests/credit/refresh_triple.rs) tests
+both sides of the midpoint and the six-owner support obstruction.
 
 #### Can I publish my next grant?
 

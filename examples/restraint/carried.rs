@@ -38,7 +38,7 @@ impl Did {
 }
 
 /// One stream's pool between two minutes: its workers and the jobs waiting.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, Hash)]
 pub(super) struct Pool {
     crew: Crew,
     pub(super) held: u64,

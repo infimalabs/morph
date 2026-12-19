@@ -93,7 +93,7 @@ Use `cargo run --locked --offline --example check_catalog -- --filters` to build
 | The producer fixes the coordinate system, roster, budget or wire format. Preserve the address, sum, payment or decoded value; changing frames needs a new agreement. Use the [kernel contracts](../../src/lib.rs) and the matched controls above, not a learned cut in place of an existing address. | `aligned_splits` `budget` `budgeted_view` `clock_packet` `entitlement_resume` `font_offsets` `fork_views` `grant_ticks` `grant_words` `idle` `intersect_views` `ladder_ranges` `mixed_moment` `nested_slots` `ordered_readers` `packed_rank_sqlite` `port_meter` `recouple` `relay` `rim_return` `roster_cut` `round_trip` `ticket` `topic_slices` `turns` `two_limits` |
 | A proof or fixture supplies a law, orientation, search domain or seed. Run the control with that input changed; do not interpret a different identity as a better fitted policy. The [math index](../math/README.md) separates multiplication, translation, recurrence and projection. | `anchored_zoom` `atlas` `control_cases` `coupled_turns` `curved_ball` `dial_chart` `dimension_dial` `eisenstein_rays` `identities` `inverse_pair_turns` `kernel_table` `oriented_shells` `phase_leftovers` `plastic_coils` `quantity_return` `rauzy_tiles` `scale_cards` `shell_growth` `six_parts` `split_identity` `station_primes` `three_answers` `towers` `turn_gaps` `turn_reach` `turn_sheet` `turned_grids` `two_and_three` `two_splits` `unity_clock` `which_mean` |
 | The host fixes the arrival/service and actuation contract. The controller can spend or hold, route work or move a boundary from completed service; compare holding, redividing or fixed service on the same stream and bill. See the [pool and class replays](README.md#control-a-pool-then-try-to-break-it); `flux` delegates to its [route registry](../../examples/flux/command.rs). | `band` `branch_capacity` `classes` `common_dial` `day_ahead` `demand_split` `ends` `feedback_population` `file_headroom` `flow` `flux` `follow` `governor` `grant_hedge` `hunt` `matched` `night` `pace` `plastic_flow` `pool` `rates` `readiness` `readiness_advisory` `redivide` `replay` `response` `restraint` `spawn` `stateless` `throttle` `together` |
-| Choose a reading, retained history, model or decision using the already acquired prefix or declared set of possible worlds. Keep the measurement map, read grant, loss and refusal semantics fixed; compare a single view, persistence, a fixed clock or no extra read under the [sensing contract](../math/sensing.md). Some programs only supply the instrument or counterexample. | `blind` `conceal` `drift` `evidence` `extensible_sensor` `faults` `forget` `four_way` `frame_rulers` `harmonic_read` `joining_return` `joint_alert` `local_probe` `mode_envelope` `moving_reader` `notice` `occupancy` `paid_read` `phase_read` `pisot_neighbors` `plastic_selector` `pump_degree` `pump_entry` `pump_pi` `pump_swap` `question_character` `reader_reserve` `realign` `salem_exchange` `sample` `session` `stream_closure` |
+| Choose a reading, retained history, model or decision using the already acquired prefix or declared set of possible worlds. Keep the measurement map, read grant, loss and refusal semantics fixed; compare a single view, persistence, a fixed clock or no extra read under the [sensing contract](../math/sensing.md). Some programs only supply the instrument or counterexample. | `blind` `clearance_gauge` `conceal` `drift` `evidence` `extensible_sensor` `faults` `forget` `four_way` `frame_rulers` `harmonic_read` `joining_return` `joint_alert` `local_probe` `mode_envelope` `moving_reader` `notice` `occupancy` `paid_read` `phase_read` `pisot_neighbors` `plastic_selector` `pump_degree` `pump_entry` `pump_pi` `pump_swap` `question_character` `reader_reserve` `realign` `salem_exchange` `sample` `scale_tote` `session` `stream_closure` |
 | Choose a representation, split, allocation or search layout. The caller supplies legal output, input rights and prices; compare a fixed layout, direct lookup or known-depth/shape rival at the same budget. E.g. [summary commands](../../examples/summary_basis/command.rs) measure or encode before sending a shape; decode cannot choose a new one. | `coder` `cost_cut` `learned_router` `ordered_lookup` `progressive_palette` `refine` `retry_slots` `scratch_layout` `stake` `summary_basis` `tree_learn` |
 | The operator chooses a fixture, verification recipe or notification delivery. Scheduling the checks or batching their notices does not retune the experiment. | `cell_work` `check_catalog` `corpus` `deal_work` `lab` `reach` `tour` |
 <!-- end -->
@@ -104,12 +104,84 @@ Use `cargo run --locked --offline --example check_catalog -- --filters` to build
 
 This is the reviewed baseline, not a generated help listing. `check_catalog --list` shows spellings found in the source; the table lets the audit reject an unreviewed addition or a retired spelling. For invocation details use [Flux help](../../examples/flux/command.rs) or the [Rennes recipe with `--ignored` and stdin](../research/coordination/activity-counts.md#does-forecasting-the-readers-own-mistakes-help). The audit tracks literal options and arguments, not a CLI grammar: `tour` compares `md` as a file extension, not an option.
 
+### When does a drifting scale need more than a tare?
+
+Run `cargo run --locked --offline --example scale_tote -- --retare`.
+The replay uses ADC bands to decide whether a tote is at or below mass 2.
+At count 6, mass 2 with offset 2 and mass 3 with offset 0 need opposite
+decisions even with an exact count. A fresh tare distinguishes them at
+the old gain of 2. If the gain can change, mass 2 at gain 3 and mass 3 at
+gain 2 still match at tare zero. Now the fresh mass-4 reference can help.
+At each candidate gain, all same-exposure bands must permit one common
+offset. The old gain bounds carry only under an explicit stability promise;
+a tare does not check that promise.
+
+Supply `--retare FILE` or `--retare -` with `gain MIN MAX`, earlier
+`prior MASS LO HI` rows, then `case NAME CHANGE MASS GAIN OFFSET RADIUS
+DELAY PORT` rows. `CHANGE` is the host's promise (`same`, `offset`, or `gain`);
+the next four fields specify the hidden plant and its count-band radius.
+Masses are integers 0–4, delay is 1–4 ticks, and the decision deadline
+is tick 2 inclusive. `PORT` is `open`, `closed`, or `foreign` (a reply from
+an incompatible exposure). The direct-mass control uses a separate
+instrument with the same delay. Charges include replies delivered after
+the cutoff; a denied purchase sends nothing. Fees are chosen units, not
+device timings. The original `scale_tote FILE` still reads measured bands
+for one settled exposure.
+
+`cargo test --locked --offline --example scale_tote retare` compares the
+gain intersection with an independent exact feasibility check.
+
+### Which load evidence should travel to the diversion belt?
+
+Run `cargo run --locked --offline --example scale_tote -- --belt`.
+The scale seals zero, span and tote bands before it knows the lane.
+At limit 2, masses 1 and 2 both pass; at limit 1 only the first does.
+A nominal pass leaves 0–2 possible, overload 3–4 and a straddle 0–4.
+All three clear limit 4. Empty means inconsistent, not light.
+
+**Sixteen answers suffice and are necessary** for all limits on 0–4.
+For nonempty support, the first limit not overloaded is the minimum;
+the first safe limit is the maximum. Otherwise hold. All pairs occur:
+use gain 1, radius 4 and just the endpoints as SKUs, weighing the lower one.
+With gain fixed at 1, a bias of 16 gives empty. No threshold separates
+`{1, 3}` from `{1, 2, 3}`.
+
+After epoch, tote and kind, `Packed` sends one byte (empty, then pairs
+in lexicographic order). Like `Verdict` it takes one four-byte tick.
+`Bounds` uses five; `Direct` sends signed bands, SKU mask and gain range
+in 18. None buys another reading. A restart reopens the stamped mailbox
+at tick 2. Wrong stamps and duplicates cannot trigger another stroke.
+Release by the deadline only if both possible motions land in the lane;
+the stroke settles one tick later. Late replies still cost money.
+
+Use `--belt FILE` or `--belt -` for replay input. Start with `gain MIN MAX`;
+then give one independent tote per row:
+
+```text
+# epoch tote mass gain offset radius bias sku-mask limit lane centre velocity deadline link-delay delivery handoff
+7 1 1 2 -3 0 0 31 1 right 8 -2 5 0 single restart
+7 2 2 2 -3 0 0 31 1 right 8 2 5 0 single keep
+```
+
+Masses are 0–4; the SKU mask has bit `m` set for each permitted mass.
+`bias=0` keeps the instrument promise; nonzero bias injects a displaced
+tote band. Lanes are `left`, `straight` or `right`; velocity is `-2` or
+`2`. Delivery is `single`, `duplicate`, `tote` (wrong tote), or `epoch`
+(wrong exposure). The model bills three shared ADC reads, one per
+transmitted byte, one per waiting and post-settlement tail tick,
+stroke and switch charges, and hold or wrong-action loss separately.
+At the unchanged limit `Packed` ties `Verdict` and saves one byte over
+`Bounds`. These are fixture prices, not device timings.
+
+`cargo test --locked --offline --example scale_tote belt` compares the
+receiver against literal masses and carriage endpoints.
+
 <!-- command spellings -->
 ```text
-atlas: --card
+atlas: --card --report-bank
 blind: --batch --cases --fickle --recommend
-branch_capacity: --families
-budget: files
+branch_capacity: --families --loan --resize --undo
+budget: alarm files frame-tune reservations serial
 cell_work: bent flat golden sphere
 check_catalog: --filters --list --locked --no-deps --offline
 classes: --adaptive
@@ -119,14 +191,17 @@ conceal: --cache --fetch --untimed
 corpus: list path sync
 cost_cut: find table
 day_ahead: --soaked
-demand_split: --activity
+demand_split: --activity --censored
 dimension_dial: --six-ranges
+extensible_sensor: --carriage --refinement-audit --route-carriage --schedule --tune-archive empirical safe
 feedback_population: --revision --state
-flux: --adaptive-reserves --adjacent-menus --allowance --allowance-fixtures --beam-menus --changes --correct-backlog --daily-knobs --depth --derived-menus --example --exchange --executor-time --full-grid --generated-streams --grow-shrink --hash-cap --help --hint --history --jitter --live --live-clearing --live-facts --live-forget --live-hold --live-kept --live-measured --live-prices --live-restart --live-shifts --live-sizes --live-squared --live-stations --live-week --locked --look-when --lull-release --matched-placement --nasa-holdout --offline --order-utility --price-reserve --priced-confirmation --priced-menus --quiet --range --regroup --release --reserve-reach --reserve-review-trace --reserves --return-host --review-clock --sensor-inputs --sessions --set-once --shadow-delay --shadow-resize --shadow-starts --shapes --share-transitions --shared --soaked --soaked-flows --start-drift --start-limits --steady-spans --surprise --surrogate --three-kept --tick-time --unattended --unattended-facts cost instant0 lookbacks marginals query queued4 ranges seal show time wall
+flow: --batch-range --flush-range --pulse-meter --pulses --range --repack --resume-range
+flux: --adaptive-reserves --adjacent-menus --allowance --allowance-fixtures --beam-menus --changes --correct-backlog --daily-knobs --depth --derived-menus --example --exchange --executor-time --full-grid --generated-streams --grow-shrink --hash-cap --help --hint --history --jitter --live --live-clearing --live-facts --live-forget --live-hold --live-kept --live-measured --live-prices --live-restart --live-shifts --live-sizes --live-squared --live-stations --live-week --locked --look-when --lull-release --matched-placement --nasa-holdout --offline --order-utility --price-reserve --priced-confirmation --priced-menus --quiet --range --regroup --release --reserve-reach --reserve-review-trace --reserves --retune-spares --return-host --review-clock --sensor-inputs --sessions --set-once --shadow-delay --shadow-resize --shadow-starts --shapes --share-transitions --shared --soaked --soaked-flows --start-drift --start-limits --steady-spans --surprise --surrogate --three-kept --tick-time --unattended --unattended-facts cost instant0 lookbacks marginals query queued4 ranges seal show time wall
 follow: --fixed --soaked
 forget: --adaptive
 frame_rulers: --block-identity --checkpoint --connector --coupling --cover --demix --diffraction --e6 --e8 --electrode --impulse-structure --interval --phase-ports --port-error --prefix-counts --recover --spacing --split-clock --three-ports parent plastic salem
-governor: --relays
+governor: --polarity --relay-decision --relays
+grant_ticks: --receipts
 harmonic_read: --tone-prism
 intersect_views: --late
 joining_return: --counts --help --hex --inverse --launch-cost --limit --order --peek --register-walk --split-histories --super-ratio
@@ -141,22 +216,24 @@ occupancy: --audit --audit-receipts --fetch
 ordered_lookup: --adaptive-fences --endpoints held trained
 ordered_readers: --residual
 oriented_shells: --handoff --order then
-phase_read: --episodes --trace
+paid_read: --audit --audit-cadence --calibration --carousel --dispatch --dispatch-rejoin --drift --effort --guarded-dispatch --headroom --joint-queue --paired-audit --queue --shared-queue --stamped home jump late-half menu slide tune two-scan
+phase_read: --episodes --gain-action --sign-action --trace --view-action
 pisot_neighbors: --collisions --handoff --handoff-fibers --links --recorded --sliding
-plastic_selector: --drifting
-pool: bursts
+plastic_selector: --drifting --packets read send
+pool: --coupled --tune bursts
 progressive_palette: --held-out --recorded
 pump_entry: --alias-cost --battery --calibration --closure --composite-laws --coupled-clocks --encounter --family --golden-clock --histories --leaf-weight --locks --memory --mirror --octonion --probes --rank-budget --return-gain --springs --switching
 quantity_return: --centered --future
 readiness: --blocks --echo --first --gap-boundaries --hold-echo --hold-panel --hold-warned --records --scales --warned doze-slack-cross doze-slack-ladder doze-slack-law golden plastic reset
 realign: --adaptive --adaptive-grants --charges --law --len --order --seeds --specialized
-recouple: --plastic
-refine: --locate --patterns --priced --raw
+recouple: --guard --phase-cover --plastic --refine --staged-phase --voltage --voltage-link contrast first mean moments read relative samples send
+refine: --change --crop --locate --patterns --priced --raw all ask demo encode series tile
 relay: --decode --encode golden plastic
 restraint: --directional --picked --soaked --soaked-pairs --time-sizing
 salem_exchange: --closure --folds --kept-warp --mediant --native-write --planar-return --reply --schottky --screw --shares
 sample: --adaptive
-session: --feedback --recovery --score --seattle
+scale_tote: --belt --retare grid ref
+session: --clock-repair --crossings --energy-bill --feedback --meter --meter-menu --meter-release --reconnect --recovery --review --score --seattle revise
 six_parts: --change --degrees --echo --echo-open --multiply --norm-open --norm-read --observe --parity-open --parity-read --product --report --spiral-open --spiral-read --spiral-repair --unit --walk joint
 station_primes: --all
 stateless: --files

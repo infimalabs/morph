@@ -440,4 +440,538 @@ $$\operatorname{Var}(w^\top y)=\ell^\top G^{-1}\ell=-\frac{\det\begin{pmatrix}G&
 
 The determinant ratio follows by subtracting $\ell^\top G^{-1}$ times the upper block row from the last row. For five words the raw oldest golden read has weights $(1,0,-1,-1,1)$ and variance 4. Calibrating instead to unit response to the **unit-energy** shape $(1,1,2,3,5)/\sqrt{40}$ scales the weights by $\sqrt{40}$, so the variance becomes 160. No physical noise was reduced by changing the units. [Exact Gram variances and window latency](../../proofs/frame/histories.md#where-in-a-window-is-the-golden-part-quietest)
 
+## Restart a clock after a command-menu change
+
+### What does one new legal clock command cost the restart record?
+
+**In the modulo-four shear, allowing one more edge raises the restart
+record from three to four bits at phase P, and from two to four bits
+at phase Q.** The full snapshot costs six bits at either known phase.
+
+For a finite graph of known phases, let each legal edge \(e:p\to q\)
+apply a total linear map \(M_e\) over \(\mathbb Z/m\) and then read rows
+\(C_e\). Legality must depend only on phase. Start with zero row modules
+at every phase and repeatedly add the spans of \(C_e M_e\) and \(L_q M_e\)
+to \(L_p\). Each round includes the observation rows of one more command
+in a legal continuation, so the finite closure is exactly the span of
+all those rows. Two openings at phase \(p\) have equal future replies
+exactly when their difference is in the annihilator of \(L_p\). Otherwise
+some actual observation row distinguishes them: agreement on all actual
+rows would imply agreement on their span. The pullback condition maps
+the annihilator into the successor annihilator, so a read and a successor
+label are both well-defined without recovering a full state.
+
+For a matrix of integer lifts of generators of \(L_p\), nonzero Smith
+factors \(d_i\) give \(\prod_i m/\gcd(m,d_i)\) distinct image words, hence
+that many continuation classes. The ceiling of the binary logarithm
+is the least fixed-width payload: an exact record cannot merge a
+distinguished pair, and one label per image word suffices. Field rank
+alone does not count residues of a nonunit coefficient.
+
+Here A adds \(2y\) to \(x\), B adds \(z\) to \(y\), and both read the
+updated \(x\). A loops at P; B enters or stays at Q. Before Q admits A,
+the row generators at P are \(x,2y\) and at Q just \(x\). After Q
+admits A to P, both banks generate \(x,2y,2z\): A exposes \(2y\),
+and B followed by A exposes \(2(y+z)\). Those rows are closed under both
+pullbacks. Store \(x\) and the corresponding parity bits, dropping
+unneeded bits on a phase change. The class counts are 8 and 4 before
+admission, 16 at each phase after.
+
+At P, openings \((0,0,0)\) and \((0,0,1)\) shared a label but now give
+`[0,0]` and `[0,2]` on B then A. At Q, \((0,0,0)\) and \((0,1,0)\)
+likewise split on A. No function of the old labels alone can recover
+the new ones. These are permission changes, not arithmetic refusals:
+every permitted update is total. The graph phase is known separately.
+Pairwise distinguishing continuations need not be one legal diagnostic
+policy: if two first choices leave a branching phase permanently and
+read different coordinates, each pair may be separable even though one
+run can read only one coordinate. The payload bound prices neither
+that acquisition nor the cost of executing a command.
+
+The [replay](../../../src/polynomial/legal_record_tests.rs) refines literal
+transition tables on all 64 openings per phase and compares the resulting
+partitions and labelled transitions with row closure and packed updates.
+Run `cargo test --locked --offline -p morph --lib legal_record`. For
+stamped repair requests and actual bytes, see the
+[warm-checkpoint example](../../examples/session.md#can-a-warm-checkpoint-accept-a-newly-legal-command).
+
+### Can feedback shorten exact recovery?
+
+**For a linear target on an affine set of openings, even the cheapest
+realized branch works as a fixed word.** This is recovery of a fact
+about the opening, not a requirement to put the live clock back.
+
+Take openings \(a+H\) for a subgroup \(H\) of a finite module. Commands
+have total affine updates and truthful affine reads. The known phase
+determines legality and advances with the command. Charge the actual
+ordered word, including any required return to a named phase; its price
+cannot depend on the hidden state or replies. The public transcript
+includes the commands and their replies.
+
+For a legal word \(w\), stack the linear parts of its successive reads
+pulled back to the opening into \(R_w\). Put \(K_w=H\cap\ker R_w\).
+The word recovers \(Tx\) exactly while leaving at least \(s\) possible
+openings per transcript if and only if
+
+\[
+K_w\subseteq\ker T,\qquad |K_w|\ge s.
+\]
+
+Indeed the openings giving the same replies as \(x\) are exactly
+\(x+K_w\). This remains the **entire** set reaching a realized feedback
+leaf with word \(w\): matching each reply forces the next choice and
+the same stop. Thus success at that leaf forces both conditions.
+Now run \(w\) regardless of replies. Every nonempty reply class is a
+translate of the same kernel, so any representative gives the right
+answer and every class meets the floor. Earlier prefixes can only have
+more possibilities. The terminal phase admits the same phase-only
+continuations. Conversely a fixed word is a feedback policy, so the
+optimal worst prices agree. Rows from different branches cannot be
+pooled: on binary triples, permanently choosing one coordinate to read
+can distinguish any given pair but never recovers the triple.
+
+Two changes separate the claims:
+
+- Restrict the triples to `000,010,100,101`. Read the first bit, then
+  the second on zero or the third on one. Two reads suffice and one
+  cannot give four answers. Each coordinate is the sole difference of
+  some pair, so a preset needs three. This set is not affine: it
+  contains zero but not `010` plus `100`.
+- On the modulo-four clock above, take known \(x=1\), start and finish
+  at Q and ask for both opening parities. The A increments read
+  \(2y\) and \(2(y+z)\) on `ABAB`. Each answer class has four openings.
+  The two As must see different B-count parities; one B must separate
+  them and another must return to Q. At prices two for A and one for B,
+  six slots suffice and five do not. A floor of
+  five is impossible even from the target alone. `ABAB` restores
+  \((1,0,0)\), but sends \((1,0,1)\) to \((3,2,1)\): the next B reads
+  three instead of one. A branch that restores its own openings need
+  not restore others. This is why [feedback can save a tick on raw
+  return](#can-live-diagnosis-put-the-clock-back).
+
+The [replay](../../../src/polynomial/affine_feedback_tests.rs) compares
+literal traces, kernel sizes and legal feedback trees:
+`cargo test --locked --offline -p morph --lib affine_feedback`.
+
+### When do changing probe rights make nonlinear checkpoints smaller?
+
+**Two labels suffice, but affine cells need four**, even if they are not
+parallel. Take all 16 binary openings \((x,y,z,w)\) with uniform prior.
+Seal a label before a mandatory public read of \(x\). Either \(y\) or
+\(z\) can then be requested, once, regardless of the value of \(x\).
+All requests, reads and answers are public. Every possible public prefix
+must retain at least two openings. Only the probe permission changes:
+
+| Public \(x\) | Probe for request \(y\) | Probe for request \(z\) |
+|---|---|---|
+| 0 | \(y\) | None |
+| 1 | \(z\) | \(y\) |
+
+Store \(b=z+xy\) over \(\mathbb F_2\). On \(x=0\), read \(y\) or return
+\(b\). On \(x=1\), read the other coordinate and add \(b\) to the reply.
+The label and policy ignore \(w\), so every public prefix retains both
+\(w\) values. One label alone fails: on \(x=0\), \(z\) varies and has no
+permitted probe.
+
+In the [selector rule](#how-much-must-a-checkpoint-keep-when-a-selector-changes-the-request)
+below, \(A=B=4\): fix \(z\) on zero or \(y+z\) on one; neither branch
+can use all eight points. A common direction fixes \(z\), so on one
+the \(z\) probe cannot help with \(y\). Hence \(C=2\): publish \((y,z)\)
+for four affine labels and no further read.
+
+Grant the missing \(z\) probe on zero: the common label \(y+z\) now
+suffices. Read the requested bit on zero, or the other bit and add
+the label on one. One label still fails on one. Only \(w\) remains
+private. Allow native reads on both branches instead and no label
+is needed; four openings survive. Repeated requests must intersect
+the same trace: under the original policy asking \(z\) leaves four
+openings on zero, then asking \(y\) leaves two. On one the first
+read already reveals both bits.
+
+The [literal replay](../../../src/polynomial/branch_probe_record_tests.rs)
+tries the permitted reads and constant answers for every affine cell
+and follows both winning policies through their public prefixes:
+`cargo test --locked --offline -p morph --lib parity_record_branch_probes`.
+
+### How much can one late parity read replace?
+
+**One late read suffices exactly when it covers each missing row.**
+On a full binary payload cube, seal a deterministic label before a
+linear request \(t\) and its probe menu are named. The decoder has
+only public information and at most one truthful parity read.
+Require at least \(F\ge1\)
+openings at every possible public prefix. A direction space \(H\)
+works if \(|H|\ge F\) and for every such request either
+\(t|_H=0\), or \(t|_H=p|_H\) for an allowed probe \(p\) and
+\(|H|\ge2F\). On a translate by \(a\), return \(t(a)\) or read
+\(p(v)\) and add \((t-p)(a)\). A nonconstant read splits it equally.
+
+Even an arbitrary viable cell \(S\) gives such a direction:
+\(H=\operatorname{span}(S-S)\). A varying answer must be the truthful
+probe reply or its complement, the only nonconstant Boolean decoders.
+Thus \(t-p\) is constant on \(S\), and each reply keeps at least \(F\)
+points. A constant answer needs no probe. Both relations extend to
+the affine hull, which only enlarges the surviving sets. So a largest
+direction of dimension \(r\) gives the exact price \(d-r\) bits on
+\(\mathbb F_2^d\): no cell is larger, and its cosets tile the cube.
+
+**All parities, \(F=1\), up to \(f\) announced coordinate outages:** it is
+possible to leave \(r\) dimensions unrecorded exactly when
+\(d\ge(f+1)(2^r-1)\). Every linear functional on \(H\) extends to a
+request row on the cube. Consequently each of the \(2^r-1\) nonzero
+functionals must be the restriction of at least \(f+1\) coordinates:
+otherwise those coordinates may all be lost. Conversely, embed
+\(\mathbb F_2^r\) in the opening cube by assigning \(f+1\) coordinates
+to each nonzero functional, with leftover coordinates set to zero
+on \(H\). The functionals separate its points and at least one copy
+of each survives. For \(r=0\) no probes are needed; if the menu can
+disappear altogether, all \(d\) bits must be retained. If one of two
+coordinates can fail *after* the receiver selects its only read,
+the missing reply can occur on the whole label cell. For all requests
+that forces two stored bits, versus one with an announced outage.
+
+On the modulo-four clock at Q, retain \(x\) and the sealed opening
+parity \(y+z\bmod 2\). The reply to a later A needs this parity after
+an odd number of Bs, or \(y\bmod 2\) after an even number. For the latter
+one authorized same-opening view of either \(y\) or \(z\) suffices.
+If neither is available, openings \((1,0,0)\), \((1,1,1)\) still
+share that checkpoint and both replies on `BB`; the now-legal A reads
+1 versus 3. The missing result is the next command, not a difference
+in that observed prefix. A separately authorized sealed bit is one
+read and makes no state change. A live A observes the current parity
+by executing the command; it cannot be counted as a free preview.
+An authorized `AABB` from Q recovers that current parity and restores
+the expanded continuation record in four live ticks, not necessarily
+the raw state. These costs do not grant diagnostic permission.
+
+The one-read proof cannot be applied to two reads: on the cell
+\(c=ab\) over three binary coordinates, reading \(a,b\) and taking
+AND answers \(c\), but even both reads fail on the whole affine hull,
+\(\mathbb F_2^3\). This is a failure of the cell argument, not an
+alphabet gap. The [replay](../../../src/polynomial/parity_record_tests.rs)
+checks arbitrary partitions and literal Boolean read policies on small
+cubes, then uses the clock's actual modulo-four transitions.
+Run `cargo test --locked --offline -p morph --lib parity_record`.
+
+### How much must a checkpoint keep when a selector changes the request?
+
+**Two branches can share labels without sharing directions.** The
+sender knows the selector bit and the payload before sealing. Each
+branch has the full \(n=2^d\) payload cube. The selector then becomes
+public, followed by one request and at most one public parity probe
+as above. Rights depend on the branch, not the label or payload;
+requests carry no private signal. Let \(A,B\) be the largest working
+direction sizes for the respective branches and \(C\) the largest
+working for both. Use zero if none and read division by zero as
+impossible. The exact label counts are
+
+| Encoder | Labels |
+|---|---|
+| Arbitrary | \(\max(n/A,n/B)\) |
+| Affine cells, possibly nonparallel | \(\min(n/C,n/A+n/B)\) |
+| Single affine map | \(n/C\) |
+
+Each branch needs its own coset count, but can reuse the other's
+labels. A single affine map has the same payload kernel in both
+branches; publishing the common coset attains its bound. An affine
+cell crossing branches has two slices translating the same direction,
+each of size at most \(C\). If crossings cover \(u\) points per branch,
+the price is at least \(u/C+(n-u)(1/A+1/B)\). This linear bound is
+attained at its cheaper endpoint: common cosets or separate branch
+cosets. Without a common direction only the latter is possible.
+If the selector stays hidden, reusing a label need not work.
+
+Without probes the largest directions annihilate the branch request
+spans \(U_s\) and their sum, subject to the floor. Thus even for many
+selectors, arbitrary labels need \(\max_s\dim U_s\) bits and one
+affine map needs \(\dim(\sum_s U_s)\) when feasible: store evaluations
+of the selected basis or the joint basis respectively.
+
+Ask for \(y\) on zero, \(z\) or \(w\) on one. At floor one the counts are
+**4, 6, 8**. Allow just \(y+w\) for \(w\): storing \(y,z\) now gives
+**4, 4, 4**. At floor two both menus cost **4, 6, impossible**:
+fixing \(z\) leaves only four points, and varying \(w\) via that probe
+also fixes \(y\), leaving a singleton per reply.
+
+**Three exact alphabet sizes.** For \(n=2^a\) selectors and \(n\)
+independent \(w\)-bit blocks (\(w\ge1\)), permit the selected block alone.
+Arbitrary label cells need \(2^w\) labels; one affine map needs \(2^{nw}\).
+Between them, partitions into possibly nonparallel **affine cells** need
+exactly \(n2^w\). If a cell meets \(p\) selectors, the directions of all
+its fixed-selector slices are the same. They must keep each of the \(p\)
+selected blocks constant, so the cell has at most \(p\,2^{w(n-p)}\)
+points, no more than \(2^{w(n-1)}\) since \(p\le 2^{p-1}\). Divide the
+full opening count by that bound. Publishing the selector and selected
+block together attains it with affine cells. Both this partition and
+the selected-block-only code keep \(2^{w(n-1)}\) openings after the
+selector and exact answer. A single affine map that succeeds leaves one.
+
+**Eight-opening control.** Ask for \(y\) on zero or \(z\) on one.
+Storing the selected bit or publishing four affine lines retains
+two openings per trace. Allow \(y+z\) on one: the common label \(y\)
+now suffices for exactness but reveals both bits with the answer on
+one, even with a private probe. Remove the request restriction instead:
+without probes either branch must fix both bits and loses floor two.
+
+The [literal partition and read-policy replay](../../../src/polynomial/parity_record_tests.rs)
+checks the three alphabet sizes and which transcripts retain two openings:
+`cargo test --locked --offline -p morph --lib parity_record_selector`.
+
+### Which commands can run on a partial repair?
+
+**At Q, an opening \(x\) and one sealed parity bit for \(y\) can
+execute every B and any A preceded by an even number of committed Bs.**
+After \(b\) Bs the current \(y\) has parity \(y_0+bz\bmod 2\).
+B reports \(x\) without depending on that parity. A adds twice the
+current parity to \(x\); at odd \(b\), the two still-compatible \(z\)
+parities give replies two apart. A successful reply has not narrowed
+that pair, and refusing an A neither advances the clock nor reads out
+the missing bit. This gives the longest safe prefix of a fixed command
+tape under the expanded menu, not permission to skip, reorder or probe.
+Here commands have no hidden effects beyond the specified update and read.
+
+`A` and `BBA` complete with the partial record. `BA` stops after B
+unless the opening \(z\) parity is also available. Compare the three
+policies with both parity fields ready by the shared cutoff: one charge
+per completed tick, five per unanswered command, and opening \(y,z\)
+field fees of one and two. `BBA` bills \(7,4,6\) for no, partial and full
+repair; the last two give the same trace. `BA` bills \(6,7,5\); `BB`
+bills \(2,3,5\). The sender's fields are evidence bits, not wire lengths.
+Requested fields are charged even when missing or late; waiting can
+also leave no time for the final command.
+
+The [replay](../../../src/polynomial/partial_repair_tests.rs) checks all
+words through length seven against literal modulo-four openings and
+executes the paid controls. Run
+`cargo test --locked --offline -p morph --lib clock_partial_repair`.
+
+### Can live diagnosis put the clock back?
+
+**Returning the continuation record takes six ticks in the worst case.
+Returning the raw clock takes eight preset ticks or seven with one
+decision.** Start at Q with only the old \(x\) label and the expanded A/B
+menu. Let \(p=y\bmod 2\) and \(q=(y+z)\bmod 2\).
+An A after \(b\) Bs adds \(2(y+bz)\) to \(x\) modulo four; B repeats \(x\).
+Reading A at both parities of \(b\) is necessary to learn \(p,q\).
+
+A fixed tape that restores \(x\) for every opening needs an even count
+of each kind of A. An odd \(z\) also forces a positive even number of
+Bs for the record or a multiple of four for raw \(y\). `AABAAB` and
+`AABAABBB` meet these bounds and finish at Q. On odd \(z\), record
+return can leave \(y\) shifted by two: the next A or B agrees in reply
+and successor label, but a later direct \(y\) read distinguishes it.
+
+**Raw feedback:** issue `ABA` without consulting the replies. The
+first A's increment over opening \(x\) gives \(2p\); the second's
+increment over B's reply gives \(2q\). \(x\) has moved by \(2(p\mathbin{\rm xor}q)\).
+After one decision append `B` if \(z\) is even, `ABBB` if \(z\) is odd
+and \(q=1\), or `BABB` otherwise. Even \(z\) needs both kinds of A and
+two Bs to end at Q, so four is optimal. Odd \(z\) needs four Bs and a
+third A to cancel the sole nonzero increment, so seven is optimal.
+
+For the record alone, repeat each A that moved \(x\) immediately in
+`ABAB`; the serial policy uses \(4+p+q\) ticks and two decisions.
+Five cannot suffice in the worst case: with \(p=1\), the odd-\(z\)
+branch must place two As before the first B to restore \(x\) in five
+ticks. Putting the correction after the second B would require a
+third B to end at Q. The even-\(z\) opening follows the same prefix
+until the odd-position A, which moves \(x\) again and needs another A
+and the final B.
+
+Charge a nonoverlapping wait \(w\) for each reply-dependent choice,
+including when to stop but not final decoding. Until the first such
+choice the tape is fixed for all openings with that \(x\); therefore
+any strategy that branches pays at least one wait on the odd-\(z\)
+path too. The optimal raw elapsed time is \(\min(8,7+w)\); at one wait
+slot feedback ties the preset at eight, and above one the preset wins.
+For the record the preset still guarantees six. Hold rather than start
+a tape that cannot meet its promised return by the deadline.
+
+A separately authorized old seal for this opening can supply both
+parities without moving the clock. It costs two even if missing,
+late or mismatched; advance notice of ineligibility can instead justify
+holding before issue for zero. Each live tick emits and settles its own
+receipt; restoring the clock does not undo those effects.
+
+The [fixed-word referee](../../../src/polynomial/diagnostic_return_tests.rs)
+enumerates words through eight ticks. The
+[adaptive referee](../../../src/polynomial/adaptive_diagnostic_tests.rs)
+branches on literal replies from all 64 openings, independently of
+the parity calculation. The stamped settlement replay checks costs,
+reply order and time, next ticks, and the direct-\(y\) boundary.
+
+```sh
+cargo test --locked --offline -p morph --lib clock_diagnostic_return
+cargo test --locked --offline -p morph --lib clock_adaptive_diagnostic
+```
+
+### How many more votes must the last batch buy?
+
+**Price each bit by its vote margin, but charge lies across all bits.**
+The opening can be any of the $2^d$ binary words, $d\ge1$. Each native
+read reports one chosen bit without moving it. Repeats are legal and
+at most $t\ge0$ replies can be false over the entire run.
+
+Count only settled votes. Let $M$ sum the minority counts and reject
+if $M>t$. Keep $R=t-M$ and each **signed** margin clipped at
+$\pm(R+1)$. A word's allowance is $R$ minus the magnitudes on bits
+where it opposes the majority; a negative result rules it out.
+Conversely the maximum allowance is $R$. A maximizing word and its
+one-bit flips recover the signs and magnitudes: a tied flip gives
+zero margin and an impossible flip gives magnitude $R+1$. Thus the
+summary preserves exactly the allowances, not the earlier transcript.
+On arrival, a vote opposing a nonzero margin spends one lie before
+reclipping. Even a clipped margin moves at most one toward zero
+while its cap also drops one. In-flight or private replies do not
+change this state.
+
+For a fixed final batch, an affordable one-bit flip across magnitude
+$\delta_i$ leaves allowances $R$ and $R-\delta_i$. Apply the
+[binding final order test](../../research/handbook/scales.md#which-first-wave-spends-the-fault-budget-best)
+with one distinct supplier per independent reply and no erasures.
+These two words attain the largest combined allowance among pairs
+differing at $i$. Therefore the exact additional deliveries are
+
+$$
+n_i=\begin{cases}
+0 & \delta_i>R,\\
+2R-\delta_i+1 & \delta_i\le R.
+\end{cases}
+$$
+
+This specialization does not retain persistent source faults: two
+sources can give `00,11` or `01,10` with identical vote margins
+and one bad source. The former permits only even parity, the latter
+only odd. Source identities, not more per-coordinate counts, are needed.
+
+Subtract pending reads guaranteed by the deadline, down to zero.
+With two lies, $A=0,B=01$ need two more $A$ and three more $B$.
+One of each in flight leaves one $A$ and two $B$ to buy. If the
+pending $A$ is delivered first, a zero changes that order to $(0,2)$;
+a one changes it to $(1,0)$. Before delivery neither change is lawful.
+
+A noisy transcript is not necessarily one coset of a common
+observation kernel. Two equal native replies settle a bit with one
+lie allowed, but a different transcript on that same word (`01`)
+leaves both bit values. A word from a successful adaptive leaf
+therefore need not succeed on every opening and fault placement.
+If there are $s$ additional independent bits that are never read,
+each exact terminal transcript still admits exactly $2^s$ distinct
+openings. This counts openings, not possible false-reply schedules,
+and says nothing about their posterior probabilities.
+
+**From scratch**, a preset needs $(2t+1)d$ reads. With feedback the
+worst case is $(t+1)d+t$. Issue $t+1$ per bit, then buy the last
+batch above. Since $\delta_i=t+1-2m_i$, only a bit with $2m_i>M$
+can need more. There is at most one, costing $t-2(M-m_i)\le t$.
+With no lies allowed, one read per bit suffices without feedback.
+
+The [honest-prefix lower bound](../../research/handbook/scales.md#which-first-wave-spends-the-fault-budget-best)
+applies with a fresh fault domain per visit: force $t$ opposite
+replies on the last bit to reach its $(t+1)$st visit.
+
+With one slot per reply and a nonoverlapping wait $w$ between batches
+(none for final decoding), the optimal worst elapsed time is
+
+$$\min\{(2t+1)d,\ (t+1)d+t+w\}.$$
+
+A first batch shorter than the preset bound needs a second somewhere,
+so the longest read path pays at least one wait. The shared wait wins
+exactly for $w<t(d-1)$.
+
+Serial confirmation can still win early. With $r$ lies left, read
+one bit until a value gets $r+1$ votes, then subtract its minority
+from $r$. Total minority is at most $t$, so this also meets the read
+bound. With one lie, compare pairs until a split, resolve it with one
+more vote, then read singles. A first-pair split costs $d+2$ reads, no
+split $2d$. With four bits and a one-slot wait per comparison, a
+first-pair split finishes in seven versus ten with a shared wait.
+A last-pair split costs nine reads but finishes in thirteen, missing
+the preset cutoff of twelve. At four wait slots the preset beats
+both worst cases.
+
+### Can a pending reply redirect the last read?
+
+**With one possible lie, reserve just the final issue slot.** Allow
+one native read or idle per slot. A read issued in slot $s$ arrives
+at the end of $s+w$, usable from $s+w+1$. Unlike a batch barrier,
+this permits more issues while waiting. For $d\ge1$ the optimal
+worst last issue slot is
+
+$$
+T=\min\left\{3d,\ \min_{1\le r\le d}\max(3d-r,\ 2r+w+1)\right\}.
+$$
+
+The answer is due by $T+w$: charge the final drain once, including
+for preset schedules. Equivalently, at an answer deadline $D$ ignore
+issues after $D-w$ since their results cannot help.
+
+Follow an honest transcript. Each bit needs at least two visits or
+its opposite could match by lying once. If exactly $r$ bits get two,
+there are at least $3d-r$ reads. When $r>0$, the last second visit
+among these bits occurs no earlier than slot $2r$. Flip that reply.
+Until it arrives, every issue stays unchanged, even in an adaptive
+schedule with idles. Both values fit the split pair and can match
+every other bit honestly. A third visit must still be possible,
+giving the second lower bound.
+
+For $r=0$ use triples throughout. Otherwise issue the $r$ pairs
+first. Issue triples for the rest except that the very last triple
+lacks its third visit. At the proposed last slot all pairs are in.
+If one split, redirect the slot there: the lie is spent, so the
+truncated triple is already truthful. Otherwise complete the triple.
+When $r=d$ there is no triple; use the extra slot only for a split.
+Idle before the reserved slot if needed.
+
+For three bits and lag two, two pairs and a truncated triple need
+seven issues including the reserved slot. Decode by nine, against
+eleven for either nine preset issues or six issues followed by a
+two-slot barrier and a correction. At lag **six** the preset is
+optimal: even one pair requires slot nine. With no lag the bound
+returns $2d+1$.
+
+**Keep the pending reads in order.** For two bits with lag two,
+suppose three issues have returned just $A=0$, leaving two issue
+slots. With $A,B$ pending, issue $B$ and then either $A$ on a split
+or $B$ on agreement. With $B,A$ pending, the final choice sees only
+one vote per bit. Either first $B$ value admits a clean opening.
+Each bit still needs three visits in total: if a bit ends with only
+two, split those votes and let the two openings spend their lies
+on opposite visits. Five slots cannot supply six. Pending counts
+suffice for a [fixed last batch](#how-many-more-votes-must-the-last-batch-buy),
+not for deciding when to commit it.
+
+Alongside the settled summary keep the ordered queue of the last
+$w$ commands, including idles. The independent referee keeps literal
+allowances rather than clipped margins: choose an issue **before**
+branching on its due report, debit every disagreeing word, then
+recurse. Drain with idles after the limit. Empty branches are irrelevant
+and nonempty ones must end with one opening. During issue slots an
+extra free read can replace an idle and be ignored.
+
+**A split need not exhaust the faults.** Two bits, three lies and
+lag four require twelve issue slots. Send four $A$, then five $B$.
+Before slot ten, four $A$ and one $B$ have arrived; four more $B$
+are pending. If $A$ split, the last-batch rule requires three more
+$A$ and no new $B$ for either a 3:1 or a 2:2 split. If unanimous,
+only two more $B$ are needed: finish issuing at eleven instead.
+
+To rule out eleven, only the first six reports can affect routing.
+Fix them and apply the rule to all outstanding visits, including
+those in flight. On an honest run some bit $B$ has at most three
+of the first six visits, so it needs seven overall. That leaves at
+most four for $A$, necessarily all in the first six by the same
+argument. Now invert the fourth $A$ reply. It arrives too late to
+change the first six issues. With $R=2$ and both margins two,
+each bit needs three more deliveries, forcing twelve in total.
+
+The [literal replays](../../../src/polynomial/noisy_coordinate_tests.rs)
+search preset one-lie words, count openings with spare coordinates
+and enumerate flips through $t=3$. The
+[pending game](../../../src/polynomial/pipelined_coordinate_tests.rs)
+checks adaptive deadlines including zero lag, drains fixed suffixes
+one vote short, reverses the queue and replays every allowed flip
+pattern on the three-lie schedule. Run
+`cargo test --locked --offline -p morph --lib noisy_coordinate`.
+
 [All recurrence and plastic-number proofs](../algebra.md).

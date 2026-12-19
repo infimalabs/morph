@@ -48,6 +48,7 @@ path = "../examples/blind.rs"
 [[example]]
 name = "branch_capacity"
 path = "../examples/branch_capacity.rs"
+test = true
 
 [[example]]
 name = "budget"
@@ -72,6 +73,11 @@ test = true
 [[example]]
 name = "classes"
 path = "../examples/classes.rs"
+test = true
+
+[[example]]
+name = "clearance_gauge"
+path = "../examples/clearance_gauge.rs"
 test = true
 
 [[example]]
@@ -173,6 +179,7 @@ required-features = ["std"]
 name = "extensible_sensor"
 path = "../examples/extensible_sensor.rs"
 required-features = ["std"]
+test = true
 
 [[example]]
 name = "faults"
@@ -192,6 +199,7 @@ path = "../examples/file_headroom.rs"
 [[example]]
 name = "flow"
 path = "../examples/flow.rs"
+test = true
 
 [[example]]
 name = "flux"
@@ -231,6 +239,7 @@ test = true
 name = "governor"
 path = "../examples/governor.rs"
 required-features = ["std"]
+test = true
 
 [[example]]
 name = "grant_hedge"
@@ -240,6 +249,7 @@ required-features = ["experimental-grants"]
 [[example]]
 name = "grant_ticks"
 path = "../examples/grant_ticks.rs"
+test = true
 
 [[example]]
 name = "grant_words"
@@ -365,6 +375,7 @@ path = "../examples/packed_rank_sqlite.rs"
 name = "paid_read"
 path = "../examples/paid_read.rs"
 required-features = ["experimental"]
+test = true
 
 [[example]]
 name = "phase_leftovers"
@@ -392,9 +403,11 @@ required-features = ["std"]
 [[example]]
 name = "plastic_selector"
 path = "../examples/plastic_selector.rs"
+test = true
 
 [[example]]
 name = "pool"
+test = true
 path = "../examples/pool.rs"
 required-features = ["std"]
 
@@ -476,6 +489,7 @@ required-features = ["experimental"]
 name = "recouple"
 path = "../examples/recouple.rs"
 required-features = ["std"]
+test = true
 
 [[example]]
 name = "redivide"
@@ -484,6 +498,7 @@ path = "../examples/redivide.rs"
 [[example]]
 name = "refine"
 path = "../examples/refine.rs"
+test = true
 
 [[example]]
 name = "relay"
@@ -534,6 +549,11 @@ path = "../examples/scale_cards.rs"
 required-features = ["std"]
 
 [[example]]
+name = "scale_tote"
+path = "../examples/scale_tote.rs"
+test = true
+
+[[example]]
 name = "scratch_layout"
 path = "../examples/scratch_layout.rs"
 
@@ -541,6 +561,7 @@ path = "../examples/scratch_layout.rs"
 name = "session"
 path = "../examples/session.rs"
 required-features = ["experimental"]
+test = true
 
 [[example]]
 name = "shell_growth"

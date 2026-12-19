@@ -65,6 +65,1075 @@ For $[a,b)$ set $d(a)=0$; $d(t)$ is the minimum of $1+d(t-w)$ over available $w\
 
 Dyadic wins the tested worst cases, but $[0,3)$ needs 2 / 1 / 1 pieces. The [independent interior-cut enumeration](../../../examples/atlas/interval_cover.rs) checks the optimum at stops 7, 11 and 13. Run `cargo test --locked --offline --features experimental --example atlas aligned_interval_covers_at_unknown_stop -- --nocapture`.
 
+#### How many independent reports correct a damaged interval?
+
+**For one query, the smallest separating cut must cross at least
+$2t+1$ independently acquired reports to correct $t$ arbitrary
+replacements.** Fix the epoch and interval identities first. Write each
+report as a difference of prefix sums. Subtract known fixed-cell
+contributions and identify the boundaries on either side of each fixed
+cell. An interval with coincident contracted endpoints is already known.
+For the necessity claim, the remaining cells vary independently and each
+admits some consecutive integer pair.
+
+By the edge form of Menger's theorem, the cut condition gives $2t+1$
+edge-disjoint paths between the query boundaries. Sum each path with signs
+for traversal direction. At most $t$ paths can use a replaced report;
+the majority equals the unknown part of the target. Add its known offset.
+For all intervals, require the global minimum cut on the contracted graph
+to be at least $2t+1$ (unless there is only one vertex).
+
+Conversely, label the vertices on one side of a separating cut by one,
+and the others by zero. Add these labels to the prefix values, up to
+an irrelevant common translation. The resulting cell changes are
+$-1,0,+1$. Choose the first world's cell independently at the high end
+of an admitted consecutive pair for a decrease, or the low end for an
+increase. The changed world is then feasible too. The truths differ by
+one on the query and differ on exactly the crossing report positions.
+If at most $2t$ cross, split those positions in two sets of size at most
+$t$, taking the received value from one truth on one set and from the
+other truth on the other. Either truth explains that same received word.
+
+With holes, a small cut need not imply ambiguity. For independent cells
+in $\{0,2\}$ and $\{0,1\}$, three independent whole-interval acquisitions
+correct one replacement and their majority recovers both cells by binary
+digits. Even with a single acquisition of each cell added, the cut
+isolating the middle boundary crosses only two reports.
+
+A corrected target need not locate a fault. The replay fixes one cell
+and uses a direct report and two detours. Changing a cell outside the
+query changes both reports on one detour, not the target. Taking one
+detour report from each truth makes either position a possible fault.
+When every interval is reconstructed, compare its true sum against
+each received copy to identify changed values, not invisible failures
+that returned the correct value. Fetching the same sealed receipt
+again cannot add a position. Neither path count nor cut size prices
+retrieval; for shared failures count [sources](#can-several-reports-share-one-failure).
+
+The [replay](../../../examples/atlas/report_faults.rs) compares the
+two- and three-path cases with direct cell sums.
+Run `cargo test --locked --offline --features experimental --example atlas report_faults`.
+
+#### When is an enclosing report worth reading?
+
+**At stop 8, a signed retrieval of the dyadic interval $[1,7)$
+costs $\min(4,c+2)$**, where $c$ is the fee for the full $[0,8)$
+report and every other read costs one. Both arms have the same bank:
+widths and acquisition work do not change. The disjoint cover uses
+four reports of widths 1, 2, 2 and 1. Alternatively, read $[0,8)$,
+then subtract the sealed units $[0,1)$ and $[7,8)$.
+
+View a sealed total as an edge from its earlier to its later prefix
+boundary. A reverse traversal subtracts the report. The sum along
+any path telescopes; minimum nonnegative retrieval fee is a shortest
+path, breaking fee ties here by fewer reads. Without the wide edge,
+the halves meet only at boundary 4 and each target endpoint is two
+edges from it. With the wide edge, at least one read at each target
+endpoint is still needed. At $c=2$ three signed reads tie the fee
+of four disjoint reads; above it the four-piece control wins.
+
+At stop 7, the wide report and far-right unit are not sealed. The
+same four disjoint reports still answer the query. At stop 8, a host
+forbidding reports outside the query also forces the four-report
+answer. Filter time and permission **before** path selection;
+arithmetic gives no authority to fetch a report. These are additive
+model fees and retrieval counts, not acquisition, storage or latency.
+
+The [signed-tape replay](../../../examples/atlas/signed_retrieval.rs)
+checks direct cell sums and exhaustively enumerates simple walks for
+every query on the generated bank, varying stop, deadline, fee and
+authorization. Raw cells are only an acquisition input and a
+referee, not a fallback report.
+
+```sh
+cargo test --locked --offline --features experimental --example atlas signed_retrieval -- --nocapture
+```
+
+#### What is the cheapest bank that can correct one replacement?
+
+**Buy three edge-disjoint signed paths together**, not the three cheapest
+paths in succession. This is for a fixed simultaneous purchase with additive
+fees, known seal and delivery times, independently replaceable acquisitions,
+and unrestricted unknown integer cells. Filter by permission, seal, epoch
+and deadline before optimizing. Contract fixed cells, subtract their known
+contribution from each receipt, and restore it on the answer. A fixed-cell
+loop gives no information about the remaining query.
+
+Every separating cut needs three acquisitions, by the
+[replacement bound](#how-many-independent-reports-correct-a-damaged-interval).
+The unit-capacity min-cost flow sends three units from one query boundary to
+the other. Give each acquisition two opposite directed arcs, each priced
+$(\text{fee},1)$ in lexicographic order. Using both directions of one receipt
+cancels one unit at each endpoint, preserving conservation and delivered flow
+while strictly reducing the packet count at equal or lower fee. The same
+argument removes cycles. Thus an integral optimum decomposes into three paths
+sharing no acquisition. Conversely, any feasible bank has three such paths
+by the unit-capacity cut bound; buying just those paths costs no more than the
+bank. Residual cancellation lets a later augmentation undo an earlier choice.
+At most one of the three signed path sums is wrong, so the middle value
+recovers the query. A refetched receipt is still one position; grouped source
+failures need the [distinct-source bound](#can-several-reports-share-one-failure)
+instead.
+
+The [Atlas replay](../../../examples/atlas/report_bank.rs) buys five packets
+for fee 10; freezing each shortest path before the next costs the same fee
+but six packets. Denying one receipt raises the optimum to fee 11. Denying
+the trusted direct read leaves no cheaper trusted fallback: when allowed it
+answers for fee 8 and one packet, and when fewer than three independent paths
+remain the buyer holds. The tests enumerate subsets and cuts on the original
+boundaries, and check corrected totals against literal cell sums.
+
+```sh
+cargo run --locked --offline --features experimental --example atlas -- --report-bank
+cargo test --locked --offline --features experimental --example atlas report_bank
+```
+
+#### Can several reports share one failure?
+
+**Count sources across a separating cut, not reports along separate
+paths.** Each interval report joins its two prefix boundaries. Its value
+is the later prefix minus the earlier one. Read reports from one sampling
+epoch and give each acquisition a source label. A bad source may change
+any subset of its reports; asking twice for one receipt does not add an
+independent source.
+
+For unrestricted integer cell sums, a query survives up to $t$ bad
+sources exactly when every cut separating its endpoints crosses reports
+from at least $2t+1$ distinct sources. If two explanations differ on the
+target, delete the union of their disputed source sets. At most $2t$
+sources are gone, and surviving reports agree in both explanations.
+A surviving path then forces the same target, a contradiction. Conversely,
+shift the prefix values by one on one side of a smaller cut. These are
+again valid cell sums, and only reports crossing that cut change.
+Divide their sources between the two explanations to produce one received
+bank consistent with either target.
+
+For one possible bad source, try keeping all reports and then omitting
+each source in turn. Reject a candidate if any retained cycle fails to
+close. Report **inconsistent** if no candidate fits; **unresolved** if a
+fitting candidate disconnects the endpoints or if two fitted targets
+differ. Otherwise report the common target. This recovers a value, not
+the identity of the bad source.
+
+The [replay](../../../examples/atlas/source_faults.rs) compares two and three
+independent paths on the same cell sums. One shared source can change two
+of three path sums, defeating report-majority. The converse also fails:
+take ten branches, one for each triple of five sources, with three
+reports per branch. Any two branches share a source, but after deleting
+any two sources the complementary triple still gives a path. One bad
+source is correctable without a source-disjoint majority. Four sources
+and all their triples instead admit a two-source cut and two distinct
+truths with the same received bank.
+
+An old split `1 + 1` and a new total `2` close the same arithmetic
+cycle even after the current split becomes `0 + 2`. Reject the mixed
+epoch before testing any cycles. Arithmetic cannot recover a stamp.
+Run `cargo test --locked --offline --features experimental --example atlas source_faults`.
+
+#### Can the desk settle a charge without knowing the total?
+
+**Yes.** The meter's possible increments are $(x,7,p,0,b)$, with
+$x,b\in\{0,1\}$ and $p\in\{0,2\}$. After reading $[2,3)$, the desk
+must decide whether $[1,5)$ reached nine. The total is $7+p+b$.
+Only the pulse $p$ matters for this charge.
+
+Buy $[0,3)$ and $[1,4)$ from two more independent sources. Each of
+$p$, $x+7+p$ and $7+p$ distinguishes the two pulses. With one possible
+bad source the replies `(0,10,9)` leave totals **nine and ten**.
+Charge at nine, but hold if the tariff changes to ten. No report saw
+$b$. Copying a route or missing the last reply can leave even the
+first decision open.
+
+For any finite support and fixed delivered reports, compare worlds
+with **different actions**. Count the sources on which their honest
+payload vectors differ. The action survives $t$ arbitrary source
+replacements exactly when every such pair differs on more than $2t$
+sources. Otherwise split their differing sources into two sets of at
+most $t$ each and take one world's replies on each set: either world
+could have sent the result. Conversely, two explanations of the same
+replies agree outside their combined fault sets. For a particular
+delivery, every disagreeing source must be omitted together; a trusted
+disagreement rules out the world. No fits means inconsistent evidence;
+conflicting actions mean hold.
+
+The [meter replay](../../../examples/atlas/report_bank/tariff.rs)
+uses seven bytes per receipt: meter, epoch, acquisition, source, start,
+stop and sum. Only the last byte can be wrong. The desk trusts the
+other fields and its arrival clock. The opening arrives at tick six;
+follow-ups must arrive by eight. All requests pay the bank fee even
+if late. The three receipts cost four and 21 bytes. The exact bank
+reuses the opening and buys the rest of its signed paths. When permitted,
+the desk can instead prepay eight for one trusted window before learning
+the threshold. That beats a hold costing twelve at the tighter tariff.
+With a hold cost of one, keeping just the opening costs three including
+the hold. Bytes are reported separately, not priced as fees.
+
+```sh
+cargo run --locked --offline --features experimental --example atlas -- --report-bank
+cargo test --locked --offline --features experimental --example atlas report_bank_tariff
+```
+
+#### Can checking a source today settle yesterday's disputed bill?
+
+**Yes, if the same fault budget applies to both windows.** The old counter
+window contains either zero or one unit. A and B disagree, and the exact
+old bill is held. When A says 1 and B says 0, the explanations are
+$(0,\text{A bad})$ and $(1,\text{B bad})$. Swapping the reports swaps which
+source goes with each total. The two histories give identical sets of
+totals and suspects if stored separately.
+
+Old acquisition then closes. For a new tariff charging at one unit, buy
+A's report of a different window independently known to total zero. A
+nonzero authenticated reply from the **same fault epoch** excludes every
+explanation in which A is honest. The swapped old histories now give
+opposite bills even though they received the same check. A zero reply does
+not clear A: a faulty source can tell the truth. A late check or a fresh
+fault epoch cannot exclude an old explanation. If two sources may be
+faulty, disproving A's honesty does not verify B's old reading.
+
+In the [Atlas replay](../../../examples/atlas/report_bank/fault_epoch.rs),
+the trusted archive transfers an eight-bit incidence table: two possible
+old totals for each of no fault, A, B and an optional third source. Four
+more bytes bind it to meter, epoch and old interval. This is an example
+format, not a way to authenticate arbitrary bytes. With the new tariff and
+timely check, carrying the table costs five in report fees and 12 bytes
+including the check. Carrying raw old receipts and buying the same check
+costs five and 21 bytes; buying a third independent old receipt before
+expiry and carrying its table costs 15 and five bytes, with no check.
+A trusted direct reading, where allowed, costs eight and seven bytes.
+At one per byte that direct read wins at 15 against 17 for carry and
+check. If a hold costs one, buy neither. The late check still pays its
+fee and bytes; its arrival moves the drain time, not the tariff decision.
+At a threshold of two, neither old total crosses it, so the compact
+receiver waives without ordering the check.
+
+```sh
+cargo run --locked --offline --features experimental --example atlas -- --report-bank
+cargo test --locked --offline --features experimental --example atlas fault_epoch
+```
+
+#### Does a complete receipt have to wait for the rest of its frame?
+
+**Only if the host publishes the whole frame at once.** In the serial
+[tariff replay](../../../examples/atlas/report_bank/receipt_wire.rs),
+each source reports the pulse that decides the charge. Agreement from
+two independent sources certifies the band under one bad source.
+Disagreement requires another independent receipt. Two routes with
+the same source identity cannot create that agreement: a faulty A
+can send `(0,0)` twice while the sole independent source reports 2.
+
+The link sends one byte per tick. A frame adds three bytes to its
+seven bytes per receipt and publishes receipts only at its closing
+byte. A three-receipt bundle takes 24 bytes; two separately published
+receipts take 20. Two equal receipts can therefore settle at a cutoff
+of 20 while the full bundle still has no eligible receipt. But the
+simpler two-receipt opening frame takes only 17 bytes and also settles
+on agreement. On disagreement it needs 27 bytes for the additional
+receipt, not 30 as with three separate frames. At cutoff 24 only the
+prepaid full bundle of these report schedules can settle that path.
+
+At two per report and one per byte the timely clean pair costs 21,
+against 24 for two separate frames. On the disputed trace at cutoff
+30, the full bundle costs 30, the pair followed by one costs 33,
+and three separate frames cost 36. A link cut at byte nine admits
+nothing but charges one attempted report with single-receipt frames,
+two with a paired opening frame, and three with the full bundle. A
+cut at byte 23 leaves a staged pair already admitted but charges the
+failed third attempt too. A trusted direct total costs 18 when
+permitted; with a hold price of one, use neither purchase.
+
+The result assumes trusted framing, authentic stamps and corruption
+limited to a source's payload. A marker byte is not authentication.
+The host needs independent publication of each promised complete frame,
+source identities that survive packing or copying, and an actual issue
+opportunity after admission; the example adds no latency at that boundary.
+
+```sh
+cargo run --locked --offline --features experimental --example atlas -- --report-bank
+cargo test --locked --offline --features experimental --example atlas receipt_wire
+```
+
+#### Can another source still authorize a timely tariff?
+
+**Count separating sources along a feasible policy, not reports in
+its eventual transcript.** Fix two frozen meter worlds that require
+different actions. Each world fits if its admitted replies force at most
+\(t\) source omissions. A damaged source can replace each of its payloads
+independently, not its stamps. An erasure is not a payload disagreement.
+
+To keep both worlds possible against an adaptive buyer, wait until a
+source first receives a request whose truthful results differ across
+the two worlds. Assign that source to answer according to one of the
+worlds. Allocate up to \(t\) separating sources to each world. All
+earlier requests to that source had equal truths, so the assignment
+does not contradict an earlier reply; every later reply from it
+follows the same world. Neither possible world needs more than \(t\)
+damaged sources while at most \(2t\) separating domains have been
+used. The buyer sees the same replies and therefore chooses the same
+requests in both worlds. It cannot issue either exact action on this
+branch. This is a worst-path lower bound, not a claim that every
+transcript with few sources is ambiguous. For the same pair, a fixed
+bank of \(2t+1\) separating domains delivered before a legal issue
+slot suffices: each listed domain must disagree with at least one
+world, so both cannot fit. With more than two worlds the bank must
+separate every pair requiring different actions.
+
+The [Atlas replay](../../../examples/atlas/report_bank/source_action.rs)
+opens with two seven-byte stamped receipts. An agreeing pair costs
+18 at two per attempt and one per byte. On the disputed trace,
+source A reports 0 and B reports 2. Buying a separate C makes the
+charge safe at the cutoff, for 27. The same C one turn later gives
+the same evidence through drain, but no timely charge. Sending the
+issue crew to collect C arrives on time and also proves the charge,
+but spends the only issue opportunity. A second route from A can
+repeat 0 and preserve the dispute; if A changes its reply to 2,
+that particular trace proves the high band without a third domain.
+These cases have the same three paid attempts and 21 sent bytes.
+The three failed purchases cost 59 including a hold loss of 32.
+The policy that skips the known-useless field purchase holds for 50
+on disagreement; a trusted direct read, when permitted up front,
+costs 22 and beats the report policy's worst bill while losing to
+its clean pair. Holding immediately costs 32 without any read.
+
+With independent per-receipt replacements, the same argument counts
+receipts rather than sources; the extra receipt now carries another
+unit of fault protection. Removing the cutoff repairs the late
+remote route but not the spent crew right. Starting a new source
+epoch with a fresh fault budget changes the compatibility calculation:
+one mismatch in each epoch need not contradict either world. Keep
+the source epoch and issue right in the next model; do not apply a
+fixed-bank verdict to an actuator selected from a completed transcript.
+
+```sh
+cargo run --locked --offline --features experimental --example atlas -- --report-bank
+cargo test --locked --offline --features experimental --example atlas source_action
+```
+
+#### Can a second order save a receipt when the sources are shared?
+
+**Five receipts suffice in two waves; six are necessary up front.**
+Take two independent [loop signs](../../math/readouts.md#which-phase-survives-a-faulty-source)
+\(x,y\): two disjoint copies of the six-ray example realize all four
+possibilities. Issue their product. Each of A, B and C sells each sign
+once. One source may replace either or both payloads; its identity
+stays fixed. An order names the whole wave before any of it returns.
+
+Buy \(x\) from A and B. If they agree, buy \(y\) from all three and
+take its majority. If they disagree on valid signs, C is honest:
+buy both signs from C. If C has just **one** slot in the second wave,
+order \(x_C,y_A,y_B\) together. Use the \(y\) from the source whose
+\(x\) matches C. Preselecting just A or just B for \(y\) fails when
+that source proves faulty: the same reply can hide either product.
+If a first reply is not even a sign, its sender is the faulty one;
+buy only \(y\) from the other opening source.
+
+For a fixed order, flipping either sign changes the product. Each
+coordinate therefore needs three separating sources, by the
+[two-world argument](#can-another-source-still-authorize-a-timely-tariff).
+Even with feedback, a clean path needs two readings of each coordinate:
+otherwise a changed sign with its sole source damaged could mimic it.
+Suppose four receipts suffice. Invert the last reading that brings a
+coordinate to two. Orders through that reading are unchanged. Either
+value fits by damaging one of its two sources and leaving that source's
+other payload truthful. No fifth order is possible, so the product
+cannot be issued reliably.
+
+The [replay](../../../examples/atlas/report_bank/phase_purchase_tests.rs)
+and [pipeline](../../../examples/atlas/report_bank/phase_pipeline_tests.rs)
+share one seven-byte receipt history. Its release cutoff selects the
+private evidence; publication separately selects what the observer sees.
+A first reply arriving at turn 8 misses the second order at 7. A reply
+arriving at turn 9 cannot enter the turn-9 verdict either: draining
+it may settle the product without recovering the issue right. The bill
+counts every order: 45 for five, 54 for six, 22 for an authorized direct
+product. Holding costs 32; erasing a required fifth reply still costs 77.
+
+```sh
+cargo test --locked --offline --features experimental --example atlas phase_purchase
+```
+
+#### Which first wave spends the fault budget best?
+
+**For two signs, staggered orders match the fully sequential
+minimum \(3t+2\) in two waves.** At \(t=3\), four complete vectors
+can need 12 receipts, but a staggered opening guarantees 11.
+These counts use \(2t+1\) distinct sources supplying each of \(d\)
+independent signs once, with up to \(t\) sources free to change any
+of their own replies. For \(d\ge1\), preset orders need \((2t+1)d\);
+fully sequential orders need \((t+1)d+t\).
+
+The preset lower bound flips one coordinate and splices its replies
+across two possible sets of \(t\) bad sources; every other coordinate
+can remain truthful. Sequentially, keep the remaining fault budget
+\(r\). Read a coordinate until a sign occurs \(r+1\) times among distinct
+not-yet-excluded sources. Its value is then certain. Exclude each
+disagreeing source and subtract it once from \(r\).
+If a coordinate excludes \(b\) sources it costs \(r+1+b\), with \(r\)
+measured before those exclusions. Summing gives the claimed upper
+bound. For the lower bound, a clean terminal trace needs at least
+\(t+1\) receipts per coordinate: otherwise the changed sign can hide
+in at most \(t\) domains. Stop on the clean trace just before the last
+coordinate gets its \((t+1)\)st receipt. At least \((t+1)d-1\) orders
+have already been placed. Give that coordinate the opposite sign on its
+next \(t\) receipts and leave all other replies truthful. Both values
+remain possible: one blames the old \(t\) sources, the other the new
+ones. More orders of other coordinates cannot settle this collision.
+The next receipt of the disputed coordinate brings the total to at
+least \((t+1)d+t\). For \(t=1\), two waves already suffice for all
+\(d\): buy two complete vectors. If their products agree, act; otherwise
+read one coordinate they differ on from the third source, which
+must be honest, and use the vector it confirms.
+
+**One test for a binding final order.** For each live pair of opposite
+products let \(B,C\) be the suppliers already contradicting each world.
+Count the distinct suppliers outside \(B\cup C\) bought on at least one
+differing sign. If up to \(k\) suppliers can lose their final replies
+after commitment, this count must exceed
+\[
+  (t-|B|)+(t-|C|)+k.
+\]
+Each surviving separator contradicts at least one world. Conversely,
+erase up to \(k\) separators and, if the test fails, split the rest
+between the two residual fault budgets. Each answers as the world not
+blaming it, as do suppliers already blamed on just one side. The others
+can give common replies. This constructs identical tapes under two
+fixed fault sets. One order must pass for **all** pairs.
+
+With \(t+1\) complete vectors, counts \(c_i,c_j\) leave budgets
+\(c_i-1,c_j-1\), requiring \(c_i+c_j-1\) fresh suppliers without loss.
+For a partial opening take \(t=1\), only \(y_A=0,y_B=y_C=1\).
+Both live products blame A. If B or C is revoked before binding, order
+the other's \(x\); if one can vanish afterward, order both. At the
+same actuation turn that costs four versus five receipts including
+the opening. Another sign from A cannot replace either.
+
+For two coordinates, buy \(x\) from \(t+1\) sources and \(y\) from
+the other \(t\). Let \(v,u\) count the minority \(x,y\) replies.
+If \(v>u\), reversing the \(y\) majority would contradict at least
+\(t-u+v>t\) sources, so \(y\) is settled. Buy \(t-2u\) copies
+of \(x\) from sources that reported the \(y\) majority. Both possible
+\(x\) values together implicate all \(t+1\) initial \(x\) sources
+and twice the \(u\) minority \(y\) sources in their fault budgets,
+leaving a combined budget \(t-1-2u\).
+If \(v\le u\), reversing the \(x\) majority would contradict at least
+\(t+1-v+u>t\) sources. Buy \(t+1-2v\) copies of \(y\) from
+sources that reported the \(x\) majority, exceeding the combined
+remaining budget \(t-2v\). In each case the chosen sources are
+fresh for the disputed sign and outside both forced-bad sets.
+There are enough agreeing sources for the order, and its size
+is at most \(t+1\).
+
+With two coordinates every pair of opposite products differs in
+one coordinate. The [checker](../../../examples/atlas/report_bank/phase_rounds_tests.rs)
+therefore minimizes each second-wave coordinate order separately.
+It enumerates first orders up to source permutation, every feasible
+first reply, and actual subsets of still-eligible sources.
+At \(t=3\) the optimum over 120 shapes is 11. The complete-vector
+opener loses at `00, 00, 10, 01`: each single flip of `00` needs
+two fresh observations on its coordinate, hence four more receipts.
+At \(t=2\) both opening policies guarantee eight; the complete-vector
+reply `00, 10, 01` needs two more receipts. A separate referee
+enumerates literal faulty subsets and delivered suffixes, including
+every staggered first reply for \(0\le t\le3\).
+
+The replay uses the same seven-byte stamp and separate issue turn as
+the five-receipt experiment. A clean staggered path can still need
+its full order. If a necessary reply misses the cutoff, the product
+can be known through drain but too late to issue. Identical counts
+of zeros and ones on each coordinate do not determine the product:
+swapping the two \(y\) replies between A and B can change the only
+legal action.
+
+#### When does limiting feedback to one turnaround cost a receipt?
+
+**For three independent signs and \(t\ge1\) faulty sources, two
+atomic orders need exactly**
+\[
+4t+3+\left\lfloor\frac{2(t-1)}5\right\rfloor
+\]
+**receipts in the worst case.** Under the [same fixed fault
+budget](#which-first-wave-spends-the-fault-budget-best), each of the
+\(2t+1\) sources sells each binary sign once. Preset costs \(6t+3\);
+sequential costs \(4t+3\). At zero faults all three bills are three.
+At four faults they are 27, 20 and 19 respectively. These are receipt
+counts; the second order uses the first replies and actuation still
+needs its own turn.
+
+**Which order to place.** Put \(p=\lceil t/5\rceil\). Buy \(xy\)
+at \(t+p\) sources and \(z\) at the remaining \(t+1-p\). Only when
+\(t=5p\), also buy one \(x\) at a \(z\) source. That extra purchase
+saves one receipt overall and beats every disjoint split of this
+form. For instance at five faults, spend 18 then at most six instead
+of 17 then up to eight.
+
+First ignore the extra \(x\). For any \(1\le p\le t\) the split
+costs \(3t+1+p\) up front. Let \(v\) count reports outside a most
+frequent \(xy\) answer and \(u\) the minority count on \(z\).
+Feasibility requires \(v+u\le t\).
+
+- If \(v<p+u\), any other \(xy\) costs at least \(t+p-v+u>t\)
+  faults. Buy \(\max(0,t+p-2v)\) further \(z\) at sources agreeing
+  on \(xy\): the two \(z\) alternatives together blame the entire
+  \(z\) bank and twice the \(v\) dissenters. Clean replies require
+  all \(t+p\).
+- Otherwise reversing \(z\) costs \(t+1-p-u+v>t\). A viable \(xy\)
+  must occur at least \(p+u\) times. Opposite products now differ on
+  one axis. For an edge of the two-bit square with viable endpoint
+  counts \(a,b\), the remaining budgets are \(a-p-u,b-p-u\).
+  Buy the differing sign at \(a+b+1-2(p+u)\) sources agreeing on
+  \(z\), taking the maximum per axis. Each fits: at most
+  \(t+1-p-2u\) are needed. If both axes need orders the maximizing
+  edges meet at a corner of count \(c\le t-p-2u\), since both
+  neighbors survive. Summing counts on the two edges counts that
+  corner twice, so the total is at most
+  \(t+p+c+2-4(p+u)\le 2t-4p+2-6u\).
+
+Thus the split's exact bill is
+\(\max(4t+1+2p,5t+3-3p)\). When the second term strictly dominates,
+\(t\ge3p\), and counts \(t-p,p,p,0\) at a corner, its two neighbors
+and its opposite with unanimous \(z\) require both full edge orders.
+A smaller \(xy\) bank of at most \(t\) already loses on clean replies;
+buying \(xy\) everywhere still needs every \(z\) on that path.
+
+**Why prepay one sign?** At \(t=5p\) the last order must fall from
+\(6p+2\) to \(6p\), not merely save one. Only two-axis orders with
+unanimous \(z\) can exceed \(6p\). Include the prepaid source in the
+planned \(x\) order whenever it agrees on \(z\), never buying the
+stamp twice. This suffices one below the peak. At the peak equality
+forces the corner counts just given. Both neighbors have spent all
+their faults and predict different \(x\) at the prepaid source.
+Discard the contradicted neighbor and its entire edge order. The
+other needs at most \(3p+1\). On a split \(z\) reply the prepaid
+source may already be blamed: do not count a minority voter as fresh.
+
+**Why no other opening wins.** Sort the three initial bank sizes
+as \(t+a\ge t+b\ge t+c\), allowing negative excesses. Against
+all-zero truth, return zeros except for the stated flips. Every
+single-sign rival requires its own axis order by the
+[two-budget test](#which-first-wave-spends-the-fault-budget-best).
+If \(b\le0\), clean replies force at least two banks to reach
+\(2t+1\) and the third at least \(t+1\), costing at least \(5t+3\).
+Otherwise put \(s=a+b\ge2\). We show the worst bill is at least
+\[
+\max\big(4t+1+s,\;5t+3-s-\lfloor s/2\rfloor\big).
+\]
+
+The first term follows by forcing the smallest bank to reach
+\(2t+1\). If not already full, flip \(\max(c,0)\) of its replies:
+both values fit and together blame precisely that bank. When
+\(s>t\) the first term dominates. For \(s\le t\) consider two cases.
+
+1. If \(c\le-b\), flip \(b\) replies on the middle bank. Zero
+   blames \(b\) sources, the middle rival \(t\), the smallest
+   rival at most \(t+c+b\). The two demands add at least
+   \(t+1-b\) and \(t+1-c-2b\) to the opening, giving
+   \(5t+2+a-2b\) or more, enough since \(a\ge b\ge1\).
+2. Otherwise \(c\ge1-b\). If every pair of banks covers every
+   source, each source sold at least two signs, so
+   \(s+\lfloor s/2\rfloor\ge s+c\ge t+2\) and the first term
+   suffices. Else take a pair missing a source, with excesses
+   \(i\ge j\). They share at least \(i+j\ge1\) sources. Flip
+   \(i\) on the first, \(\max(j,0)\) on the second, using distinct
+   sources and putting **at least** \(i+j\) flips in the overlap.
+   For positive \(j\) put all there; otherwise at most \(-j\)
+   first-bank flips lie outside the second. Each single rival
+   therefore blames at most \(t\), zero at most \(s\). Each axis
+   needs at least \(t+1-s\) more receipts. This gives
+   \(5t+2+c-s\ge5t+3-s-\lfloor s/2\rfloor\).
+
+For \(t=5k+r\), \(0\le r<5\), take \(s=2k+1\) for \(r=0\)
+and \(s=2k+2\) otherwise. Substitution gives the displayed optimum:
+decreasing \(s\) by one puts the second term at least that high,
+increasing it by one does the same for the first. For \(r=0\) both
+neighbors cost one more. Since even \(s=2p\) gives exactly the
+symmetric bill, only this residue needs the prepaid order.
+
+The [opening referee](../../../examples/atlas/report_bank/phase_three_tests.rs)
+checks the corruptions through six faults up to source permutation.
+At four it also minimizes over actual unused masks on each axis and
+checks every block reply. Four `000` and three `111` leave one fault
+between two opposite worlds: buying two bits at the eighth source
+cannot replace separating them across the eighth and ninth. A late
+frame can resolve the product through drain but miss actuation.
+The [block replay](../../../examples/atlas/report_bank/phase_block_tests.rs)
+enumerates vote counts through eleven faults, distinguishing the
+prepaid source, checks the resulting masks against opposite-product
+pairs, and enumerates literal fixed faults on the five-fault boundary:
+`cargo test --locked --offline --features experimental --example atlas phase_purchase`.
+
+##### Can three orders match the sequential receipt bill?
+
+**Three orders match the sequential bill \(4t+3\) for every \(t\),
+and [two cannot](#when-does-limiting-feedback-to-one-turnaround-cost-a-receipt)
+when \(t\ge4\).** Buy \(xy\) at \(t+1\) suppliers; a corner seen \(n\)
+times has \(n-1\) faults left. Relabel `00,10,01,11` with counts
+\(a,b,e,d\) so that \(a\ge b\ge e,\ a\ge d\) and \(a+b+e+d=t+1\).
+On the untouched \(t\) suppliers buy \(x\) from the first \(X\) and
+\(z\) from the last \(Z\), maximizing their union:
+\[
+u=\max(1,d,e),\quad X=\max(0,b+e-1),\quad Z=\min(t,a+u-1).
+\]
+
+Corners of counts \(n,m\) cannot both survive \(n+m-1\) middle
+suppliers on differing signs. The \(x\) order separates `10` from
+`01`. Across different \(xy\) with opposite \(z\), the \(z\) order
+covers agreeing \(x\) (count sums \(a+e,b+d\)); otherwise its union
+with the \(x\) order reaches \(a+\max(b,d)-1\) distinct suppliers
+whenever the second corner exists. The floor \(u\ge1\) covers a lone
+neighbor. Thus a \(z\) dispute leaves only one \(xy\) and needs at
+most \(2a-1-Z\) further \(z\), at total middle-plus-final cost
+\(X+2a-1\le2t+1\).
+
+If \(z\) is fixed, opposite products differ on an edge of the \(xy\)
+square. Without a neighbor there is no dispute; with one there is
+at most one edge per axis. Apply the [binding order test](#which-first-wave-spends-the-fault-budget-best)
+with \(k=0\). Outside the blamed union every differing sign is
+unbought. Subtract the middle separators from each opening demand:
+
+| Surviving neighbor | More \(x\) | More \(y\) |
+| --- | ---: | ---: |
+| `10` | \(a-e\) | \(b+d-1\) |
+| `01` | \(\max(0,d-b)\) | \(a+e-1\) |
+
+Either row fits \(2t+1-X-Z=a+b+2d+e+1-u\) by \(u\le d+e+1\)
+and \(b\ge e\). With the first \(2(t+1)\) stamps this proves the bill.
+
+**Placement control.** If both neighbors exist with no diagonal, nesting
+\(X\) in a longer \(z\) order of \(a+b-1\) also works: at most one neighbor
+survives and needs at most \(\max(a-e,a+e-1,a-b)\le a+e+1\) more.
+But with counts `t−2,2,1,0`, unanimous modal \(z\) needs \(t-1\) more
+\(x\) and \(t-2\) more \(y\). At \(t=8\) that is 13 on an allowance
+of 11. Add \(xy\) at two of those \(z\) suppliers: `10` with the majority
+and `00` with the sole dissent now leave `000` blaming five, `100` and
+`001` each eight, and \(4+4>7\) receipts needed. At \(t=10\), even omitting
+middle \(y\) needs \(6+6>11\). Moving \(x\) to the untouched end fixes
+this at the same price. The [corner replay](../../../examples/atlas/report_bank/phase_corner_tests.rs)
+covers normalized histograms through eight faults, literal suffixes and
+minimum final masks on losing branches.
+
+**Four-fault control.** Buying only the \(a\) modal-count \(z\) replies
+in the middle (all nine if \(a=5\)) also attains 19. On counts
+`3,1,1,0` with one dissenting \(z\) and honest extra \(x\), it buys 15,
+not 16. On the [antipodal tape](../../../examples/atlas/report_bank/phase_three_waves_tests.rs)
+with counts `3,0,0,2` and one dissenting \(z\), two \(z\) stamps
+suffice only if they reach the wholly untouched supplier; two at modal
+suppliers have the same price but cannot distinguish the opposite products.
+The corner sweep checks both schedules on every normalized opening
+and feasible middle reply, including all suffix bits. The stamped replay
+shows why 19 rather than 20 buys another order, not authority from drain.
+
+##### Can one lost supplier right still fit the nineteen-receipt bill?
+
+**One late loss costs nothing at four faults; two raise 19 to 20.**
+Let up to \(k\) of \(2t+1\) suppliers lose their future selling rights
+after order two delivers. Their receipts and the fault budget stay put.
+
+By the [binding order test](#which-first-wave-spends-the-fault-budget-best),
+buying every remaining right leaves exactly \(|B\cap C|\) spare
+separators for a live pair. The smallest intersection is therefore
+the exact loss tolerance with unlimited purchases, whether the lost
+rights are named before the last order or replies vanish afterward.
+With a bill these differ: here the last order **knows** the losses.
+
+The same splice through order two leaves the old intersection unchanged.
+So on any first reply, pairs with intersection below \(k\) must already
+be separated by that atomic second mask. This also holds for a hidden
+preselected mask in an every-path guarantee: choose the same fixed
+loss identities on both spliced tapes. Early announcement is different.
+The [two-order witnesses](#when-does-limiting-feedback-to-one-turnaround-cost-a-receipt)
+now give \(\min(\text{two-order optimum},4t+2+k)\) for \(k\ge1\).
+The clean or smallest-axis split has intersection zero. If a cheaper
+bill survives that test, positive excesses \(a\ge b\ge1\) obey \(a+b\le k\).
+The one-bank flip witness has intersection at most \(b\); with distinct
+flips on two banks it is the number of flips on the other axis, at most
+\(a\). All their required axis reads must therefore fall in order two.
+At \(t=4,k=2\) the bound is 20, attained before any rights expire.
+
+**Keep 19 by placing the middle order.** Start with five complete words.
+With two opposite words buy a differing sign from all four untouched
+suppliers; with five distinct words buy a full word at one. With three,
+buy two distinguishing axes at one untouched supplier; with four use
+any two. With counts `3,1,1` a surviving singleton charges the mode;
+with `2,2,1` its survival charges both modes, and without it the two
+modes cannot both match. In `2,1,1,1` two surviving singletons charge
+the mode its last fault. Thus an opposite pair has at most one fault
+left in total, or three words have none. Two untouched authorized
+suppliers finish in at most two stamps, for \(15+2+2=19\).
+One loss always leaves two; two losses do if the middle supplier is
+among them whenever both losses hit the four untouched suppliers.
+
+**Three hint values are sharp for this opener.** Before order two,
+name a middle supplier from a fixed triple of the four untouched sites,
+hitting the loss pair if both will expire. Rights expire only after
+delivery. For necessity use `000` three times and singleton \(x\)-
+and \(y\)-flips. A middle order of size \(m\) with \(n_i\) stamps on
+axis \(i=x,y\) can face that singleton's replies, leaving
+\(\max(0,3-n_i)\) required there. Since only \(4-m\) are affordable,
+both \(n_i\ge m-1\), hence \(m\le2\). With two untouched losses only
+two final sites survive, so each axis needs a middle stamp at a doomed
+site. This forces \(m=2\) with one \(x\) and one \(y\). A hint's \(x\)
+site must hit every loss pair it serves; two sites cannot hit all
+pairs of four. This is not a lower bound for other openers.
+Knowing the hint is not early expiry: on two opposite complete words,
+losing two untouched suppliers before order two prevents its four
+separating reads even with unlimited later spending.
+
+The [outage replay](../../../examples/atlas/report_bank/phase_outage_tests.rs)
+checks loss masks, the opener witnesses and literal fixed-fault suffixes.
+The old antipodal tape has zero spare separators. A late paid frame is
+still billed but cannot supply the action at its earlier latch.
+Replay both schedules with
+`cargo test --locked --offline --features experimental --example atlas phase_purchase`.
+
+#### How much backup does a pipelined product need?
+
+**One reserved backup can verify a whole source, not just one sign.**
+Let \(d\ge1\) independent stationary signs be sold once each by A, B
+and C. At most one source can change payloads; source and coordinate
+stamps are fixed. C can sell at most \(c\) receipts per run. Issue at
+most one per slot; a receipt from slot \(s\) can guide slot
+\(s+w+1\). Measure the worst last issue \(T\), then allow \(w\) more
+slots to decode, just as for [delayed coordinate reads](../../math/recurrences/repair.md#can-a-pending-reply-redirect-the-last-read).
+
+No policy works for \(c=0\). For \(1\le c\le d\), the minimum \(T\) is
+the least of the following candidates:
+
+| Honest-path doubles \(r\) | Last issue |
+| --- | --- |
+| \(r=0\), available only at \(c=d\) | \(3d\) |
+| \(\max(1,d-c)\le r\le d\) | \(\max(3d-r,\,2r+w+1)\) |
+
+For the lower bound, follow honest replies at an opening where every
+one-sign flip changes the target. Every sign needs two distinct
+sources: otherwise a flipped sign can hide behind its sole reporter.
+If \(r\) signs have just two, the rest buy C and cost three apiece.
+The latest second issue among the \(r\) doubles is at or after slot
+\(2r\), even with idles. Flip that reply. Until it is visible the
+orders are unchanged. With no third acquisition of that sign, either
+value fits the split by blaming a different source, which need not
+change any of its other payloads. So a third issue needs at least
+slot \(2r+w+1\).
+
+To attain the bound, issue A and B on the \(r\) pairs first. Buy
+triples for the rest, except reserve the final C issue. If the
+returned pairs agree, complete the last triple (or send nothing if
+\(r=d\)); use majority on triples. If a pair disagrees, order C
+there instead. One of A and B is faulty, so C is honest. Use the
+**entire** vector from the source matching C, including the sign
+whose C was diverted. This uses at most \(\max(1,d-r)\) C issues.
+If a payload is not a sign, it cannot outvote two signs or match
+an honest C. If C is just a copy of one opening source, the argument
+fails: two matching payloads may have only one stamp. If a source
+changes two signs, fixing the first split and trusting that source
+for the second can give the wrong product.
+
+A preset needs \(3d\) issues and \(c=d\): any fixed two-source sign
+admits the same split. With a full wait before one optional second
+wave, the optimal genuine two-wave schedule uses \(2d+w+1\) slots:
+buy all A/B pairs, then buy one C if needed. Any such policy has a
+path with at least \(2d+1\) issues by the lower bound without lag; a
+longest path issues the second wave and pays the wait. A policy
+allowed to choose preset instead takes the better available bound.
+For \(d=3,w=4\), raising \(c\) from one to two moves the issue limit
+from nine to eight with the same fault allowance. Both reach the
+product after the same four-slot drain; the best genuine two-wave
+schedule issues through eleven, while preset needs nine and three
+C rights. The stamped replay checks multiple corruptions by one source
+and the backup that becomes usable exactly at the delivery cutoff.
+
+```sh
+cargo test --locked --offline --features experimental --example atlas phase_purchase
+```
+
+#### How many receipts can the product decision make public?
+
+**A fixed mask guarantees four binary replies, or three if a bad source
+can send a non-sign.** Use three signs, lag four, one opening pair, and
+two C rights. Count distinct openings, not posterior mass. The final
+public stamps, issue times, flags, exposed replies and product determine
+every prefix at fixed lag and flag delay. Hiding later events can only
+add compatible openings.
+
+Publishing all replies identifies an honest opening: otherwise some
+sign has at most \(t\) reporters, who could imitate the original tape
+after that sign flips, defeating exactness. Hiding all payloads and
+routing only by equality preserves exactly \(2^{d-1}\) openings: flip
+any even set of signs and their binary replies, leaving non-signs alone.
+
+**The itinerary is a reading.** Buy `xA xB yA yB yC zA zB`, then `xC`
+on disagreement of the first pair, `zC` otherwise. Issue eight arrives
+at twelve. Publishing just \(y\) permits flipping \(x,z\) together.
+Reverse slots six and seven when `xA` is one (known at five) and a clean
+`zC` route reveals \(x\): order gives `xA`, agreement certifies it.
+The \(y\) majority and product fix the rest at unchanged cost.
+
+With the original order and binary replies, publish `xA xB yA zA`.
+Always posit A faulty, use `xB` for \(x\), and take either compatible
+pair \(y,z\). This reproduces the route as well as the four payloads.
+Also publish `xC` and the clean histories still pass, but a split with
+`xA = xC` identifies B as faulty. Now all A readings are true.
+
+For the upper bound follow an honest `zC` path. Any second opening
+flips two signs. All their published replies must come from at most
+one common source. If either \(x\) reply is exposed, the route certifies
+its value, so only \(y,z\) can flip. At most four replies are public;
+at equality both \(x\) replies and one each of \(y,z\) are public,
+the latter from a common source D. Allow non-signs and invalidate an
+\(x\) reply from A or B other than D. This identifies the fault and
+redirects C to \(x\). If D is A or B, both its other signs are now
+known. If D is C, `zC` disappears; keeping four publications requires
+`xC`, which with `yC` again fixes two true signs. Parity fixes the third.
+If neither \(x\) reply is public, four or more require a full triple
+and one singleton among \(y,z\). Flip one triple reply from a source
+other than the singleton's. Even a binary split identifies the fault
+while preserving the route, so the singleton and the triple majority
+are true. Again the product leaves one opening.
+
+**Preset comparison.** Buy each sign from the same \(2t+1\) sources,
+with binary replacements at up to \(t\) sources. For two signs exactly
+\(2t+2\) payloads must stay private: on a clean path both signs must
+be flippable together, so their public sources have union of size at
+most \(t\). Publishing both at the same \(t\) sources works: blame them all.
+
+For three signs the minimum private count is \(3t+2\). Expose all three
+at \(t\) sources and one sign at one more. Blame the first \(t\), fix
+the extra sign and either compatible pair still works. Suppose instead
+at least \(3t+2\) are public. A clean run needs a flippable pair \(x,y\)
+with public source union \(U\) of size at most \(t\). Write \(Z\) for
+the \(2t+1-\delta\) public sources of \(z\). Each of \(x,y\) has at
+least \(\delta+1\) public sources, so \(\delta<t\). Flip just \(z\)
+at \(t\) sources \(E\subset Z\), leaving some \(u\in U\) outside \(E\)
+and including every other member of \(U\cap Z\). This is possible since
+\(|Z|>t\). Changing only \(x,y\) now needs all of \(E\) and \(u\).
+Changing \(z\) and either other sign needs the \(t+1-\delta\) sources
+in \(Z\setminus E\) plus at least \(\delta\) more: only \(u\) can overlap.
+Neither alternative fits.
+
+The [public-history replay](../../../examples/atlas/report_bank/phase_visibility_tests.rs)
+tries every mask and single-source tape, with one representative non-sign.
+
+#### How late can a publication flag bind?
+
+**Four need two slots of deferral.** For issue \(s\) even an off flag
+is public at \(s+k\), before same-slot delivery. Payloads arrive at
+\(s+4\). Ignoring flag evidence only enlarges support, so four remains
+the honest-route ceiling.
+
+Always expose `xA,xB`. If `xA` is a sign, expose `yB,zB` and posit B
+faulty; otherwise expose `zA,xC` and posit A faulty. `xA` arrives at five,
+before the decision for `yB` at six. In either case the other \(x\)
+reply is true, and either pair \(y,z\) consistent with the product
+reproduces the orders, flags, and public payloads.
+
+At one slot, even private inputs cannot save any honest four-mask:
+
+- With both \(x\) replies and `yD,zD`, invalidate `xB` for D=A or C, or
+  `xA` for D=B. The reply arrives too late to change `yD`'s flag; the
+  non-sign identifies the culprit, making the remaining \(x\) and `yD`
+  true. A single exposed \(x\) cannot reach four on agreement.
+- With a \(z\) triple, flip one \(z\) from a source other than the
+  exposed \(y\)'s. No \(z\) arrives before any flag binds, so the
+  triple identifies the culprit and both \(y,z\) are known.
+- With a \(y\) triple, flip `yC` if `zA` or `zB` was exposed; it
+  arrives too late to change either flag. Otherwise flip `yB`: both
+  flags still hide, and four requires a true `zC`. The triple's
+  majority gives \(y\) in both cases.
+
+The product fixes the remaining sign. The
+[timed replay](../../../examples/atlas/report_bank/phase_publication_tests.rs)
+tests those faults and checks that a private `xA` can leak even through
+the off flag for `zA`, without exposing its payload.
+
+#### When does a carried sign buy a fifth public receipt?
+
+**Give the chooser a linked current \(x\) at a one-bit fee.** At
+three slots expose every bought \(x\), plus A's \(y,z\) if `xA` differs
+from the certificate (including a non-sign), B's otherwise. On agreement
+B can imitate the four publications; on a split the chosen source is
+faulty and five are public. Flipping \(y,z\) preserves orders, flags,
+public replies and product even given the certificate. Keeping it
+private retains floor two: the exposed \(x\) majority reveals it anyway.
+`yA` binds at six after `xA` arrives at five. For a shared certificate
+two slots fail: `yA` binds before that reply, but with the same true
+\(x\) a lie by A or B needs opposite flags. Four need no certificate.
+
+**Move the same paid bit to the observer alone.** Take `xA=1,xB=0`
+and clean \(y,z\). Either A lies and \(x=0\), or B lies and \(x=1\).
+Given \(x\) the observer's alternative must flip both \(y,z\); only
+the culprit can imitate either reply. Five thus requires all three
+\(x\) replies and exactly that source's \(y,z\). Yet even the chooser's
+private inputs agree through both latest flag deadlines (seven and
+eight). `xC` first distinguishes the products at twelve. The same
+obstruction holds for a shared \(yz\) certificate at equal fee and
+arrival: it agrees on these tapes, though with the final \(p=xyz\)
+it determines \(x=p/(yz)\) and conversely.
+
+A linked culprit alone suffices at issue: expose its \(y,z\) and all
+\(x\). If B replaces A as culprit and flips `xB`, that mask reveals
+A's true signs. A stale \(x\) excludes neither twin. Publishing `xC`
+would fix \(x\) and demand opposite sources. Hiding it requires at
+least three \(y,z\) replies. An alternative must flip \(x\), swap
+culprits and flip an axis with no repeated reply. A public singleton
+on that axis would require opposite culprits on the two tapes, leaving
+only `xA,xB` and all \(y\) as a common five-mask. Make B's `yB` a
+non-sign: its flag already binds, revealing B and fixing A's \(x,y\),
+hence the entire opening.
+
+Replay [both views](../../../examples/atlas/report_bank/phase_carry_tests.rs):
+`cargo test --locked --offline --features experimental --example atlas phase_purchase_public`.
+
+#### When does adaptive reading lower the worst fee?
+
+**For \(n\ge1\) independently varying cells, unit-fee singleton
+receipts and \(t\) arbitrary replacements, the sharp worst fees are
+\((2t+1)n\) fixed and \((t+1)n+t\) adaptive.** Each cell admits at
+least two distinct values and has at least \(2t+1\) independently
+acquired copies available. There must be time to choose the next
+receipt after the previous one arrives. The requested answer is the
+exact total on the same frozen cells.
+
+A fixed bank needs \(2t+1\) copies of each cell: changing that cell
+alone changes the answer, and at most \(2t\) differing positions
+can be split between two explanations. Majority on each cell suffices.
+An adaptive buyer finishes one cell at a time. With \(u\) faults still
+possible, stop when a value occurs \(u+1\) times. It must be true; the
+\(b\) disagreeing values are now verified replacements. That cell
+cost \(u+1+b\) reads and the next budget is \(u-b\). Summing gives at
+most \((t+1)n+t\). For one cell and one fault, two agreeing replies
+cost two, disagreement costs three, and the worst fee ties prebuying.
+
+For the adaptive lower bound, follow any clean transcript. Each cell
+needs at least \(t+1\) reads there, since another value at that cell
+alone could otherwise explain the same transcript with at most \(t\)
+replacements. At the last cell to reach that milestone, the buyer
+has already used at least \((t+1)n-1\) reads. Before the milestone
+reply, this cell has shown its opening value \(t\) times. Give an
+alternate value for its next \(t\) replies, leaving all other cells
+unchanged. Through those replies both openings remain possible,
+with at most \(t\) replacements on either. The buyer needs at least
+one more read of that cell. This gives \((t+1)n+t\), even if it
+interleaves other cells.
+
+**A correlated support can make the gap wider.** Let the only cell
+words be \((0,0,0),(0,1,0),(2,0,0),(2,0,1)\) with one replacement.
+Each of the three cells is the sole difference of some target-changing
+pair, so fixed still needs nine singleton acquisitions. Adaptively
+read the first cell twice. On agreement, use up to three reads of the
+only other unresolved cell. On disagreement the replacement is spent:
+a third first-cell reply resolves the branch and one more read
+resolves its total. Five is sharp: restrict corruption to flipping a
+binary receipt, using the two values of that receipt's alphabet.
+A tree of depth four, padded after any early stop, must have a distinct
+leaf for each truth and its five transcripts (clean or one flip).
+That needs 20 binary leaves, but four reads allow only 16.
+
+For the [bounded replay](../../../examples/atlas/report_adaptive.rs),
+enumerate literal cell sums and every admitted faulty receipt word.
+All values outside one receipt's honest alphabet are equivalent:
+each is a replacement in every compatible truth. For a fixed bank,
+check each subset against those words. For an adaptive bank, minimize
+the next fee plus the worst continuation among possible delivered
+replies, stopping only when all surviving truths give the same total.
+The asymmetric-fee signed-overlap fixture also prices a failed late
+fetch. With only one batch before cutoff, the buyer must commit all
+receipt identities before seeing a value, eliminating the contingent
+saving without changing the available bank. These checks do not price
+shared-source failures or prove optimality on arbitrary interval menus.
+Run `cargo test --locked --offline --features experimental --example atlas report_adaptive -- --nocapture`.
+
+#### When do tight interval bounds certify a compatible total?
+
+**Contiguous integer cell ranges and exact interval sums admit tight
+bounds from shortest paths.** Let $P_i$ be the sum before boundary $i$.
+A cell range puts upper and lower bounds on $P_{i+1}-P_i$; an exact
+interval total sets both bounds to its reported value. Write each bound
+$P_b-P_a\le u$ as an edge $a\to b$ of weight $u$. A negative cycle
+rules out every assignment. Otherwise the tight bounds on the sum
+from $a$ to $b$ are $-d(b,a)$ and $d(a,b)$: the shortest-distance
+potentials from $b$ and $a$, respectively, attain them and are integral.
+The finite cell bounds connect both ways, so these distances are finite.
+
+For four binary cells, totals of one on $[0,2)$, $[1,3)$ and $[2,4)$
+force the total to two but leave the first cell undecided. Changing just
+the middle total from zero to one when both outer totals are zero is
+inconsistent. The [replay](../../../examples/atlas/report_compatibility.rs)
+compares all three-report tuples and query intervals against all 16
+cell assignments.
+
+This argument needs contiguous support, not just bounds. For cells in
+$\{0,2\}$ and $\{0,1\}$ the total determines both cells: its high and
+low bits are their respective choices. One read still needs four
+distinguishable words. Relaxing the first cell to $[0,2]$ invents a
+second fit for total one.
+
+Rectangles can instead require a lattice-image test. Put unknowns
+$a,b,c$ at $(0,0),(1,2),(2,1)$ of a zero-filled $3\times3$ grid. Three
+rectangles spanning the pairs give $(a+b,b+c,c+a)$. Every real triple
+has a unique preimage, but the reports must sum to an even number for
+an integer preimage: each cell is half the difference between the sum
+of its two incident reports and the third. The replay uses `IntegerImage`
+to reject $(1,1,1)$ although it fits three halves. Over an even wrapping
+modulus, adding half the modulus to each cell leaves every report
+unchanged; that collision is not a source fault. Neither arithmetic
+check can tell whether separately acquired reports share an epoch.
+Run `cargo test --locked --offline --features experimental --example atlas report_compatibility`.
+
+#### Which cube sums keep small report errors small?
+
+**One corner value and a tree of edge sums recover a binary $d$-cube
+with worst-cell error $d+1$ for unit report errors.** The same $2^d$
+reports in an anchored box bank can amplify those errors by $2^d$.
+Here each delivered sum may have its own bounded additive error. No
+distribution, cancellation in expectation, or independence of physical
+noise sources is assumed.
+
+Index vertices by their sets of one-bits. The anchored bank takes
+$y_S=\sum_{v\subseteq S}x_v$, the tensor product of the one-axis
+map $(x_0,x_1)\mapsto(x_0,x_0+x_1)$. Subtract along each axis to invert
+it. The inverse at $v$ has $2^{|v|}$ entries with signs
+$(-1)^{|v|-|S|}$. For the tree, read $r_0=x_0$ and
+$r_v=x_v+x_{p(v)}$, where $p(v)$ clears one set bit. Read back
+$x_v=r_v-x_{p(v)}$ in increasing vertex order. Its inverse row
+alternates signs on $|v|+1$ reports along the path to the root.
+Both inverses use subtraction without division, so they recover every
+integer or wrapping word exactly in the absence of error.
+
+Adding $(-1)^{|S|}$ to each anchored report and $(-1)^{|v|}$ to each
+tree report attains both row bounds everywhere. Take the all-ones cell
+for the worst case. The banks tie at $d=1$. Any tree of cube edges from
+zero to all ones must have at least $d$ edges, since each changes only
+one bit. Direct cell reads give gain one when every singleton is allowed.
+The anchored bank requires all its specified boxes and touches $3^d$
+cells counted with multiplicity; the tree requires just the corner and
+chosen edges and touches $2^{d+1}-1$; direct reads touch $2^d$. These
+counts are not prices or latency bounds.
+
+If only the zero-corner singleton is allowed, **even extra box reports
+cannot improve $d+1$**. Set $\delta_v=(-1)^{|v|}(1+|v|)$. On the
+allowed singleton the sum is $1$; on every edge it is $\pm1$; on
+boxes with at least two free axes the alternating sum of this affine
+weight is zero. Both $\delta$ and $-\delta$ can produce an all-zero
+received bank with unit report errors, even with exact larger boxes.
+They differ by $2(d+1)$ at all ones. If no singleton is allowed, the
+simpler field $(-1)^{|v|}$ is invisible to every nonsingleton box even
+without error.
+
+Unlike the [three rectangle-pair sums](#when-do-tight-interval-bounds-certify-a-compatible-total),
+both complete banks fit every integer report word and recover every
+wrapping word. That exact invertibility does not predict their error gains.
+
+The [direct-sum replay](../../../examples/atlas/cube_reports.rs) scans
+cell membership independently of the inverse, checks all monotone parent
+banks through dimension three on basis vectors, and tests signed and
+wrapping cases through dimension five. Run
+`cargo test --locked --offline --features experimental --example atlas cube_reports`.
+[AlphaEvolve](https://arxiv.org/abs/2506.13131) §3.1 provides a comparison:
+it searches for matrix multiplication decompositions and rounds candidate
+coefficients to integers or half-integers to test exactness, rather than
+accepting small numerical reconstruction error. The cube replay uses no
+model; the finite enumeration checks the implementations and the inverse
+and two-field arguments establish the general bounds.
+
 ### Move, divide, or observe
 
 A factor $m$ can move a quantity, $x\mapsto mx$, or specify odds for dividing a fixed budget. With odds 2:1, twelve hours split into eight and four; doubling both amounts preserves odds but doubles the budget. [Scale and undo](../../proofs/ratio.md) compose moves in log coordinates; [split](../../proofs/split.md#proof) normalizes positive odds. Demand, grant and actual spend remain different inputs.

@@ -2,6 +2,63 @@ use super::{Check, check};
 
 pub(super) const CHECKS: &[Check] = &[
     check(
+        "cargo run --locked --offline --features experimental --example session -- --clock-repair /dev/stdin <<'CLOCK'\n\
+         7 1 Q 0 1 1 4 6 ok@6 A\n\
+         7 1 Q 0 1 1 4 6 ok@7 A\n\
+         CLOCK\n\
+         cargo run --locked --offline --example scale_tote -- --belt - <<'BELT'\n\
+         gain 1 4\n\
+         7 1 1 2 -3 0 0 31 1 right 8 -2 5 3 single restart\n\
+         7 2 1 2 -3 0 0 31 1 right 8 -2 5 4 single restart\n\
+         7 3 1 2 -3 0 0 31 1 right 8 -2 5 5 single restart\n\
+         BELT\n\
+         cargo run --locked --offline --features experimental --example paid_read -- --guarded-dispatch",
+        &[
+            (
+                "reads=[(P, 2)]",
+                &["reads=[(P, 2)] hold=None; receipts=[(6, Accepted)]"],
+            ),
+            (
+                "hold=Some(A)",
+                &["reads=[] hold=Some(A); receipts=[(7, Late)]"],
+            ),
+            (
+                "13 wire bytes versus 4 upfront",
+                &[
+                    "repair: wire=13",
+                    "repair: wire=13",
+                    "upfront: wire=4",
+                    "upfront: wire=4",
+                ],
+            ),
+            (
+                "Bounds: Release(4) load=Safe issue=5",
+                &["Bounds: Release(4) load=Safe issue=5"],
+            ),
+            (
+                "Bounds: Hold",
+                &["Bounds: Hold load=Unknown issue=5 receipts=[Some((6, Late))"],
+            ),
+            (
+                "Packed: Release(4) load=Safe issue=5",
+                &["Packed: Release(4) load=Safe issue=5"],
+            ),
+            (
+                "Packed: Hold",
+                &["Packed: Hold load=Unknown issue=5 receipts=[Some((6, Late))"],
+            ),
+            (
+                "Never (prefix cap)",
+                &["hidden B/A/B, Guarded:\n  phase 0: Never (prefix cap)"],
+            ),
+            ("Side (buy)", &["(cap=27):\n  phase 0: Side (buy)"]),
+            (
+                "guarded=526, cheapest fixed=-288",
+                &["aggregate excess at cap 3: hold=0, guarded=526, cheapest fixed=-288"],
+            ),
+        ],
+    ),
+    check(
         "cargo run --offline --release --example day_ahead",
         &[
             (

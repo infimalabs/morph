@@ -23,6 +23,9 @@ mod week;
 #[path = "demand_split/activity.rs"]
 mod activity;
 
+#[path = "demand_split/censored.rs"]
+mod censored;
+
 #[path = "demand_split/feedback.rs"]
 mod feedback;
 
@@ -142,10 +145,17 @@ fn table(title: &str, budget: u64, horizon: usize, ticks: &[Vec<u64>], forecast_
 fn main() -> Result<(), String> {
     let mut args = std::env::args_os().skip(1);
     if let Some(mode) = args.next() {
-        if mode != "--activity" || args.next().is_some() {
-            return Err("usage: demand_split [--activity]".into());
+        if args.next().is_some() {
+            return Err("usage: demand_split [--activity | --censored]".into());
         }
-        return activity::run(std::io::stdin().lock());
+        if mode == "--activity" {
+            return activity::run(std::io::stdin().lock());
+        }
+        if mode == "--censored" {
+            censored::report();
+            return Ok(());
+        }
+        return Err("usage: demand_split [--activity | --censored]".into());
     }
     let cases = cases();
     for case in &cases {

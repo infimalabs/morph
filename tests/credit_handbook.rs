@@ -1,8 +1,12 @@
 //! Replay the grant handbook: exact proofs on small grids, historical controls on fixed tapes.
 #[path = "credit/archive.rs"]
 mod archive;
+#[path = "credit/carry_tensor.rs"]
+mod carry_tensor;
 #[path = "credit/checkpoint.rs"]
 mod checkpoint;
+#[path = "credit/credit_mirror.rs"]
+mod credit_mirror;
 #[cfg(feature = "experimental-grants")]
 #[path = "credit/exchange.rs"]
 mod exchange;
@@ -12,10 +16,21 @@ mod grid;
 mod migration;
 #[path = "../examples/support/mt19937.rs"]
 mod mt19937;
+#[path = "credit/nested.rs"]
+mod nested;
+#[path = "credit/phase_rank.rs"]
+mod phase_rank;
 #[path = "credit/queued.rs"]
 mod queued;
 #[path = "credit/reports.rs"]
 mod reports;
+#[cfg(feature = "experimental-grants")]
+#[path = "credit/resize.rs"]
+mod resize;
+#[path = "credit/switch_budget.rs"]
+mod switch_budget;
+#[path = "credit/winner_tapes.rs"]
+mod winner_tapes;
 #[path = "credit/withdrawal.rs"]
 mod withdrawal;
 use grid::{Grid, Rule, Run};
@@ -170,20 +185,6 @@ fn interrupted_and_moving_cuts() {
         "Ties-to-even grant delta: {}; independent P(no A in 8): {}",
         even(3) - even(1),
         ratio(3i64.pow(8), 4i64.pow(8))
-    );
-    let (mut parent, mut child, mut leaf, mut product) = (Credit::EVEN, Credit::EVEN, 0, 0);
-    for t in 0..8u64 {
-        let (got, next) = parent.grant(1, share(2));
-        parent = next;
-        let (got, next) = child.grant(got, share(4 * (t % 2)));
-        child = next;
-        leaf += got;
-        product += t % 2;
-    }
-    assert_eq!((leaf, product), (0, 4));
-    println!(
-        "Nested: leaf {leaf}, integrated product {}",
-        ratio(product as i64, 2)
     );
     for (case, expected) in [[256, 2, 6], [128, 2, 6], [129, 2, 127]]
         .into_iter()

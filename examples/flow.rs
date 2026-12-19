@@ -4,6 +4,12 @@ use std::error::Error;
 
 #[path = "flow/bytes.rs"]
 mod bytes;
+#[path = "flow/pulses.rs"]
+mod pulses;
+#[path = "flow/range.rs"]
+mod range;
+#[path = "flow/repack.rs"]
+mod repack;
 #[path = "support/snapshot.rs"]
 pub mod snapshot;
 #[path = "flow/topology.rs"]
@@ -96,6 +102,24 @@ fn main() -> Result<(), Box<dyn Error>> {
     let file = args
         .next()
         .unwrap_or_else(|| "examples/support/snapshot/field-records.txt".into());
+    if file == "--pulses" {
+        return pulses::run(args).map_err(Into::into);
+    }
+    if file == "--pulse-meter" {
+        return Ok(pulses::run_meter(args)?);
+    }
+    if file == "--range" || file == "--resume-range" {
+        return Ok(range::run(file == "--resume-range", args)?);
+    }
+    if file == "--batch-range" {
+        return Ok(range::batch::run(args)?);
+    }
+    if file == "--flush-range" {
+        return Ok(range::batch::run_flush(args)?);
+    }
+    if file == "--repack" {
+        return Ok(repack::run(args)?);
+    }
     if args.next().is_some() {
         return Err("usage: flow [FILE]".into());
     }

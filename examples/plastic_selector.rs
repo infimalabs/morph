@@ -7,6 +7,8 @@ mod interrupted;
 
 #[path = "plastic_selector/movement.rs"]
 mod movement;
+#[path = "plastic_selector/packets.rs"]
+mod packets;
 
 const READS: usize = 128;
 const SEED: u64 = 0x5eed_2d63_656c_6c73;
@@ -463,7 +465,51 @@ impl Detection {
     }
 }
 
+fn packet_command(args: &[String]) -> std::io::Result<()> {
+    use packets::{FRAME, HEADER, LOCAL, number, receive, send};
+    use std::io;
+    let input = io::stdin().lock();
+    match args {
+        [mode, size] if mode == "send" => send(
+            input,
+            io::BufWriter::new(io::stdout().lock()),
+            number(Some(size))?,
+        ),
+        [mode, epoch, tick, count, limit] if mode == "read" => {
+            let threshold: i64 = number(Some(limit))?;
+            let count = number(Some(count))?;
+            let (block, frames) = receive(input, number(Some(epoch))?, number(Some(tick))?, count)?;
+            println!(
+                "energy={} lag={} reversals={} score={} alarm={}",
+                block.energy,
+                block.lag,
+                block.flips,
+                block.score(),
+                block.score() > threshold
+            );
+            println!(
+                "frames={frames} bytes={} local_only={} raw={}",
+                frames * FRAME,
+                frames * LOCAL,
+                frames * HEADER + 4 * u64::from(count)
+            );
+            Ok(())
+        }
+        _ => Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "--packets send SIZE | --packets read EPOCH FIRST COUNT THRESHOLD",
+        )),
+    }
+}
+
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("--packets") {
+        if let Err(error) = packet_command(&std::env::args().skip(2).collect::<Vec<_>>()) {
+            eprintln!("unknown: {error}");
+            std::process::exit(1);
+        }
+        return;
+    }
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--drifting")) {
         movement::run();
         return;

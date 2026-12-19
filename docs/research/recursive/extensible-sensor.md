@@ -80,4 +80,238 @@ The row header is `[source tick, chart revision, retained depth]`. A request ide
 
 An independent width walk checks the two named addresses and the return for every code. The publication witness acquires code 150 once. Golden `[0,0,150]` converts directly to plastic `[0,1,4]`. Going through unity `[0,1,22]` produces the same plastic bytes and source tick. The histories differ: direct publication and return append two events; publishing unity first appends three. Returning appends the original golden address without retracting either earlier publication. None of these conversions measures the carriage again.
 
+## Is a timely offset worth buying?
+
+Keep the half and band bytes, the sample epoch and the chart revision.
+The [staged replay](../../../examples/extensible_sensor/staged.rs)
+uses the equal band `[1792,1920)`. An alarm for that band is settled
+already; the new window `[1856,1920)` splits it in half. A reply must
+be the offset of **that sample under that chart**, by tick 1. A later
+sample, another chart or a late response cannot close the archived
+alarm. Changing the view grants no acquisition rights.
+
+For the split alarm, price all 128 compatible codes and both arrival
+ticks (1 and 2) equally. The host charges 8 for no answer and 24 for a
+wrong alarm. The loss table for
+[`price_read`](../../../src/paid_read.rs) groups timely offsets by their
+answer and keeps late replies in the no-detail row. Holding costs 8
+in expectation; requesting costs 4 before the fee, because half the
+replies miss the deadline. Buy at fee 3, hold at fee 4 (a tie) or more.
+Even a late reply is charged. The pricing model and deadline belong
+to the caller; no trajectory or delivery rate is learned here.
+
+The example runs both queries on the same code and arrival table for
+all three policies. The full policy requests the sealed offset on
+every frame, under the same deadline; it does not get a faster path.
+At fee 3:
+
+| Policy | Prefix bytes | Request bytes | Offset reply bytes | Attempts | Misses | Fees |
+|---|---:|---:|---:|---:|---:|---:|
+| Coarse only | 2048 | 0 | 0 | 0 | 256 | 0 |
+| Always full | 2048 | 1024 | 1536 | 512 | 128 | 1536 |
+| Staged | 2048 | 512 | 768 | 256 | 128 | 768 |
+
+Prefix records carry the two tags and two address bytes; requests
+carry the tags, and replies add one offset byte. Counts include
+late replies through drain and exclude shared calibration and transport
+framing. At fee 4 the staged policy makes no attempts and matches
+holding; always-full costs more even counting the misses it avoids.
+These are example inputs and wire bytes, not estimates of a deployed sensor.
+
+`cargo test --locked --offline --example extensible_sensor staged_alarm`
+checks the fee boundary against all contingent action maps and checks
+timely, late, expired and mismatched receipts against the held sample.
+
+## Can the coarse mode notice a faster offset channel?
+
+**Not without an offset request.** Use the same held positions,
+coarse bytes and split alarm in two worlds. In one, a bought
+suffix would arrive by the alarm deadline; in the other, it would
+arrive one tick late. Holding gives identical receipts, answers and
+losses in both. At fee 3 and miss charge 8, buying a timely reply
+beats holding on the split window; buying a late one costs 3
+without closing the alarm. An aligned window already answers
+from the prefix, so holding beats auditing there even with
+a fast channel.
+
+With $b$ instantaneous audits over $T$ ticks including the last
+tick, the smallest worst delay to sample a persistent change is
+$\lceil T/b\rceil-1$ ticks. Include tick zero as the start of
+the first gap. The $b$ gaps sum to $T$; the adversary starts
+just after the largest gap's left endpoint. Audit at
+$\lceil jT/b\rceil$ for $1\le j\le b$: the gaps differ by at most
+one, attaining the bound. A change can begin and end strictly
+inside a gap instead. With fixed reply lag $L$, receipt delay adds
+$L$ to the sampled-change bound; this can extend beyond tick $T$.
+
+```sh
+cargo run --locked --offline --example extensible_sensor -- --refinement-audit
+cargo test --locked --offline --example extensible_sensor refinement_audit
+```
+
+On each tape hold, full and the [staged alarm](#is-a-timely-offset-worth-buying)
+use the same access, prices and deadline as the audited arm. The
+audited arm asks at ticks 4, 8 and 12 even when the alarm does not
+need detail. It enables the ordinary staged decision only after
+a delivered audit confirms timely detail. A late audit can teach
+future decisions but cannot repair its own closed alarm. A
+timely channel starting at tick 5 is first sampled at 8 and
+settled at 9; a timely spell limited to ticks 5 and 6 leaves the
+same trace as an always-late channel. The budget and audit
+interpretation are host settings, not inferred rights to purchase
+or guarantees that the next reply will match the last one.
+
+## When should the archive retain the offset?
+
+Run `cargo run --locked --offline --example extensible_sensor -- --tune-archive`.
+The [replay](../../../examples/extensible_sensor/archive_tune.rs) decides
+how much of the **next** position to retain. Each capture writes a four-byte
+header (two-byte source slot, format epoch, depth) and either a five-bit band
+address or that address plus an eight-bit offset. The payload rounds to one
+or two bytes respectively. An ambiguous current alarm can ask for the
+held sample's offset: the three-byte request names its slot and epoch;
+the four-byte reply adds its offset. Later archive requests have no
+permission to reopen the source.
+
+The same capture and delivery schedule drives all policies. A new window
+alarm and exact archive requests arrive without warning, then the original
+band query returns. Each archive lookup reads the row captured two ticks
+earlier at the retained and authorized depth; a format change neither
+rewrites it nor invalidates a pending reply for its original slot and
+epoch. A stale or late reply cannot settle the current alarm; silence is
+not a zero offset. The independent literal scorer charges both unavailable
+and wrong answers. Late bytes and probe fees stay with the phase that
+issued the request even when they settle during the next phase or drain.
+
+Compare held band depth, fixed depth selected on a disjoint training
+tape, and a one-request depth step. Two other policies use the same
+bounded pressure from delivered archive requests and misses. One
+uses a review period selected on the training tape; the other shortens
+the period after a depth switch and lengthens it on an unchanged review.
+No future request or unbought reply goes into either policy. The
+phase-constant hindsight arm sees the phase boundaries and is not an
+online competitor. The replay prints byte, probe, review, switch and
+decision-loss bills per phase. With these prices, changing the review
+clock saves 35 overall on the changed tape (663 versus 698) but costs
+36 more in the transition (390 versus 354). Trained fixed fine depth
+costs 468 on that tape and beats every causal tuning arm. On the quiet
+tape, holding costs 360 versus 384 for the adaptive clock, with no
+missed answers under either policy.
+
 [Development criterion](../../program.md#when-to-keep-a-primitive) · [Regroup stored integer readings without reopening the sensors](integer-recoupling.md) · [When a second physical observation is necessary](coupling.md#can-two-averages-replace-the-contrast)
+
+## Buy a reading about where the carriage will be
+
+Run `cargo run --locked --offline --example extensible_sensor -- --carriage`.
+The [replay](../../../examples/extensible_sensor/carriage.rs) predicts the
+sample at tick 2 and decides by tick 1. It asks about occupancy at that tick,
+not whether the carriage ever touched the window. The host supplies the
+starting range, a finite menu of signed velocities, and the tick at which
+a reversal may occur. The tracker advances each feasible path before
+filtering by receipts from that sample tick. It keeps gaps in the feasible
+set and ignores replies arriving after the deadline; disagreement between
+possible paths is not a guarantee.
+
+At position 2047 both directions give the same exact address, but velocities
+of −2 and +2 land outside and inside `[2048,2054)` respectively unless a
+reversal is allowed. Without reversal, a tick-1 half read distinguishes
+those paths for one unit; another tick-0 field cannot. If the tick-1 read
+arrives at tick 2, even the fixed reader pays for a late reply but cannot
+use it. For the separate narrow-window case with velocity already known
+and two possible starts, the timely offset instead settles the alarm.
+A request for a new offset after its sample has departed is refused, not
+turned into a reading of a later position.
+
+Hold, fixed next-tick half reads, and contingent choice share one optional
+read per replay, the same availability and deadline, and fees of 1 for
+the half or 2 for the band or offset. The contingent reader prices complete
+feasible paths equally: wrong actions cost 16, holding costs 4, and an
+expected saving must strictly beat the fee. These are fixture assumptions,
+not measured frequencies, speeds, or latency. The direct position-and-
+velocity control needs no additional read on a constant-velocity path;
+it does not learn whether a permitted future reversal will happen. The
+default command still runs the original archive and legacy half alarm.
+
+The fixed and contingent readers tie on the quiet and crossing examples.
+On the brief reversal they still hold after a half read, so the no-read
+policy pays one unit less on that realized trace. In the return from below,
+the same half read rules out every in-window path.
+
+Check the finite motion and deadline controls with
+`cargo test --locked --offline --example extensible_sensor carriage::`.
+
+## Can the belt still issue the diversion?
+
+At tick 1 a half reading can settle the direction and still leave no
+time to divert the load. Run
+`cargo run --locked --offline --example extensible_sensor -- --route-carriage`.
+The [belt](../../../examples/extensible_sensor/route.rs) starts at 2047.
+Two steps of −2 or +2 would leave it at 2043 or 2051. To reach
+`[2047,2048)` at tick 2 it must issue +4 or −4 at tick 1. The command
+takes one tick; the displacement changes the sampled endpoint.
+
+An order placed at tick 0 samples the half at tick 1 and normally answers
+before issue. A new tick-1 scan returns the same bit immediately. On a
+separate channel either works; on a shared channel the new scan occupies
+the only command slot. A tick-2 reply, a lost reply and a stale tick-0
+sample all leave the load undiverted. The direct instrument grants both
+position and velocity at tick 1, but even it cannot promise a route if
+the belt may reverse on the next step. The controller issues only a
+move that works for every remaining path.
+
+Each trial starts neutral. The example charges 1 per half read even on
+failure, 2 for the direct instrument, 1 per command plus 1 to switch
+from neutral, 4 for abstaining and 16 for an incorrect committed route.
+Thus prepaid costs 3 on either steady moving run, versus 5 for the shared
+last-slot read and 4 for no read. `dx=Some(0)` means no movement is needed,
+not abstention (`None`): on a known stationary belt the no-read arm pays
+nothing. Check the literal movement referee with
+`cargo test --locked --offline --example extensible_sensor route_`.
+
+## When can the next scan wait?
+
+Run `cargo run --locked --offline --example extensible_sensor -- --schedule safe`
+or replace `safe` with `empirical`. An entry from $x_{s-1}\le H$ to
+$x_s>H$ is due at $s+1$; a scan of $s$ arrives then, before the next
+order. The opening scan is mandatory. Assume no other observations and
+every integer step of magnitude at most $v\ge1$, including stays.
+
+**The latest exact scans minimize scan count on each path.** From
+sample $t$, let $c(t)=t+\lceil d/v\rceil$, with $d$ the distance to
+the nearest point on the other side. The first possible entry is
+$e(t)=c(t)+[x_t>H]$. Nothing changes sides before $c$. Skipping $c$
+allows two paths with the same visible samples but $H$ versus $H+1$
+at $c$, both at $H+1$ the next tick. From low they disagree on entry
+at $c$; from high they disagree at $c+1$. No scan after $c$ can tell.
+
+Both $c$ and $e$ are nondecreasing along a path: on one side the
+distance moves by at most $v$ per tick; on a crossing both distances
+are at most $v$. Thus, starting at the same opening, the latest rule's
+$k$th scan is no earlier than any exact rule's $k$th. Apply monotonicity
+and the obstruction at each next scan. If the last sample is public
+and its receipt drained, stop when $e$ exceeds it. A final entry still
+needs its scan; a final exit alone does not. The online command has
+no such horizon. Count is not travel: on $H-3,H-6,H-9$ with $v=3$,
+scans at 0 and 2 travel six, versus three for 0 and 1 with the same count.
+
+The [replay](../../../examples/extensible_sensor/schedule.rs) prices
+one-tick-late replies separately. `safe` intervenes when entry is
+possible, orders again immediately and uses the late side at the
+following deadline, before the newer receipt. This can over-intervene.
+`empirical` buys an unsigned speed report per later scan, updating only
+on receipt. The speed of 1 at 22 skips the entry at 23; the faster
+reading at 24 cannot repair it. Interventions do not change the path.
+Every-tick, every-third and post-switch scans are the controls.
+
+All pay 3 per scan, 1 per rank between orders, 1 per speed check,
+setting change or late message, 4 for an uncertain intervention,
+8 for a false one and 32 for a miss. The scorer checks every adjacent
+pair through its deadline, and drain still charges late updates.
+
+If scans must be two ticks apart, after the required opening at $H$
+neither a dip to $H-1$ nor an excursion to $H+1$ followed by a return
+to $H$ is distinguishable by the entry deadline. Even the later speed
+magnitudes agree. No exact detector can promise both zero misses and
+zero false interventions under that capacity.
+
+Replay: `cargo test --locked --offline --example extensible_sensor schedule_`.

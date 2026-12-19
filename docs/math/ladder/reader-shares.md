@@ -173,6 +173,67 @@ still have rank 4. The geometry prices a requested placement, not permission
 to drop a reader or replace three independent labels with one. These are
 different requests, not a compression ratio or a measured delivery cost.
 
+## Which digits pay when a wrapping tap moves?
+
+For the full-support record $r_i=j_i x\bmod m$ of one held opening
+$x\in\mathbb Z/m$, **each visible prime-power digit is an independent
+shared label**. At an exact prime power $p^e\parallel m$, remove the unit in $j_i$ after factoring
+out its power of $p$. The local alphabet then records
+$x\bmod p^{h_i}$, where $h_i=e-\min(e,v_p(j_i))$ and $v_p(0)=\infty$.
+Chinese remaindering makes the prime factors independent, and a
+base-$p$ expansion makes the digits independently range from $0$ to
+$p-1$. Thus the indicator, after local relabeling on the observed
+alphabets, is the tensor product of $p$-valued diagonals on
+$I_{p,d}=\{i:h_i\ge d\}$. Omit unobserved digits; multiple openings with
+the same complete report create one indicator entry, not a multiplicity.
+By [*Arithmetic tensor geometry*, §1.1 and Theorem 1.1](https://raw.githubusercontent.com/openai/math/0a7d702ba75db81ba09de7600adeefcd637588c1/preprints/Arithmetic-tensor-geometry-December-11-2026/paper.pdf)
+the exact planar log spectral value is
+$\sum_{p,d}\Delta(I_{p,d})\log_2 p$, with $\Delta$ the hull's
+half-perimeter (span for collinear sites, zero for one point).
+
+To count a cut rank independently, put $g_S=\gcd(m,\{j_i:i\in S\})$.
+The projected image has $m/g_S$ labels, since its kernel consists of
+multiples of $m/g_S$. For the full image subgroup $C$, in the cut matrix
+each nonzero row is a column coset of the subgroup paired with the
+zero row. Two such cosets are equal or disjoint; each contains
+$|C|/|\pi_S C|$ columns. Therefore the rank is
+$|\pi_S C||\pi_{S^c}C|/|C|=m g_{\rm all}/(g_Sg_{S^c})$.
+Equivalently, from the product above, count one factor $p$ per
+digit whose sites straddle the cut.
+
+At modulus 12, taps $(1,2,3,6)$ placed at $(0,1,3,4)$ have cut ranks
+$(12,4,2)$ across gaps of lengths $(1,2,1)$. The low binary digit
+spans four units, the high binary digit spans three and the ternary
+digit spans one: the price is $7+\log_2 3$. Full support matters.
+At modulus 6, taps $(2,3)$ have the two CRT alphabets of sizes
+3 and 2; their indicator is all ones. Removing only the opening zero
+leaves both alphabets intact but changes rank from one to two.
+
+Now put the first three modulus-12 taps at $(0,0),(1,0),(0,1)$ and
+the last at $(s,0)$, $s\ge0$. Only the low binary digit sees the
+moving tap. For $a=\max(1,s)$ the price is
+$$1+\log_2 3+\frac{a+1+\sqrt{a^2+1}}2.$$
+It is constant up through $s=1$. After that it rises even though
+the least number of independent domains distinguishing two
+openings remains two: the high binary digit and the ternary
+digit each have two domains. In general, an opening difference of
+order $o$ is invisible at tap $j_i$ exactly when $o\mid j_i$. The
+order-$p$ differences therefore attain the domain counts for the
+top digit of $p$, and an order divisible by $p$ cannot see fewer
+domains. The smallest of these prime counts is the distance between
+openings, zero if the whole record aliases two of them.
+
+Conversely, place two full reads at 0 and 2 and a third independent
+full read at 1. The span and spectral price are unchanged; distance
+rises from two to three, so one arbitrary substitution is now
+correctable. Having an existing domain copy its value to the midpoint
+does not raise domain distance. Neither spectral price settles what
+it costs to operate, timestamp or deliver the extra measurement.
+
+`cargo test --locked --offline --test research_witnesses cyclic_placement -- --nocapture`
+checks the actual indicator matrices, literal tap fibers and all
+single substitutions in the independent three-read control.
+
 ## Does copying a bit cost the same as computing parity?
 
 **No, and the two prices answer different questions.** Put readers at

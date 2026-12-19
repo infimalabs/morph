@@ -22,12 +22,21 @@ pub const ARMS: [(Arm, &str); 6] = [
     (Arm::Paced, "Paced"),
 ];
 
-#[derive(Default, Clone, Copy)]
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Signal {
     pub waste: u64,
     pub waits: usize,
 }
 
+pub(super) fn add_one(from: usize, signal: Signal) -> usize {
+    if signal.waits != 0 {
+        from.saturating_sub(1).max(1)
+    } else {
+        (from + usize::from(signal.waste != 0)).min(MAX)
+    }
+}
+
+#[derive(Clone)]
 pub struct Control {
     pub arm: Arm,
     from: usize,
@@ -56,10 +65,8 @@ impl Control {
             Arm::Fixed => self.from,
             Arm::GatedHalve if self.peak_waste == 0 => self.from,
             Arm::AddHalve | Arm::GatedHalve if s.waits != 0 => (self.from / 2).max(1),
-            Arm::AddOne if s.waits != 0 => self.from.saturating_sub(1).max(1),
-            Arm::AddHalve | Arm::GatedHalve | Arm::AddOne => {
-                (self.from + usize::from(s.waste != 0)).min(MAX)
-            }
+            Arm::AddOne => add_one(self.from, s),
+            Arm::AddHalve | Arm::GatedHalve => (self.from + usize::from(s.waste != 0)).min(MAX),
             Arm::Proportional | Arm::Paced => {
                 let growth = self.from as f64 * s.waste as f64 / self.peak_waste.max(1) as f64;
                 let step = (growth - s.waits as f64 / WINDOW as f64).round();

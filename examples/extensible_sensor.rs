@@ -4,6 +4,12 @@ use morph::partition::Partition;
 use morph::split::{Weights, shares};
 use std::ops::Range;
 
+#[path = "extensible_sensor/archive_tune.rs"]
+mod archive_tune;
+#[path = "extensible_sensor/carriage.rs"]
+mod carriage;
+#[path = "extensible_sensor/staged.rs"]
+mod staged;
 #[path = "extensible_sensor/versioned.rs"]
 mod versioned;
 
@@ -288,7 +294,27 @@ fn local_changes(choices: &[(f64, &str)]) {
     }
 }
 
-fn main() {
+fn main() -> Result<(), &'static str> {
+    let mut args = std::env::args().skip(1);
+    match (args.next().as_deref(), args.next()) {
+        (None, None) => archive(),
+        (Some("--carriage"), None) => carriage::demo(),
+        (Some("--route-carriage"), None) => carriage::route::demo(),
+        (Some("--refinement-audit"), None) => staged::audit::run(),
+        (Some("--schedule"), Some(mode)) if args.next().is_none() => {
+            carriage::schedule::run(&mode)?
+        }
+        (Some("--tune-archive"), None) => archive_tune::run(),
+        _ => {
+            return Err(
+                "usage: extensible_sensor [--carriage|--route-carriage|--refinement-audit|--schedule safe|empirical|--tune-archive]",
+            );
+        }
+    }
+    Ok(())
+}
+
+fn archive() {
     let share = |q| shares(CubicStep::new(q, Orientation::Forward).unwrap().scale())[0];
     let p = share(1.0);
     let g = share(2.0);
@@ -299,6 +325,7 @@ fn main() {
     let moved = Ends::new(2560, [[0.5; BANDS / 2]; 2]);
     let equal = Ends::new(2048, [[0.5; BANDS / 2]; 2]);
     let (c, m, eq) = (home.view(), moved.view(), equal.view());
+    staged::run(&eq);
     for x in 0..N {
         let old = c.encode(x).unwrap();
         let new = c.reframe(&old, &m).unwrap();

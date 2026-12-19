@@ -44,6 +44,48 @@ consuming every radius. Compare the median of three runs of the same mode
 and source at two revisions on the same machine and toolchain. The count
 is not a pass threshold or a cost for the cell arithmetic alone.
 
+## What can you still change after restart?
+
+Run `cargo run --locked --offline --release --example tour -- '--clock-repair /dev/stdin'`
+to check all three decisions below, or run the commands separately.
+They share a question, not a data pipeline. The host chooses the command
+menu, the last safe issue tick and the price of a miss. These policies
+are examples, not guarantees of the allocation library.
+
+```sh
+cargo run --locked --offline --features experimental --example session -- --clock-repair /dev/stdin <<'CLOCK'
+7 1 Q 0 1 1 4 6 ok@6 A
+7 1 Q 0 1 1 4 6 ok@7 A
+CLOCK
+cargo run --locked --offline --example scale_tote -- --belt - <<'BELT'
+gain 1 4
+7 1 1 2 -3 0 0 31 1 right 8 -2 5 3 single restart
+7 2 1 2 -3 0 0 31 1 right 8 -2 5 4 single restart
+7 3 1 2 -3 0 0 31 1 right 8 -2 5 5 single restart
+BELT
+cargo run --locked --offline --features experimental --example paid_read -- --guarded-dispatch
+```
+
+1. **Repair a [clock checkpoint](session.md#can-a-warm-checkpoint-accept-a-newly-legal-command).**
+   At Q the old record kept `x`, not the parities needed by the expanded
+   menu. The source sealed those bits under the same checkpoint ID.
+   With `ok@6`, the newly legal A runs: `reads=[(P, 2)]`. Change only
+   the arrival to `ok@7`: `hold=Some(A)`. Even a late reply counts:
+   **13 wire bytes versus 4 upfront** for each independent replay.
+2. **Divert a [weighed tote](experiments.md#which-load-evidence-should-travel-to-the-diversion-belt).**
+   Approval under limit 2 cannot certify limit 1. At delay 3 the two
+   endpoint bytes arrive in time: `Bounds: Release(4) load=Safe issue=5`.
+   At delay 4, `Bounds: Hold`, but packing the same endpoints gives
+   `Packed: Release(4) load=Safe issue=5`. At delay 5 even `Packed: Hold`.
+   The deadline is for issue, not settlement.
+3. **[Limit the cost of a trial](../proofs/acquisition.md#can-that-cap-govern-more-than-one-read).**
+   Compare the two guarded B/A/B runs. Before the first send, raising
+   the permitted excess over never buying from 3 to 27 changes phase 0
+   from `Never (prefix cap)` to `Side (buy)`. Keep credit, outstanding
+   deliveries and receipts: a read can change the next phase’s first
+   grant. At cap 3, summed over the declared tapes, **fixed wins**:
+   `guarded=526, cheapest fixed=-288` in excess cost.
+
 ## What can one stream predict?
 
 For the two unaided exercises, start with the [sample handout](session.md) before reading the results below.
@@ -666,6 +708,39 @@ Throughput times forecast and update, including ranking and gap resets, not setu
 On the switch-and-return control, the bank took eight ticks to recover each time and paid 118 loss units versus 480 for persistence. That win does not choose either a predictor or an encoding for a new stream. Use the [paired synthetic controls](session.md#can-the-better-forecast-take-more-bits) to see decisions that disagree.
 
 **Optional acquisition.** The [host replay](../../examples/session/probe.rs) starts with two zero sums from the same source. Another total cannot distinguish alternating `+3,−3` from silence; at both two- and four-tick scales they coincide. A fine-slot request specifies the source, tick, unit, aggregation span, deadline and price; a matching receipt enters a separate session on the original clock. A missing reading leaves both possibilities open. At the requested slot, measured `0` selects silence, `3` selects alternation, and `7` contradicts both. Without a host, with no budget, or after expiry, the coarse evidence stands. Equal fine histories still cannot distinguish their latent generators. Neither a fitted model nor a request authorizes an external read.
+
+**Paired meter counts and a fine-slot alarm.** Run
+`cargo run --locked --offline --features experimental --example session -- --meter`
+or append a file with one signed count or `?` per line, up to 65,536
+slots in one epoch. Longer inputs are rejected before replay. The sender reports
+the exact sum of each aligned pair. The pair alarm asks whether that sum
+exceeds 8; the fine alarm asks whether a selected slot exceeds 4. The
+built-in tape switches from `1,5` to `3,3` and back. Both pairs total 6,
+but the second slot changes its answer. A pair of signed `i64` counts
+can sometimes settle the fine alarm: intersect the word range with the
+possible complements of the known sum. If both answers remain possible,
+the desk asks only for the selected slot, not its sibling.
+
+This [wire replay](../../examples/session/meter_wire.rs) sends a five-byte
+epoch/slot/span address in each request, and repeats it with a one-byte
+value tag in each reply. Ordinary counts and sums use eight payload bytes;
+out-of-word pair sums use sixteen and missing values use none. Each
+four-slot built-in phase sends 56 bytes for native readings, 28 for
+totals only, or 66 for totals with both requested fine answers. The
+last policy loses to native transmission at this demand rate. These
+are bytes in the example's serialized packets, not network framing costs.
+
+The host supplies the source identity, count unit, current epoch, fine-read
+permission and arrival times. Before both slots have been sampled there
+is no pair to send; an odd final slot can still be requested directly.
+No forecast is assumed to survive an unannounced change. The receiver
+starts with no reading for each address; a missed deadline, incompatible
+stamp or absent sample is not a measured zero, and a reply cannot revise
+an issued alarm. Replay the stamped cases with
+`cargo test --locked --offline --features experimental --example session meter_`.
+
+For a fixed menu of sum and contrast alarms, [keep the answers instead
+of the counts](session.md#which-alarms-survive-after-the-meter-closes).
 
 **What does it cost to stay ready for change?** Run `cargo run --locked --offline --release --features experimental --example session -- --recovery`. Three synthetic streams share 24 fours. The next 24 stay quiet, alternate 12 and 4, or rise from 5 to 28; the final 24 return to four. Slot 38 is missing and every policy misses the deadline at slot 54. No policy sees a change label, gets a free training prefix, or buys another reading.
 

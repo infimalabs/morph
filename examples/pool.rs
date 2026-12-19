@@ -64,6 +64,14 @@ fn report(label: &str, load: &Load) {
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
+    let mut paths: Vec<_> = std::env::args_os().skip(1).collect();
+    if paths.as_slice() == ["--coupled"] {
+        plant::coupled::demo();
+        return Ok(());
+    }
+    if paths.first().is_some_and(|arg| arg == "--tune") {
+        return plant::sensor::tune::cli::run(&paths[1..]);
+    }
     const T: usize = 256;
     println!(
         "Waste = allowance rejected by a full bank. Waiting = ready worker-ticks with queued work but insufficient free allowance. Live includes warming and in-flight workers. Changes count ticks of actual headcount change; reversals count direction changes within the last half. Spent = completed call cost."
@@ -111,7 +119,6 @@ fn main() -> Result<(), Box<dyn Error>> {
             },
         );
     }
-    let mut paths: Vec<_> = std::env::args_os().skip(1).collect();
     if paths.is_empty() {
         paths.push("examples/support/snapshot/field-records.txt".into());
     }
@@ -141,6 +148,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             delay_windows: 1,
         },
     );
+    plant::sensor::report();
     Ok(())
 }
 
@@ -186,14 +194,14 @@ mod tests {
 
     #[test]
     fn steady_two_tick_plant_and_cold_start() {
-        let calls: Vec<_> = (0..1024)
+        let calls: Vec<_> = (0..2048)
             .map(|i| Call {
                 released: i / 8,
                 cost: 8,
                 duration: 2,
             })
             .collect();
-        for t in [12, 31, 128] {
+        for t in [12, 31, 128, 256] {
             let rates = vec![32; t];
             let load = Load {
                 calls: &calls,
@@ -211,6 +219,7 @@ mod tests {
                 assert_eq!((r.completed, r.busy, r.bank), (4 * t - 16, 8, 128));
                 assert_eq!((r.waste, r.waits), (0, 20 + (h - 8) * t));
                 assert_eq!(r.worker_ticks, h * t);
+                assert_eq!(r.spent, (4 * t - 16) as u64 * 8);
             }
         }
     }
