@@ -1107,149 +1107,120 @@ stored, **32 of 32 at 69**. [Replay both sides of the cuts](../../../tests/credi
 
 ### Private shared state for scheduled grants
 
-Keep the [preview deadline and ordered grants](grants.md#what-does-the-preview-deadline-cost-in-disclosure).
-Now let the sender and dispatcher retain a common private draw before
-the notice arrives. The public still sees the same preview and issues.
+Use the [ordered grant model](grants.md#what-does-the-preview-deadline-cost-in-disclosure)
+with a common secret draw independent of the notice.
 
 #### How much private scheduling state removes the preview penalty?
 
-With immediate preview, the [joint frontier](grants.md#what-does-the-preview-deadline-cost-in-disclosure)
-reaches the absolute cap \(1/\binom{d-1}{m-1}\) using exactly
-\(q=\lceil m/((b-1)h)\rceil\) positive shared values for \(b\ge2\).
-A blind issue raises that cap. Count support, not bits.
-
-At equality each trace omitting \(j\) is flat on notices containing \(j\).
-Sum these likelihoods by omission at each symbol and ordered prefix to
-get a row supported on its \(h\) unpaid owners. Its sum over a notice
-gives the prefix probability. This incidence map is injective by
-single-owner exchanges, so the rows sum to the vector \(1/m\).
+Without blind issues the joint frontier reaches \(1/\binom{d-1}{m-1}\)
+with \(q=\lceil m/((b-1)h)\rceil\) seeds for \(b\ge2\). Count support, not bits.
+At this cap a word omitting \(j\) has constant likelihood on notices
+containing \(j\). Sum by omitted owner for each symbol and ordered prefix:
+the resulting row has at most \(h\) entries, and its sum over \(S\) is
+the prefix's probability. This incidence map is injective by single-owner
+exchanges; since the prefix probabilities sum to one, the rows sum to \(1/m\).
 [Replay](../../../tests/credit/shared_preview.rs):
 `cargo test --locked --offline --features experimental-grants --test credit_handbook shared_preview`.
 
 #### Which biases work with a one-bit preview?
 
-For \(h<m\le2h\), masses \(p,1-p\) work iff both are at most \(h/m\).
-Cut the outsider ticket strip at \(mp\): each piece touches at most \(h\)
-owners. Choose a piece by length, then a weighted ticket. On a hit use
-that piece's prefix and omit a weighted hit, canceling the normalization;
-fallback is unchanged. At \(d=5,m=3\), \(2:1\) attains \(1/6\) versus
-\(1/5\) unshared and \(1/2\) with the seed published. Fair blocks `223`
-and `344` balance the two ordered words for owner 3 separately.
-At \(m=2h\) only fair seeds work.
+For \(h<m\le2h\), both \(p,1-p\) must be at most \(h/m\).
+Sufficiency cuts the outsider ticket strip at \(mp\), with at most \(h\)
+owners per piece. Choose a piece by length, then a weighted ticket; on a
+hit use its prefix and omit a weighted hit. The normalization cancels
+as in the joint frontier. At \(5/3\), \(2:1\) attains \(1/6\) versus \(1/5\)
+unshared or \(1/2\) with the seed public. Fair blocks `223` and `344`
+balance two words for owner 3. At \(m=2h\) the seeds must be fair.
 
 #### Can equal shared states replace a short block?
 
-For binary preview at minimum support \(q=\lceil m/h\rceil\), every
-ticket mass \(mp_s\) is at most \(h\). At \(m=qh-1,\ h,q\ge2\),
-**at most two masses can be strictly below \(h\)**. This is also
-sufficient: one short mass is \(h-1\); two short masses each get
-\(h-1\) exclusive tickets and the complementary pieces of one ticket.
-Use full outsider blocks for all other seeds and the common fallback.
-For \(m=5,h=2\), \((2,7/4,5/4)\) works; \((15/8,15/8,5/4)\) and
-equal thirds do not, despite passing the ceiling.
+At minimum binary support \(q=\lceil m/h\rceil\), every mass \(mp_s\le h\).
+When \(m=qh-1\), \(h,q\ge2\), at most two masses are short: one gets
+\(h-1\) tickets, or two each get \(h-1\) exclusive tickets plus complementary
+fractions of one. Full blocks and the common fallback finish the construction.
+At \(m=5,h=2\), \((2,7/4,5/4)\) works; \((15/8,15/8,5/4)\) and equal
+thirds satisfy the ceiling but fail.
 
-**Exchange bound.** The prefix rows have rank \(q+1\): at least that
-many supports are needed to cover \(d\), and binary rank gives at most
-that many. Each basis direction has an exclusive owner (the other \(q\)
-cover at most \(qh<d\)); two supports cannot fit in \(h\) together.
-Thus every row has nonnegative coefficients and uses just one direction.
-Normalize the owner columns to sum to one and write the direction
-probabilities as \(y(S)\), their sum over \(S\) divided by \(m\).
-The exclusive owners give the full probability hyperplane by exchanges.
+**Exchange bound.** The binary rank bound is \(q+1\), and covering \(d\)
+needs that many \(h\)-owner supports. Each basis support has an exclusive
+owner, and no two fit in one row (either failure would cover \(d\) with at
+most \(qh\) owners). Every row thus lies on one basis ray. Normalize the
+owner columns to sum to one; averaging them over \(S\) gives the direction
+probabilities \(y(S)\). Exclusive-owner swaps span the probability hyperplane.
 
-Each state's two arms have disjoint direction sets: missing a direction
-kills the arm. For fixed seed probabilities the direction law is
-\(y=\sum_s p_s[b_s+(a_s-b_s)f_s]\), where \(a_s,b_s\) are the two
-conditional laws and \(f_s\) the chance of the first arm. Full dimension
-makes the \(q\) differences independent. Thus \(f_s=c\cdot y\), with
-\(c\cdot(a_s-b_s)=1/p_s\). A notice missing a first-arm direction
-forces \(f_s=0\); swap one of its exclusive owners in to see that its
-coefficient is maximal. Second-arm coefficients are minimal by the
-same argument at \(f_s=1\). Moving from 0 to 1 takes at most \(h\)
-exchanges, each worth at most \(1/(mp_s)\).
+A missing direction kills its arm, so no direction belongs to both arms
+of a seed. In \(y=\sum_s p_s[b_s+(a_s-b_s)f_s]\), \(a_s,b_s\) are the arm
+laws and \(f_s\) the first-arm probability. Full dimension gives independent
+differences and \(f_s=c\cdot y\) with \(c\cdot(a_s-b_s)=1/p_s\). Missing a
+first-arm direction forces zero; swapping in its exclusive owner shows its
+coefficient is maximal. Second-arm coefficients are minimal by the same
+argument at one. The extremes differ by \(1/p_s\); at most \(h\) exchanges
+take \(f_s\) from zero to one, so \(mp_s\le h\).
 
-**One missing ticket.** The basis supports have either one short
-support and no overlap, or one shared owner between full supports
-\(I,J\). For disjoint supports, full directions on both arms force
-exactly \(h\) maximal exchanges; a deficient seed must instead have
-the short direction alone on an arm, bounding its mass by \(h-1\).
-In the overlap case, a provider of \(J\) on the notice missing \(I\)
-cannot mix another direction on that arm. Otherwise when \(J\) is
-missing, the other direction's exclusive owner is present at the
-maximal coefficient. Exchanging it for the shared owner forces the
-shared coefficient to be maximal too. Both \(I,J\) then have that
-coefficient, so missing \(I\) also kills the arm, a contradiction.
-Likewise \(I\) needs a singleton provider when \(J\) is missing.
-One seed providing both switches in \(h-1\) exchanges. Two distinct
-providers can carry at most the two singleton ticket masses (force
-each arm by missing a direction on its opposite arm). Those masses
-sum to \(2h-1\), so the two providers exhaust the deficit of one.
+**One missing ticket.** With disjoint supports, full directions on
+opposite arms force \(h\) maximal exchanges and \(mp_s=h\). A short
+seed therefore has the short support alone on one arm, with mass at most
+\(h-1\). Otherwise two full supports \(I,J\) share one owner. A provider
+of \(J\) when \(I\) is missing must use a singleton arm: if it mixed
+another direction, then on missing \(J\) that other direction's exclusive
+owner would be present at the maximal coefficient. Swap it for the shared
+owner; the shared coefficient must also be maximal. Both \(I,J\) then have
+that coefficient, so missing \(I\) would kill the arm too. Symmetrically
+\(I\) needs a singleton provider. One seed supplying both switches in
+\(h-1\) exchanges; two providers together carry at most \(2h-1\) tickets
+(force each singleton by missing an opposite-arm direction). Either
+exhausts the deficit of one.
 
 #### What if both sides must finish sampling on a fixed fair tape?
 
-At twelve owners and eight early issues, two shared fair bits are
-necessary and sufficient with **bounded** independent local fair tapes,
-versus one shared fair bit with unrestricted local sampling.
+At twelve owners and eight early issues, one shared bit suffices with
+unrestricted local draws; bounded independent fair tapes need two.
+The three supports are full. If an arm mixes \(B,C\), missing either
+forces its seed to devote all its half-mass to \(A\), so the other seed
+must supply singleton \(B,C\). If all arms are singletons, one is isolated
+by counting. A notice with three hits in that isolated block forces a
+uniform third. Given seed and notice, the arm, not the order, is
+independent of dispatcher coins. Bounded fair bits cannot draw thirds.
 
-Three full supports partition the owners. One shared bit leaves an
-isolated singleton arm: if one arm mixes \(B,C\), missing either
-forces \(A\), consuming its entire required half. The other state
-then needs singleton \(B\) and \(C\). If all arms are singletons,
-count them. On a notice with three hits in the isolated block, the
-dispatcher needs a uniform third conditional on that arm. Given
-seed and notice, the arm (not the order) is independent of its
-private tape. Bounded fair bits cannot draw thirds.
-
-Two shared bits choose one of four outsider pairs; one local fair
-bit per actor handles the hits. On a miss, pick a uniform miss in
-that pair and match its rank among outsider misses to a hit in
-the fallback. The lists are equally long; all eight tickets
-carry \(1/8\), and the omission determines the ordered word.
-At six owners one bit chooses the pair; at twelve three bits name
-the outsider without local draws. Non-dyadic \(1/m\) rules out
-bounded fair tapes. [Full-word and arm replay](../../../tests/credit/shared_preview_bits.rs).
+Two shared bits choose an outsider pair. One local fair bit per actor
+handles the hits. On a miss, choose a uniform miss in the pair and match its
+rank among outsider misses to a hit in the fallback. The lists are equally long, so
+each ticket carries \(1/8\). At six owners one shared bit buys the pair;
+at twelve three bits name the outsider without local draws. Non-dyadic
+\(1/m\) rules out bounded fair tapes. [Replay](../../../tests/credit/shared_preview_bits.rs).
 
 #### How many shared scheduling values survive a public tag?
 
-Fix the blind order and draw the public tag from the seed through \(T\)
-with independent noise. Neither actor uses the tag. Put \(r=d-L\),
-\(n=m-L>0\). At the delay cap \(r/[\binom dm n]\), each tag has uniform
-omission marginals on the unissued owners: excluding the \(h\) heaviest
-would otherwise give a stricter bound. On notices containing all blind
-owners the eligible mass is exactly \(n/r\), forcing equality for
-every eligible complete trace.
+Fix the blind order and draw the public tag through \(T\) from the secret
+seed with independent noise. Neither actor uses the tag. With \(r=d-L\)
+and \(n=m-L>0\), attaining \(r/[\binom dm n]\) forces uniform omission
+marginals in every tag fiber (otherwise exclude the \(h\) heaviest).
+Notices containing all blind owners saturate Bayes' bound, so each eligible
+word has the same likelihood on those notices that permit it.
 
-Equality therefore holds throughout the simplex section of
-\(\operatorname{span}(\operatorname{diag}(\pi)T)\): normalize the
-positive tag columns, then take affine combinations that are still
-probabilities. At rank \(k\), a vertex drops at least \(k-1\) seeds
-but retains the untagged minimum \(q\). This gives \(q+k-1\). To
-attain it, split one policy into \(k\) deterministic tags and let
-the other seeds emit the same tag mix independently. For \(k\)
-deterministic tags, each disjoint fiber needs its own \(q\) seeds.
+These linear equalities hold on the simplex section of
+\(\operatorname{span}(\operatorname{diag}(\pi)T)\), the affine span of
+normalized tag columns restricted to probability vectors. A vertex of the
+rank-\(k\) section loses at least \(k-1\) seeds but needs \(q\): hence \(q+k-1\).
+Attain it by splitting one policy across \(k\) deterministic tag copies,
+with the other seeds emitting that same tag mix independently. For purely
+deterministic tags, the \(k\) disjoint fibers instead need \(kq\) seeds.
 
 **Prescribed channel, binary preview, \(n=qh\), \(q\ge2\), \(q+k-1\) seeds.**
-The cap survives iff the seeds partition into \(q\) groups each
-carrying \(1/q\) of **every** tag mass. Every vertex has exactly \(q\)
-positive coordinates, all \(1/q\) by the exchange bound. Fix a vertex.
-Its \(k-1\) zero coordinates determine all affine directions; a kernel
-would allow a two-sided perturbation. Open one zero at a time until
-the next vertex: exactly one old coordinate drops out, the other
-weights remaining \(1/q\). These \(k-1\) independent exchanges group
-each zero with the old coordinate it replaces. Group masses stay
-\(1/q\) throughout the section. Conversely give each group a full
-outsider block and use the joint frontier's hit normalization on
-**all** notices, not just those containing the blind owners.
+The cap survives iff \(q\) groups each carry \(1/q\) of every tag's mass.
+Each vertex has \(q\) weights of \(1/q\) by the ceiling. Its \(k-1\) zero
+coordinates freely parameterize the affine directions (otherwise a
+two-sided perturbation defeats extremality). Release each zero alone:
+the next vertex replaces one old coordinate. These independent
+exchanges group each zero with the coordinate it replaces, preserving
+group mass everywhere. Conversely, give each group a full outsider block
+and apply the joint frontier's hit normalization on all notices.
 
-For \(d=7,m=5,L=1\), seed weights \(1:2:1\), binary rates
-\(1/4,1/2,3/4\) preserve \(1/14\): combine the extremes. Changing
-the middle rate to \(3/5\) defeats every partition without changing
-rank or support. The optimal cap is strictly worse: finite menus
-give compact sets of randomized policies, with exact service and
-posterior bounds closed even at zero-mass traces. The [ordered
-replay](../../../tests/credit/shared_preview_tags.rs) checks the
-tagged words, minimum-support controls and the following two failures
-of transfer.
+At \(7/5\), \(L=1\), weights \(1:2:1\) and rates \(1/4,1/2,3/4\)
+keep \(1/14\): combine the extremes. Changing the middle rate to \(3/5\)
+defeats every partition at the same rank and support, with a strict gap:
+finite policy spaces are compact with closed likelihood and service bounds.
+[Ordered replay](../../../tests/credit/shared_preview_tags.rs).
 
 - **Using the tag.** With two fair seeds at \(d=5,m=3\), binary rates
   \(2/3,1/3\) distinguish the seeds. If both actors can use the tag,

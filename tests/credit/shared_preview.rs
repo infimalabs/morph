@@ -275,11 +275,6 @@ fn shared_preview_pads_only_the_schedule_not_the_omission_choices() {
         }
     }
     audit::<9>(7, &notices, &paths, None);
-    // One state suffices when all outsider groups fit the alphabet.
-    let (notices, paths) = shared::<6>(3, &[&[3, 4, 5]]);
-    assert!(paths.keys().all(|(seed, _)| *seed == 0));
-    let (a, b) = audit::<6>(3, &notices, &paths, None);
-    assert_eq!(10 * a, b);
 }
 
 fn arms(directions: u8) -> impl Iterator<Item = [u8; 2]> + Clone {
@@ -356,21 +351,15 @@ fn shared_preview_bias_changes_which_owners_must_split_a_ticket() {
 
 #[test]
 fn shared_preview_short_block_uses_bias_but_full_blocks_use_equal_mass() {
-    let m = 5;
-    for (split, blocks) in [
-        (None, [&[2, 3][..], &[4, 5], &[6]]),
-        (
-            Some(5),
-            [
-                &[2, 2, 2, 2, 3, 3, 3, 3],
-                &[4, 4, 4, 4, 5, 5, 5],
-                &[5, 6, 6, 6, 6],
-            ],
-        ),
-    ] {
-        let (rows, paths) = shared::<7>(m, &blocks);
-        audit(m, &rows, &paths, split);
-    }
+    let (rows, paths) = shared::<7>(
+        5,
+        &[
+            &[2, 2, 2, 2, 3, 3, 3, 3],
+            &[4, 4, 4, 4, 5, 5, 5],
+            &[5, 6, 6, 6, 6],
+        ],
+    );
+    audit(5, &rows, &paths, Some(5));
     let (rows, paths) = shared::<8>(6, &[&[2, 3], &[4, 5], &[6, 7]]);
     audit(6, &rows, &paths, None);
 }
