@@ -54,36 +54,45 @@ struct Receipt {
     result: ResultAtCut,
 }
 
-fn cutoff(clock: Clock, tap: Tap) -> Tick {
+impl ResultAtCut {
+    fn position(self) -> Option<usize> {
+        match self {
+            Self::Fresh(Mark::Slot(slot)) => slot,
+            _ => None,
+        }
+    }
+}
+
+fn assess(
+    mut clock: Clock,
+    tap: Tap,
+    issue: Tick,
+    port: super::Delivery,
+    sample: impl FnOnce() -> Mark,
+) -> ResultAtCut {
     if tap == Tap::Age {
-        clock.epoch + SECOND
-    } else {
-        clock.deadline
+        clock.deadline = clock.epoch + SECOND;
+    }
+    match clock.receive(issue, port, sample) {
+        Reply::Fresh(_, mark) => ResultAtCut::Fresh(mark),
+        Reply::Stale { .. } => ResultAtCut::Stale,
+        Reply::Missing if port.is_some() => ResultAtCut::Late,
+        Reply::Missing => ResultAtCut::Missing,
     }
 }
 
 // Only the plant has access to the unopened ports and job list. Replay
 // drains late replies for accounting but never releases their payload.
 fn read(snapshot: &Snapshot, clock: Clock, id: usize, tap: Tap, issue: Tick) -> Receipt {
-    let cut = cutoff(clock, tap);
     let port = snapshot.ports[tap as usize];
-    let arrival = port.and_then(|(lag, _)| issue.checked_add(lag));
-    let at_cut = Clock {
-        deadline: cut,
-        ..clock
-    };
-    let result = match at_cut.receive(issue, port, || snapshot.sample(clock.epoch, tap)) {
-        Reply::Fresh(_, mark) => ResultAtCut::Fresh(mark),
-        Reply::Stale { .. } => ResultAtCut::Stale,
-        Reply::Missing if port.is_some() => ResultAtCut::Late,
-        Reply::Missing => ResultAtCut::Missing,
-    };
     Receipt {
         id,
         tap,
         issue,
-        arrival,
-        result,
+        arrival: port.and_then(|(lag, _)| issue.checked_add(lag)),
+        result: assess(clock, tap, issue, port, || {
+            snapshot.sample(clock.epoch, tap)
+        }),
     }
 }
 
@@ -119,9 +128,12 @@ impl Order {
         }
     }
 
+    fn positions(&self) -> [Option<usize>; 2] {
+        self.slots.map(|slot| slot?.result.position())
+    }
+
     fn review(&self) -> bool {
-        matches!(self.slots.map(|r| r.map(|r| r.result)),
-            [Some(ResultAtCut::Fresh(Mark::Slot(Some(a)))), Some(ResultAtCut::Fresh(Mark::Slot(Some(b))))] if a == b)
+        matches!(self.positions(), [Some(a), Some(b)] if a == b)
     }
 }
 
@@ -178,18 +190,15 @@ impl Meter {
 
     fn issue(&mut self, desk: &Desk, jobs: &Snapshot) {
         let order = self.pending.unwrap();
-        if order.plan != Plan::Skip {
-            let clock = desk.clock;
-            self.accept(
-                read(jobs, clock, order.id, Tap::Age, clock.epoch),
-                desk.fees[0].unwrap(),
-            );
-            if let Some(at) = self.pending.unwrap().priority_at(clock) {
-                self.accept(
-                    read(jobs, clock, order.id, Tap::Priority, at),
-                    desk.fees[1].unwrap(),
-                );
-            }
+        if order.plan == Plan::Skip {
+            return;
+        }
+        let clock = desk.clock;
+        let age = read(jobs, clock, order.id, Tap::Age, clock.epoch);
+        self.accept(age, desk.fees[0].unwrap());
+        if let Some(at) = self.pending.unwrap().priority_at(clock) {
+            let priority = read(jobs, clock, order.id, Tap::Priority, at);
+            self.accept(priority, desk.fees[1].unwrap());
         }
     }
 
