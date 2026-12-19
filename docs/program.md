@@ -1,6 +1,6 @@
 # The Morph program
 
-Morph composes changes of scale. A host supplies the quantity, its units and the observation it wants back. [Two points at opposite depths](research/recursive/view-heartbeat.md#walk-the-two-points) send the same plastic letter across a golden surface. Returning the letter undoes the transfer. It cannot tell the receiver which point sent it.
+Start with the [next grant after a restart](../README.md#who-gets-the-next-unit-after-a-restart). Both histories display `0.25`. Who gets paid first under the same rules? With the same requests, the library pays `AB` from an exact quarter of saved credit and `BA` from one encoded unit less. Now try the [clock checkpoint](examples/README.md#what-can-you-still-change-after-restart). The host expands the command menu; the old checkpoint omitted both parities. Can the restarted caller issue the newly legal A? In this model, `ok@6` supplies the missing parities by the host’s cutoff; `ok@7` is just as valid but arrives too late, so A is held.
 
 [Follow one patch and one job](research/response.md) to see which changes reach a sensor and which only change coordinates. For feedback control, ask [when an operator can stop setting a timeout](feedback.md#when-can-the-operator-stop-setting-a-timeout). Can the host still meet its obligation through a change, with less cost and less intervention? If not, keep the existing rule.
 
