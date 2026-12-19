@@ -537,9 +537,9 @@ This is single-use **support ambiguity**, not a bound on posterior
 probability, protection against other observations, or an authority to
 answer additional queries.
 
-The [replay](../../examples/session/meter_disclosure_tests.rs) enumerates
+The [replay](../../examples/session/meter_disclosure_tests.rs) tries
 literal probe/answer maps and fixed senders up to label renaming, then
-groups actual public transcripts from one or two publications:
+counts public histories with their exact private coin weights:
 
 ```sh
 cargo test --locked --offline --features experimental --example session meter_disclosure
@@ -547,20 +547,11 @@ cargo test --locked --offline --features experimental --example session meter_di
 
 #### Can the sender draw a fresh label every time?
 
-**Six IDs suffice to beat every fixed assignment through any finite
-number of fresh publications; five no longer suffice.** Protect the
-record ID. Keep the same two possible questions, but repeat just one
-of them, chosen after the first label. Each receiver gets only its own
-label and the question. The record stays fixed. On every publication
-the sender draws independently from the same distribution for that ID.
-
-For a fixed question, list the IDs that can produce each complete
-public transcript (label, question, probe or stop, reply and answer).
-Intersect the lists for the transcripts seen so far. This is exact:
-every surviving ID can produce the whole sequence with positive
-probability by independence. Thus every nonempty intersection must
-contain at least two IDs, and that suffices. A repeated list changes
-nothing; with finitely many transcripts this is a finite test.
+**Six IDs suffice to beat every fixed assignment on support at all
+lengths; five do not.** After the first label choose one question to
+repeat. Receivers use only the current label and question. Independent
+draws for a fixed ID make the survivors exactly the intersection of
+the transcript supports. A repeat can change the odds but not this set.
 
 Start with `00, 01, 10, 11` and add `00′, 01′`. Send right on `00′`,
 left on `01′` and flip a private fair coin on each original ID. Read
@@ -589,60 +580,56 @@ gives a fixed assignment without any probe.
 
 #### When does refreshing a label force a deterministic alternative?
 
-**For a fixed question and independent refresh, the largest possible
-posterior of an ID is its share of the prior mass of its identical-law
-class.** Use a finite full-support prior, a fixed opening, a finite
-public transcript alphabet, and a receiver that acts on its current label
-and question, not its transcript history. Include the label, the probe
-or stop, the reply, and the answer in the observable law \(P_i\) for
-ID \(i\). Other IDs with the same law have the same likelihood after
-every feasible history. They alone bound the posterior of \(i\) by
-\(\pi_i/\sum_{j:P_j=P_i}\pi_j\).
+**A summary preserves every posterior iff it merges only proportional
+likelihood columns.** On finite IDs with positive prior \(\pi\), the posterior
+for a possible public history \(w\) is \(m_i=\pi_i\Pr(w\mid i)\)
+divided by \(\sum_j m_j\). Equality after normalization is proportionality
+before it; cancel the prior. Equal support alone is not enough.
 
-For the converse, take finite words whose empirical frequencies converge
-to \(P_i\) using only symbols of positive \(P_i\) probability. Include
-each such symbol eventually; that eliminates every rival assigning any
-of them probability zero. For every other distinct law \(P_j\), the
-log likelihood ratio per emission converges to
-\(\sum_x P_i(x)\log(P_j(x)/P_i(x))<0\) by strict concavity of the
-logarithm. Thus the rival-to-true ratios tend to zero together. Any
-strictly lower cap fails on some finite feasible word. Equality with
-the class share is safe; the supremum need not be attained.
+A cap \(p\) requires \(\max_i m_i\le p\sum_j m_j\) in **every** column.
+Merging adds columns, so the test survives any projection, including
+stopping at a prefix. A summary's worst posterior thus lower-bounds
+the full risk: each summary posterior averages the originals.
 
-Now group IDs by the **label marginal** shared across questions and
-pick one positive-probability label per marginal class. For every
-question, IDs with identical observable laws have the same marginal
-and produce the same deterministic trace at the chosen label. A
-deterministic trace therefore keeps the entire original law class of
-each possible ID, and may merge more. Its posterior respects the same
-cap with no extra labels or reads. The choice does not require knowing
-the late question.
+For independent repeats of one question with unchanged finite law
+\(P_i\), \(\Pr(w\mid i)=\prod_x P_i(x)^{n_x(w)}\), where \(n_x\)
+counts **whole** reports: label, question, probe or stop, reply and answer here; symbol and
+[ordered issues](../research/handbook/grants.md#when-does-drawing-a-fresh-grant-plan-reveal-the-notice)
+for grants. Order *between* reports drops out. Stationarity alone
+does not suffice: repeat `LLRR` or `LRLR` from a uniformly random
+phase. Every four labels have two of each kind, yet only the first
+cycle ever shows equal neighbors within those four.
 
-**Caching one private draw breaks the converse.** In the six-ID
-example, repeating one cached label for one fixed question adds no
-likelihood factor. Under a uniform prior, each feasible trace has
-either two equal-weight core IDs or two core IDs of weight \(1/2\)
-and one extra ID of weight 1. The maximum posterior is \(1/2\),
-though no fixed assignment even meets the support floor. With fresh
-draws, two left labels with `x=0` give likelihoods \(1/4,1/4,1\),
-so the extra `01′` reaches posterior \(2/3\). Revealing the coin or
-switching questions can identify an ID outright. These are bounds
-for this observation model, not a guarantee against side channels.
+For these independent draws the **supremum over finite lengths**
+for ID \(i\) is its prior share within its identical-law class. Members
+retain their prior ratios. Classify each word by the law nearest its
+empirical frequencies. By the law of large numbers the error tends to
+zero on every ID, so each predicted class has posterior tending to
+one given that prediction. Some full word does at least as well by
+averaging; the supremum need not be attained.
 
-```sh
-cargo test --locked --offline --features experimental --example session meter_disclosure
-```
+Now choose one supported label per label distribution **before** the
+question. For each question, IDs with identical full laws have that
+same distribution and agree on the deterministic readout at the chosen
+label. The fixed sender therefore keeps every law class intact and
+meets the same indefinite cap without extra labels or reads.
+
+Sealing a single draw instead gives **one** likelihood factor for
+unchanged repeats. With six equally likely IDs each trace has two
+core weights \(1/2\) and possibly one extra of weight 1: the maximum
+posterior stays \(1/2\), impossible for a fixed assignment. Two fresh
+left labels with `x=0` give \(1/4,1/4,1\), raising `01′` to \(2/3\).
+Changing the question or revealing the coin can identify an ID.
 
 #### When does a mixed label history become the worst disclosure?
 
-**The second fresh label already breaches one half, and a mixed word
-first sets the optimal cap at four draws.** Keep the six IDs, uniform
-prior, public menu and one fixed question above. Choose the stationary
-coin probabilities for a known horizon \(n\), before learning the
-question. The sender cannot change the rule midstream. A bound at
-\(n\) also bounds every shorter prefix, by averaging over completions.
+**The second fresh label breaches one half; a mixed word first binds
+at four.** For the same uniform six IDs choose a fixed coin law for
+horizon \(n\) before learning the repeated question. Shorter prefixes
+inherit its cap by averaging. One draw needs \(1/2\) (`x=1` leaves
+only two IDs); fair coins attain it.
 
-First reduce any sender with a cap below one to two labels:
+For \(n\ge2\) reduce any sender with cap below one to two labels:
 
 * A label containing `10` or `11` needs both, and at least one `00`
   and one `01` (primed or not), or some answer identifies its ID.
@@ -657,13 +644,9 @@ First reduce any sender with a cap below one to two labels:
   would force all four again.
 
 Merge labels excluding `00′` into left and those excluding `01′` into
-right, breaking ties arbitrarily. Retain the answer. Each resulting
-posterior is a mixture of old posteriors, so cannot exceed the cap.
-The two prescribed probes for these labels reveal nothing beyond the
-answer. The extras now emit their forced labels.
-
-For one draw the fair coins attain \(1/2\), and `x=1` has only two
-possible IDs. For \(n\ge2\) the optimum is \(r^n/(1+r^n)\), where
+right, breaking ties arbitrarily. The prescribed probes reveal only
+the answer beyond that label, so averaging applies. The extras emit
+their forced labels. The optimum is \(r^n/(1+r^n)\), where
 \[
  R=\begin{cases}r^2+r-1,&n=2,3,\\ r^{n/(n-2)},&n\ge4,\end{cases}
  \qquad s=\frac1{1+R},\qquad s^n+(1-s)^n=r^{-n}.
@@ -674,11 +657,9 @@ between \(33/25\) and \(4/3\), giving a cap just below \(16/25\)
 instead of the fair coin's \(2/3\).
 
 Write \(a,b,c,d\) for the left probabilities on `00, 01, 10, 11`.
-Both coarse labels carry `10, 11` with positive probability. Each
-extra forces one label; a mixed word excludes both extras. On `y=0`
-a mixed word therefore needs `00` as well as `10`, forcing \(0<a<1\).
-On `y=1` the same argument forces \(0<b<1\). Thus zero weights are
-already excluded from any contender with cap below one.
+Both labels carry `10, 11`. Mixed words exclude both extras, so
+`y=0` needs `00` alongside `10`, and `y=1` needs `01` alongside `11`.
+Thus all four probabilities are strictly between zero and one.
 
 To beat the proposed cap, two pure words on `x=0` (all left and all
 right) would need
@@ -735,16 +716,11 @@ choice \(R=r^2+r-1\): there is no mixed restriction at \(n=2\),
 and \(r^2+r-1<r^3\) at \(n=3\). Starting at \(n=4\),
 \(r^{n/(n-2)}\le r^2<r^2+r-1\); mixed words bind instead.
 
-The `meter_disclosure` replay counts literal traces with rational
-weights, retaining the two-draw bracket. At four draws, the old
-pure-word tuning with \(r=3/2\) passes the pure-word cap \(81/97\)
-but `LLLR` with `x=0` gives \(121/137\), as does its reversal.
-Retuning from \(s=4/15\) to \(s=4/13\) meets \(81/97\) on every
-four-draw word at that test price. This is a finite-horizon choice,
-not one sender that can meet a fixed cap below one forever: the
-identical-law argument would then give a deterministic assignment,
-which this fixture rules out. Cached draws still pass the one-half
-cap; neither bound covers changing questions or correlated refresh.
+At four draws the `meter_disclosure` replay tests \(r=3/2\). The
+pure-word choice \(s=4/15\) meets \(81/97\) on constant words but
+`LLLR` with `x=0` gives \(121/137\), as does its reversal. Retuning
+to \(s=4/13\) meets \(81/97\) on **all** four-draw words. No single
+law keeps a cap below one forever: it would give a fixed assignment.
 
 ### How much support must an archive keep for an unannounced cut?
 
