@@ -12,10 +12,11 @@ The command times seven warm batches per method and reports build cost and measu
 
 **At most $2^{q+1}$ with a common probe toll and terminal motion on a
 line**, and sometimes every one is necessary. Each history has a key
-$x$ and an acceptable action interval. One policy must serve them all
-within budget $B$, using at most $q$ truthful probes $x<g$. Equal keys
-always answer together, but their actions can differ. A failure witness
-rules out *every* policy on its subset, with sites and prices unchanged.
+$x$ and a nonempty closed interval of acceptable actions. One policy
+gets at most $q$ truthful probes $x<g$ at fixed sites with nonnegative
+fees. Pay distance, including the last leg, and fees within budget $B$
+on each path. Equal keys give identical replies and must share an action.
+A witness rules out every policy on its subset with the same finite menu.
 
 **Which first sites share a witness?** At head $a$ write
 $c(g)=|a-g|+\operatorname{fee}(g)$. Scan the affordable sites in ordered
@@ -74,7 +75,7 @@ of leaves: deleting the first greedy prefix leaves at most all but
 the first block of any partition. Balance their boundaries if at
 most $2^q$ leaves suffice; an incompatible key tie cannot be split.
 
-**Sharpness.** Give successive distinct keys the pairs of intervals
+**Sharpness.** Put $k=2^q$. Give successive distinct keys the pairs of intervals
 $[i-1,i],[i+1,i+2]$ for $i=1,\ldots,k$, with all separating cuts and
 ample travel budget. Every pair needs its own internal cut. Delete
 either member of pair $i$ and cut only inside the other pairs. In the
