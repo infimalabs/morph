@@ -458,6 +458,102 @@ The conjugacy is classical: Schröder (1870) and Cayley (1879, "The Newton–Fou
 
 **GA card · What is squared?** On the imaginary $x$ axis the unit chart value $c=e^{i\theta}$ can be represented by the even element $\cos\theta+B\sin\theta$ with $B^2=-1$; squaring doubles its parameter $\theta$. On $x=\coth t>1$ the positive scalar $c=e^{-2t}$ encodes a boost parameter: $c^2=e^{-4t}$ corresponds to $t\mapsto2t$. It is the chart parameter that squares, not the input vector $x$. The fixed states $x=1,-1$ map to the sphere points $c=0,\infty$, neither an invertible finite versor. The scalar units $c=1,-1$ instead both square to $1$.
 
+### When do two fair tapes reveal a shared start?
+
+**Save the pairing and the tick number.** Two tapes can each look
+exactly like independent fair tosses. Even the first pair can look like
+two independent tosses, yet the next pair is certain to disagree and
+every later pair certain to agree. Predict which offset does that.
+
+On the [square-root chart](#close-the-dual-pair-one-chart-one-trace)
+write $c=e^{2\pi i\theta}$ with angles in **turns**. Draw $\theta$
+uniformly on $[0,1)$, set the second angle to $\theta+\delta$ modulo
+one, and double both modulo one at each tick. Start reading at tick
+zero, **before** the first doubling: report zero below $1/2$, one at
+or above it. This uses the circle map, including at the chart poles,
+not a floating-point Newton division there.
+
+Each read takes the next binary digit, using terminating expansions at
+dyadic boundaries. This is the [symbolic dynamics of the doubling
+map](https://webspace.maths.qmul.ac.uk/s.r.bullett/cf_chapter4.pdf).
+Each length-$h$ word specifies one half-open interval of length $2^{-h}$.
+Both starting angles are marginally uniform, so **each tape alone** has
+the fair independent law. All randomness here came from preparation.
+
+Withhold the chance $p_t$ of a mismatch at tick $t$ across fresh starts.
+The two half-circles differ on two arcs, each the shorter distance between
+their starting points. Writing $d_t$ for $2^t\delta$ modulo one gives
+$$
+p_t=2\min(d_t,1-d_t),\qquad p_{t+1}=2\min(p_t,1-p_t).
+$$
+
+| Offset | Mismatch from tick zero | What survives? |
+| --- | --- | --- |
+| $0$ | $0,0,\ldots$ | Identical from the start |
+| $1/4$ | $1/2,1,0,0,\ldots$ | Separation doubles to a half-turn, then the angles merge |
+| $1/3$ | $2/3,2/3,\ldots$ | The offset alternates between $1/3$ and $2/3$ |
+| $\sqrt2-1$ | $2\sqrt2-2,6-4\sqrt2,\ldots$ | No repeat and no merger |
+| Two independent starts | $1/2,1/2,\ldots$ | No shared offset fixed across trials |
+
+At a quarter turn even conditioning on a first `00` leaves the next
+answers opposite; at zero offset the same `00` leads to agreement.
+Independent starts keep the next mismatch at $1/2$. Mismatch alone
+loses the sign of the offset. A repeated folded distance would imply
+$(2^s\pm2^t)\delta$ integral for some $s>t$, impossible for an irrational.
+This says nothing about normal digits or how often a particular range
+is visited.
+
+**Could a finite machine fake both tapes forever?** Allow a finite
+Markov chain, arbitrary initial law, fixed transitions and fixed
+paired readout, possibly randomized, but no external clock or changing
+parameters. It can match the whole joint law **exactly for rational
+offsets and only those**.
+
+* For $\delta=a/q$, store a cell $i$ among $2q$ equal intervals and
+  an offset numerator $j$ modulo $q$. Start with uniform $i$ and
+  $j=a$. Read the halves containing cells $i$ and $(i+2j)\bmod 2q$,
+  then update
+  $i\gets(2i+B)\bmod 2q$, $j\gets2j\bmod q$ with a fresh fair bit $B$.
+  A point uniform inside its cell doubles onto the two successor
+  cells with equal weight, uniform inside each. Neither read subdivides
+  the cell. Thus even conditional on the entire cell history this
+  transition works, proving equality for every word, not just $p_t$.
+  This uses at most $2q^2$ states and continuing randomness.
+* For any finite chain take a common multiple $L$ of its recurrent
+  periods. The $L$-step chain has only aperiodic recurrent classes;
+  transient mass vanishes and each class converges. Thus along each
+  residue modulo $L$ the mismatch probability converges, even from a
+  nonstationary start ([Gallager, lecture 7, slides 15–18](https://ocw.mit.edu/courses/6-262-discrete-stochastic-processes-spring-2011/2fdbd4633466ba1429e7cc24bce37514_MIT6_262S11_lec07.pdf)).
+  But $p_{kL}$ iterates the $L$-fold tent map above. Any limit must be
+  a fixed point by continuity. Near that point the distance to it
+  multiplies by $2^L$ on either incident linear piece, even at a corner.
+  Convergence therefore requires hitting it exactly. Repetition forces
+  rationality as above.
+
+**A recording has a last tick.** For $h$ reads let $W=2^h$ and
+$W\delta=d+f$ with integer $d$ and $0\le f<1$. Draw one uniform
+word $u$ and independently a bit $B$ of probability $f$ for one.
+Preload $u$ and $(u+d+B)\bmod W$ and shift them out. This matches the
+whole prefix law: the fractional position of $W\theta$ within word $u$
+is uniform, and addition carries precisely on the last fraction $f$.
+It needs only finite storage for fixed $h$, though the initial weight
+$f$ may require exact real precision. It can output zeros afterwards.
+
+Even with rational weights, shifting the calibrated offset by at most
+$\epsilon$ changes the word pair with probability at most
+$\min(1,W\epsilon)$ under the same start: only crossings of the $W$
+boundaries matter. Truncating the irrational example to six bits gives
+$26/64$, predicting merger at tick six where the exact mismatch still
+exceeds $9/10$. The inference costs a common seed, aligned boundaries,
+synchronized ticks and enough offset precision for the requested horizon.
+Finite samples alone neither prove that preparation nor rule out every
+finite-state rival.
+
+The [bounded replay](../../tests/research_witnesses/paired_tapes.rs)
+intersects word intervals directly, counts all short paths of the cell
+chain and checks the preloaded words, including a bracket around the
+irrational offset. Run `cargo test --locked --offline --test research_witnesses paired_tapes`.
+
 ### Close the dual pair on the sphere
 
 Write $x=X/Z$. Swapping $X$ and $Z$ turns the forward law into the reciprocal law at the same charge: $R_q(x)=-x^3F_q(1/x)$. On the stereographic sphere this swap is a half-turn about the axis through $\pm1$. It fixes $\pm1$, exchanges $0$ with $\infty$, and keeps the unit circle. The quotient by the swap is $y=x+1/x$. There the palindromic sextic $F_qR_q$ becomes one cubic,

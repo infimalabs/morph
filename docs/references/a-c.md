@@ -80,6 +80,7 @@
 | Input | D. W. Boyd (n.d.). [Salem Numbers](http://www.cecm.sfu.ca/organics/papers/boyd/paper/html/Salem.html). CECM, Simon Fraser University. | [ladder/trees](../math/ladder/trees.md) |
 | Input | Jan Hendrik Bruinier (2006). [Hilbert modular forms and their applications](https://arxiv.org/abs/math/0609763). arXiv. | [ladder/trees](../math/ladder/trees.md) |
 | Input | Jarosław Buczyński, J. M. Landsberg (2009). [Ranks of tensors and a generalization of secant varieties](https://arxiv.org/abs/0909.4262). arXiv, §1.1. | [representations](../math/representations.md) |
+| Input | Shaun Bullett (n.d.). [Topological conjugacy and symbolic dynamics](https://webspace.maths.qmul.ac.uk/s.r.bullett/cf_chapter4.pdf). Chapter 4, the doubling map. | [pump](../math/pump.md#when-do-two-fair-tapes-reveal-a-shared-start) |
 | Input | A. R. Calderbank, I. Daubechies, W. Sweldens, B.-L. Yeo (1998). [Wavelet transforms that map integers to integers](https://doi.org/10.1006/acha.1997.0238). Applied and Computational Harmonic Analysis. [also](https://www.sciencedirect.com/science/article/pii/S1063520397902384) | [integer-recoupling](../research/recursive/integer-recoupling.md) |
 | Input | Danny Calegari, Sarah Koch, Alden Walker (2014). [Roots, Schottky semigroups, and a proof of Bandt’s Conjecture](https://arxiv.org/abs/1410.8542). arXiv. | [rauzy-tiles](../research/phase/rauzy-tiles.md) |
 | Input | Candanedo, Luis (2016). [Occupancy Detection](https://doi.org/10.24432/C5X01N). UCI Machine Learning Repository. | [occupancy](../research/occupancy.md) |

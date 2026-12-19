@@ -26,6 +26,8 @@ mod ordered_convex;
 mod ordered_trip;
 #[path = "research_witnesses/pair_consensus.rs"]
 mod pair_consensus;
+#[path = "research_witnesses/paired_tapes.rs"]
+mod paired_tapes;
 #[path = "research_witnesses/paired_trajectory.rs"]
 mod paired_trajectory;
 #[path = "research_witnesses/parity_entropy.rs"]
