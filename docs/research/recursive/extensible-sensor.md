@@ -271,42 +271,42 @@ nothing. Check the literal movement referee with
 ## When can the next scan wait?
 
 Run `cargo run --locked --offline --example extensible_sensor -- --schedule safe`
-or replace `safe` with `empirical`. The [monitor](../../../examples/extensible_sensor/schedule.rs)
-must intervene by tick $s+1$ for every step from $x_{s-1}\le2048$ to
-$x_s>2048$. Touching the boundary does not count. The host permits one
-exact chart scan per tick, including a mandatory timely opening scan.
-Receipts arrive before scheduling, normally one tick after the scan.
-A scan of tick $s$ therefore has to start by $s+1-1=s$.
+or replace `safe` with `empirical`. An entry from $x_{s-1}\le H$ to
+$x_s>H$ is due at $s+1$; a scan of $s$ arrives then, before the next
+order. The opening scan is mandatory. Assume no other observations and
+every integer step of magnitude at most $v\ge1$, including stays.
 
-With boundary $H$ and maximum step $v=3$, from a sample at $p$ below
-or on the boundary the first possible entry is
-$p+\lceil(H+1-x_p)/v\rceil$. From above, the first possible exit is
-$p+\lceil(x_p-H)/v\rceil$ and entry needs one further step. Maximum
-steps followed by the remaining distance attain these bounds. `safe`
-scans by the first possible **side change**, including exits. Thus no
-skipped tick can change sides. If a scheduled message is one tick late,
-intervene whenever entry is possible, scan again immediately, and use
-the delayed side at the following deadline. This protects against misses,
-not false interventions. The carriage path is exogenous: intervention
-does not brake it.
+**The latest exact scans minimize scan count on each path.** From
+sample $t$, let $c(t)=t+\lceil d/v\rceil$, with $d$ the distance to
+the nearest point on the other side. The first possible entry is
+$e(t)=c(t)+[x_t>H]$. Nothing changes sides before $c$. Skipping $c$
+allows two paths with the same visible samples but $H$ versus $H+1$
+at $c$, both at $H+1$ the next tick. From low they disagree on entry
+at $c$; from high they disagree at $c+1$. No scan after $c$ can tell.
 
-`empirical` buys the magnitude of the latest one-tick displacement
-from a separate speed sensor with each subsequent scan. Only when it
-arrives does that magnitude, clipped to 1–3, set the working speed for
-scheduling. The hard limit still governs possible entry at a scan.
-No scan means no intervention. On the generated reversal, the settled
-speed of 1 at sample 22 schedules 24. Both positions are 2047; the
-crossing at 23 is missed. The faster report at 24 changes the next
-scan, not the verdict at 23. Quiet motion far from the gate needs fewer
-scans even under the hard bound.
+Both $c$ and $e$ are nondecreasing along a path: on one side the
+distance moves by at most $v$ per tick; on a crossing both distances
+are at most $v$. Thus, starting at the same opening, the latest rule's
+$k$th scan is no earlier than any exact rule's $k$th. Apply monotonicity
+and the obstruction at each next scan. If the last sample is public
+and its receipt drained, stop when $e$ exceeds it. A final entry still
+needs its scan; a final exit alone does not. The online command has
+no such horizon. Count is not travel: on $H-3,H-6,H-9$ with $v=3$,
+scans at 0 and 2 travel six, versus three for 0 and 1 with the same count.
 
-The controls scan every tick, every third tick, or every tick for three
-ticks after an observed side change and every third otherwise. All pay
-3 per scan, 1 per rank between consecutive scan positions, 1 per speed
-check, speed setting change or late message, 4 per uncertain intervention,
-8 per false intervention and 32 per miss. These are chosen logical
-charges, including late traffic through drain, not instrument timings.
-The scorer compares every adjacent pair, not just scanned positions.
+The [replay](../../../examples/extensible_sensor/schedule.rs) prices
+one-tick-late replies separately. `safe` intervenes when entry is
+possible, orders again immediately and uses the late side at the
+following deadline, before the newer receipt. This can over-intervene.
+`empirical` buys an unsigned speed report per later scan, updating only
+on receipt. The speed of 1 at 22 skips the entry at 23; the faster
+reading at 24 cannot repair it. Interventions do not change the path.
+Every-tick, every-third and post-switch scans are the controls.
+
+All pay 3 per scan, 1 per rank between orders, 1 per speed check,
+setting change or late message, 4 for an uncertain intervention,
+8 for a false one and 32 for a miss. The scorer checks every adjacent
+pair through its deadline, and drain still charges late updates.
 
 If scans must be two ticks apart, after the required opening at $H$
 neither a dip to $H-1$ nor an excursion to $H+1$ followed by a return
