@@ -1,6 +1,32 @@
 //! Enumeration control. It prices executable policies, not oracle actions on hidden jobs.
 use super::*;
 
+pub(super) fn tapes() -> impl Iterator<Item = [usize; PHASES]> {
+    let menu = 0..TAPES.len();
+    menu.clone().flat_map(move |a| {
+        let last = menu.clone();
+        menu.clone()
+            .flat_map(move |b| last.clone().map(move |c| [a, b, c]))
+    })
+}
+
+#[derive(Clone, Copy)]
+struct History {
+    tape: [usize; PHASES],
+    treatment: Credit,
+    baseline: Credit,
+    excess: i64,
+}
+
+fn histories() -> impl Iterator<Item = History> {
+    tapes().map(|tape| History {
+        tape,
+        treatment: Credit::EVEN,
+        baseline: Credit::EVEN,
+        excess: 0,
+    })
+}
+
 fn advance(
     book: &Book,
     mut h: History,
@@ -24,12 +50,10 @@ fn advance(
 }
 
 pub(super) fn best_fixed(book: &Book, rights: [Option<Trial>; PHASES], cap: i64) -> (usize, i64) {
-    let tapes = histories();
     (0..1 << PHASES)
         .filter_map(|mask| {
             let mut objective = 0;
-            for &start in &tapes {
-                let mut h = start;
+            for mut h in histories() {
                 for (i, right) in rights.into_iter().enumerate() {
                     let trial = if mask & (1 << i) == 0 {
                         Trial::Never
@@ -112,5 +136,62 @@ fn before_ingress(
 }
 
 pub(super) fn best_policy(book: &Book, rights: [Option<Trial>; PHASES], cap: i64) -> Option<i64> {
-    before_ingress(book, &rights, cap, &histories(), 0)
+    before_ingress(book, &rights, cap, &histories().collect::<Vec<_>>(), 0)
+}
+
+#[cfg(test)]
+pub(super) fn check_guard(book: &Book, rights: [Option<Trial>; PHASES], cap: i64, got: &[Phase]) {
+    let mut worlds: Vec<_> = histories().collect();
+    for (phase, (right, got)) in rights.into_iter().zip(got).enumerate() {
+        let ingress = got.live.ticks[0].observed.released;
+        worlds.retain(|h| {
+            book.get(h.tape[phase], Trial::Never, h.treatment).ticks[0]
+                .observed
+                .released
+                == ingress
+        });
+        assert!(!worlds.is_empty());
+        let fits = |trial| {
+            worlds.iter().all(|h| {
+                let mut h = *h;
+                h.excess += REVIEW;
+                if h.excess > cap {
+                    return false;
+                }
+                for i in phase..PHASES {
+                    let action = if i == phase { trial } else { Trial::Never };
+                    let Some((next, _)) = advance(book, h, i, action, cap) else {
+                        return false;
+                    };
+                    h = next;
+                }
+                true
+            })
+        };
+        let gain = |trial| {
+            worlds
+                .iter()
+                .map(|h| {
+                    let cost = |action| book.get(h.tape[phase], action, h.treatment).cost();
+                    cost(Trial::Never) - cost(trial) - REVIEW
+                })
+                .sum::<i64>()
+        };
+        let (trial, effort, why) = match right {
+            None => (Trial::Never, 0, "no acquisition right"),
+            Some(_) if ingress == 1 => (Trial::Never, 0, "one job: no choice to improve"),
+            Some(_) if !fits(Trial::Never) => (Trial::Never, 0, "no room even for review"),
+            Some(trial) if gain(trial) <= 0 => (Trial::Never, REVIEW, "no priced gain"),
+            Some(trial) if !fits(trial) => (Trial::Never, REVIEW, "prefix cap"),
+            Some(trial) => (trial, REVIEW, "buy"),
+        };
+        assert_eq!(got.choice, Choice { trial, effort, why }, "phase {phase}");
+        worlds.retain_mut(|h| {
+            h.excess += effort;
+            let (next, wire) = advance(book, *h, phase, trial, cap).unwrap();
+            *h = next;
+            same_reply(wire, &got.live)
+        });
+        assert!(!worlds.is_empty());
+    }
 }

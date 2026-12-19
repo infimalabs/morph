@@ -71,92 +71,81 @@ impl Window {
     }
 }
 
-struct Book([[[Window; 2]; TRIALS.len()]; TAPES.len()]);
+struct Book {
+    windows: [[[Window; 2]; TRIALS.len()]; TAPES.len()],
+    tail: [[i64; 4]; PHASES],
+}
 
 impl Book {
     fn new(scorer: impl Fn(Tape, Trial, Credit) -> Window) -> Self {
-        Self(std::array::from_fn(|tape| {
-            TRIALS.map(|trial| {
-                [Credit::EVEN, Credit::from_bits(0)]
-                    .map(|credit| scorer(TAPES[tape], trial, credit))
-            })
-        }))
+        let mut book = Self {
+            windows: TAPES
+                .map(|tape| TRIALS.map(|trial| CREDITS.map(|credit| scorer(tape, trial, credit)))),
+            tail: [[0; 4]; PHASES],
+        };
+        for left in 1..PHASES {
+            book.tail[left] = std::array::from_fn(|pair| {
+                (0..TAPES.len())
+                    .map(|tape| book.peak(tape, pair, Trial::Never, 0, left - 1))
+                    .max()
+                    .unwrap()
+            });
+        }
+        book
     }
 
     fn get(&self, tape: usize, trial: Trial, credit: Credit) -> &Window {
-        &self.0[tape][trial as usize][usize::from(credit != Credit::EVEN)]
-    }
-}
-
-#[derive(Clone, Copy)]
-struct History {
-    tape: [usize; PHASES],
-    treatment: Credit,
-    baseline: Credit,
-    excess: i64,
-}
-
-impl History {
-    fn new(tape: [usize; PHASES]) -> Self {
-        Self {
-            tape,
-            treatment: Credit::EVEN,
-            baseline: Credit::EVEN,
-            excess: 0,
-        }
+        &self.windows[tape][trial as usize][slot(credit)]
     }
 
-    fn windows<'a>(&self, book: &'a Book, phase: usize, trial: Trial) -> (&'a Window, &'a Window) {
-        let tape = self.tape[phase];
+    fn pair(&self, tape: usize, pair: usize, trial: Trial) -> (&Window, &Window) {
         (
-            book.get(tape, trial, self.treatment),
-            book.get(tape, Trial::Never, self.baseline),
+            self.get(tape, trial, CREDITS[pair / 2]),
+            self.get(tape, Trial::Never, CREDITS[pair % 2]),
         )
     }
 
-    fn settle(&mut self, live: &Window, control: &Window, balance: i64) {
-        self.treatment = live.credit();
-        self.baseline = control.credit();
-        self.excess = balance;
+    fn peak(&self, tape: usize, pair: usize, trial: Trial, fee: i64, left: usize) -> i64 {
+        let (live, base) = self.pair(tape, pair, trial);
+        let e = live.exposure(base, fee);
+        e.peak.max(e.excess + self.tail[left][outgoing(live, base)])
     }
 }
 
-fn histories() -> Vec<History> {
-    (0..TAPES.len())
-        .flat_map(|a| {
-            (0..TAPES.len())
-                .flat_map(move |b| (0..TAPES.len()).map(move |c| History::new([a, b, c])))
-        })
-        .collect()
+const CREDITS: [Credit; 2] = [Credit::EVEN, Credit::from_bits(0)];
+
+fn slot(credit: Credit) -> usize {
+    usize::from(credit != Credit::EVEN)
 }
+
+fn outgoing(live: &Window, base: &Window) -> usize {
+    2 * slot(live.credit()) + slot(base.credit())
+}
+
+#[derive(Clone, Copy)]
+struct Weight {
+    mass: i64,
+    excess: i64,
+}
+
+// None means no compatible prefix, not a prefix with a zero bill.
+type Buckets = [Option<Weight>; 4];
+const OPEN: Buckets = [Some(Weight { mass: 1, excess: 0 }), None, None, None];
 
 fn released(tape: usize) -> usize {
     TAPES[tape].releases(0, &burst(0, false)).len()
 }
 
-fn quote(book: &Book, worlds: &[History], phase: usize, trial: Trial, effort: i64) -> i64 {
-    worlds
+fn menu(ingress: usize) -> impl Iterator<Item = usize> {
+    (0..TAPES.len()).filter(move |&tape| released(tape) == ingress)
+}
+
+fn cases(buckets: &Buckets, ingress: usize) -> impl Iterator<Item = (usize, usize, Weight)> + '_ {
+    buckets
         .iter()
-        .copied()
-        .map(|mut h| {
-            let mut exposure = Exposure {
-                excess: h.excess,
-                peak: h.excess,
-            };
-            for i in phase..PHASES {
-                let (action, fee) = if i == phase {
-                    (trial, effort)
-                } else {
-                    (Trial::Never, 0)
-                };
-                let (live, control) = h.windows(book, i, action);
-                exposure = exposure.then(live.exposure(control, fee));
-                h.settle(live, control, exposure.excess);
-            }
-            exposure.peak
-        })
-        .max()
-        .expect("unsupported history refused before quoting")
+        .enumerate()
+        .filter_map(|(pair, w)| Some((pair, (*w)?)))
+        .flat_map(move |(pair, w)| menu(ingress).map(move |tape| (pair, tape, w)))
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -176,8 +165,9 @@ struct Choice {
 
 fn choose(
     book: &Book,
-    worlds: &[History],
-    phase: usize,
+    buckets: &Buckets,
+    ingress: usize,
+    left: usize,
     right: Option<Trial>,
     policy: Policy,
     cap: i64,
@@ -185,17 +175,17 @@ fn choose(
     let mut choice = Choice {
         trial: Trial::Never,
         effort: 0,
-        why: "hold",
+        why: "no acquisition right",
     };
     let Some(trial) = right else {
-        choice.why = "no acquisition right";
         return choice;
     };
+    choice.why = "hold";
     let shield = matches!(policy, Policy::Guarded);
     match policy {
         Policy::Hold => return choice,
         Policy::Fixed(mask) => {
-            if mask & (1 << phase) != 0 {
+            if mask & (1 << (PHASES - 1 - left)) != 0 {
                 choice.trial = trial;
                 choice.why = "fixed";
             }
@@ -203,28 +193,34 @@ fn choose(
         }
         Policy::Guarded | Policy::Unshielded => {}
     }
-    if worlds.iter().all(|w| released(w.tape[phase]) == 1) {
+    if ingress == 1 {
         choice.why = "one job: no choice to improve";
         return choice;
     }
-    if shield && quote(book, worlds, phase, Trial::Never, REVIEW) > cap {
+    let peak = |trial| {
+        cases(buckets, ingress)
+            .map(|(pair, tape, w)| w.excess + book.peak(tape, pair, trial, REVIEW, left))
+            .max()
+            .unwrap()
+    };
+    if shield && peak(Trial::Never) > cap {
         choice.why = "no room even for review";
         return choice;
     }
     choice.effort = REVIEW;
     // Equal mass per declared tape; all unobserved outcomes remain in the sum.
-    let value: i64 = worlds
-        .iter()
-        .map(|h| {
-            let tape = h.tape[phase];
-            book.get(tape, Trial::Never, h.treatment).cost()
-                - book.get(tape, trial, h.treatment).cost()
-                - REVIEW
+    let value: i64 = cases(buckets, ingress)
+        .map(|(pair, tape, w)| {
+            let credit = CREDITS[pair / 2];
+            w.mass
+                * (book.get(tape, Trial::Never, credit).cost()
+                    - book.get(tape, trial, credit).cost()
+                    - REVIEW)
         })
         .sum();
     if value <= 0 {
         choice.why = "no priced gain";
-    } else if shield && quote(book, worlds, phase, trial, REVIEW) > cap {
+    } else if shield && peak(trial) > cap {
         choice.why = "prefix cap";
     } else {
         choice.trial = trial;
@@ -235,33 +231,43 @@ fn choose(
 
 const UNSUPPORTED: &str = "unsupported treatment observation history";
 
-fn admit(worlds: &mut Vec<History>, phase: usize, ingress: usize) -> Result<(), &'static str> {
-    worlds.retain(|h| released(h.tape[phase]) == ingress);
-    (!worlds.is_empty()).then_some(()).ok_or(UNSUPPORTED)
+fn admit(ingress: usize) -> Result<(), &'static str> {
+    menu(ingress).next().map(|_| ()).ok_or(UNSUPPORTED)
+}
+
+fn merge(dst: &mut Option<Weight>, mut w: Weight) {
+    if let Some(old) = *dst {
+        w.mass += old.mass;
+        w.excess = w.excess.max(old.excess);
+    }
+    *dst = Some(w);
 }
 
 fn settle(
     book: &Book,
-    worlds: &mut Vec<History>,
-    phase: usize,
+    buckets: &Buckets,
+    ingress: usize,
     choice: Choice,
     actual: &Window,
-) -> Result<(), &'static str> {
-    worlds.retain_mut(|h| {
-        let (live, control) = h.windows(book, phase, choice.trial);
+) -> Result<Buckets, &'static str> {
+    let mut next = [None; 4];
+    for (pair, tape, mut w) in cases(buckets, ingress) {
+        let (live, control) = book.pair(tape, pair, choice.trial);
         if live
             .ticks
             .iter()
             .zip(&actual.ticks)
             .any(|(predicted, observed)| predicted.observed != observed.observed)
         {
-            return false;
+            continue;
         }
-        let balance = h.excess + choice.effort + live.cost() - control.cost();
-        h.settle(live, control, balance);
-        true
-    });
-    (!worlds.is_empty()).then_some(()).ok_or(UNSUPPORTED)
+        w.excess += choice.effort + live.cost() - control.cost();
+        merge(&mut next[outgoing(live, control)], w);
+    }
+    next.iter()
+        .any(Option::is_some)
+        .then_some(next)
+        .ok_or(UNSUPPORTED)
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -281,33 +287,29 @@ fn run(
     cap: i64,
     restart: bool,
 ) -> Result<Vec<Phase>, &'static str> {
-    let mut possible = histories();
-    let mut actual = History::new(tape);
+    let mut buckets = OPEN;
+    let mut credits = [Credit::EVEN; 2];
+    let mut balance = 0;
     let mut output = Vec::with_capacity(PHASES);
     for (i, right) in rights.into_iter().enumerate() {
         let plant = TAPES[tape[i]];
-        admit(
-            &mut possible,
-            i,
-            plant.releases(0, &burst(0, plant.urgent_b)).len(),
-        )?;
-        let choice = choose(book, &possible, i, right, policy, cap);
+        let ingress = plant.releases(0, &burst(0, plant.urgent_b)).len();
+        admit(ingress)?;
+        let choice = choose(book, &buckets, ingress, PHASES - 1 - i, right, policy, cap);
         // Only the literal plant driver and scorekeeper see the realized tape.
-        let live = Window::play(plant, choice.trial, actual.treatment, restart);
-        let baseline = Window::play(plant, Trial::Never, actual.baseline, false);
-        settle(book, &mut possible, i, choice, &live)?;
-        let settled = Exposure {
-            excess: actual.excess,
-            peak: actual.excess,
-        }
-        .then(live.exposure(&baseline, choice.effort));
-        actual.settle(&live, &baseline, settled.excess);
+        let live = Window::play(plant, choice.trial, credits[0], restart);
+        let baseline = Window::play(plant, Trial::Never, credits[1], false);
+        buckets = settle(book, &buckets, ingress, choice, &live)?;
+        let exposure = live.exposure(&baseline, choice.effort);
+        credits = [live.credit(), baseline.credit()];
+        let peak = balance + exposure.peak;
+        balance += exposure.excess;
         output.push(Phase {
             choice,
             live,
             baseline,
-            balance: actual.excess,
-            peak: settled.peak,
+            balance,
+            peak,
         });
     }
     Ok(output)
@@ -359,8 +361,8 @@ pub(in super::super) fn demo() -> Result<(), &'static str> {
     show(&replay(CHANGED, restricted, Guarded, WIDE_CAP)?, false);
     let feasible = oracle::best_policy(&book, RIGHTS, CAP).unwrap();
     let mut guarded_total = 0;
-    for world in histories() {
-        guarded_total += run(&book, world.tape, RIGHTS, Policy::Guarded, CAP, false)?
+    for tape in oracle::tapes() {
+        guarded_total += run(&book, tape, RIGHTS, Policy::Guarded, CAP, false)?
             .last()
             .unwrap()
             .balance;

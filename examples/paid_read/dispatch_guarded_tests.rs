@@ -41,12 +41,14 @@ fn model() -> Book {
 #[test]
 fn guarded_dispatch_matches_literal_through_all_prefixes_and_drain() {
     let book = model();
+    let reference = Book::new(literal);
     let mut actions = [false; 2];
     for rights in [RIGHTS, [Some(Trial::Shared), Some(Trial::Side), None]] {
         for cap in [0, CAP - 1, CAP, WIDE_CAP] {
-            for h in histories() {
-                let got = run(&book, h.tape, rights, Policy::Guarded, cap, true).unwrap();
-                independent_prefixes(h.tape, &got, cap);
+            for tape in oracle::tapes() {
+                let got = run(&book, tape, rights, Policy::Guarded, cap, true).unwrap();
+                independent_prefixes(tape, &got, cap);
+                oracle::check_guard(&reference, rights, cap, &got);
                 for (i, phase) in got.iter().enumerate() {
                     if phase.choice.trial != Trial::Never {
                         assert_eq!(rights[i], Some(phase.choice.trial));
@@ -75,11 +77,17 @@ fn guarded_dispatch_reference_is_causal_and_compares_fixed_cost() {
             assert_eq!(oracle::best_fixed(&production, rights, cap), fixed);
             assert_eq!(oracle::best_policy(&production, rights, cap), Some(causal));
             let mut online = 0;
-            for h in histories() {
-                let bill = run(&production, h.tape, rights, Policy::Guarded, cap, false).unwrap();
+            for tape in oracle::tapes() {
+                let bill = run(&production, tape, rights, Policy::Guarded, cap, false).unwrap();
                 online += bill.last().unwrap().balance;
             }
             assert!(causal <= fixed.1 && causal <= online);
+            if rights == RIGHTS && cap == CAP {
+                assert_eq!(
+                    (online, fixed, causal),
+                    (526, (1 << (PHASES - 1), -288), -360)
+                );
+            }
         }
     }
 }
@@ -89,15 +97,21 @@ fn guarded_dispatch_restart_and_revocation_do_not_recredit() {
     let book = model();
     // Paying for A at the first tie changes no packet. It leaves A
     // favored again, while the control's half-share favors B next.
-    let agrees_now = History::new([0, 1, 0]);
-    let (live, baseline) = agrees_now.windows(&book, 0, Trial::Side);
+    let (live, baseline) = book.pair(0, 0, Trial::Side);
     assert_eq!(live.ticks[1].observed.sent, baseline.ticks[1].observed.sent);
     assert_eq!(live.cost() - baseline.cost() + REVIEW, CAP);
     assert_ne!(live.credit(), baseline.credit());
-    assert_eq!(
-        quote(&book, &[agrees_now], 0, Trial::Side, REVIEW),
-        WIDE_CAP
-    );
+    let pair = outgoing(live, baseline);
+    let next = |tape| {
+        let a = literal(TAPES[tape], Trial::Never, live.credit());
+        let b = literal(TAPES[tape], Trial::Never, baseline.credit());
+        a.cost() - b.cost()
+    };
+    // A correlated next menu restricted to quiet tapes would not owe the loss on B.
+    assert_eq!(next(TAPES.len() - 1), 0);
+    assert_eq!(next(1), MISS as i64);
+    assert_eq!(book.peak(0, 0, Trial::Side, REVIEW, 2), WIDE_CAP);
+    assert_eq!(book.peak(1, pair, Trial::Never, 0, 0), MISS as i64);
     let guarded = |tape, rights, cap, restart| {
         run(&book, tape, rights, Policy::Guarded, cap, restart).unwrap()
     };
@@ -133,18 +147,59 @@ fn guarded_dispatch_restart_and_revocation_do_not_recredit() {
 #[test]
 fn guarded_dispatch_refuses_an_unsupported_ingress_or_receipt() {
     let book = model();
-    assert_eq!(admit(&mut histories(), 0, 2), Err(UNSUPPORTED));
-    let mut worlds = histories();
-    admit(&mut worlds, 0, 3).unwrap();
-    let choice = choose(&book, &worlds, 0, RIGHTS[0], Policy::Guarded, CAP);
+    assert_eq!(admit(2), Err(UNSUPPORTED));
+    let choice = choose(&book, &OPEN, 3, PHASES - 1, RIGHTS[0], Policy::Guarded, CAP);
     let mut tampered = Window::play(EARLY_B, choice.trial, Credit::EVEN, true);
     tampered.ticks[0].observed.receipts.push(Receipt::Ack {
         id: 999,
         delivered: 0,
         late: false,
     });
-    assert_eq!(
-        settle(&book, &mut worlds, 0, choice, &tampered),
+    assert!(matches!(
+        settle(&book, &OPEN, 3, choice, &tampered),
         Err(UNSUPPORTED)
+    ));
+
+    let choice = Choice {
+        trial: Trial::Side,
+        effort: REVIEW,
+        why: "buy",
+    };
+    let mut reordered = literal(LATE, choice.trial, Credit::EVEN);
+    assert!(settle(&book, &OPEN, 3, choice, &reordered).is_ok());
+    let (word, earlier) = reordered
+        .ticks
+        .iter_mut()
+        .find_map(|t| {
+            let word = &mut t.observed.receipts;
+            let earlier = word.windows(2).position(|w| w[0] != w[1])?;
+            Some((word, earlier))
+        })
+        .unwrap();
+    word.swap(earlier, earlier + 1);
+    assert!(matches!(
+        settle(&book, &OPEN, 3, choice, &reordered),
+        Err(UNSUPPORTED)
+    ));
+}
+
+#[test]
+fn guarded_dispatch_equal_credits_keep_mass_and_highest_sunk_excess() {
+    let book = model();
+    let mut buckets = OPEN;
+    merge(&mut buckets[0], Weight { mass: 2, excess: 2 });
+    let choose_final = |prior| choose(&book, prior, 3, 0, RIGHTS[2], Policy::Guarded, CAP + 1);
+    assert_eq!(choose_final(&OPEN).trial, Trial::Side);
+    let choice = choose_final(&buckets);
+    assert_eq!(
+        (choice.trial, choice.effort, choice.why),
+        (Trial::Never, REVIEW, "prefix cap")
     );
+    let played = literal(EARLY_B, Trial::Never, Credit::EVEN);
+    let next = settle(&book, &buckets, 3, choice, &played).unwrap();
+    let w = next[outgoing(&played, &played)].unwrap();
+    let matching = (0..TAPES.len())
+        .filter(|&t| literal(TAPES[t], Trial::Never, Credit::EVEN) == played)
+        .count() as i64;
+    assert_eq!((w.mass, w.excess), (3 * matching, 2 + REVIEW));
 }
