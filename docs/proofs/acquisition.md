@@ -88,10 +88,11 @@ window, not proof that unobserved outcomes cannot occur.
 ### What if the read takes a dispatch slot?
 
 Run `cargo run --quiet --locked --offline --features experimental --example paid_read -- --dispatch`.
-Bursts are six ticks apart, flight takes two, and deadlines are at offsets 2, 3 and 5.
-The tight lane is A twice, B four times, A four times. Express precedes half-share ties;
-`Fifo` uses time and ID, and `Earliest` has free deadline rights.
-`Side` and `Shared` buy only when the last miss penalty exceeds the fee.
+Every six ticks, express A and ordinary A/B arrive together. Flight takes two
+ticks; express, tight and loose deadlines are +2, +3, +5. A is tight twice,
+B four times, A four times. Express precedes half-share ties. `Fifo` uses time
+and ID; `Earliest` sees deadlines. `Side` and `Shared` buy a binding lane reply
+for the next tick only when the last miss penalty exceeds the fee.
 At 12, `Side` buys and sends express 6; the reply puts 8 ahead of 7, saving 10 against
 `Half`. `Shared` spends the slot and adds three waiting ticks. Reusing `Side`'s
 on-time labels would suppress `Shared`'s next purchase. The [restart and literal ledger](../../examples/paid_read/dispatch_tests.rs)
@@ -466,19 +467,21 @@ or `cargo test --locked --offline --features experimental --example paid_read gu
 
 #### Can one matching send also restore the ordinary credit?
 
-**Reserve 4 for any \(n\ge2\) bursts at three-tick spacing** if the ticket may
-project the next compulsory delivery. Pay 2 at opening; at the second express
-(tick 3) pay 1 to compare and 1 to bind a common packet and successor for both
-new deadlines. Tight A changed only credit; tight B left different old packets.
-Project compulsory tick-4 settlements, not observed receipts. Issuing B aligns
-queues, flights and credit, not earlier receipts or bills. Surviving flights,
-owed later ACKs or receipt-dependent decisions invalidate the projection.
+**Reserve 4 for \(n\ge2\) bursts three ticks apart** with projected settlement.
+Pay 2 to force the first tight lane. At tick 3 pay 1 to compare and 1
+to bind B for either new deadline. First A changed only credit; first B left
+different packets. Project tick-4 deliveries without seeing receipts: sending B
+aligns queues, flights and credit, not past bills. This fails for surviving
+mismatches, deferred ACKs or receipt-driven choices. Without repair opposite
+credits persist: each tie leaves different last flights blocking the next exact
+seal, and each later deadline can favor the comparator by 12. First B saves 12
+before those losses; first A saves nothing, so A→B already forces repair.
 
 | Right or control | Worst reserve for \(n\ge2\) |
 |---|---:|
 | Compare at seal with permission | \(\max(4,2+12(n-2))\) |
 | Permission can be denied | \(2+12(n-1)\) |
-| Shift both later releases by one tick | \(4\) |
+| Shift later releases one tick for both queues | \(4\) |
 
 At three bursts the exact seal can require 14; the projected one still
 requires 4. On B the old 12-point saving is not settled at the projected
