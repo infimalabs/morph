@@ -364,6 +364,83 @@ rational and \(1/\sqrt2\) coefficients. It checks the examples, not the
 universal bound, which follows from the argument above. As before,
 untrusted reports cannot establish coherent preparation or these operations.
 
+### Can one pair rule prepare the state at both resolutions?
+
+**Yes, in a rooted outward schedule that records only differences.**
+Start with four \(m\)-level registers, \(m=2\) or \(4\), in any state
+supported on computational words of total \(q\bmod m\), including a
+single ordinary word. The rule prepares the pure uniform superposition
+\(\lvert E_m(q)\rangle\) of that sector. It is an entangling interaction,
+not a local read or a deduction from the word counts.
+
+Use Fourier labels \(\lvert\tilde u\rangle=m^{-1/2}\sum_x\omega^{ux}
+\lvert x\rangle\), with \(\omega=e^{2\pi i/m}\). On each ordered pair the
+parent keeps \(u\), the child changes from \(v\) to \(u\), and a fresh
+environment takes \(d=v-u\bmod m\). This is the \(m=2\) difference
+measurement and conditional flip of [Ryu, López and Toral,
+*Quantum Consensus Dynamics by Entangling Maxwell Demon*, §2.1](https://arxiv.org/html/2102.00777v3)
+in Fourier coordinates. They study randomly selected qubit pairs;
+here the same interaction is scheduled on a tree and extended to four
+levels by using a modular difference and correction. It copies a basis
+label, not an arbitrary state.
+
+For a computational input \(\lvert a,b\rangle\), change Fourier summation
+variables to \(u,d\). The coefficient \(\omega^{-u(a+b)-db}\)
+factors: the retained pair becomes \(\lvert E_m(a+b)\rangle\) and
+the environment becomes \(m^{-1/2}\sum_d\omega^{-db}\lvert d\rangle\).
+Thus the traced rule preserves the pair total and discards coherences
+between distinct computational child inputs. Across a tree, visit each
+parent before using its children as parents. Each child still has its
+original label when it receives the root label \(u\). For an original
+computational word \(x\), the phase is
+\(\omega^{-u\sum_j x_j-\sum_{j\ne\mathrm{root}}d_jx_j}\).
+Every word of total \(q\) gives the same live vector and a possibly
+different environment vector. The live vector therefore factors out
+of any superposition in that sector, and linearity gives the same
+preparation for mixed inputs there. Different totals cannot all be
+drawn into the same sector: each interaction preserves total.
+
+**Two controls.** On the chain \(0\to1\to2\to3\), use \(1\to2\) before
+\(0\to1\). A computational word still gives the same table of
+computational outcomes, but Fourier unanimity drops from \(1\) to
+\(1/m\): the last two sites retain the old label of site 1. Even on a
+legal schedule, exposing the root's absolute Fourier label in addition
+to the differences removes the coherence between root labels. Fourier
+unanimity still reads \(1\), but the computational total is now uniform
+instead of certainly \(q\). After
+just the first legal edge, sites 2 and 3 still read their original
+computational digits. End-state agreement alone would not check that
+intermediate reading.
+
+**Only the coherent digit reduction can move across an edge.**
+For the \(4\to2\) gate above, let \(t=u\bmod2\) and
+\(U=(u+t)/2\bmod2\). Expanding the tag Hadamard and its conditional
+phase sends the fine Fourier ket \(\lvert\tilde u\rangle\) to the
+retained Fourier ket \(\lvert\tilde U\rangle\) and the tag \(\lvert t\rangle\).
+For two input labels write \((U,t),(V,s)\). Their fine difference is
+\(d=2(V-U)+t-s\bmod4\). Both routes emit the retained label \(U\) at
+both sites. Stepping first traces the record \((d,t)\), since both
+output tags equal \(t\). Reducing first traces \((V-U\bmod2,t,s)\).
+These records determine each other: \(s=t-d\bmod2\), then remove
+\(t-s\) before halving \(d\). The two routes therefore retain exactly
+the same matrix units, with the same coefficients. This is equality of
+channels, including on sites entangled with untouched registers, not
+merely equality on the final uniform state. It does not give either
+route access to the other's discarded systems.
+
+For positional discard, start with \(\lvert00\rangle\). Reducing before
+the edge gives the pure even pair of bits. Reducing after the fine edge
+gives the equal mixture of \(00\) and \(11\): their tag sets are disjoint.
+The computational distributions agree, but unanimous X reads \(1\)
+before versus \(1/2\) after.
+
+Run `cargo test --locked --offline --test research_witnesses pair_consensus`.
+The [exact replay](../../../tests/research_witnesses/pair_consensus.rs)
+expands Fourier paths, groups equal environment records before taking
+squared amplitudes, and compares all two-site matrix units. The model
+supplies the coherent pair operation, fresh records and Born measurement
+rule; it does not derive any of them or report a device experiment.
+
 ### Which emission order fits the same coherent memory?
 
 With a carrier of dimension \(m\), emit \(a,d,b,c\), not \(a,b,c,d\),
