@@ -20,6 +20,10 @@ enum Event {
     Restored(u8),
     Restart,
     ProposalTraffic,
+    PendingOrder,
+    PendingDelivery,
+    ArchiveOrder,
+    ArchiveDelivery,
 }
 
 type Log = Vec<(Tick, Event)>;
@@ -28,6 +32,8 @@ type Log = Vec<(Tick, Event)>;
 enum Memory {
     Retained,
     Replay,
+    Lookup,
+    Preannounced(u8),
     Current,
     Hold,
 }
@@ -36,6 +42,7 @@ enum Memory {
 enum Delivery {
     Exact,
     Stale,
+    WrongQuery,
     Late,
 }
 
@@ -87,14 +94,31 @@ fn admit(state: &mut Option<u8>, value: u8, floor: u32, left_after: usize) -> bo
 }
 
 fn run(open: u8, removed: u8, offers: &[u8], memory: Memory, delivery: Delivery) -> Log {
+    schedule(open, removed, offers, memory, delivery, None)
+}
+
+fn schedule(
+    open: u8,
+    removed: u8,
+    offers: &[u8],
+    memory: Memory,
+    delivery: Delivery,
+    pending_at: Option<Tick>,
+) -> Log {
     let (opening, saved, mut log) = prefix(open, 1 << removed);
-    let possible = match memory {
-        Memory::Retained => saved,
-        Memory::Replay => log.iter().fold(open, |h, &(_, event)| observe(h, event)),
-        Memory::Current => opening.live & !BELOW,
-        Memory::Hold => 0,
+    let prefix_len = log.len();
+    let mut state = match memory {
+        Memory::Retained => save(saved, FLOOR, offers.len()),
+        Memory::Current => save(opening.live & !BELOW, FLOOR, offers.len()),
+        _ => Some(0),
     };
-    let mut state = save(possible, FLOOR, offers.len());
+    let mut bit = match memory {
+        Memory::Preannounced(target) => Some((saved & !(1 << target)).count_ones() >= FLOOR),
+        _ => None,
+    };
+    if pending_at.is_some() {
+        log.push((RESTORE, Event::PendingOrder));
+    }
     log.push((RESTART, Event::Restart));
     let arrival = DEADLINE + u8::from(matches!(delivery, Delivery::Late));
     let tape = Tape {
@@ -103,17 +127,42 @@ fn run(open: u8, removed: u8, offers: &[u8], memory: Memory, delivery: Delivery)
         ..BASE
     };
     let mut offered = opening.stamp;
-    if matches!(delivery, Delivery::Stale) {
-        offered.revision -= 1;
+    match delivery {
+        Delivery::Stale => offered.revision -= 1,
+        Delivery::WrongQuery => offered.query += 1,
+        _ => (),
     }
     let mut service = ServiceFlight::default();
+    let pull = matches!(memory, Memory::Replay | Memory::Lookup);
+    // The request binds before either delivery time is distinguishable.
+    let archive_at = DEADLINE + u8::from(pending_at == Some(DEADLINE));
+    let end = arrival
+        .max(DEADLINE + SLOT * (offers.len() as Tick - 1))
+        .max(pending_at.unwrap_or(0))
+        .max(if pull { archive_at } else { 0 });
     let mut pending = offers.iter();
     let mut due = DEADLINE;
     let mut ready = false;
-    for tick in RESTART..=arrival.max(DEADLINE + SLOT * (offers.len() as Tick - 1)) {
+    for tick in RESTART..=end {
         if let Some(event) = service.advance(tick, Service::Membership, tape, opening.live, offered)
         {
             log.push((tick, Event::Tape(event)));
+        }
+        if Some(tick) == pending_at {
+            log.push((tick, Event::PendingDelivery));
+        }
+        if pull && tick == archive_at {
+            log.push((tick, Event::ArchiveDelivery));
+            if tick == DEADLINE {
+                let verified = log[..prefix_len]
+                    .iter()
+                    .fold(open, |h, &(_, event)| observe(h, event));
+                if matches!(memory, Memory::Lookup) {
+                    bit = Some((verified & !(1 << offers[0])).count_ones() >= FLOOR);
+                } else {
+                    state = save(verified, FLOOR, offers.len());
+                }
+            }
         }
         if tick == DEADLINE {
             ready = service
@@ -123,9 +172,18 @@ fn run(open: u8, removed: u8, offers: &[u8], memory: Memory, delivery: Delivery)
         }
         if tick + 1 == due && !pending.as_slice().is_empty() {
             log.push((tick, Event::ProposalTraffic));
+            if pull && due == DEADLINE {
+                log.push((tick, Event::ArchiveOrder));
+            }
         } else if tick == due {
             let &value = pending.next().unwrap();
-            if ready && admit(&mut state, value, FLOOR, pending.len()) {
+            let allowed = ready
+                && if matches!(memory, Memory::Lookup | Memory::Preannounced(_)) {
+                    bit.take().unwrap_or(false)
+                } else {
+                    admit(&mut state, value, FLOOR, pending.len())
+                };
+            if allowed {
                 log.push((tick, Event::Tape(Visible::CertifiedRemoval(value))));
             }
             due += SLOT;
@@ -139,17 +197,18 @@ fn publishes(log: &Log, tick: Tick) -> bool {
         .any(|&(t, e)| t == tick && matches!(e, Event::Tape(Visible::CertifiedRemoval(_))))
 }
 
-// Enumerate private offers including retries; every prefix admits another offer.
-fn histories(open: u8, removed: u8, memory: Memory, delivery: Delivery) -> Vec<(u8, Log)> {
+// Enumerate all private offers, including a retry after a hold.
+fn histories(open: u8, removed: u8, slots: usize, play: impl Fn(&[u8]) -> Log) -> Vec<(u8, Log)> {
     let mut worlds = Vec::new();
     for a in sums(open) {
-        for b in sums(open) {
-            let log = run(open, removed, &[a, b], memory, delivery);
-            if a == b && publishes(&log, DEADLINE) {
+        for b in sums(open).take(if slots == 1 { 1 } else { usize::MAX }) {
+            let offers = &[a, b][..slots];
+            let log = play(offers);
+            if slots == 2 && a == b && publishes(&log, DEADLINE) {
                 continue;
             }
             let totals = sums(open)
-                .filter(|&s| s >= Z && ![removed, a, b].contains(&s))
+                .filter(|&s| s >= Z && s != removed && !offers.contains(&s))
                 .fold(0, |set, s| set | (1 << s));
             if totals != 0 {
                 worlds.push((totals, log));
@@ -190,7 +249,9 @@ fn meter_release_certificate_restart_cannot_readmit_a_publicly_excluded_total() 
     assert_eq!(known_b, known_a | (1 << 5));
     for (removed, before, after) in [(5, known_a, known_a), (0, known_b, known_b & !(1 << 4))] {
         for memory in [Retained, Replay, Current] {
-            let worlds = histories(OPEN, removed, memory, Exact);
+            let worlds = histories(OPEN, removed, 1, |offers| {
+                run(OPEN, removed, offers, memory, Exact)
+            });
             let log = run(OPEN, removed, &[4], memory, Exact);
             let leak = removed == 5 && matches!(memory, Current);
             assert_eq!(publishes(&log, DEADLINE), removed == 0 || leak);
@@ -198,13 +259,6 @@ fn meter_release_certificate_restart_cannot_readmit_a_publicly_excluded_total() 
             assert_eq!(
                 literal_totals(&worlds, &log, DEADLINE),
                 if leak { 1 << 3 } else { after }
-            );
-        }
-        for value in [3, 4] {
-            let offer = &[value];
-            assert_eq!(
-                run(OPEN, removed, offer, Retained, Exact),
-                run(OPEN, removed, offer, Replay, Exact)
             );
         }
     }
@@ -215,9 +269,16 @@ fn meter_release_certificate_restart_cannot_readmit_a_publicly_excluded_total() 
 fn meter_release_certificate_restart_charges_current_stale_and_late_receipts() {
     let trace = |removed, value, delivery| run(OPEN, removed, &[value], Memory::Retained, delivery);
     let timely = trace(0, 4, Delivery::Exact);
-    for delivery in [Delivery::Exact, Delivery::Stale, Delivery::Late] {
+    for delivery in [
+        Delivery::Exact,
+        Delivery::WrongQuery,
+        Delivery::Stale,
+        Delivery::Late,
+    ] {
         for removed in [0, 5] {
-            check_prefixes(&histories(OPEN, removed, Memory::Retained, delivery));
+            check_prefixes(&histories(OPEN, removed, 2, |offers| {
+                run(OPEN, removed, offers, Memory::Retained, delivery)
+            }));
         }
         assert_eq!(trace(5, 4, delivery), trace(5, 3, delivery));
         let log = trace(0, 4, delivery);
@@ -234,11 +295,14 @@ fn meter_release_certificate_restart_one_extra_offer_breaks_the_short_checkpoint
     let open = OPEN | (1 << 6);
     assert_eq!(prefix(open, 1 << 5).0, prefix(open, 1 << 6).0);
     for removed in [6, 5] {
-        let worlds = histories(open, removed, Memory::Retained, Delivery::Exact);
+        let trace = |offers: &[u8], memory| run(open, removed, offers, memory, Delivery::Exact);
+        let worlds = histories(open, removed, 2, |offers| trace(offers, Memory::Retained));
         check_prefixes(&worlds);
-        let trace = |offers, memory| run(open, removed, offers, memory, Delivery::Exact);
         let log = trace(&[3, 5], Memory::Retained);
-        assert_eq!(log, trace(&[3, 5], Memory::Replay));
+        let replay = trace(&[3, 5], Memory::Replay);
+        for at in [DEADLINE, DEADLINE + SLOT] {
+            assert_eq!(publishes(&log, at), publishes(&replay, at));
+        }
         assert!(
             worlds
                 .iter()
@@ -253,6 +317,76 @@ fn meter_release_certificate_restart_one_extra_offer_breaks_the_short_checkpoint
         assert_eq!(short, None);
         assert!(admit(&mut short, 3, FLOOR, 0));
         assert!(admit(&mut short, 5, FLOOR, 0)); // Out of contract: unsafe after 6.
+    }
+}
+
+// Restart is local; all other events are charged frames, including drain.
+fn bill(log: &Log, kept_bytes: usize) -> usize {
+    log.len() - 1 + 3 * kept_bytes
+}
+
+#[test]
+fn meter_release_certificate_restart_pending_delivery_displaces_archive_proof() {
+    use Delivery::Exact;
+    use Memory::*;
+    let (_, a, _) = prefix(OPEN, 1 << 5);
+    let (_, b, _) = prefix(OPEN, 1);
+    for busy in [false, true] {
+        let pending_at = DEADLINE + u8::from(!busy);
+        for (removed, possible) in [(5, a), (0, b)] {
+            let play = |memory, offers: &[u8], at| {
+                schedule(OPEN, removed, offers, memory, Exact, Some(at))
+            };
+            for memory in [Retained, Replay, Lookup] {
+                let worlds = histories(OPEN, removed, 1, |offers| play(memory, offers, pending_at));
+                check_prefixes(&worlds);
+                let retained = matches!(memory, Retained);
+                for target in sums(OPEN) {
+                    let offers = [target];
+                    let carry = play(Retained, &offers, pending_at);
+                    let log = play(memory, &offers, pending_at);
+                    let safe = (possible & !(1 << target)).count_ones() >= FLOOR;
+                    let published = safe && (retained || !busy);
+                    assert_eq!(publishes(&log, DEADLINE), published);
+                    let after = if published {
+                        possible & !(1 << target)
+                    } else {
+                        possible
+                    };
+                    assert_eq!(literal_totals(&worlds, &log, DEADLINE + SLOT), after);
+                    assert!(log.contains(&(pending_at, Event::PendingDelivery)));
+                    if !retained {
+                        let idle = play(memory, &offers, DEADLINE + 1);
+                        let before = |log: &Log| log.partition_point(|&(tick, _)| tick < DEADLINE);
+                        assert_eq!(log[..before(&log)], idle[..before(&idle)]);
+                        assert!(log.contains(&(DEADLINE - 1, Event::ArchiveOrder)));
+                        let arrived = DEADLINE + Tick::from(busy);
+                        assert!(log.contains(&(arrived, Event::ArchiveDelivery)));
+                        assert_eq!(bill(&log, 0), bill(&idle, 0) - usize::from(busy && safe));
+                        assert_eq!(bill(&carry, 1) - bill(&idle, 0), 1);
+                    } else {
+                        assert_eq!(carry, play(Preannounced(target), &offers, pending_at));
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn meter_release_certificate_restart_unknown_target_needs_more_than_one_bit() {
+    // Each pair shares a legal actual. Offer one of their excluded
+    // values to separate them; no binary checkpoint can separate all three.
+    for (i, a) in [3, 4, 5].into_iter().enumerate() {
+        for b in [3, 4, 5].into_iter().skip(i + 1) {
+            let (opening, h, _) = prefix(OPEN, 1 << a);
+            let (other, g, _) = prefix(OPEN, 1 << b);
+            assert_eq!(opening, other);
+            assert_ne!(h & g & !(1 << a), 0);
+            let play = |removed| run(OPEN, removed, &[a], Memory::Retained, Delivery::Exact);
+            assert!(publishes(&play(a), DEADLINE));
+            assert!(!publishes(&play(b), DEADLINE));
+        }
     }
 }
 
