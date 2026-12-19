@@ -44,29 +44,6 @@ fn shared_preview_public_tag_prices_distinct_states() {
 }
 
 #[test]
-fn shared_preview_early_tag_allows_both_actors_to_swap_roles() {
-    let (rows, fixed) = shared::<5>(3, &[&[2, 2, 3], &[3, 4, 4]]);
-    let channel = |seed| [[2, 1], [1, 2]][seed];
-    assert!(!balanced(&rows, &project(&fixed, channel), mask::<5>()));
-
-    let (_, biased) = shared::<5>(3, &[&[2, 3], &[4]]);
-    audit(3, &rows, &biased, None);
-    // Swapping roles preserves every public word after projecting the seed.
-    for tag in 0..2 {
-        for row in 0..rows.len() {
-            let unit = seed_mass(&biased, 1, row);
-            assert!(unit > 0);
-            for seed in 0..2 {
-                assert_eq!(
-                    seed_mass(&biased, seed ^ tag, row),
-                    channel(seed)[tag] * unit
-                );
-            }
-        }
-    }
-}
-
-#[test]
 fn shared_preview_fixed_tag_needs_the_same_half_of_both_columns() {
     let (rows, paths) = scheduled::<7>(5, 1, 7, &[&[3, 4], &[5, 6]], false);
     super::check_prefixes(5, &paths);

@@ -334,13 +334,27 @@ fn can_serve<const N: usize, const Q: usize>(
 #[test]
 fn shared_preview_bias_changes_which_owners_must_split_a_ticket() {
     // Weights 1:2 (the reverse endpoint is tested above), then 3:3.
-    let (rows, paths) = shared::<5>(3, &[&[2], &[3, 4]]);
-    audit(3, &rows, &paths, None);
-    let (rows, paths) = shared::<5>(3, &[&[2, 2, 3], &[3, 4, 4]]);
+    let (rows, biased) = shared::<5>(3, &[&[2], &[3, 4]]);
+    audit(3, &rows, &biased, None);
+    let (_, fair) = shared::<5>(3, &[&[2, 2, 3], &[3, 4, 4]]);
     // Omission 3 has two distinct public prefixes. Each must balance on
     // its own, not just after projecting both histories to the omission.
-    let (num, den) = audit(3, &rows, &paths, Some(3));
+    let (num, den) = audit(3, &rows, &fair, Some(3));
     assert!(num * 6 > den); // publishing the seed loses the cap
+
+    // Seeing a tag is not the right to swap roles. With that right the
+    // more likely seed takes role 1, reusing the audited 1:2 ordered words.
+    let channel = |s| [[2, 1], [1, 2]][s];
+    assert!(!balanced(&rows, &project(&fair, channel), mask::<5>()));
+    for row in 0..rows.len() {
+        let light = seed_mass(&biased, 0, row);
+        assert!(light > 0);
+        for tag in 0..2 {
+            let masses = [0, 1].map(|s| seed_mass(&biased, 1 ^ s ^ tag, row));
+            assert_eq!(masses, [0, 1].map(|s| channel(s)[tag] * light));
+        }
+    }
+
     let (rows, paths) = shared::<6>(4, &[&[2, 3], &[4, 5]]);
     audit(4, &rows, &paths, None);
 
