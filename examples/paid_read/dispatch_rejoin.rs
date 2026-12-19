@@ -155,31 +155,36 @@ impl Pair {
         self.step(EARLY_A, Trial::Never, 0, arrivals, |_| None);
     }
 
-    // Both experiments have exactly one remaining intervention, on the next tick.
+    fn resume(&mut self, pending: Option<Ticket>) -> Option<Ticket> {
+        let live = std::mem::replace(&mut self.live, Run::new());
+        let (saved, ticket) = (live.checkpoint(), pending);
+        self.live = Run::restore(saved);
+        ticket
+    }
+
+    fn take_turn(&mut self, now: usize, arrivals: &[Job], force: Option<Ticket>) -> [Tick; 2] {
+        let lane = force.map(|p| p.lane_b);
+        let [a, b] = self.step(EARLY_A, Trial::Never, now, arrivals, |_| lane);
+        if let Some(known) = force {
+            assert_eq!(a.observed.sent, Some(known.packet));
+            assert_eq!(a.observed.sent, b.observed.sent);
+            assert_eq!(self.live.desk.credit, known.after);
+            assert_eq!(self.live.desk.credit, self.comparator.desk.credit);
+            assert!(same_pending(&self.live, &self.comparator));
+        }
+        [a, b]
+    }
+
     fn bridge_finish<const N: usize>(
         &mut self,
         mut pending: Option<Ticket>,
         restart: bool,
     ) -> [[Tick; 2]; N] {
         if restart {
-            let live = std::mem::replace(&mut self.live, Run::new());
-            let saved = (live.checkpoint(), pending.take());
-            self.live = Run::restore(saved.0);
-            pending = saved.1;
+            pending = self.resume(pending);
         }
-        let trace = std::array::from_fn(|offset| {
-            let now = END - N + offset;
-            let force = pending.take();
-            let [a, b] = self.step(EARLY_A, Trial::Never, now, &[], |_| force.map(|p| p.lane_b));
-            if let Some(known) = force {
-                assert_eq!(a.observed.sent, Some(known.packet));
-                assert_eq!(a.observed.sent, b.observed.sent);
-                assert_eq!(self.live.desk.credit, known.after);
-                assert_eq!(self.live.desk.credit, self.comparator.desk.credit);
-                assert!(same_pending(&self.live, &self.comparator));
-            }
-            [a, b]
-        });
+        let trace =
+            std::array::from_fn(|offset| self.take_turn(END - N + offset, &[], pending.take()));
         self.assert_drained();
         trace
     }

@@ -90,13 +90,13 @@ pub(super) fn reference_from(tape: Tape, trial: Trial, favored: usize) -> ([Tick
     )
 }
 
-pub(super) fn ledger<'a>(
+pub(super) fn ledger<'a, const N: usize>(
     tape: Tape,
     trial: Trial,
     mut favored: usize,
     release: impl Fn(usize) -> &'a [Job],
     priority_at: impl Fn(usize, Option<bool>) -> Option<bool>,
-) -> ([Tick; END], usize) {
+) -> ([Tick; N], usize) {
     let mut waiting = Vec::new();
     let mut wire: Vec<(usize, Job)> = Vec::new();
     let ticks = std::array::from_fn(|now| {

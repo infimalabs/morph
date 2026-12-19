@@ -3,7 +3,7 @@ use super::replay::{Policy, admit, overlap, play};
 use super::*;
 
 fn check(trace: &[[Tick; 2]], jobs: &[Job], first_a: bool, trial: Trial) {
-    let (expected, _) = ledger(
+    let (expected, _) = ledger::<END>(
         ALTERNATES[usize::from(!first_a)],
         trial,
         usize::from(!first_a),
@@ -145,57 +145,76 @@ fn dispatch_rejoin_requotes_remaining_exposure_without_refunding_the_fork() {
 
 #[test]
 fn dispatch_rejoin_prices_the_first_commitment_before_the_old_delivery() {
-    for (rights, advisory, cap) in [
-        (&[true][..], false, 4),
-        (&[false], false, 14),
-        (&[true, false], false, 14),
-        (&[true, false], true, 2),
+    const SPAN: usize = 1 + 3 * 3 + ACK;
+    for (second, third, rights, advisory, cap) in [
+        (3, false, &[true][..], false, 4),
+        (3, false, &[false][..], false, 14),
+        (3, false, &[true, false][..], false, 14),
+        (3, false, &[true, false][..], true, 2),
+        (4, false, &[true][..], false, 4),
+        (3, true, &[true][..], false, 14),
+        (3, true, &[true, false][..], false, 26),
+        (4, true, &[true][..], false, 4),
     ] {
-        assert_eq!(admit(rights, advisory, cap), (cap, Trial::Side));
-        assert_eq!(admit(rights, advisory, cap - 1), (cap, Trial::Never));
+        if second == 3 && !third {
+            assert_eq!(admit(rights, advisory, cap), (cap, Trial::Side));
+            assert_eq!(admit(rights, advisory, cap - 1), (cap, Trial::Never));
+        }
         let mut peak = 0;
-        for &right in rights {
-            for first in [EARLY_A, EARLY_B] {
-                let forks = overlap(first, right, advisory, true);
-                assert_eq!(forks, overlap(first, right, advisory, false));
-                for (i, fork) in forks.iter().enumerate() {
-                    let repair = right && !advisory && !first.urgent_b;
-                    assert_eq!(fork.ticket.map(|t| t.packet.id), repair.then_some(5));
-                    assert_eq!(fork.sealed, if repair { 4 } else { 2 });
-                    let old = burst(0, first.urgent_b);
-                    let mut new = burst(3, i == 1);
-                    for (id, job) in (3..).zip(&mut new) {
-                        job.id = id;
-                    }
-                    let releases = |t| match t {
-                        0 => &old[..],
-                        3 => &new[..],
-                        _ => &[],
-                    };
-                    let (live, _) = ledger(first, Trial::Side, A, releases, |t, reply| match t {
-                        1 if advisory && !first.urgent_b => None,
-                        4 if repair => Some(true),
-                        _ => reply,
-                    });
-                    let (base, _) = ledger(first, Trial::Never, A, releases, |_, _| None);
-                    let mut worst = 0;
-                    for (t, pair) in fork.prefix.iter().chain(&fork.suffix).enumerate() {
-                        assert_eq!((&pair[0], &pair[1]), (&live[t], &base[t]));
-                        let misses = live[t].bill.misses as i64 - base[t].bill.misses as i64;
-                        let excess = 2 + 12 * misses + if repair && t >= 3 { 2 } else { 0 };
-                        worst = worst.max(excess);
-                    }
-                    assert_eq!(worst, fork.peak);
-                    peak = peak.max(worst);
-                    assert_eq!(base[3].bill.misses, 0);
-                    assert_eq!(base[4].bill.misses, usize::from(first.urgent_b));
-                    assert_eq!(live[4].bill.misses, 0);
-                    assert_eq!(live[4].delivered == base[4].delivered, !first.urgent_b);
-                    let excess = live[END - 1].bill.cost() - base[END - 1].bill.cost();
-                    if i == 0 && first.urgent_b {
-                        assert_eq!(excess, -22);
-                    } else if !first.urgent_b && i == 1 {
-                        assert_eq!(excess, if advisory || repair { 2 } else { 14 });
+        for last in [false, true].into_iter().take(if third { 2 } else { 1 }) {
+            let tail = &std::slice::from_ref(&last)[..usize::from(third)];
+            for &right in rights {
+                for first in [EARLY_A, EARLY_B] {
+                    let forks = overlap(first, right, advisory, true, second, tail);
+                    assert_eq!(forks, overlap(first, right, advisory, false, second, tail));
+                    let repair = right && !advisory && (second == 4 || !first.urgent_b);
+                    for (i, fork) in forks.iter().enumerate() {
+                        let now = [0, second, second + 3];
+                        let jobs = std::array::from_fn::<_, 3, _>(|group| {
+                            let tight = [first.urgent_b, i == 1, last][group];
+                            let mut batch = burst(now[group], tight);
+                            for (id, job) in (3 * group..).zip(&mut batch) {
+                                job.id = id;
+                            }
+                            batch
+                        });
+                        let releases = |t| match now.iter().position(|&at| at == t) {
+                            Some(group) if group < 2 || third => &jobs[group][..],
+                            _ => &[],
+                        };
+                        let (live, _) = ledger::<SPAN>(first, Trial::Side, A, releases, |t, r| {
+                            if t == second + 1 && repair {
+                                Some(true)
+                            } else {
+                                r.filter(|&b| !advisory || b)
+                            }
+                        });
+                        let (base, _) =
+                            ledger::<SPAN>(first, Trial::Never, A, releases, |_, _| None);
+                        let excess = |t: usize| {
+                            live[t].bill.cost() - base[t].bill.cost()
+                                + if repair && t >= second { 2 } else { 0 }
+                        };
+                        let worst = (0..fork.trace.len()).map(excess).max().unwrap();
+                        assert_eq!(fork.ticket.map(|t| t.packet.id), repair.then_some(5));
+                        assert_eq!(fork.sealed, excess(second));
+                        assert_eq!(fork.peak, worst);
+                        for (t, pair) in fork.trace.iter().enumerate() {
+                            assert_eq!((&pair[0], &pair[1]), (&live[t], &base[t]));
+                        }
+                        peak = peak.max(worst);
+                        assert_eq!(base[3].bill.misses, 0);
+                        assert_eq!(base[4].bill.misses, usize::from(first.urgent_b));
+                        assert_eq!(live[4].bill.misses, 0);
+                        assert_eq!(live[4].delivered == base[4].delivered, !first.urgent_b);
+                        if !third && second == 3 {
+                            let settled = excess(fork.trace.len() - 1);
+                            if i == 0 && first.urgent_b {
+                                assert_eq!(settled, -(2 * MISS as i64 - FEE as i64));
+                            } else if !first.urgent_b && i == 1 {
+                                assert_eq!(settled, if repair { 4 } else { cap });
+                            }
+                        }
                     }
                 }
             }
