@@ -2,6 +2,9 @@
 use super::*;
 use std::collections::BTreeMap;
 
+#[path = "phase_publication_tests.rs"]
+mod publication;
+
 const LAG: usize = 4;
 const LAST: usize = 8;
 const PAIRS: usize = 1;

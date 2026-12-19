@@ -750,6 +750,68 @@ non-sign since only one source can emit it. It keeps command times even
 when the payload is private. Run
 `cargo test --locked --offline --features experimental --example atlas phase_purchase_public`.
 
+#### How late can a publication flag bind?
+
+**Four guaranteed public payloads need two slots of deferral.**
+Keep the same eight commands, lag four, exact product, and one
+source allowed non-signs. For an issue at slot \(s\), bind its
+public/private flag at or before \(s+k\), using only earlier slots.
+Flags are visible even when they say private. The payload, if exposed,
+still arrives at \(s+4\). The upper bound of four on the honest route
+holds even if flags are chosen adaptively: ignoring the information in
+the flags cannot reduce the observer's candidate set.
+
+**Two slots suffice using public inputs only.** Always expose `xA`
+and `xB`. `xA` arrives at five, just before the slot-six decision
+for `yB`. If `xA` is a sign, also expose `yB,zB`; otherwise expose
+`zA,xC` and no \(y\) replies. In the first case the observer can
+posit B faulty, \(x=\texttt{xA}\), and either pair \(y,z\) compatible
+with the product. In the second case A is faulty, the route buys
+`xC`, and the observer uses `xB` for \(x\) and either compatible pair.
+In both cases the hypothesized source can reproduce the published
+payloads and the equality test routing the last order. All flags
+depend only on the public `xA` and the actual issued stamps, so both
+openings reproduce their times as well.
+
+**One slot fails even with private inputs.** Fix a clean run. We can
+ignore the flags as evidence when ruling out masks on another run;
+if its released payloads, itinerary and product already give a
+singleton, adding flag evidence cannot help. A change that has not
+arrived before binding cannot change the choice, even with a fixed
+private coin tape. There are three cases:
+
+- **Both \(x\) replies exposed.** Four on the clean route requires
+  `yD,zD` from a common D. The `yA,yB` flags bind before either
+  \(x\) delivery, and `yC` binds at six without `xB`. Invalidate
+  `xB` if D is A or C, and `xA` if D is B. The exposed `yD` is
+  still committed. The non-sign identifies the bad source, the
+  remaining exposed \(x\) and `yD` are true, and the product fixes
+  \(z\). Routing to `xC` cannot help. Just one \(x\) reply on
+  the clean route cannot reach four: the route certifies \(x\),
+  so at most one reply from each of \(y,z\) may be exposed, from
+  the same source.
+- **No \(x\), full \(z\) triple.** Four requires one exposed
+  \(y\) reply. Flip a \(z\) reply from a different source than
+  that singleton. All flags bind before any \(z\) delivery, so the
+  triple identifies the bad source and both \(y,z\) become known.
+- **No \(x\), full \(y\) triple.** All \(y\) flags bind before any
+  \(y\) delivery, and the `zA,zB` flags bind before `yB`. If either
+  `zA` or `zB` is exposed on the clean run, flip `yC`; the
+  exposed \(z\) reply stays exposed and is true. Otherwise flip
+  `yB`. It is still too late to expose `zA` or `zB`, so four
+  requires `zC`, which is true. In either case the triple's
+  majority gives \(y\) and parity gives \(x\).
+
+These cases exhaust clean masks with four releases and two openings.
+Earlier binding only removes information. The
+[causal replay](../../../examples/atlas/report_bank/phase_publication_tests.rs)
+checks all small source tapes, groups public prefixes by issue slots,
+flags and delivered values, and independently finds a fault defeating
+every eligible clean mask at one slot. It also shows why access to
+a private reply is not innocuous: an off flag for `zA` alone can
+reveal a privately held `xA` on the agreement route.
+Run `cargo test --locked --offline --features experimental --example atlas phase_purchase_public`.
+
 #### When does adaptive reading lower the worst fee?
 
 **For \(n\ge1\) independently varying cells, unit-fee singleton
