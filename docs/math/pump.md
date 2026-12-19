@@ -174,6 +174,8 @@ Indeed, $y g'(y)=y^d[d f(x)-x f'(x)]$, so $g(y)/(y g'(y))=-s/(1-ds)$. The revers
 
 The [residual $f(x)$](#drive-the-state-price-entry-before-settling) tests the root equation at the **current** state. The [mirror defect](../../examples/pump_entry/defect.rs) tests reciprocity of **one pair of landings**. Neither is the [positive-slope bracket](#can-the-two-running-states-certify-how-far-they-are-from-rest), which bounds distance to a particular cubic rest under a held charge and ordinary Newton steps. Run `cargo test --locked --offline --features experimental --example pump_entry defect::` for the exact rational comparisons.
 
+In the [balanced response example](../research/response.md#when-does-one-unit-give-the-same-response-in-pieces) the reciprocal quantities are exponents, and a different mean update preserves their product at every step. That distinction matters when a reader wants to split an input and add the reset readings.
+
 **What information was lost?** Three controls distinguish a neutral product from an erased state:
 
 - **Signed rest, known charge.** $F_2=(x+1)(x^2-x-1)$ has three simple roots: $\varphi,-1,-1/\varphi$. Each gives a different stationary ordered pair $(x,1/x)$, yet all three products stay at one forever. On a uniform choice of those three inputs, the product loses all $\log_2 3$ bits of the label; the signed first register retains it.

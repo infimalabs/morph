@@ -184,6 +184,34 @@ The [signed pump](phase/pump/selector.md#what-a-caller-can-read) gets the same $
 
 For $y\ne0$ the two raw states recover $q=3x^2-(2x^3+1)/y$; seeing $y=1$ alone admits both $(0,-1)$ and $(1,0)$. At $x^3=-1/2$ every non-pole charge gives zero, and a small noisy $y$ is not safe to divide by. Recovering the command does not observe the [actual plant gain](phase/pump/selector.md#what-the-pooled-table-hides).
 
+## When does one unit give the same response in pieces?
+
+**A uniformly small error on one pulse need not control many resets.** Start from a squared response and balance it with its inverse. The two responses converge uniformly to the unit line, but at every finite positive depth there is a split of one unit that reports at least two. Soften the starting square by averaging it with the unit line, and the error tends to zero uniformly over **all** finite splits.
+
+Calibrate drive and response from zero to one separately, using their numerical fractional coordinates for the comparison. Let $f_0=f$ be an increasing homeomorphism of $[0,1]$, with $g_0=f^{-1}$. For a pair $(f_n,g_n)$, take the arithmetic mean of their outputs for the new first branch and the inverse of the arithmetic mean of their inverses for the second. Because the starting branches are inverses, this keeps $g_n=f_n^{-1}$ and gives $f_{n+1}=(f_n+f_n^{-1})/2$. Every mean is again an increasing homeomorphism. Depth counts these constructions, not resets.
+
+**One pulse or a capped count.** At any $x$, $f_n(x)-x$ and $f_n^{-1}(x)-x$ have opposite signs or are both zero. The two sup norms are equal: put $y=f_n(x)$ in the inverse deviation. Thus both stay within $\delta\,2^{-n}$ of the unit line, where $\delta=\sup_x|f(x)-x|$. With at most $m$ pulses, the reported sum differs from the unsplit response $f_n(1)=1$ by at most $m\delta\,2^{-n}$. Here independent reset means there is no state carried between pulses. Adding the separate readings is the reporting rule, not a conservation law.
+
+**Any finite count.** Define $R=\max(\sup_{x>0}f(x)/x,\sup_{x>0}f^{-1}(x)/x)$. Uniform agreement over partitions holds exactly when $R<\infty$. To see sufficiency, suppose the corresponding bound at depth $n$ is $M$. Both ratios lie in $[1/M,M]$, and they straddle one. The next forward ratio is in $[(1+1/M)/2,(1+M)/2]$. Its inverse gain is at most $2M/(1+M)\le(1+M)/2$. Hence both branches have gain bound $M_n=1+(R-1)2^{-n}$ and reciprocal lower bound $1/M_n$. Multiply by each pulse size and sum: any partition of one gives a report between $1/M_n$ and $M_n$.
+
+If $R=\infty$, at least one branch has arbitrarily large gain near zero. The first mean inherits at least half of it. Every subsequent first branch is at least half the preceding one, so its gain is still unbounded at each finite positive depth. Take $\lfloor 1/x\rfloor$ pulses of a high-gain size $x$ and one leftover pulse if needed. Their total report is at least $(1-x) f_n(x)/x$, unbounded as those sizes approach zero. Fixed positive sizes or a fixed count need not see this failure.
+
+**Hold out the short inputs.** With $f_0(x)=x^2$ we have $f_1(x)\ge\sqrt x/2$, and hence $f_n(x)\ge2^{-n}\sqrt x$ for $n\ge1$. Make $N=4^{n+1}$ resets with equal pulses $1/N$. The report is at least $2$. With $f_0(x)=(x+x^2)/2$ the initial forward gain lies in $[1/2,1]$, so $R\le2$ and the report is at most $1+2^{-n}\le3/2$ on the same split. No new response is fitted to those pulses. With a fixed calibrated unit response, threshold $7/4$ still separates the reports if the absolute error per reset is strictly below $1/(4N)$; errors may have the same sign. If the unsplit response is also read with that error rather than known, compare the difference to $3/4$ and use the bound $1/[4(N+1)]$.
+
+**Change the mixing rule, not the units.** Use geometric means on the positive inputs and extend at zero by continuity. For a pair $x^a,x^b$ with $a,b>0$ the two new exponents are
+
+$$
+a'=(a+b)/2,\qquad b'=\frac{2ab}{a+b}.
+$$
+
+The first rule averages the exponents; the inverse rule averages their reciprocals before inverting. The product $ab$ is held fixed. After one step the arithmetic and harmonic exponents bracket $\sqrt{ab}$; thereafter the top decreases and the bottom increases, with gap $(a-b)^2/[2(a+b)]$ after the step. Both converge to $\sqrt{ab}$. The initial reciprocal case has product one and becomes the unit line in the limit. The nonreciprocal pair $(2,8)$ instead tends to $x^4$ in both branches; a split into two equal pulses then reports $1/8$, not one. The supply is the swap-and-invert symmetry of the pair update plus the identification of two calibrated unit intervals. Changing positive physical units with their calibration changes no exponent or normalized verdict. Changing coordinates nonlinearly changes what additions of pulses mean.
+
+Compare the [pump's reciprocal registers](../math/pump.md#when-do-the-two-pumps-cancel): product one can be supplied at the start and lost under the native cubic ticks. Here the scalar exponent step preserves its product exactly, and on the fixed-product curve $p=ab$ its first exponent takes the Newton square-root step $(a+p/a)/2$. That is a reduction of this mean iteration, not the cubic pump law.
+
+[Atteia and Raïssouli](https://doi.org/10.68381/jca08010) and [El Biari, Ellaia and Raïssouli](https://doi.org/10.68381/jca1010) iterate arithmetic and dual means of convex functionals. To see the connection, take convex primitives with slopes $f,g$. On the calibrated interior the derivative of a Fenchel conjugate is the inverse slope, because its maximizer solves $y=f(x)$ or $y=g(x)$. Differentiating the arithmetic mean and the conjugate of the mean of the conjugates gives the two arithmetic-response branches above. The partition verdict is about those slopes and reset readings. The pointwise geometric mix of responses is a separate control, not the papers' functional geometric mean.
+
+Run `cargo test --locked --offline --test research_witnesses pulse_balance`. The [replay](../../tests/research_witnesses/pulse_balance.rs) encloses responses on a fixed grid, brackets inverses by the last certainly lower and first certainly higher nodes, and rounds each mean outward with integers. It follows the original response laws at three reset depths and the geometric control through four constructions; the all-depth bounds are analytical. This is not a physical circuit model.
+
 ## Can two pictures distinguish a pause from a slow clock?
 
 **Keep the track identity long enough to mark near-still pairs.** The two clocks below give the same distribution in every single picture, the same covariance and the same mean squared displacement between any two pictures. At times 1 and 4 a near-still bit on the **same** particle separates them in frequency, even with bounded position error. Independently re-pairing the pictures erases the distinction.
