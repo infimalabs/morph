@@ -63,31 +63,35 @@ struct Run {
 }
 
 impl Run {
-    fn new(opening: usize, lie: Option<usize>) -> Self {
+    fn new(opening: usize, flips: usize) -> Self {
         Self {
             opening,
-            flips: lie.map_or(0, |slot| 1 << slot),
+            flips,
             elapsed: 0,
             journal: Vec::new(),
         }
     }
 
-    fn read(&mut self, coordinate: usize) -> bool {
+    fn issue(&mut self, coordinate: usize, lag: usize) -> bool {
         let value = bit(self.opening, coordinate) ^ bit(self.flips, self.journal.len());
         self.elapsed += 1;
         self.journal.push(Receipt {
-            ready: self.elapsed,
+            ready: self.elapsed + lag,
             coordinate,
             value,
         });
         value
+    }
+
+    fn delivered(&self, cutoff: usize) -> &[Receipt] {
+        &self.journal[..self.journal.partition_point(|r| r.ready <= cutoff)]
     }
 }
 
 fn preset(mut run: Run, width: usize) -> (Run, usize) {
     let mut answer = 0;
     for coordinate in 0..width {
-        let yes: usize = (0..COPIES).map(|_| usize::from(run.read(coordinate))).sum();
+        let yes: usize = (0..COPIES).filter(|_| run.issue(coordinate, 0)).count();
         answer |= usize::from(yes > COPIES / 2) << coordinate;
     }
     (run, answer)
@@ -97,12 +101,12 @@ fn confirm(mut run: Run, width: usize, turnaround: usize) -> (Run, usize) {
     let mut spent = false;
     let mut answer = 0;
     for coordinate in 0..width {
-        let mut value = run.read(coordinate);
+        let mut value = run.issue(coordinate, 0);
         if !spent {
-            let mate = run.read(coordinate);
+            let mate = run.issue(coordinate, 0);
             run.elapsed += turnaround;
             if value != mate {
-                value = run.read(coordinate);
+                value = run.issue(coordinate, 0);
                 spent = true;
             }
         }
@@ -116,14 +120,16 @@ fn candidates(
     journal: &[Receipt],
     faults: usize,
 ) -> impl Iterator<Item = usize> + '_ {
-    (0..1 << width).filter(move |&opening| {
+    (0..1 << width).filter(move |&opening| allowance(opening, journal, faults).is_some())
+}
+
+fn allowance(opening: usize, journal: &[Receipt], faults: usize) -> Option<usize> {
+    faults.checked_sub(
         journal
             .iter()
             .filter(|r| bit(opening, r.coordinate) != r.value)
-            .take(faults + 1)
-            .count()
-            <= faults
-    })
+            .count(),
+    )
 }
 
 #[test]
@@ -133,16 +139,14 @@ fn noisy_coordinate_settles_openings_not_fault_histories() {
         let mask = (1 << width) - 1;
         let budget = 2 * width + 1;
         for opening in 0..1 << (width + SPARES) {
-            for lie in core::iter::once(None).chain((0..COPIES * width).map(Some)) {
-                let (run, answer) = confirm(Run::new(opening, lie), width, 0);
+            for flips in core::iter::once(0).chain((0..COPIES * width).map(|slot| 1 << slot)) {
+                let (run, answer) = confirm(Run::new(opening, flips), width, 0);
                 assert_eq!(answer, opening & mask);
-                assert_eq!(
-                    candidates(width + SPARES, &run.journal, 1).collect::<Vec<_>>(),
-                    (0..1 << SPARES)
-                        .map(|spare| (spare << width) | answer)
-                        .collect::<Vec<_>>()
+                assert!(
+                    candidates(width + SPARES, &run.journal, 1)
+                        .eq((0..1 << SPARES).map(|spare| (spare << width) | answer))
                 );
-                let (pre, pre_answer) = preset(Run::new(opening, lie), width);
+                let (pre, pre_answer) = preset(Run::new(opening, flips), width);
                 assert_eq!(pre_answer, answer);
                 assert_eq!(
                     candidates(width + SPARES, &pre.journal, 1).count(),
@@ -151,9 +155,9 @@ fn noisy_coordinate_settles_openings_not_fault_histories() {
                 assert!(run.journal.len() <= budget);
             }
         }
-        let (early, _) = confirm(Run::new(0, Some(0)), width, 0);
-        let (late, _) = confirm(Run::new(0, Some(budget - 2)), width, 0);
-        let (honest, _) = confirm(Run::new(0, None), width, 0);
+        let (early, _) = confirm(Run::new(0, 1), width, 0);
+        let (late, _) = confirm(Run::new(0, 1 << (budget - 2)), width, 0);
+        let (honest, _) = confirm(Run::new(0, 0), width, 0);
         assert_eq!(early.journal.len(), width + 2);
         assert_eq!(late.journal.len(), budget);
         assert_eq!(honest.journal.len(), budget - 1);
@@ -164,63 +168,85 @@ fn noisy_coordinate_settles_openings_not_fault_histories() {
     }
 }
 
-#[test]
-fn noisy_coordinate_turnaround_can_make_preset_win() {
-    let width = 4;
-    let late = Some(2 * width - 1);
-    let ((free, answer), (billed, billed_answer)) = (
-        confirm(Run::new(0, late), width, 0),
-        confirm(Run::new(0, late), width, 1),
-    );
-    let (fixed, fixed_answer) = preset(Run::new(0, late), width);
-    assert_eq!((answer, billed_answer, fixed_answer), (0, 0, 0));
-    assert_eq!((free.elapsed, billed.elapsed, fixed.elapsed), (9, 13, 12));
-    let cutoff = fixed.elapsed;
-    let present = billed
-        .journal
-        .partition_point(|receipt| receipt.ready <= cutoff);
-    assert_eq!(candidates(width, &billed.journal[..present], 1).count(), 2);
-    assert_eq!(candidates(width, &fixed.journal, 1).count(), 1);
-    assert_eq!(billed.journal.last().unwrap().ready, cutoff + 1);
+#[derive(Clone, Copy)]
+struct Votes<const D: usize> {
+    left: isize,
+    margin: [isize; D], // ones minus zeros, clipped at ±(left+1)
 }
 
-// Only settled votes consume the allowance. Timely pending reads
-// contribute to separation without exposing their values.
-fn last_batch<const D: usize>(
-    votes: &[[usize; 2]; D],
-    faults: usize,
-    pending: [usize; D],
-) -> Option<[usize; D]> {
-    let spent = votes.iter().map(|&[a, b]| a.min(b)).sum();
-    let left = faults.checked_sub(spent)?;
-    Some(core::array::from_fn(|i| {
-        let [a, b] = votes[i];
-        let margin = a.abs_diff(b);
-        if margin > left {
-            0
-        } else {
-            (2 * left + 1 - margin).saturating_sub(pending[i])
+impl<const D: usize> Votes<D> {
+    fn new(faults: usize) -> Self {
+        Self {
+            left: faults as isize,
+            margin: [0; D],
         }
-    }))
+    }
+
+    fn settle(&mut self, coordinate: usize, value: bool) {
+        if self.left < 0 {
+            return;
+        }
+        let step = if value { 1 } else { -1 };
+        let margin = &mut self.margin[coordinate];
+        let dissent = margin.signum() == -step;
+        self.left -= isize::from(dissent);
+        let cap = self.left + 1;
+        *margin = (*margin + step).clamp(-cap, cap);
+        if dissent {
+            self.margin
+                .iter_mut()
+                .for_each(|m| *m = (*m).clamp(-cap, cap));
+        }
+    }
+
+    fn from_receipts(faults: usize, receipts: &[Receipt]) -> Self {
+        let mut votes = Self::new(faults);
+        for r in receipts {
+            votes.settle(r.coordinate, r.value);
+        }
+        votes
+    }
+
+    fn last_batch(self, pending: [usize; D]) -> Option<[usize; D]> {
+        let left = usize::try_from(self.left).ok()?;
+        Some(core::array::from_fn(|i| {
+            let margin = self.margin[i].unsigned_abs();
+            if margin > left {
+                0
+            } else {
+                (2 * left + 1 - margin).saturating_sub(pending[i])
+            }
+        }))
+    }
+
+    fn allowance(self, opening: usize) -> Option<usize> {
+        let mut left = usize::try_from(self.left).ok()?;
+        for (i, margin) in self.margin.into_iter().enumerate() {
+            if bit(opening, i) != (margin > 0) {
+                left = left.checked_sub(margin.unsigned_abs())?;
+            }
+        }
+        Some(left)
+    }
 }
 
 fn batch<const D: usize>(mut run: Run, faults: usize, wait: usize) -> (Run, usize) {
-    let mut votes = [[0; 2]; D];
-    for (i, pair) in votes.iter_mut().enumerate() {
+    let mut votes = Votes::<D>::new(faults);
+    for i in 0..D {
         for _ in 0..=faults {
-            pair[usize::from(run.read(i))] += 1;
+            votes.settle(i, run.issue(i, 0));
         }
     }
-    let more = last_batch(&votes, faults, [0; D]).unwrap();
+    let more = votes.last_batch([0; D]).unwrap();
     if more != [0; D] {
         run.elapsed += wait;
     }
     let mut answer = 0;
     for (i, count) in more.into_iter().enumerate() {
         for _ in 0..count {
-            votes[i][usize::from(run.read(i))] += 1;
+            votes.settle(i, run.issue(i, 0));
         }
-        answer |= usize::from(votes[i][1] > votes[i][0]) << i;
+        answer |= usize::from(votes.margin[i] > 0) << i;
     }
     (run, answer)
 }
@@ -234,11 +260,7 @@ fn noisy_coordinate_one_turn_resolves_every_remaining_opening() {
             let mut worst = 0;
             for opening in 0..1 << D {
                 for flips in (0..1_usize << limit).filter(|f| f.count_ones() as usize <= faults) {
-                    let run = Run {
-                        flips,
-                        ..Run::new(opening, None)
-                    };
-                    let (run, answer) = batch::<D>(run, faults, 1);
+                    let (run, answer) = batch::<D>(Run::new(opening, flips), faults, 1);
                     assert_eq!(answer, opening);
                     assert!(candidates(D, &run.journal, faults).eq([opening]));
                     let mut before = candidates(D, &run.journal[..first], faults);
@@ -250,6 +272,7 @@ fn noisy_coordinate_one_turn_resolves_every_remaining_opening() {
                     });
                     assert_eq!(before.next(), None);
                     assert_eq!(retry.is_some(), run.journal.len() > first);
+                    let mut votes = Votes::<D>::new(faults);
                     for (slot, r) in run.journal.iter().enumerate() {
                         let coordinate = if slot < first {
                             slot / (faults + 1)
@@ -259,6 +282,13 @@ fn noisy_coordinate_one_turn_resolves_every_remaining_opening() {
                         assert_eq!(r.coordinate, coordinate);
                         assert_eq!(r.value, bit(opening, coordinate) ^ bit(flips, slot));
                         assert_eq!(r.ready, slot + 1 + usize::from(slot >= first));
+                        votes.settle(coordinate, r.value);
+                        for word in 0..1 << D {
+                            assert_eq!(
+                                votes.allowance(word),
+                                allowance(word, &run.journal[..=slot], faults)
+                            );
+                        }
                     }
                     worst = worst.max(run.journal.len());
                 }
@@ -269,13 +299,7 @@ fn noisy_coordinate_one_turn_resolves_every_remaining_opening() {
     check::<1>();
     check::<2>();
     check::<3>();
-    let replay = |flips| {
-        let run = Run {
-            flips,
-            ..Run::new(0, None)
-        };
-        batch::<2>(run, 3, 1).0
-    };
+    let replay = |flips| batch::<2>(Run::new(0, flips), 3, 1).0;
     // t=3. A 2:2 tie and a separate 3:1 vote leave just one extra read.
     let short = replay(0b0001_0011);
     assert_eq!(short.journal.len(), 9);
@@ -291,8 +315,8 @@ fn noisy_coordinate_shared_wait_flips_the_deadline_comparison() {
     let width = 4;
     let late = 2 * width - 1;
     let cutoff = COPIES * width;
-    let bills = |lie, wait| {
-        let run = || Run::new(0, Some(lie));
+    let bills = |lie: usize, wait| {
+        let run = || Run::new(0, 1_usize << lie);
         let attempts = [
             confirm(run(), width, wait),
             batch::<4>(run(), 1, wait),
@@ -300,14 +324,14 @@ fn noisy_coordinate_shared_wait_flips_the_deadline_comparison() {
         ];
         attempts.map(|(run, answer)| {
             assert_eq!(answer, 0);
-            let on_time = run.journal.partition_point(|r| r.ready <= cutoff);
             (
                 run.elapsed,
-                candidates(width, &run.journal[..on_time], 1).count(),
+                candidates(width, run.delivered(cutoff), 1).count(),
             )
         })
     };
     let preset_bill = (cutoff, 1);
+    assert_eq!(bills(late, 0), [(9, 1), (9, 1), preset_bill]);
     assert_eq!(bills(0, 1), [(7, 1), (10, 1), preset_bill]);
     assert_eq!(bills(late, 1), [(13, 2), (10, 1), preset_bill]);
     assert_eq!(bills(late, 3), [(21, 2), (12, 1), preset_bill]);

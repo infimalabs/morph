@@ -806,11 +806,25 @@ The opening can be any of the $2^d$ binary words, $d\ge1$. Each native
 read reports one chosen bit without moving it. Repeats are legal and
 at most $t\ge0$ replies can be false over the entire run.
 
-Count only settled votes. On bit $i$ let $m_i$ be the smaller count
-and $\delta_i$ the absolute difference. The majority word (break ties
-either way) spends the fewest lies, $M=\sum_i m_i$. Reject the prefix
-if $M>t$. Otherwise put $R=t-M$. With no further choices based on
-replies, the exact number of **additional deliveries** needed on $i$ is
+Count only settled votes. Let $M$ sum the minority counts and reject
+if $M>t$. Keep $R=t-M$ and each **signed** margin clipped at
+$\pm(R+1)$. A word's allowance is $R$ minus the magnitudes on bits
+where it opposes the majority; a negative result rules it out.
+Conversely the maximum allowance is $R$. A maximizing word and its
+one-bit flips recover the signs and magnitudes: a tied flip gives
+zero margin and an impossible flip gives magnitude $R+1$. Thus the
+summary preserves exactly the allowances, not the earlier transcript.
+On arrival, a vote opposing a nonzero margin spends one lie before
+reclipping. Even a clipped margin moves at most one toward zero
+while its cap also drops one. In-flight or private replies do not
+change this state.
+
+For a fixed final batch, an affordable one-bit flip across magnitude
+$\delta_i$ leaves allowances $R$ and $R-\delta_i$. Apply the
+[binding final order test](../../research/handbook/scales.md#which-first-wave-spends-the-fault-budget-best)
+with one distinct supplier per independent reply and no erasures.
+These two words attain the largest combined allowance among pairs
+differing at $i$. Therefore the exact additional deliveries are
 
 $$
 n_i=\begin{cases}
@@ -819,19 +833,16 @@ n_i=\begin{cases}
 \end{cases}
 $$
 
-Flipping just $i$ costs $\delta_i$ extra lies. If affordable, the
-majority word and this alternative can split up to $R+(R-\delta_i)$
-future disagreements on $i$ and agree everywhere else. Conversely,
-any two candidates differing there have at most that combined
-allowance. Thus one fewer can fail and the stated counts separate
-every pair. Equivalently the correct bit has a strict final majority:
-when more votes are needed, the total on $i$ reaches $2(m_i+R)+1$
-and other bits already account for at least $M-m_i$ lies.
+This specialization does not retain persistent source faults: two
+sources can give `00,11` or `01,10` with identical vote margins
+and one bad source. The former permits only even parity, the latter
+only odd. Source identities, not more per-coordinate counts, are needed.
 
 Subtract pending reads guaranteed by the deadline, down to zero.
 With two lies, $A=0,B=01$ need two more $A$ and three more $B$.
-One of each in flight leaves one $A$ and two $B$ to buy. Omit the
-last $B$: all zeros on $A$ and a second `01` on $B$ fit either $B$.
+One of each in flight leaves one $A$ and two $B$ to buy. If the
+pending $A$ is delivered first, a zero changes that order to $(0,2)$;
+a one changes it to $(1,0)$. Before delivery neither change is lawful.
 
 A noisy transcript is not necessarily one coset of a common
 observation kernel. Two equal native replies settle a bit with one
@@ -849,11 +860,9 @@ batch above. Since $\delta_i=t+1-2m_i$, only a bit with $2m_i>M$
 can need more. There is at most one, costing $t-2(M-m_i)\le t$.
 With no lies allowed, one read per bit suffices without feedback.
 
-For the lower bound, follow an honest path: each bit needs $t+1$
-visits or its opposite could match. Just before the last bit reaches
-that count, give the opposite answer on its next $t$ visits and
-honest answers elsewhere. Both values still fit, forcing one further
-visit. For one lie this gives $2d+1$ reads against $3d$ preset.
+The [honest-prefix lower bound](../../research/handbook/scales.md#which-first-wave-spends-the-fault-budget-best)
+applies with a fresh fault domain per visit: force $t$ opposite
+replies on the last bit to reach its $(t+1)$st visit.
 
 With one slot per reply and a nonoverlapping wait $w$ between batches
 (none for final decoding), the optimal worst elapsed time is
@@ -926,18 +935,13 @@ on opposite visits. Five slots cannot supply six. Pending counts
 suffice for a [fixed last batch](#how-many-more-votes-must-the-last-batch-buy),
 not for deciding when to commit it.
 
-For any fault allowance, keep each opening's remaining lies (or mark
-it impossible) and a queue of the last $w$ commands, including idle
-slots. Choose the next issue **before** branching on the report due
-that slot. Append the command and remove the oldest; for each possible
-reply subtract one from every disagreeing opening, dropping those
-below zero. Drain with idles after the issue limit. An empty branch
-is irrelevant; every nonempty branch must finish with one opening.
-This recursion is exact by backward induction: the queue fixes the
-next observation, and an adaptive liar can realize every surviving
-history by assigning its disagreements to the corresponding reads.
-During issue slots an extra read can always replace an idle if the
-reader ignores it; this uses unrestricted reads and no separate fee.
+Alongside the settled summary keep the ordered queue of the last
+$w$ commands, including idles. The independent referee keeps literal
+allowances rather than clipped margins: choose an issue **before**
+branching on its due report, debit every disagreeing word, then
+recurse. Drain with idles after the limit. Empty branches are irrelevant
+and nonempty ones must end with one opening. During issue slots an
+extra free read can replace an idle and be ignored.
 
 **A split need not exhaust the faults.** Two bits, three lies and
 lag four require twelve issue slots. Send four $A$, then five $B$.

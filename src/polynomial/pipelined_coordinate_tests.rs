@@ -1,4 +1,4 @@
-use super::{COPIES, Journal, REPLIES, Receipt, bit, candidates, last_batch};
+use super::{COPIES, Journal, REPLIES, Run, Votes, bit, candidates};
 use std::collections::BTreeMap;
 
 const MAX_WIDTH: usize = 3;
@@ -115,17 +115,30 @@ fn noisy_coordinate_same_visible_vote_needs_the_pending_order() {
 #[test]
 fn noisy_coordinate_prices_only_timely_pending_votes() {
     // A=0, B=01 under two lies. One more A and B are already in flight.
-    let votes = [[1, 0], [1, 1]];
-    assert_eq!(last_batch(&votes, 0, [0, 0]), None);
-    let [a, b] = last_batch(&votes, 2, [1, 1]).unwrap();
+    let prefix = [(A, false), (B, false), (B, true)];
+    let settled = |faults| {
+        let mut votes = Votes::new(faults);
+        for (i, value) in prefix {
+            votes.settle(i, value);
+        }
+        votes
+    };
+    assert_eq!(settled(0).last_batch([0, 0]), None);
+    let votes = settled(2);
+    let [a, b] = votes.last_batch([1, 1]).unwrap();
     assert_eq!([a, b], [1, 2]);
-    let mut state = Position::new(2, 2, 0)
-        .settle(A, false)
-        .settle(B, false)
-        .settle(B, true);
+    for (reply, next) in [(false, [0, 2]), (true, [1, 0])] {
+        let mut delivered = votes;
+        delivered.settle(A, reply);
+        assert_eq!(delivered.last_batch([0, 1]), Some(next));
+    }
+    let state = prefix
+        .into_iter()
+        .fold(Position::new(2, 2, 0), |s, (i, b)| s.settle(i, b));
     // Drain every possible reply sequence, without any further choice.
     let mut memo = BTreeMap::new();
     for (x, y, exact) in [(a, b, true), (a - 1, b, false), (a, b - 1, false)] {
+        let mut state = state;
         state.pending.fill(None);
         state.pending[..1 + x].fill(Some(A));
         state.pending[1 + x..2 + x + y].fill(Some(B));
@@ -141,29 +154,23 @@ const FAULTS: u8 = 3;
 const ISSUES: usize = PREFIX + FAULTS as usize;
 
 fn three_lies(opening: usize, flips: usize) -> Journal {
-    let mut journal = Journal::with_capacity(ISSUES);
+    let mut run = Run::new(opening, flips);
     let mut orders = [FIRST_A, FIRST_B];
-    for slot in 1..=ISSUES {
-        if slot == PREFIX + 1 {
-            let delivered = journal.partition_point(|r| r.ready < slot);
-            let mut votes = [[0; 2]; 2];
-            for r in &journal[..delivered] {
-                votes[r.coordinate][usize::from(r.value)] += 1;
-            }
-            // Only B is pending; all its receipts will meet the cutoff.
-            orders = last_batch(&votes, FAULTS.into(), [0, PREFIX - delivered]).unwrap();
+    for slot in 0..ISSUES {
+        if slot == PREFIX {
+            let delivered = run.delivered(slot);
+            // The remaining B receipts are timely but their values are still private.
+            orders = Votes::from_receipts(FAULTS.into(), delivered)
+                .last_batch([0, PREFIX - delivered.len()])
+                .unwrap();
         }
         let Some(coordinate) = orders.iter().position(|&n| n > 0) else {
             break;
         };
         orders[coordinate] -= 1;
-        journal.push(Receipt {
-            ready: slot + LAG,
-            coordinate,
-            value: bit(opening, coordinate) ^ bit(flips, slot - 1),
-        });
+        run.issue(coordinate, LAG);
     }
-    journal
+    run.journal
 }
 
 #[test]
