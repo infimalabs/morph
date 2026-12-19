@@ -1,5 +1,6 @@
 //! Fixed-menu release after an external certificate removes a known member.
-use std::{collections::BTreeMap, ops::Range};
+use super::tests::literal_words;
+use std::ops::Range;
 
 struct Cells<const N: usize> {
     counts: [u16; N],
@@ -43,23 +44,14 @@ impl<const N: usize> Cells<N> {
     }
 }
 
-// Literal distinct-total oracle: build equivalence classes by the entire
-// answer word, without caps, interval sums, or an assumption of nonempty bins.
 fn literal(
     support: u16,
     stops: &[usize],
     visible: Range<usize>,
-    pending: impl IntoIterator<Item = usize>,
+    pending: impl Iterator<Item = usize> + Clone,
 ) -> bool {
-    let pending: Vec<_> = pending.into_iter().collect();
-    let mut groups = BTreeMap::new();
-    for total in visible.filter(|&sum| support & (1 << sum) != 0) {
-        let word = pending.iter().fold(0, |bits, &cut| {
-            (bits << 1) | usize::from(total >= stops[cut])
-        });
-        *groups.entry(word).or_insert(0) += 1;
-    }
-    !groups.is_empty() && groups.into_values().all(|size| size >= 2)
+    let mask = (1 << visible.end) - (1 << visible.start);
+    literal_words(support & mask, pending.map(|cut| stops[cut] as u8), 2)
 }
 
 const STOPS: [usize; 4] = [0, 4, 6, 8];
@@ -138,7 +130,7 @@ fn meter_release_removals_distinguish_every_level_with_the_same_menu() {
                     let actual = record.admits(0..4, [false, true, false, false], candidate);
                     assert_eq!(
                         actual,
-                        literal(support, &stops, 0..stops[4], [1, candidate])
+                        literal(support, &stops, 0..stops[4], [1, candidate].into_iter())
                     );
                     actual
                 });
