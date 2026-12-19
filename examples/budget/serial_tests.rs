@@ -76,13 +76,26 @@ fn resume_only_at_a_confirmed_frame() {
     let mut receiver = Receiver::default();
     let mut wire = Vec::new();
     sender.send(&mut wire).unwrap();
+    assert_eq!(
+        wire,
+        [
+            0, 0, 0, 0x7d, 0x5e, 0x7d, 0x5d, 0x7d, 0x5e, 0x7d, 0x5d, 0x7e
+        ]
+    );
     let mut partial = &wire[..wire.len() - 1];
     assert_eq!(receiver.receive(&mut partial), Err("incomplete"));
+    let bad = &[0, 0, 0, 0x7d, 0x5e, 0x7d, 0, 0x7e][..];
+    let mut cursor = bad;
+    assert_eq!(receiver.receive(&mut cursor), Err("bad escape"));
+    assert_eq!(cursor, bad);
     assert!(receiver.0.iter().all(Vec::is_empty));
     assert_eq!(sender.send(&mut wire), Err("awaiting receipt"));
     assert_eq!(sender.sharing.owed(), [-12, 12]);
     let mut stream = wire.as_slice();
     let first = receiver.receive(&mut stream).unwrap();
+    assert!(stream.is_empty());
+    assert_eq!(receiver.0[0], [0x7e, 0x7d, 0x7e, 0x7d]);
+    assert!(!sender.confirm(Receipt { id: 0, through: 3 }));
     assert!(sender.confirm(first));
     assert!(!sender.confirm(first));
     assert!(receiver.receive(&mut wire.as_slice()).is_err());

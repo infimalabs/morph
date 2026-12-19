@@ -1,5 +1,5 @@
-//! Byte stuffing and ordered receipt checks shared by the two example links.
-#[path = "../support/stuffed_frame.rs"]
+//! Two ordered byte streams with a receipt only on complete frame acceptance.
+#[path = "stuffed_frame.rs"]
 mod stuffed_frame;
 use stuffed_frame::octet;
 
