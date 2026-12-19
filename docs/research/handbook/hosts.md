@@ -35,6 +35,8 @@ Under equal weights a rename and a split cost zero on those rows. At the next gr
 
 `cargo test --locked --offline --example file_headroom`
 
+On [later revisions of two projects](../coordination/review.md#does-moving-file-allowances-pay-on-later-revisions), compare the six rules with keeping previous grants and asking a central pool at admission.
+
 ### Intersect two views without changing their meaning
 
 Both predicates must refer to the same frozen generation, order and rank unit. A continuous cut rounded to `[start,end)` includes the left end only; complement is in that frozen domain, not in unused word bits. Equal lengths do not align different orders.

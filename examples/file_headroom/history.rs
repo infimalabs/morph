@@ -14,7 +14,7 @@ pub(super) struct Frame {
     pub files: Rc<Tree>,
 }
 
-fn eligible(mode: &str, path: &str) -> bool {
+pub(super) fn eligible(mode: &str, path: &str) -> bool {
     matches!(mode, "100644" | "100755")
         && path.ends_with(".rs")
         && matches!(path.split('/').next(), Some("src" | "examples" | "tests"))
