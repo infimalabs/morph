@@ -52,11 +52,13 @@ fn pulse_meter_dark_distinguishes_zero_gain_from_background() {
     };
     let next = forecast(&Divider::new());
     let lit = std::array::from_fn::<_, 3, _>(|i| {
-        frame.measure(0, 0, &pulse(&mut Divider::new(), i), Fault::Clear)
+        frame
+            .measure(0, 0, &pulse(&mut Divider::new(), i), Fault::Clear)
+            .0
     });
-    let without = solve(&lit, next);
-    let dark = frame.measure(0, 0, &[0; TICKS], Fault::Clear);
-    let with = solve(&[lit[0], lit[1], lit[2], dark], next);
+    let without = solve(lit.iter(), next);
+    let (dark, _) = frame.measure(0, 0, &[0; TICKS], Fault::Clear);
+    let with = solve(lit.iter().chain([&dark]), next);
     assert_eq!(
         (without.ambient, with.ambient),
         (Some((0, 1)), Some((1, 1)))
@@ -80,32 +82,38 @@ fn pulse_meter_achieved_rank_not_commanded_rank() {
         ),
         (0, 128)
     );
-    let ticks = 8;
-    let baseline_count = 2 * ticks;
-    let stronger_count = 5 * ticks;
-    let shape = Receipt {
+    // Repeat each eight-tick diagnostic twice for a full meter window.
+    let ticks = TICKS as i64;
+    let exact = |on, count| Receipt {
         shot: 0,
         end: 0,
         arrives: 0,
-        ticks,
-        on: [0; 3],
-        lower: baseline_count,
-        upper: baseline_count,
-        raw: baseline_count,
+        on,
+        lower: count,
+        upper: count,
+        raw: count,
         clipped: false,
     };
-    let partial = starved.map(|on| Receipt { on, ..shape });
-    assert_eq!(solve(&partial, rows).choice(0), None);
-    let measured_a = Receipt {
-        on: [8, 0, 0],
-        lower: stronger_count,
-        upper: stronger_count,
-        raw: stronger_count,
-        ..shape
-    };
+    let partial = starved.map(|row| exact(row.map(|n| 2 * n), 2 * ticks));
+    assert_eq!(solve(partial.iter(), rows).choice(0), None);
+    let measured_a = exact([ticks, 0, 0], 5 * ticks);
     assert_eq!(
-        solve(&[partial[0], partial[1], partial[2], measured_a], rows).choice(2),
+        solve(partial.iter().chain([&measured_a]), rows).choice(2),
         Some(0)
+    );
+}
+
+#[test]
+fn pulse_meter_unequal_durations_can_reverse_the_best_duty() {
+    assert_eq!(
+        [0, 1].map(|ambient| {
+            let plant = Plant {
+                ambient,
+                gains: [1, 0, 0],
+            };
+            direct(&[1], plant) - direct(&[2; 3], plant)
+        }),
+        [1, -1]
     );
 }
 
@@ -117,16 +125,27 @@ fn pulse_meter_solver_agrees_with_literal_tick_and_quantizer_oracle() {
     let mut tested_uncertain = false;
     for quantum in [1, 7, COARSE_QUANTUM] {
         for noise in [-1, 0, 1] {
-            for gains in [[6, 2, 2], [2, 6, 2], [2, 2, 6], [3, 3, 3], [0, 4, 6]] {
+            for [ambient, a, b, c] in [
+                [1, 6, 2, 2],
+                [1, 2, 6, 2],
+                [1, 2, 2, 6],
+                [1, 3, 3, 3],
+                [1, 0, 4, 6],
+                [0; 4],
+            ] {
                 let scene = Frame {
-                    plant: Plant { ambient: 1, gains },
+                    plant: Plant {
+                        ambient,
+                        gains: [a, b, c],
+                    },
                     quantum,
                     noise,
                     ..replay::fixture()[0]
                 };
-                let readings = tapes.map(|tape| scene.measure(0, 0, &tape, Fault::Clear));
-                let actual = solve(&readings, predictions);
+                let readings = tapes.map(|tape| scene.measure(0, 0, &tape, Fault::Clear).0);
+                let actual = solve(readings.iter(), predictions);
                 let mut survivors = 0;
+                let mut bounds = [(i64::MAX, i64::MIN); 3];
                 let mut best = [true; 3];
                 for word in 0..4 * 7_i64.pow(3) {
                     let mut digits = word / 4;
@@ -147,12 +166,20 @@ fn pulse_meter_solver_agrees_with_literal_tick_and_quantizer_oracle() {
                         continue;
                     }
                     survivors += 1;
+                    let [a, b, c] = gains;
+                    for ((lo, hi), x) in bounds.iter_mut().zip([world.ambient, a - c, b - c]) {
+                        *lo = (*lo).min(x);
+                        *hi = (*hi).max(x);
+                    }
                     let next = tapes.map(|t| direct(&t, world));
                     for i in 0..3 {
                         best[i] &= next.iter().all(|&n| n <= next[i]);
                     }
                 }
                 assert_eq!(actual.feasible, survivors);
+                let [ambient, ac, bc] = bounds;
+                assert_eq!(actual.ambient, Some(ambient));
+                assert_eq!(actual.contrasts, Some([ac, bc]));
                 assert_eq!(best, std::array::from_fn(|i| actual.best & (1 << i) != 0));
                 tested_uncertain |=
                     quantum == COARSE_QUANTUM && survivors > 1 && actual.choice(0).is_none();
@@ -164,70 +191,35 @@ fn pulse_meter_solver_agrees_with_literal_tick_and_quantizer_oracle() {
         shot: 0,
         end: 0,
         arrives: 0,
-        ticks: TICKS as i64,
         on: [TICKS as i64, 0, 0],
         lower: -3,
         upper: -1,
         raw: -2,
         clipped: false,
     };
-    let verdict = solve(&[conflicting], predictions);
+    let verdict = solve([&conflicting].into_iter(), predictions);
     assert_eq!((verdict.feasible, verdict.choice(0)), (0, None));
+    assert_eq!((verdict.ambient, verdict.contrasts), (None, None));
 }
 
 #[test]
 fn pulse_meter_late_distinguishing_reply_cannot_change_the_duty() {
     let prefix = replay::fixture()[0];
-    let a = Frame {
-        plant: Plant {
-            ambient: 0,
-            gains: [4, 4, 1],
-        },
+    let [a, c] = [[4, 4, 1], [3, 3, 4]].map(|gains| Frame {
+        plant: Plant { ambient: 0, gains },
         ..prefix
-    };
-    let c = Frame {
-        plant: Plant {
-            ambient: 0,
-            gains: [3, 3, 4],
-        },
-        ..prefix
-    };
-    let unresolved_a = replay::play(
-        &[
-            prefix,
-            Frame {
-                fault: Fault::Late,
-                ..a
-            },
-        ],
-        Policy::Causal,
-    );
-    let unresolved_c = replay::play(
-        &[
-            prefix,
-            Frame {
-                fault: Fault::Late,
-                ..c
-            },
-        ],
-        Policy::Causal,
-    );
-    let delivered = replay::play(&[prefix, c], Policy::Causal);
+    });
+    let run =
+        |frame: Frame, fault| replay::play(&[prefix, Frame { fault, ..frame }], Policy::Causal);
+    let unresolved_a = run(a, Fault::Late);
+    let unresolved_c = run(c, Fault::Late);
+    let delivered = run(c, Fault::Clear);
     assert_eq!(unresolved_a[1].verdict, unresolved_c[1].verdict);
     assert_eq!(unresolved_c[1].verdict.as_ref().unwrap().choice(0), None);
     assert_eq!((unresolved_c[1].duty, delivered[1].duty), (0, 2));
     assert_eq!((unresolved_c[1].fees, delivered[1].fees), (6, 9));
     assert_eq!((unresolved_c[1].count, delivered[1].count), (52, 56));
-    let clipped = replay::play(
-        &[
-            prefix,
-            Frame {
-                fault: Fault::Clip,
-                ..c
-            },
-        ],
-        Policy::Causal,
-    );
+    let clipped = run(c, Fault::Clip);
     assert_eq!(clipped[1].verdict, unresolved_c[1].verdict);
     assert_eq!((clipped[1].duty, clipped[1].fees), (0, 6));
 }
@@ -251,7 +243,11 @@ fn pulse_meter_scores_emitted_service_after_change_and_return() {
     for outcomes in [&held, &fixed, &live, &dark] {
         for (o, f) in outcomes.iter().zip(frames) {
             assert_eq!(o.count, direct(&o.service, f.plant));
-            assert!(o.reading.fits(f.plant));
+            assert!((o.reading.lower..=o.reading.upper).contains(&o.count));
+            assert_eq!(
+                o.count,
+                TICKS as i64 * f.plant.ambient + dot(o.reading.on, f.plant.gains)
+            );
         }
     }
 }

@@ -60,7 +60,6 @@ struct Receipt {
     shot: u64,
     end: u64,
     arrives: u64,
-    ticks: i64,
     on: Counts,
     lower: i64,
     upper: i64,
@@ -71,14 +70,6 @@ struct Receipt {
 impl Receipt {
     fn admits(self, shot: u64, deadline: u64) -> bool {
         self.shot == shot && self.end <= self.arrives && self.arrives <= deadline && !self.clipped
-    }
-
-    fn predict(self, plant: Plant) -> i64 {
-        self.ticks * plant.ambient + dot(self.on, plant.gains)
-    }
-
-    fn fits(self, plant: Plant) -> bool {
-        (self.lower..=self.upper).contains(&self.predict(plant))
     }
 }
 
@@ -106,40 +97,52 @@ impl Verdict {
     }
 }
 
-fn solve(readings: &[Receipt], next: [Counts; 3]) -> Verdict {
+fn solve<'a>(readings: impl Iterator<Item = &'a Receipt> + Clone, next: [Counts; 3]) -> Verdict {
+    let ticks = TICKS as i64;
     let mut v = Verdict {
         feasible: 0,
         best: 0b111,
         ambient: None,
         contrasts: None,
     };
-    for ambient in 0..=AMBIENT_MAX {
-        for a in 0..=GAIN_MAX {
-            for b in 0..=GAIN_MAX {
-                for c in 0..=GAIN_MAX {
-                    let plant = Plant {
-                        ambient,
-                        gains: [a, b, c],
-                    };
-                    if !readings.iter().all(|&r| r.fits(plant)) {
-                        continue;
+    for a in 0..=GAIN_MAX {
+        for b in 0..=GAIN_MAX {
+            'gain: for c in 0..=GAIN_MAX {
+                let gains = [a, b, c];
+                // Intersect in integrated counts, then keep whole ambient rates.
+                let (mut lo, mut hi) = (0, ticks * AMBIENT_MAX);
+                for r in readings.clone() {
+                    let signal = dot(r.on, gains);
+                    lo = lo.max(r.lower - signal);
+                    hi = hi.min(r.upper - signal);
+                    if lo > hi {
+                        continue 'gain;
                     }
-                    v.feasible += 1;
-                    let (low, _) = v.ambient.unwrap_or((ambient, ambient));
-                    v.ambient = Some((low, ambient));
-                    let differences = [a - c, b - c];
-                    let previous = v.contrasts.unwrap_or(differences.map(|x| (x, x)));
-                    v.contrasts = Some(std::array::from_fn(|i| {
-                        let (lo, hi) = previous[i];
-                        (lo.min(differences[i]), hi.max(differences[i]))
-                    }));
-                    let values = next.map(|row| dot(row, plant.gains));
+                }
+                let low = (lo + ticks - 1) / ticks;
+                let high = hi / ticks;
+                if low > high {
+                    continue;
+                }
+                v.feasible += (high - low + 1) as usize;
+                let (min, max) = v.ambient.unwrap_or((low, high));
+                v.ambient = Some((min.min(low), max.max(high)));
+                let differences = [a - c, b - c];
+                let bounds = v
+                    .contrasts
+                    .get_or_insert_with(|| differences.map(|x| (x, x)));
+                for ((min, max), x) in bounds.iter_mut().zip(differences) {
+                    *min = (*min).min(x);
+                    *max = (*max).max(x);
+                }
+                if v.best != 0 {
+                    let values = next.map(|row| dot(row, gains));
                     let peak = values.into_iter().max().unwrap();
-                    let best = values
-                        .iter()
-                        .enumerate()
-                        .fold(0, |mask, (i, &value)| mask | (u8::from(value == peak) << i));
-                    v.best &= best;
+                    for (i, value) in values.into_iter().enumerate() {
+                        if value < peak {
+                            v.best &= !(1 << i);
+                        }
+                    }
                 }
             }
         }

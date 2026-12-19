@@ -26,15 +26,16 @@ pub(super) struct Frame {
 }
 
 impl Frame {
-    pub(super) fn measure(self, shot: u64, end: u64, masks: &[u8], fault: Fault) -> Receipt {
-        let noisy = self.plant.integrate(masks) + self.noise;
+    pub(super) fn measure(self, shot: u64, end: u64, masks: &Tape, fault: Fault) -> (Receipt, i64) {
+        let service = self.plant.integrate(masks);
+        let noisy = service + self.noise;
         let count = noisy.div_euclid(self.quantum) * self.quantum;
         let raw = if fault == Fault::Clip {
             count.min(31)
         } else {
             count
         };
-        Receipt {
+        let report = Receipt {
             shot,
             end,
             arrives: if fault == Fault::Late {
@@ -42,13 +43,13 @@ impl Frame {
             } else {
                 end
             },
-            ticks: masks.len() as i64,
             on: achieved(masks),
             lower: raw - NOISE,
             upper: raw + self.quantum - 1 + NOISE,
             raw,
             clipped: fault == Fault::Clip,
-        }
+        };
+        (report, service)
     }
 }
 
@@ -120,7 +121,6 @@ pub(super) struct Outcome {
 pub(super) fn play(frames: &[Frame], policy: Policy) -> Vec<Outcome> {
     let mut divider = Divider::new();
     let mut current = 0;
-    let mut fixed = 0;
     let mut outcomes = Vec::with_capacity(frames.len());
     for (shot, &frame) in frames.iter().enumerate() {
         let shot = shot as u64;
@@ -138,39 +138,31 @@ pub(super) fn play(frames: &[Frame], policy: Policy) -> Vec<Outcome> {
                 } else {
                     Fault::Clear
                 };
-                probes.push(Probe {
-                    report: frame.measure(shot, end, &mask, fault),
-                    mask,
-                });
+                let (report, _) = frame.measure(shot, end, &mask, fault);
+                probes.push(Probe { report, mask });
                 fees += LIT_FEE;
             }
         }
         if policy == Policy::Dark && frame.dark_right {
             let mask = [0; TICKS];
-            probes.push(Probe {
-                report: frame.measure(shot, deadline, &mask, Fault::Clear),
-                mask,
-            });
+            let (report, _) = frame.measure(shot, deadline, &mask, Fault::Clear);
+            probes.push(Probe { report, mask });
             fees += DARK_FEE;
         }
         let verdict = (!probes.is_empty()).then(|| {
-            let delivered: Vec<_> = probes
+            let delivered = probes
                 .iter()
-                .map(|p| p.report)
-                .filter(|r| r.admits(shot, deadline))
-                .collect();
-            solve(&delivered, forecast(&divider))
+                .map(|p| &p.report)
+                .filter(|r| r.admits(shot, deadline));
+            solve(delivered, forecast(&divider))
         });
-        let choice = verdict.as_ref().and_then(|v| v.choice(current));
         let duty = match policy {
             Policy::Hold => 0,
-            Policy::Fixed => {
-                if shot == 0 {
-                    fixed = choice.unwrap_or(current);
-                }
-                fixed
-            }
-            Policy::Causal | Policy::Dark => choice.unwrap_or(current),
+            Policy::Fixed if shot > 0 => current,
+            _ => verdict
+                .as_ref()
+                .and_then(|v| v.choice(current))
+                .unwrap_or(current),
         };
         let changed = current != duty;
         if changed {
@@ -178,9 +170,7 @@ pub(super) fn play(frames: &[Frame], policy: Policy) -> Vec<Outcome> {
         }
         current = duty;
         let service = pulse(&mut divider, duty);
-        let reading = frame.measure(shot, shot * SHOT + SHOT, &service, Fault::Clear);
-        let count = reading.predict(frame.plant);
-        debug_assert_eq!(count, frame.plant.integrate(&service));
+        let (reading, count) = frame.measure(shot, shot * SHOT + SHOT, &service, Fault::Clear);
         outcomes.push(Outcome {
             probes,
             verdict,
@@ -292,27 +282,21 @@ fn diagnostics() {
         determinant(nominal),
         dark[0]
     );
-    let frame = Frame {
-        plant: Plant {
-            ambient: 1,
-            gains: [5, 2, 0],
-        },
-        ..fixture()[0]
+    let plant = Plant {
+        ambient: 1,
+        gains: [5, 2, 0],
     };
-    let alternative = Frame {
-        plant: Plant {
-            ambient: 0,
-            gains: frame.plant.gains.map(|g| g + 1),
-        },
-        ..frame
+    let alternative = Plant {
+        ambient: 0,
+        gains: plant.gains.map(|g| g + 1),
     };
     let mask = pulse(&mut Divider::new(), 0);
     println!(
         "confounded lit pair: {} = {}; authorized dark pair: {} != {}",
-        frame.plant.integrate(&mask),
-        alternative.plant.integrate(&mask),
-        frame.plant.integrate(&[0; TICKS]),
-        alternative.plant.integrate(&[0; TICKS])
+        plant.integrate(&mask),
+        alternative.integrate(&mask),
+        plant.integrate(&[0; TICKS]),
+        alternative.integrate(&[0; TICKS])
     );
 }
 
