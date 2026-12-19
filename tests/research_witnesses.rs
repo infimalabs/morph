@@ -12,6 +12,8 @@ mod cyclic_placement;
 mod digit_discard;
 #[path = "research_witnesses/emission_order.rs"]
 mod emission_order;
+#[path = "research_witnesses/hidden_order.rs"]
+mod hidden_order;
 #[path = "research_witnesses/meter_witness.rs"]
 mod meter_witness;
 #[path = "research_witnesses/ordered_convex.rs"]
