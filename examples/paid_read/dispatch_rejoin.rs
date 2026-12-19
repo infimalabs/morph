@@ -35,9 +35,7 @@ struct Ticket {
 }
 
 fn same_pending(a: &Run, b: &Run, settles: Option<usize>) -> bool {
-    // This turn has no acquisition. An ordinary delivery's ACK is
-    // collected immediately; ID 0 can leave delayed receipts. `send`
-    // stamps each flight into the receiver slot that matches its due tick.
+    // Ordinary delivery ACKs are immediate. ID 0 may leave a delayed receipt.
     let stays = |&&(due, job): &&(usize, Job)| settles != Some(due) || job.id == 0;
     a.desk.lanes == b.desk.lanes
         && a.pending == b.pending
@@ -93,36 +91,32 @@ fn agree<'a>(
 }
 
 #[derive(Clone)]
-struct Pair {
+pub(super) struct Pair {
     live: Run,
     comparator: Run,
     effort: i64,
-    peak: i64,
+    exposure: Exposure,
 }
 
 impl Pair {
-    fn new(credit: Credit) -> Self {
+    pub(super) fn new(credit: Credit) -> Self {
         let mut live = Run::new();
         live.desk.credit = credit;
         Self {
             comparator: live.clone(),
             live,
             effort: 0,
-            peak: 0,
+            exposure: Exposure::default(),
         }
     }
 
     fn excess(&self) -> i64 {
-        self.live.bill.cost() - self.comparator.bill.cost() + self.effort
+        self.exposure.excess
     }
 
     fn charge(&mut self, price: i64) {
         self.effort += price;
-        self.sample();
-    }
-
-    fn sample(&mut self) {
-        self.peak = self.peak.max(self.excess());
+        self.exposure = self.exposure.then(Exposure::fee(price));
     }
 
     fn step(
@@ -137,11 +131,12 @@ impl Pair {
         let b = self
             .comparator
             .step_with(tape, Trial::Never, now, arrivals, |_| None);
-        self.sample();
+        self.exposure
+            .record(a.bill.cost() - b.bill.cost() + self.effort);
         [a, b]
     }
 
-    fn phase(&mut self, tape: Tape, trial: Trial) -> [[Tick; 2]; END] {
+    pub(super) fn phase(&mut self, tape: Tape, trial: Trial) -> [[Tick; 2]; END] {
         self.assert_drained();
         let opening = burst(0, tape.urgent_b);
         let trace = std::array::from_fn(|now| {

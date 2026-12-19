@@ -61,13 +61,13 @@ impl Window {
     fn cost(&self) -> i64 {
         self.ticks[END - 1].bill.cost()
     }
-}
 
-fn trial_index(trial: Trial) -> usize {
-    match trial {
-        Trial::Never => 0,
-        Trial::Side => 1,
-        Trial::Shared => 2,
+    fn exposure(&self, control: &Self, fee: i64) -> Exposure {
+        let mut exposure = Exposure::fee(fee);
+        for (live, base) in self.ticks.iter().zip(&control.ticks) {
+            exposure.record(fee + live.bill.cost() - base.bill.cost());
+        }
+        exposure
     }
 }
 
@@ -84,7 +84,7 @@ impl Book {
     }
 
     fn get(&self, tape: usize, trial: Trial, credit: Credit) -> &Window {
-        &self.0[tape][trial_index(trial)][usize::from(credit != Credit::EVEN)]
+        &self.0[tape][trial as usize][usize::from(credit != Credit::EVEN)]
     }
 }
 
@@ -114,19 +114,10 @@ impl History {
         )
     }
 
-    fn settle(&mut self, live: &Window, control: &Window, effort: i64) {
+    fn settle(&mut self, live: &Window, control: &Window, balance: i64) {
         self.treatment = live.credit();
         self.baseline = control.credit();
-        self.excess += effort + live.cost() - control.cost();
-    }
-
-    fn peak(self, live: &Window, control: &Window, effort: i64) -> i64 {
-        live.ticks
-            .iter()
-            .zip(&control.ticks)
-            .map(|(t, b)| self.excess + effort + t.bill.cost() - b.bill.cost())
-            .max()
-            .unwrap()
+        self.excess = balance;
     }
 }
 
@@ -148,7 +139,10 @@ fn quote(book: &Book, worlds: &[History], phase: usize, trial: Trial, effort: i6
         .iter()
         .copied()
         .map(|mut h| {
-            let mut peak = h.excess + effort;
+            let mut exposure = Exposure {
+                excess: h.excess,
+                peak: h.excess,
+            };
             for i in phase..PHASES {
                 let (action, fee) = if i == phase {
                     (trial, effort)
@@ -156,10 +150,10 @@ fn quote(book: &Book, worlds: &[History], phase: usize, trial: Trial, effort: i6
                     (Trial::Never, 0)
                 };
                 let (live, control) = h.windows(book, i, action);
-                peak = peak.max(h.peak(live, control, fee));
-                h.settle(live, control, fee);
+                exposure = exposure.then(live.exposure(control, fee));
+                h.settle(live, control, exposure.excess);
             }
-            peak
+            exposure.peak
         })
         .max()
         .expect("unsupported history refused before quoting")
@@ -263,7 +257,8 @@ fn settle(
         {
             return false;
         }
-        h.settle(live, control, choice.effort);
+        let balance = h.excess + choice.effort + live.cost() - control.cost();
+        h.settle(live, control, balance);
         true
     });
     (!worlds.is_empty()).then_some(()).ok_or(UNSUPPORTED)
@@ -301,15 +296,18 @@ fn run(
         let live = Window::play(plant, choice.trial, actual.treatment, restart);
         let baseline = Window::play(plant, Trial::Never, actual.baseline, false);
         settle(book, &mut possible, i, choice, &live)?;
-        let peak =
-            (actual.excess + choice.effort).max(actual.peak(&live, &baseline, choice.effort));
-        actual.settle(&live, &baseline, choice.effort);
+        let settled = Exposure {
+            excess: actual.excess,
+            peak: actual.excess,
+        }
+        .then(live.exposure(&baseline, choice.effort));
+        actual.settle(&live, &baseline, settled.excess);
         output.push(Phase {
             choice,
             live,
             baseline,
             balance: actual.excess,
-            peak,
+            peak: settled.peak,
         });
     }
     Ok(output)
