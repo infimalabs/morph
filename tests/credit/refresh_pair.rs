@@ -1,34 +1,9 @@
-use super::{BTreeMap, Owners, Plan, Saved, balanced, notices, plan};
+use super::{Columns, Owners, Plan, Saved, balanced_reports, notices, ratio, tickets, worst};
+use std::collections::BTreeMap;
 
-type Columns<const D: usize> = BTreeMap<[Plan<D>; 2], BTreeMap<Owners, u64>>;
-
-fn tickets<const D: usize>(s: Owners, eligible: Owners) -> Vec<(Plan<D>, u64)> {
-    let m = s.count_ones();
-    let width = D - m as usize;
-    let total = (1..=m).map(u64::from).product::<u64>();
-    let weight = total / u64::from((s & eligible).count_ones());
-    let mut words = Vec::new();
-    let mut ungrouped = eligible;
-    for symbol in 0.. {
-        if ungrouped == 0 {
-            return words;
-        }
-        let mut group = 0;
-        for _ in 0..width {
-            let next = ungrouped & ungrouped.wrapping_neg();
-            group |= next;
-            ungrouped ^= next;
-        }
-        for j in (0..D).filter(|&j| s & group & (1 << j) != 0) {
-            words.push((plan::<D>(s, group, symbol, j), weight));
-        }
-    }
-    unreachable!()
-}
-
-fn tapes<const D: usize>(m: u32, eligible: Owners) -> (Columns<D>, Columns<D>) {
-    let mut fresh = Columns::<D>::new();
-    let mut sealed = Columns::<D>::new();
+pub(super) fn tapes<const D: usize>(m: u32, eligible: Owners) -> (Columns<D, 2>, Columns<D, 2>) {
+    let mut fresh = Columns::<D, 2>::new();
+    let mut sealed = Columns::<D, 2>::new();
     for s in notices::<D>(m) {
         let words = tickets(s, eligible);
         for &(a, aw) in &words {
@@ -44,23 +19,6 @@ fn tapes<const D: usize>(m: u32, eligible: Owners) -> (Columns<D>, Columns<D>) {
         }
     }
     (fresh, sealed)
-}
-
-fn worst<const D: usize>(cols: &Columns<D>, include: impl Fn(&[Plan<D>; 2]) -> bool) -> (u64, u64) {
-    cols.iter()
-        .filter(|(word, _)| include(word))
-        .map(|(_, weights)| {
-            (
-                *weights.values().max().unwrap(),
-                weights.values().sum::<u64>(),
-            )
-        })
-        .max_by(|&(n, d), &(m, e)| (n * e).cmp(&(m * d)))
-        .unwrap()
-}
-
-fn ratio((numer, denom): (u64, u64), n: u64, d: u64) {
-    assert_eq!(numer * d, denom * n, "{numer}/{denom} != {n}/{d}");
 }
 
 fn check_enough_symbols<const D: usize>() {
@@ -109,9 +67,8 @@ fn two_symbols_cannot_match_the_three_symbol_fresh_grant_at_six_choose_four() {
     ratio(worst(&full_sealed, |_| true), 1, 10);
 
     let rows = notices::<D>(M);
-    let mut deterministic = Columns::<D>::new();
-    for (&s, j) in rows.iter().zip(balanced(&rows, 3)) {
-        let report = plan(s, if j == 2 { 0b100 } else { 0b011 }, u8::from(j == 2), j);
+    let mut deterministic = Columns::<D, 2>::new();
+    for (s, report) in balanced_reports::<D>(&rows, M) {
         deterministic.entry([report; 2]).or_default().insert(s, 1);
     }
     ratio(worst(&deterministic, |_| true), 1, 5);

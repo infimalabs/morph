@@ -4,9 +4,12 @@ use std::collections::BTreeMap;
 
 #[path = "refresh_pair.rs"]
 mod pair;
+#[path = "refresh_triple.rs"]
+mod triple;
 
 // First byte is the preview, then one byte per grant in issue order.
 type Plan<const D: usize> = [u8; D];
+type Columns<const D: usize, const H: usize> = BTreeMap<[Plan<D>; H], BTreeMap<Owners, u64>>;
 
 fn plan<const D: usize>(s: Owners, group: Owners, symbol: u8, omit: usize) -> Plan<D> {
     assert_ne!(group & (1 << omit), 0);
@@ -74,15 +77,28 @@ fn balanced(rows: &[Owners], h: usize) -> Vec<usize> {
     }
 }
 
+fn balanced_reports<const D: usize>(
+    rows: &[Owners],
+    m: u32,
+) -> impl Iterator<Item = (Owners, Plan<D>)> + '_ {
+    let h = D + 1 - m as usize;
+    let last = 1 << (h - 1);
+    rows.iter()
+        .copied()
+        .zip(balanced(rows, h))
+        .map(move |(s, j)| {
+            let symbol = u8::from(j == h - 1);
+            let group = if symbol == 0 { last - 1 } else { last };
+            (s, plan(s, group, symbol, j))
+        })
+}
+
 fn deterministic<const D: usize>() {
     for m in 1..D as u32 {
         let rows = notices::<D>(m);
         let h = D + 1 - m as usize;
-        let last = 1 << (h - 1);
         let mut words = BTreeMap::new();
-        for (&s, j) in rows.iter().zip(balanced(&rows, h)) {
-            let symbol = u8::from(j == h - 1);
-            let trace = plan::<D>(s, if symbol == 0 { last - 1 } else { last }, symbol, j);
+        for (_, trace) in balanced_reports::<D>(&rows, m) {
             *words.entry((trace, trace)).or_insert(0) += 1;
         }
         assert_eq!(words.len(), h);
@@ -158,4 +174,48 @@ fn two_distinct_omissions_identify_the_notice_only_on_refresh() {
     pairs::<4>();
     pairs::<5>();
     pairs::<6>();
+}
+
+fn tickets<const D: usize>(s: Owners, eligible: Owners) -> Vec<(Plan<D>, u64)> {
+    let m = s.count_ones();
+    let width = D - m as usize;
+    let total = (1..=m).map(u64::from).product::<u64>();
+    let weight = total / u64::from((s & eligible).count_ones());
+    let mut words = Vec::new();
+    let mut ungrouped = eligible;
+    for symbol in 0.. {
+        if ungrouped == 0 {
+            return words;
+        }
+        let mut group = 0;
+        for _ in 0..width {
+            let next = ungrouped & ungrouped.wrapping_neg();
+            group |= next;
+            ungrouped ^= next;
+        }
+        for j in (0..D).filter(|&j| s & group & (1 << j) != 0) {
+            words.push((plan::<D>(s, group, symbol, j), weight));
+        }
+    }
+    unreachable!()
+}
+
+fn worst<const D: usize, const H: usize>(
+    cols: &Columns<D, H>,
+    include: impl Fn(&[Plan<D>; H]) -> bool,
+) -> (u64, u64) {
+    cols.iter()
+        .filter(|(word, _)| include(word))
+        .map(|(_, weights)| {
+            (
+                *weights.values().max().unwrap(),
+                weights.values().sum::<u64>(),
+            )
+        })
+        .max_by(|&(n, d), &(m, e)| (n * e).cmp(&(m * d)))
+        .unwrap()
+}
+
+fn ratio((numer, denom): (u64, u64), n: u64, d: u64) {
+    assert_eq!(numer * d, denom * n, "{numer}/{denom} != {n}/{d}");
 }

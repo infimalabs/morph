@@ -1597,6 +1597,47 @@ republication charge. A shared secret that correlates the two draws,
 redrawing conditional on the first report, or disclosing different
 timing is a different observation model.
 
+**A third report can restore the deterministic limit.** Let \(h=d-m+1\)
+and \(L=N/h\). If \(L\) is integral and every triple of distinct
+omissions is contained in at most \(L\) notices, the best worst
+posterior for three independent reports is \(1/L\). For \(m\ge3\) the count to compare
+with \(L\) is \(\binom{d-3}{m-3}\); for \(m=2\) it is zero.
+Two preview symbols suffice to match the bound by the balanced rule.
+
+For the converse, project the entire ordered report onto its omission.
+A posterior cap on full report words also bounds these coarser words,
+by averaging. This permits any preview alphabet and any private shared
+state freshly sampled within each report: the projection only needs the
+conditional omission law on each notice, drawn independently across reports.
+Suppose the cap is strictly below \(1/L\). No notice can use three
+omissions: that three-distinct word has at most \(L\) possible origins.
+
+Let \(P\) be the owners that are the sole omission on some notice.
+For each \(j\in P\), the word \((j,j,j)\) has unit likelihood on
+that notice. Under a uniform opening prior its summed likelihood over
+all notices must exceed \(L\). These \(|P|\) columns together consume
+more than \(L|P|\) total likelihood if \(P\) is nonempty, and at
+most one unit from any notice. Now consider every used pair
+\(\{i,j\}\) wholly outside \(P\). Its word \((i,i,j)\) needs more
+than \(L\) origins. Each such origin uses exactly that pair, so it
+contributes nothing to the \(P\) columns and cannot count for another
+outside pair. Thus the notice count exceeds \(L\) times the number
+of pure owners plus outside pairs. Yet the pure owners and one endpoint
+of each outside pair meet every notice, requiring at least \(h\) picks.
+This contradicts \(N=hL\). The equality with balance uses integral
+\(L\); the counting argument does not establish a rounded optimum.
+
+At \(d=6,m=4\), uniform omission with three preview symbols goes
+from \(1/6\) after two reports to \(1/3\) after three. Balance instead
+gives the sharp \(1/5\), and repeating one sealed uniform choice
+stays at \(1/10\) without another payment. At \(d=14,m=8\) the
+threshold fails: uniform omission at three gives \(1/462\), below
+the deterministic \(1/429\). The
+[three-report replay](../../../tests/credit/refresh_triple.rs)
+uses complete installed issue words and integer likelihoods, and
+enumerates the forced notice supports at six owners independently of
+the weights. The same `owner_prefix::refresh` filter runs both horizons.
+
 #### Can I publish my next grant?
 
 **One peer count decides.** Freeze the schedule and give each owner one writer. Each writer publishes a grow-only count of its consecutive grants, starting at zero for this run. If mine is $j$, select my next grant. Its global tick $t$ has exactly $j$ of my grants before it, so it needs **$t-j$ from my peer**. I can prepare or undo private work independently. I can publish in order exactly when the peer count reaches that threshold. A single linearizable read decides at that instant; a yes stays yes. A no does not predict when the peer will progress.
