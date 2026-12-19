@@ -16,22 +16,20 @@ fn transferred_answers_match_direct_signed_windows() {
         };
         let b = direct(28..48);
         let c = direct(48..58);
-        for (format, size) in [(RELATIVE, 60), (MOMENTS, 69), (SAMPLES, 789)] {
-            let packet = send(ADDRESS, format, &rows).unwrap();
+        let first = rows[0].map(i64::from);
+        for (offer, size, mean, sample) in [
+            (Offer::Relative, 60, None, None),
+            (Offer::Moments, 69, Some(b), None),
+            (Offer::Raw, 789, Some(b), Some(first)),
+        ] {
+            let mut packet = Capture::seal(&rows, ADDRESS, offer).unwrap().packet;
             assert_eq!(packet.len(), size);
-            let read = |query| receive(&packet, ADDRESS, query).unwrap();
-            assert_eq!(
-                read(Query::Contrast),
-                std::array::from_fn(|i| Some(b[i] - 2 * c[i]))
-            );
-            assert_eq!(
-                read(Query::Mean),
-                b.map(|n| (format != RELATIVE).then_some(n))
-            );
-            assert_eq!(
-                read(Query::First),
-                rows[0].map(|v| (format == SAMPLES).then_some(i64::from(v)))
-            );
+            let window = receive(&packet, ADDRESS).unwrap();
+            assert_eq!(window.contrast, std::array::from_fn(|i| b[i] - 2 * c[i]));
+            assert_eq!(window.mean, mean);
+            assert_eq!(window.first, sample);
+            packet.push(0);
+            assert!(receive(&packet, ADDRESS).is_err());
         }
     }
 }
@@ -40,13 +38,18 @@ fn transferred_answers_match_direct_signed_windows() {
 fn identical_packet_cannot_supply_absolute_mean_or_another_address() {
     let original = generated();
     let raised = original.map(|row| row.map(|v| v + 1));
-    let pack = |kind, rows| send(ADDRESS, kind, rows).unwrap();
-    let wire = pack(RELATIVE, &original);
-    assert_eq!(wire, pack(RELATIVE, &raised));
-    let means = |rows| receive(&pack(MOMENTS, rows), ADDRESS, Query::Mean).unwrap();
-    assert_eq!(means(&raised), means(&original).map(|n| n.map(|s| s + 20)));
+    let pack = |kind, rows| Capture::seal(rows, ADDRESS, kind).unwrap().packet;
+    let wire = pack(Offer::Relative, &original);
+    assert_eq!(wire, pack(Offer::Relative, &raised));
+    let means = |rows| {
+        receive(&pack(Offer::Moments, rows), ADDRESS)
+            .unwrap()
+            .mean
+            .unwrap()
+    };
+    assert_eq!(means(&raised), means(&original).map(|s| s + 20));
     for end in 0..wire.len() {
-        assert!(receive(&wire[..end], ADDRESS, Query::Contrast).is_err());
+        assert!(receive(&wire[..end], ADDRESS).is_err());
     }
     for wrong in [
         Address {
@@ -55,11 +58,11 @@ fn identical_packet_cannot_supply_absolute_mean_or_another_address() {
         },
         Address { tick: 0, ..ADDRESS },
     ] {
-        assert!(receive(&wire, wrong, Query::Contrast).is_err());
+        assert!(receive(&wire, wrong).is_err());
     }
     let mut swapped = wire;
     swapped.swap(1, 4);
-    assert!(receive(&swapped, ADDRESS, Query::Contrast).is_err());
+    assert!(receive(&swapped, ADDRESS).is_err());
 }
 
 #[test]

@@ -5,7 +5,6 @@ use super::*;
 mod framing;
 
 const REQUEST: u8 = 3;
-const B_SUMS: u8 = 4;
 const ADDRESS: Address = Address {
     epoch: 126,
     tick: -32,
@@ -18,43 +17,9 @@ const CONTRAST: i64 = -300;
 const ABSOLUTE: i64 = 110;
 const BULK: &[u8] = &[framing::ESC, framing::END];
 
-type Values = [i64; 3];
 type Verdict = Option<[bool; 3]>;
 
-#[derive(Clone, Copy, Debug)]
-enum Offer {
-    Relative,
-    Upgrade,
-    Moments,
-    Raw,
-}
-
-struct Capture {
-    packet: Vec<u8>,
-    retained: Option<Vec<u8>>,
-}
-
 impl Capture {
-    fn seal(rows: &Rows, address: Address, offer: Offer) -> Result<Self> {
-        let format = match offer {
-            Offer::Relative | Offer::Upgrade => RELATIVE,
-            Offer::Moments => MOMENTS,
-            Offer::Raw => SAMPLES,
-        };
-        let packet = send(address, format, rows)?;
-        let retained = if matches!(offer, Offer::Upgrade) {
-            let mut bytes = header(address, B_SUMS);
-            for channel in 0..3 {
-                let sum: i64 = rows[28..48].iter().map(|row| i64::from(row[channel])).sum();
-                bytes.extend(i32::try_from(sum)?.to_le_bytes());
-            }
-            Some(bytes)
-        } else {
-            None
-        };
-        Ok(Self { packet, retained })
-    }
-
     fn release(&self, request: &[u8], address: Address, permit: bool) -> Option<&[u8]> {
         if permit && matches!(unpack(request, address), Ok((REQUEST, []))) {
             self.retained.as_deref()
@@ -110,27 +75,17 @@ impl Link {
     }
 }
 
-fn values(packet: &[u8], address: Address, query: Query) -> Result<Option<Values>> {
-    Ok(match receive(packet, address, query)? {
-        [Some(x), Some(y), Some(z)] => Some([x, y, z]),
-        _ => None,
-    })
-}
-
 fn accept(cache: &mut Option<Values>, bytes: &[u8], address: Address) -> Result<bool> {
-    let (tag, mut body) = unpack(bytes, address)?;
-    if tag != B_SUMS || body.len() != 3 * size_of::<i32>() {
+    let (tag, body) = unpack(bytes, address)?;
+    if tag != B_SUMS {
         return Err("expected three B sums".into());
     }
+    let sums = channels::<4>(body)?;
     if cache.is_some() {
         return Ok(false);
     }
-    *cache = Some([word(&mut body)?, word(&mut body)?, word(&mut body)?]);
+    *cache = Some(sums.map(word));
     Ok(true)
-}
-
-fn decide(values: Option<Values>, limit: i64) -> Verdict {
-    values.map(|row| row.map(|n| n >= limit))
 }
 
 #[derive(Debug)]
@@ -152,16 +107,17 @@ fn play(
     let mut link = Link::default();
     link.transfer(0, BULK, 0, CHANGE)?;
     let packet = link.transfer(1, &capture.packet, 0, CHANGE)?;
-    let contrast = values(packet, address, Query::Contrast)?;
-    let base = values(packet, address, Query::Mean)?;
+    let window = receive(packet, address)?;
+    let contrast = window.contrast.map(|n| n >= CONTRAST);
     let arrival = link.bill.drained;
     let mut arrived = [Some(arrival), None];
-    let mut answers = [None; 3];
-    if arrival <= CHANGE {
-        answers[0] = decide(contrast, CONTRAST);
-    }
+    let mut answers = [
+        (arrival <= CHANGE).then_some(contrast),
+        None,
+        (arrival <= RETURN).then_some(contrast),
+    ];
     if let Some(deadline) = due {
-        let mut mean = if arrival <= deadline { base } else { None };
+        let mut mean = window.mean.filter(|_| arrival <= deadline);
         if ask {
             let request = link.transfer(2, &header(address, REQUEST), CHANGE, deadline)?;
             if let Some(reply) = capture.release(request, address, permit) {
@@ -174,10 +130,7 @@ fn play(
                 }
             }
         }
-        answers[1] = decide(mean, ABSOLUTE);
-    }
-    if arrival <= RETURN {
-        answers[2] = decide(contrast, CONTRAST);
+        answers[1] = mean.map(|row| row.map(|n| n >= ABSOLUTE));
     }
     Ok(Trial {
         answers,
@@ -202,14 +155,9 @@ pub(crate) fn run(mut args: impl Iterator<Item = String>) -> Result<()> {
     for offer in [Offer::Relative, Offer::Upgrade, Offer::Moments, Offer::Raw] {
         let capture = Capture::seal(&rows, address, offer)?;
         let kept = capture.retained.as_ref().map_or(0, Vec::len);
+        let ask = matches!(offer, Offer::Upgrade);
         for due in [None, Some(TIGHT), Some(RELAXED)] {
-            let r = play(
-                &capture,
-                address,
-                due,
-                matches!(offer, Offer::Upgrade),
-                true,
-            )?;
+            let r = play(&capture, address, due, ask, true)?;
             println!(
                 "{offer:?} retained={kept} mean-by={due:?} arrived={:?} verdicts={:?} {:?}",
                 r.arrived, r.answers, r.bill
