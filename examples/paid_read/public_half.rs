@@ -1,11 +1,21 @@
 //! The observer sees the label, late map, physical starts, replies and verdict.
-use super::{Budget, fault_masks, literal};
+use super::{Budget, fault_masks};
+
+fn arc(n: usize, width: usize, start: usize) -> u32 {
+    (start..start + width).fold(0, |set, i| set | (1 << (i % n)))
+}
+
+fn probes(n: usize, widths: std::ops::RangeInclusive<usize>) -> Vec<u32> {
+    widths
+        .flat_map(|w| (0..n).map(move |start| arc(n, w, start)))
+        .collect()
+}
 
 // One public label or continuation. An absent rank has -1. If two histories
 // of a rank emit the same label, its larger allowance admits both futures.
-fn receive<const N: usize>(mut left: [i8; N], start: u32, bit: bool) -> [i8; N] {
+fn receive<const N: usize>(mut left: [i8; N], scan: u32, bit: bool) -> [i8; N] {
     for (rank, remaining) in left.iter_mut().enumerate() {
-        if *remaining >= 0 && literal(N as u32 / 2, start, rank as u32) != bit {
+        if *remaining >= 0 && (scan & (1 << rank) != 0) != bit {
             *remaining -= 1;
         }
     }
@@ -14,26 +24,24 @@ fn receive<const N: usize>(mut left: [i8; N], start: u32, bit: bool) -> [i8; N] 
 
 // Try immediate publication or every physical start with independent
 // continuations. No minimum-overlap choice or prescribed lie path here.
-fn wins<const N: usize>(left: [i8; N], map: u32, slots: u32, floor: usize) -> bool {
-    let mut count = [0; 2];
-    for (rank, &remaining) in left.iter().enumerate() {
-        if remaining >= 0 {
-            count[usize::from(literal(N as u32 / 2, map, rank as u32))] += 1;
-        }
-    }
-    if count.contains(&0) {
-        let ranks = count[0] + count[1];
-        return ranks == 0 || ranks >= floor;
+fn wins<const N: usize>(left: [i8; N], goal: u32, slots: u32, floor: u32, menu: &[u32]) -> bool {
+    let live = left.iter().enumerate().fold(0, |set, (rank, &remaining)| {
+        set | (u32::from(remaining >= 0) << rank)
+    });
+    if live & goal == 0 || live & !goal == 0 {
+        return live == 0 || live.count_ones() >= floor;
     }
     slots > 0
-        && (0..N as u32).any(|start| {
+        && menu.iter().any(|&scan| {
             [false, true]
                 .into_iter()
-                .all(|bit| wins(receive(left, start, bit), map, slots - 1, floor))
+                .all(|bit| wins(receive(left, scan, bit), goal, slots - 1, floor, menu))
         })
 }
 
-fn every_label<const N: usize>(faults: u32) {
+fn every_label<const N: usize>(width: usize, faults: u32) {
+    let menu = probes(N, width..=N - width);
+    let maps = || (0..N).map(|start| arc(N, width, start));
     let radix = faults + 2; // absent, or any allowance from zero to faults
     for mut code in 0..radix.pow(N as u32) {
         let label: [i8; N] = std::array::from_fn(|_| {
@@ -42,36 +50,38 @@ fn every_label<const N: usize>(faults: u32) {
             level
         });
         if label.contains(&(faults as i8)) {
-            let mut maps = 0..N as u32;
-            assert!(!maps.all(|g| wins(label, g, 2 * faults, 2)), "{label:?}");
+            let feasible = maps().all(|goal| wins(label, goal, 2 * faults, 2, &menu));
+            assert!(!feasible, "{label:?}");
         }
     }
 
-    // If the half was agreed before sealing, publish its bit directly.
-    for map in 0..N as u32 {
+    // Knowing the target before sealing permits sending membership for free.
+    for (goal, next) in maps().zip(maps().cycle().skip(1)) {
+        let all = [faults as i8; N];
+        assert!(wins(all, goal, 2 * faults + 1, width as u32, &menu));
+        assert!(!wins(all, goal, 2 * faults + 1, width as u32 + 1, &menu));
         for side in [false, true] {
-            let known: [i8; N] = std::array::from_fn(|rank| {
-                if literal(N as u32 / 2, map, rank as u32) == side {
-                    faults as i8
-                } else {
-                    -1
-                }
+            let label: [i8; N] = std::array::from_fn(|rank| {
+                let inside = goal & (1 << rank) != 0;
+                [-1, faults as i8][usize::from(inside == side)]
             });
-            assert!(wins(known, map, 0, 2));
-            assert!(!wins(known, (map + 1) % N as u32, 0, 2));
+            assert!(wins(label, goal, 0, 2, &[]));
+            assert!(!wins(label, next, 0, 2, &[]));
         }
     }
 }
 
 #[test]
 fn public_half_a_fresh_rank_prevents_saving_one_scan() {
-    every_label::<4>(1);
-    every_label::<6>(1);
-    every_label::<4>(2); // including labels reached with both lies spent
-    every_label::<6>(2);
-    assert!(wins([1, 0, 0, 0], 0, 2, 1)); // exactness alone
-    assert!(!wins([1, 0, 0, 0], 0, 2, 2));
-    assert!(!wins([1, 1], 0, 3, 2)); // even the answer identifies the rank
+    for faults in [1, 2] {
+        every_label::<4>(2, faults);
+        every_label::<6>(3, faults);
+        every_label::<5>(2, faults);
+    }
+    let half = probes(4, 2..=2);
+    assert!(wins([1, 0, 0, 0], 3, 2, 1, &half)); // exactness alone
+    assert!(!wins([1, 0, 0, 0], 3, 2, 2, &half));
+    assert!(!wins([1, 1], 1, 3, 2, &[1, 2])); // the verdict identifies the rank
 }
 
 #[test]
@@ -80,45 +90,68 @@ fn public_half_count_distinct_ranks_not_fault_placements() {
         for faults in [1, 2] {
             let suffix = 2 * faults + 1;
             let budget = Budget { m, faults, suffix };
-            for map in 0..2 * m {
-                // One constant label. Starts and stopping time are fixed by
-                // the map, so the bit string indexes the entire public trace.
-                let mut ranks = [0_u32; 32];
-                for rank in 0..2 * m {
-                    let side = literal(m, map, rank);
+            let n = 2 * m as usize;
+            for map in 0..n {
+                let goal = arc(n, m as usize, map);
+                let sides = [((1 << n) - 1) ^ goal, goal];
+                let mut support = [0_u32; 32];
+                for rank in 0..n {
+                    let side = goal & (1 << rank) != 0;
+                    let honest = if side { (1 << suffix) - 1 } else { 0 };
                     fault_masks(suffix, faults, |wrong| {
-                        let mut bits = 0;
-                        let mut used = 0;
-                        let answer = budget.route(
+                        let word = honest ^ wrong;
+                        let mut bits = (0..suffix).map(|i| word & (1 << i) != 0);
+                        let verdict = budget.route(
                             false,
                             |start| {
-                                assert_eq!(start, map);
-                                let bit = side ^ (wrong & (1 << used) != 0);
-                                bits |= usize::from(bit) << used;
-                                used += 1;
-                                bit
+                                assert_eq!(start, map as u32);
+                                bits.next().unwrap()
                             },
-                            || map,
+                            || map as u32,
                         );
-                        assert_eq!((used, answer), (suffix, side));
-                        ranks[bits] |= 1 << rank;
+                        assert_eq!(verdict, side);
+                        assert!(bits.next().is_none());
+                        support[word as usize] |= 1 << rank;
                     });
                 }
-                for mask in &ranks[..1 << suffix] {
-                    assert_eq!(mask.count_ones(), m);
+                for (word, &ranks) in support[..1 << suffix].iter().enumerate() {
+                    assert_eq!(ranks, sides[usize::from(word.count_ones() > faults)]);
                 }
             }
         }
     }
 }
 
+fn short_widths<const N: usize>(threshold: usize, floor: u32, faults: u32) {
+    let mut left = [0; N];
+    left[0] = faults as i8;
+    for width in [threshold - 1, threshold] {
+        let covers = |min| {
+            let menu = probes(N, min..=N - width);
+            (0..N).all(|start| wins(left, arc(N, width, start), faults + 1, floor, &menu))
+        };
+        assert_eq!(covers(1), width == threshold);
+        assert!(!covers(width));
+    }
+}
+
+#[test]
+fn public_half_short_scans_save_reads_only_at_the_floor_threshold() {
+    const NON_HALF_TRIPLE_FLOOR: usize = 11;
+    short_widths::<7>(3, 2, 1);
+    short_widths::<NON_HALF_TRIPLE_FLOOR>(5, 3, 1);
+    short_widths::<9>(4, 2, 2);
+}
+
 #[test]
 fn public_half_one_more_spent_lie_breaks_the_first_probe_inference() {
-    // Target {0,1}. The first test {3,0} agrees at the opposite ranks
-    // 0 and 3. A shared yes leaves three slots, not necessarily a tie.
-    let tied = receive([2, -1, -1, 1], 3, true);
-    let split = receive([2, -1, -1, 0], 3, true);
-    assert!(!wins(tied, 0, 3, 1));
-    assert!(wins(split, 0, 3, 1));
-    assert!(!wins(split, 0, 3, 2));
+    // When scan {3,0} returns yes, opposite ranks for target {0,1} can tie.
+    let half = probes(4, 2..=2);
+    let first_scan = arc(4, 2, 3);
+    let goal = arc(4, 2, 0);
+    let tied = receive([2, -1, -1, 1], first_scan, true);
+    let split = receive([2, -1, -1, 0], first_scan, true);
+    assert!(!wins(tied, goal, 3, 1, &half));
+    assert!(wins(split, goal, 3, 1, &half));
+    assert!(!wins(split, goal, 3, 2, &half));
 }
