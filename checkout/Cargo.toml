@@ -195,6 +195,7 @@ test = true
 [[example]]
 name = "file_headroom"
 path = "../examples/file_headroom.rs"
+test = true
 
 [[example]]
 name = "flow"

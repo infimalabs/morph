@@ -2,9 +2,18 @@
 //! revision, and the net growth it then fails to cover. Nothing changes a limit.
 #[path = "file_headroom/history.rs"]
 mod history;
+#[path = "file_headroom/measured.rs"]
+mod measured;
+#[path = "file_headroom/repository.rs"]
+mod repository;
 use history::{File, Tree};
 use std::{array, collections::BTreeMap};
-const NAMES: [&str; 6] = ["equal", "size", "growth", "support", "permuted", "nested"];
+const STICKY: usize = 6;
+const POOL: usize = 7;
+const RULES: usize = 8;
+const NAMES: [&str; RULES] = [
+    "equal", "size", "growth", "support", "permuted", "nested", "sticky", "pool",
+];
 const DIRS: [&str; 4] = ["src", "examples", "tests", "reserve"];
 /// An exact rename, a size-preserving split, lasting and temporary growth in
 /// `tests`, and a new path that only the reserve can serve.
@@ -92,15 +101,15 @@ fn nested(leaves: &[Leaf<'_>], depth: usize, cap: i64, out: &mut BTreeMap<usize,
 struct Grants {
     extra: BTreeMap<usize, i64>,
     reserve: i64,
+    pool: i64,
 }
-fn grant(now: &Tree, four: &Tree, sixteen: &Tree, rule: usize) -> Grants {
-    let cap = (mass(now) / 20).max(1024);
-    if now.is_empty() {
-        return Grants {
-            extra: BTreeMap::new(),
-            reserve: cap,
-        };
-    }
+fn headroom(now: &Tree) -> i64 {
+    (mass(now) / 20).max(1024)
+}
+
+type Round = [Grants; RULES];
+
+fn grants(now: &Tree, four: &Tree, sixteen: &Tree, cap: i64, previous: Option<&Round>) -> Round {
     let mut leaves: Vec<_> = now
         .iter()
         .map(|(&id, f)| Leaf {
@@ -111,15 +120,48 @@ fn grant(now: &Tree, four: &Tree, sixteen: &Tree, rule: usize) -> Grants {
         .collect();
     // Compare components rather than whole path bytes: each directory must form a contiguous group.
     leaves.sort_unstable_by(|a, b| a.path.split('/').cmp(b.path.split('/')));
-    let mut result = Grants {
-        extra: BTreeMap::new(),
-        reserve: cap / 8,
-    };
-    let available = cap - result.reserve;
-    if rule == 5 {
-        nested(&leaves, 0, available, &mut result.extra);
-        return result;
+    let reserve = if now.is_empty() { cap } else { cap / 8 };
+    array::from_fn(|rule| {
+        let mut q = Grants {
+            reserve,
+            ..Grants::default()
+        };
+        let available = cap - reserve;
+        match rule {
+            POOL => q.pool = available,
+            _ if leaves.is_empty() => (),
+            STICKY => {
+                let old = previous.map(|round| &round[rule]);
+                sticky(&leaves, available, old, &mut q.extra);
+            }
+            5 => nested(&leaves, 0, available, &mut q.extra),
+            _ => weighted(&leaves, available, rule, &mut q.extra),
+        }
+        q
+    })
+}
+
+// Never decrease a surviving grant when there is room to keep it.
+// When a cut is necessary no grant increases, minimizing absolute movement.
+fn sticky(leaves: &[Leaf<'_>], cap: i64, old: Option<&Grants>, out: &mut BTreeMap<usize, i64>) {
+    let mut kept: Vec<_> = leaves
+        .iter()
+        .map(|l| old.and_then(|q| q.extra.get(&l.id)).copied().unwrap_or(0))
+        .collect();
+    let sum: i64 = kept.iter().sum();
+    if sum > cap {
+        kept = share(&kept, cap);
+    } else if sum < cap {
+        let n = leaves.len() as i64;
+        for (i, amount) in kept.iter_mut().enumerate() {
+            let i = i as i64;
+            *amount += (cap - sum) * (i + 1) / n - (cap - sum) * i / n;
+        }
     }
+    out.extend(leaves.iter().map(|l| l.id).zip(kept));
+}
+
+fn weighted(leaves: &[Leaf<'_>], available: i64, rule: usize, out: &mut BTreeMap<usize, i64>) {
     let mut weights: Vec<_> = leaves
         .iter()
         .map(|l| {
@@ -151,14 +193,9 @@ fn grant(now: &Tree, four: &Tree, sixteen: &Tree, rule: usize) -> Grants {
             weights[*band.last().unwrap()] = first;
         }
     }
-    result.extra = leaves
-        .iter()
-        .map(|l| l.id)
-        .zip(share(&weights, available))
-        .collect();
-    result
+    out.extend(leaves.iter().map(|l| l.id).zip(share(&weights, available)));
 }
-// Positive net tree growth, not every new pathname's gross bytes. Horizon stock is not line identity.
+// Horizon stock is not line identity.
 struct Need {
     id: usize,
     dir: usize,
@@ -167,12 +204,7 @@ struct Need {
     lasting: i64,
 }
 fn needs(parent: &Tree, child: &Tree, end: &Tree) -> Vec<Need> {
-    let net = (mass(child) - mass(parent)).max(0);
-    if net == 0 {
-        return Vec::new();
-    }
     let mut rows = Vec::new();
-    let mut increases = Vec::new();
     for (&id, f) in child {
         let prior = size(parent, id);
         if f.bytes > prior {
@@ -180,17 +212,24 @@ fn needs(parent: &Tree, child: &Tree, end: &Tree) -> Vec<Need> {
                 id,
                 dir: group(f),
                 new: !parent.contains_key(&id),
-                bytes: 0,
-                lasting: (size(end, id) - prior).max(0),
+                bytes: f.bytes - prior,
+                lasting: (size(end, id) - prior).clamp(0, f.bytes - prior),
             });
-            increases.push(f.bytes - prior);
         }
     }
+    rows
+}
+
+fn deduct_shrink(rows: &mut Vec<Need>, net: i64) {
+    if net == 0 {
+        rows.clear();
+        return;
+    }
+    let increases: Vec<_> = rows.iter().map(|n| n.bytes).collect();
     for (n, b) in rows.iter_mut().zip(share(&increases, net)) {
         n.bytes = b;
         n.lasting = n.lasting.min(b);
     }
-    rows
 }
 #[derive(Clone, Copy, Default, Debug, PartialEq)]
 struct Bill {
@@ -200,6 +239,7 @@ struct Bill {
     temp_short: i64,
     unused: i64,
     moves: i64,
+    requests: i64,
 }
 impl Bill {
     fn add(&mut self, b: Self) {
@@ -209,15 +249,25 @@ impl Bill {
         self.temp_short += b.temp_short;
         self.unused += b.unused;
         self.moves += b.moves;
+        self.requests += b.requests;
     }
     fn priced(self) -> i64 {
         64 * self.durable_short + 16 * self.temp_short + self.moves
     }
 }
+fn service(demand: &[Need], birth: bool, cap: i64) -> impl Iterator<Item = i64> {
+    let weights: Vec<_> = demand
+        .iter()
+        .filter(|n| n.new == birth && n.bytes > 0)
+        .map(|n| n.bytes)
+        .collect();
+    share(&weights, cap.min(weights.iter().sum())).into_iter()
+}
+
 fn bill(now: &Tree, old: &Tree, q: &Grants, prev: &Grants, demand: &[Need]) -> [Bill; 4] {
     let mut out = [Bill::default(); 4];
-    out[3].unused = q.reserve;
-    out[3].moves = (q.reserve - prev.reserve).abs();
+    out[3].unused = q.reserve + q.pool;
+    out[3].moves = (q.reserve - prev.reserve).abs() + (q.pool - prev.pool).abs();
     for (&id, &v) in &q.extra {
         let s = &mut out[group(&now[&id])];
         s.unused += v;
@@ -228,22 +278,15 @@ fn bill(now: &Tree, old: &Tree, q: &Grants, prev: &Grants, demand: &[Need]) -> [
             out[group(&old[&id])].moves += v;
         }
     }
-    let new: Vec<_> = demand
-        .iter()
-        .filter(|n| n.new && n.bytes > 0)
-        .map(|n| n.bytes)
-        .collect();
-    let mut reserve = share(&new, q.reserve.min(new.iter().sum())).into_iter();
-    for n in demand {
+    let mut reserve = service(demand, true, q.reserve);
+    let mut pool = (q.pool > 0).then(|| service(demand, false, q.pool));
+    for n in demand.iter().filter(|n| n.bytes > 0) {
         let (bucket, served) = if n.new {
-            (
-                3,
-                if n.bytes > 0 {
-                    reserve.next().unwrap()
-                } else {
-                    0
-                },
-            )
+            out[3].requests += 1;
+            (3, reserve.next().unwrap())
+        } else if let Some(shared) = &mut pool {
+            out[3].requests += 1;
+            (3, shared.next().unwrap())
         } else {
             (n.dir, n.bytes.min(q.extra[&n.id]))
         };
@@ -263,31 +306,48 @@ fn fixture() -> Vec<history::Frame> {
     history::decode(SCRIPT, &sizes)
 }
 
-fn replay(h: &[history::Frame]) -> impl Iterator<Item = (&str, [Bill; 6])> {
+fn totals(now: &Tree, old: &Tree, round: &Round, prior: &Round, demand: &[Need]) -> [Bill; RULES] {
+    array::from_fn(|r| {
+        let mut total = Bill::default();
+        for b in bill(now, old, &round[r], &prior[r], demand) {
+            total.add(b);
+        }
+        total
+    })
+}
+
+fn replay(h: &[history::Frame]) -> impl Iterator<Item = (&str, [Bill; RULES])> {
     let end = &h.last().unwrap().files;
-    let tree = move |t: usize| &h[t].files;
-    let mut previous: Option<[Grants; 6]> = None;
+    let mut previous = None;
     h.windows(2).enumerate().map(move |(t, pair)| {
         let now = &pair[0].files;
-        let old = tree(t.saturating_sub(1));
-        let demand = needs(now, &pair[1].files, end);
-        let four = tree(t.saturating_sub(4));
-        let sixteen = tree(t.saturating_sub(16));
-        let grants = array::from_fn(|r| grant(now, four, sixteen, r));
-        let prior = previous.as_ref().unwrap_or(&grants);
-        let bills = array::from_fn(|r| {
-            let mut total = Bill::default();
-            for b in bill(now, old, &grants[r], &prior[r], &demand) {
-                total.add(b);
-            }
-            total
-        });
-        previous = Some(grants);
+        let child = &pair[1].files;
+        let round = measured::prepare(&h[..=t], headroom(now), previous.as_ref());
+        let old = &h[t.saturating_sub(1)].files;
+        let mut demand = needs(now, child, end);
+        deduct_shrink(&mut demand, (mass(child) - mass(now)).max(0));
+        let bills = totals(
+            now,
+            old,
+            &round,
+            previous.as_ref().unwrap_or(&round),
+            &demand,
+        );
+        previous = Some(round);
         (pair[1].label.as_str(), bills)
     })
 }
 
-fn main() {
+fn main() -> Result<(), String> {
+    let mut args = std::env::args_os().skip(1);
+    if let Some(json) = args.next() {
+        let usage = "usage: file_headroom [JSON_REPOSITORY BYTES_REPOSITORY]";
+        let bytes = args.next().ok_or(usage)?;
+        if args.next().is_some() {
+            return Err(usage.into());
+        }
+        return measured::compare(json.as_ref(), bytes.as_ref());
+    }
     let h = fixture();
     println!(
         "Bill16 = 64 per lasting byte short + 16 per temporary byte short + bytes of quota moved; initial grants are in place. Growth is measured through '{}'.",
@@ -302,6 +362,7 @@ fn main() {
             bills.map(Bill::priced)
         );
     }
+    Ok(())
 }
 #[cfg(test)]
 #[path = "file_headroom/tests.rs"]
