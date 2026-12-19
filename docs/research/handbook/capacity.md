@@ -66,6 +66,126 @@ On the three-cell circle, six of eight whole-cell assignments replay. The other 
 
 The [file replay](../../../examples/nested_slots/files.rs) checks ID, owner and bytes after reopening, separately billing payload and metadata reads/writes. It excludes directories, unlink, caching, block traffic, crash recovery and time.
 
+### When can a temporary slot change hands?
+
+**Withdraw a dated right, not all of its owner's work.** Before either
+owner has copied, a 10-block peak allows one of them to copy per tick.
+If both can still choose tick 2, a tighter number in the controller
+cannot keep them from reaching 12.
+
+The replay uses two actual byte buffers. Each holds two matching
+halves: four blocks before the move, six while the original overlaps
+its separate two-block replacement, and two after verification and
+retirement. The model offers ticks \(1,\ldots,m\), with verification
+and release by the end of the chosen tick; both replacements are due
+by \(m+1\). A missed deadline leaves the original live. The clock is
+aligned and no new tick starts while a copy from the previous one is
+still live. One good replacement writes two blocks and compares it
+with four blocks of original, with no payload-sized checking scratch.
+The measured budget is payload only: the replay uses eight-byte
+blocks, one clock and one slot record per date plus two buffer handles
+per owner, and carries a fixed-size receipt per outstanding move.
+It does not include heap headers, message encoding or crash I/O.
+
+While both originals are live and no start is fixed, tick menus \(A,B\)
+are independently safe exactly when \(A\cap B=\varnothing\). Distinct
+dates give a peak of at most ten. A common date lets both owners reach
+six before either can release. When a start is fixed, use the remaining
+choices including that commitment; after verified retirement, the
+other copy only raises the total to eight. A pending reduction is not
+an observed retirement. Grants issued at cap twelve may still authorize
+both starts on the same date, even if no copy is in flight at the moment
+of the lower-cap request. The lower guarantee cannot take effect while
+such a pair remains exercisable.
+
+Replacing \(A,B\) with another safe pair \(C,D\) via independent notices
+is safe in either order exactly when \(A\cap D=C\cap B=\varnothing\)
+on still-exercisable dates. With \(A=\{1,2\},B=\{3\}\) and
+\(C=\{1\},D=\{2,3\}\), B hearing first can collide with A at tick 2.
+Instead, withdraw A's tick 2, fence its generation against further
+starts, and wait for any old copy on that date to settle. Only the
+matching release receipt permits issue to B at a new generation.
+Another date held by either owner need not wait. A duplicate cannot
+move a slot twice; an old generation cannot finish a newer transfer.
+The runner can reopen the same metadata and buffers after fencing and
+before confirmation. This restart assumes that the fence and pending
+move survive; it is not crash recovery. Missing confirmation leaves
+the date unavailable to the new owner, even over restart. A receipt
+after the date does not make a missed start possible.
+
+Before execution, maximal allocations assign every date to one owner.
+If \(m=2\), swapping the two singleton menus cannot keep both nonempty
+by moving one date at a time. If \(m\ge3\), whenever moves remain in
+both directions, one donor still has at least two dates. Move one
+of its wrongly assigned dates; its other date stays available even
+while the first is fenced. If only one direction remains, the target
+leaves the donor at least one date, so the next move is still safe.
+This reaches any other nonempty maximal allocation without an empty
+menu, provided receipts arrive before the dates matter. It says
+nothing about progress under missing confirmation.
+
+The [bounded counter](https://arxiv.org/abs/1503.09052) likewise moves
+existing rights rather than assuming global unused capacity is local
+permission. Here rights are dated, expire, and must exclude a copy
+overlap; this replay does not implement replication or counter merge.
+On mismatched halves, verification discards the replacement and
+preserves the exact original. If independent identity and rollback
+are not required, checking the halves first and shortening the same
+buffer can avoid the overlap (logical live length falls from four to
+two). Returning backing allocation to the allocator is separate; a
+truncated length alone does not prove it.
+
+#### How many public instructions cover every safe pair?
+
+A fixed public instruction offers a rectangle \(A\times B\) of
+independent choices. All safe requests form the off-diagonal of the
+\(m\)-by-\(m\) table. Extend each safe rectangle to a bipartition by
+assigning unused dates to a side. For \(k\) instructions give each
+date the subset of instructions that put it on A's side. To admit
+both ordered pairs of any distinct dates, neither subset may contain
+the other. Conversely any such antichain gives safe rectangles that
+cover all pairs. The largest antichain uses the middle layer: a
+uniformly ordered chain of subsets from a random permutation hits
+a subset of size \(r\) with probability \(1/\binom{k}{r}\), and can
+hit at most one member. Taking all middle-layer subsets attains the
+bound. Thus the minimum is the least \(k\) with
+\(\binom{k}{\lfloor k/2\rfloor}\ge m\), as in [de Caen, Gregory and
+Pullman, summarized by Parnas, §5.3, Corollary 19](https://arxiv.org/html/2601.13900v1#Thmtheorem19).
+Four dates need four instructions; so do six. This counts available
+instructions, not the work to learn which pair to serve, select an
+instruction and get the same one to both owners in time.
+
+For a matched comparison let A request tick 1 or 2 and B request
+tick 1 or 3. Try all four ordered requests, with no reschedule.
+The fixed stagger assigns 1 and 3. The dated policy assigns
+\(\{1,2\}\) and \(\{3\}\). The untimed permit starts with A, transfers
+only after the preceding copy drains (or before A starts), and gives
+A priority on the simultaneous request. Count post-setup handoffs
+and denied owner starts, not just denied pairs:
+
+| Policy | Pairs both keep (of 4) | Handoffs across 4 runs | Denied starts across 4 runs | Final payload per run |
+| --- | ---: | ---: | ---: | --- |
+| Fixed stagger | 1 | 0 | 4 | 4, 6 or 8 blocks |
+| Dated rights | 2 | 0 | 2 | 4 or 6 blocks |
+| One transferable permit | 3 | 4 | 1 | 4 or 6 blocks |
+
+A dated reallocation additionally pays for a withdrawal notice, its
+confirmation and the new grant; the table uses the given dated menu
+without reallocating it. The permit handoffs above assume prompt
+delivery, not recovery from loss. Every completed pair ends with four
+blocks, and every run peaks at most at ten. If \((1,3)\) is already
+known, use the fixed stagger: it ties dated rights on payload and
+runtime coordination without needing a choice of dates. If the parties
+need more pairs without additional per-run coordination, dated rights
+retain two; the permit trades local choice for coordination to cover
+the third.
+
+Run `cargo test --locked --offline --test research_witnesses dated_headroom`.
+The [replay](../../../tests/research_witnesses/dated_headroom.rs) checks
+live bytes and fences; its [independent menu search](../../../tests/research_witnesses/dated_headroom/menus.rs)
+enumerates mixed notice states, nonempty paths, and covers of the
+ordered request table directly for two through six dates.
+
 ### Choose a capacity whose children are capacities too
 
 `cargo run --locked --offline --example branch_capacity -- --families` walks all ranks at $F_{14}$ and exercises every combination of three plastic rules to depth three from $P_{20}$. Carry the index or the two current widths and the local rank, subtracting left widths as you descend. Fibonacci closes under $F_{n-1}+F_{n-2}$; the Padovan rule $P_n=P_{n-2}+P_{n-3}$ also gives $P_{n-1}+P_{n-5}$ and $P_{n-3}+P_{n-4}+P_{n-5}$ when all indices exist. The triple expands only the first branch of the long split. Stop at base indices; unrepresentable indices and out-of-range ranks refuse. A family is not a promise of closure under the other family's splits.
