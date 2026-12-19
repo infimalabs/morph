@@ -2,16 +2,19 @@
 use super::{Owners, booked, issue, live_records, mask, notices};
 use std::collections::BTreeMap;
 
+#[path = "refresh_pair.rs"]
+mod pair;
+
 // First byte is the preview, then one byte per grant in issue order.
 type Plan<const D: usize> = [u8; D];
 
-fn plan<const D: usize>(s: Owners, groups: [Owners; 2], bit: bool, omit: usize) -> Plan<D> {
+fn plan<const D: usize>(s: Owners, group: Owners, symbol: u8, omit: usize) -> Plan<D> {
+    assert_ne!(group & (1 << omit), 0);
     let m = s.count_ones() as usize;
-    let group = groups[usize::from(bit)];
     let mut owners = (0..D).filter(|&i| group & (1 << i) == 0);
     let mut stock = booked::<D>(0, true);
     let mut word = [0; D];
-    word[0] = u8::from(bit);
+    word[0] = symbol;
     for slot in &mut word[1..=m] {
         let i = owners.next().unwrap();
         issue(&mut stock, i, true);
@@ -78,7 +81,8 @@ fn deterministic<const D: usize>() {
         let last = 1 << (h - 1);
         let mut words = BTreeMap::new();
         for (&s, j) in rows.iter().zip(balanced(&rows, h)) {
-            let trace = plan::<D>(s, [last - 1, last], j == h - 1, j);
+            let symbol = u8::from(j == h - 1);
+            let trace = plan::<D>(s, if symbol == 0 { last - 1 } else { last }, symbol, j);
             *words.entry((trace, trace)).or_insert(0) += 1;
         }
         assert_eq!(words.len(), h);
@@ -117,7 +121,8 @@ fn pairs<const D: usize>() {
             let bit = first >= 2;
             ends.map(|second| {
                 let omit = if (second >= 2) == bit { second } else { first };
-                plan::<D>(s, [0b11, mask::<D>() ^ 0b11], bit, omit)
+                let group = if bit { mask::<D>() ^ 0b11 } else { 0b11 };
+                plan::<D>(s, group, u8::from(bit), omit)
             })
         });
         for &a in draws.iter().flatten() {

@@ -1466,6 +1466,70 @@ description never authorizes a second issue.
 [Replay the ordered plans and their exact weights](../../../tests/credit/refresh.rs):
 `cargo test --locked --offline --features experimental-grants --test credit_handbook owner_prefix::refresh`.
 
+**Exactly two fresh reports can beat a deterministic plan.** Let
+\(h=d-m+1\) as above and suppose the preview has \(b\) symbols with
+\(b(d-m)\ge d\). The optimal worst posterior at this horizon is
+
+$$
+\frac{1}{\max\bigl(\lfloor N/h\rfloor,\binom{d-2}{m-2}\bigr)}.
+$$
+
+If a notice can omit two distinct owners, independent draws can show
+both. At most \(\binom{d-2}{m-2}\) notices then fit, even before
+conditioning on the rest of the issue order. Otherwise each notice's
+omission is fixed, at least \(h\) omissions are needed, and a smallest
+omission class gives the deterministic bound. Both bounds are attainable:
+use the balanced assignment above, or split all owners into \(b\) groups
+of size at most \(d-m\), preview the group of a uniform member of \(S\),
+and choose uniformly from its intersection with \(S\) after the private
+notice. Each member has probability \(1/m\), and the omission determines
+the entire issue word. Two distinct omissions leave
+\(\binom{d-2}{m-2}\) equally likely notices; a repeated one leaves
+\(\binom{d-1}{m-1}\). For \(m=3\),
+\(\lfloor d(d-1)/6\rfloor\ge d-2\), so refresh cannot improve on
+balance. At \(d=6,m=4\), the two counts are five and six: a third
+symbol lets fresh reports attain \(1/6\) instead of \(1/5\).
+
+**At \(d=6,m=4\), two symbols still force a worst posterior of \(1/5\).**
+Fix any supported ordered prefix for each symbol. Prefix choice, given
+the symbol, cannot depend on the still-private notice. The modified issuer
+draws its suffix with the original law conditional on that prefix and
+notice. For each retained report, this divides its likelihood by the
+original probability of its prefix given the symbol, independently of
+the notice. The two-report likelihood is multiplied by the two
+corresponding constants, so the posterior on every remaining word is
+unchanged. Thus a randomized prefix cannot beat the lower bound for
+fixed prefixes. The two fixed prefixes, each of length four, allow at
+most four distinct omissions. Observing only the two omissions cannot
+increase the worst posterior compared with seeing both full report words.
+
+Write \(w_i(S)\) for each omission's probability after fixing prefixes,
+and \(M_i=\max_S w_i(S)\) in nonincreasing order. With four eligible
+owners, every pair \(i,j\) is forced on the notice containing that pair
+and the two ineligible owners. Thus \(M_i+M_j\ge1\); for \(i<j\) the
+forced row has \(w_i\in[1-M_j,M_i]\subseteq[1-M_i,M_i]\).
+In the matrix of maxima over notices of the ordered pair likelihoods
+\(w_i(S)w_j(S)\), the first two diagonals plus their later pairs
+counted in both orders each contribute at least
+\(M_i^2+4M_i(1-M_i)\ge1\), since \(M_i\ge1/2\).
+The last two owners contribute at least one from their forced row alone.
+With only three eligible owners there is a notice forcing each singleton,
+so the diagonal already sums to three; fewer than three cannot serve
+every notice. In either feasible case the sum of column maxima across
+ordered report pairs is at least three while the sum of all likelihoods
+across notices and pairs is \(N=15\). Some column's posterior is therefore
+at least \(3/15\), matched by the balanced deterministic rule.
+
+On the [literal grant replay](../../../tests/credit/refresh_pair.rs),
+uniform sampling among four eligible owners is *not* the two-symbol
+fresh optimum: a mixed word gives \(36/109\), worse than balance.
+Sealing one such draw gives \(2/15\) and sealing the three-symbol rule
+gives \(1/10\), without another issue. This comparison uses fixed timing,
+fresh private coins independent conditional on the same notice, and no
+republication charge. A shared secret that correlates the two draws,
+redrawing conditional on the first report, or disclosing different
+timing is a different observation model.
+
 #### Can I publish my next grant?
 
 **One peer count decides.** Freeze the schedule and give each owner one writer. Each writer publishes a grow-only count of its consecutive grants, starting at zero for this run. If mine is $j$, select my next grant. Its global tick $t$ has exactly $j$ of my grants before it, so it needs **$t-j$ from my peer**. I can prepare or undo private work independently. I can publish in order exactly when the peer count reaches that threshold. A single linearizable read decides at that instant; a yes stays yes. A no does not predict when the peer will progress.
