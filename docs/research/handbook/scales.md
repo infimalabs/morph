@@ -664,202 +664,132 @@ pairs, and enumerates literal fixed faults on the five-fault boundary:
 
 ##### Can three orders match the sequential receipt bill?
 
-**Three orders match the sequential bill \(4t+3\) for every fault
-budget.** The [two-order minimum](#when-does-limiting-feedback-to-one-turnaround-cost-a-receipt)
-makes the third necessary exactly when \(t\ge4\). No supplier loses
-the right to sell its remaining signs between orders.
-
-Buy \(xy\) at \(t+1\) suppliers. A corner of the \(xy\) square seen
-\(n\) times can spend only \(n-1\) more faults; unseen corners are
-impossible. Flip signs and swap axes for the calculation so that a
-most frequent corner is `00` and its more frequent neighbor is `10`.
-In \(xy\) order write the counts
+**Three orders match the sequential bill \(4t+3\) for every \(t\),
+and [two cannot](#when-does-limiting-feedback-to-one-turnaround-cost-a-receipt)
+when \(t\ge4\).** Buy \(xy\) at \(t+1\) suppliers; a corner seen \(n\)
+times has \(n-1\) faults left. Relabel `00,10,01,11` with counts
+\(a,b,e,d\) so that \(a\ge b\ge e,\ a\ge d\) and \(a+b+e+d=t+1\).
+On the untouched \(t\) suppliers buy \(x\) from the first \(X\) and
+\(z\) from the last \(Z\), maximizing their union:
 \[
-00:a,\qquad 10:b,\qquad 01:e,\qquad 11:d.
+u=\max(1,d,e),\quad X=\max(0,b+e-1),\quad Z=\min(t,a+u-1).
 \]
-Break ties arbitrarily. Thus \(a\ge b\ge e,\ a\ge d\) and the sum
-is \(t+1\).
 
-**Spread the middle order.** Among the untouched \(t\) suppliers
-buy \(x\) from the first \(X\) and \(z\) from the last \(Z\), where
-\[
-u=\max(1,d,e),\qquad X=\max(0,b+e-1),\qquad Z=\min(t,a+u-1).
-\]
-This maximizes the number of distinct suppliers consulted, allowing
-overlap if necessary.
+Corners of counts \(n,m\) cannot both survive \(n+m-1\) middle
+suppliers on differing signs. The \(x\) order separates `10` from
+`01`. Across different \(xy\) with opposite \(z\), the \(z\) order
+covers agreeing \(x\) (count sums \(a+e,b+d\)); otherwise its union
+with the \(x\) order reaches \(a+\max(b,d)-1\) distinct suppliers
+whenever the second corner exists. The floor \(u\ge1\) covers a lone
+neighbor. Thus a \(z\) dispute leaves only one \(xy\) and needs at
+most \(2a-1-Z\) further \(z\), at total middle-plus-final cost
+\(X+2a-1\le2t+1\).
 
-Two different corners of counts \(n,m\) cannot both survive
-\(n+m-1\) middle suppliers queried on a sign where their predictions
-differ. Each such supplier spends a fault in at least one world.
-In particular `10` and `01` cannot coexist, by the \(x\) order.
-If two worlds disagree on \(z\), they must have **the same** \(xy\):
-
-- For different corners agreeing on \(x\), the possible count sums
-  are \(a+e,b+d\). The \(z\) order covers either sum minus one.
-- For corners differing on \(x\), the union of the two orders counts.
-  It has at least \(a+\max(b,d)-1\) suppliers: this fits in \(t\)
-  when the second corner exists, \(Z\) alone covers \(a+d-1\),
-  and \(X+Z\) covers \(a+b-1\). The floor \(u\ge1\) matters when
-  only `00` and `10` occur.
-
-**Finish only the disputes left.** For each opposite-product pair
-buy one more than its combined remaining fault budget on its differing
-axis. There is at most one pair per axis. If the two already blamed
-sets are \(B,C\), at least \(2t+1-|B|-|C|\) suppliers remain outside
-both. None sold that axis yet, or one world would have blamed it.
-
-If both \(z\) values survive only one corner remains, so at most
-\(2a-1-Z\) further \(z\) suffice. Including the middle order costs
-at most \(X+2a-1\le2t+1\). Otherwise \(z\) is fixed. Without a
-neighbor the product is known. With a neighbor, \(b>0\), so
-\(X=b+e-1\) and \(Z=a+u-1\). The third order has these upper bounds:
+If \(z\) is fixed, opposite products differ on an edge of the \(xy\)
+square. Without a neighbor there is no dispute; with one there is
+at most one edge per axis. Buy on each edge's differing sign at one
+more supplier than its combined residual fault budget, outside its
+two blamed sets. Such suppliers have not sold that sign; the budgets
+sum to \(2t-|B|-|C|\), so enough remain. Subtract the separators already
+bought in the middle from each edge's opening demand:
 
 | Surviving neighbor | More \(x\) | More \(y\) |
 | --- | ---: | ---: |
-| `10` | \(a+b-1-X=a-e\) | \(b+d-1\) |
-| `01` | \(\max(0,d+e-1-X)=\max(0,d-b)\) | \(a+e-1\) |
+| `10` | \(a-e\) | \(b+d-1\) |
+| `01` | \(\max(0,d-b)\) | \(a+e-1\) |
 
-For each edge subtract the middle suppliers that already distinguish
-its endpoints. The remaining allowance \(2t+1-X-Z=a+b+2d+e+1-u\)
-covers either row since \(u\le d+e+1\) and \(b\ge e\). Adding the
-first \(2(t+1)\) receipts proves the bill.
+Either row fits \(2t+1-X-Z=a+b+2d+e+1-u\) by \(u\le d+e+1\)
+and \(b\ge e\). With the first \(2(t+1)\) stamps this proves the bill.
 
-**Why the placement matters.** With both neighbors but no diagonal,
-one can also buy \(Z'=a+b-1\) and nest all \(X\) purchases there:
-the longer \(z\) order separates every cross-corner \(z\) dispute.
-Only one neighbor can remain, so the final order needs at most
-\(\max(a-e,a+e-1,a-b)\), within \(2t+1-X-Z'=a+e+1\).
-Simply nesting inside the shorter order can fail.
+**Placement control.** If both neighbors exist with no diagonal, nesting
+\(X\) in a longer \(z\) order of \(a+b-1\) also works: at most one neighbor
+survives and needs at most \(\max(a-e,a+e-1,a-b)\le a+e+1\) more.
+But with counts `t−2,2,1,0`, unanimous modal \(z\) needs \(t-1\) more
+\(x\) and \(t-2\) more \(y\). At \(t=8\) that is 13 on an allowance
+of 11. Add \(xy\) at two of those \(z\) suppliers: `10` with the majority
+and `00` with the sole dissent now leave `000` blaming five, `100` and
+`001` each eight, and \(4+4>7\) receipts needed. At \(t=10\), even omitting
+middle \(y\) needs \(6+6>11\). Moving \(x\) to the untouched end fixes
+this at the same price. The [corner replay](../../../examples/atlas/report_bank/phase_corner_tests.rs)
+covers normalized histograms through eight faults, literal suffixes and
+minimum final masks on losing branches.
 
-Take counts \(t-2,2,1,0\). At \(t=8\), six unanimous \(z\) alone
-leave demands of seven \(x\) and six \(y\), with only eleven receipts
-left. Adding \(xy\) at two of those six still fails. Let one of the
-two report `10` with the majority \(z=0\), the other `00` with the
-only \(z=1\). Truth `000` blames five suppliers; `100` and `001`
-each blame eight. Four more \(x\) and four more \(z\) are needed,
-but only seven receipts remain. At \(t=10\), omit the two middle
-\(y\) purchases and keep the same pattern: the demands are six
-each, with eleven left. Moving the two \(x\) purchases to the
-untouched end of the bank fixes it at the same price.
-
-The [corner replay](../../../examples/atlas/report_bank/phase_corner_tests.rs)
-checks every normalized first histogram through eight faults and
-every feasible middle reply, enumerates final deliveries under one
-fixed set of faulty domains per world, and minimizes actual axis
-orders on the losing branches. Run it with `cargo test --locked --offline --features experimental --example atlas phase_purchase`.
-
-**A simpler four-fault schedule.** At \(t=4\) one can instead spend
-19 receipts without buying any \(x\) in the middle. With counts
-\(3,1,1,0\), one dissenting \(z\) and honest extra \(x\), this
-uses 15 rather than 16 receipts. Start by asking five suppliers for \(xy\), without
-ordering any \(z\). Let \(a\) be the largest \(xy\) multiplicity.
-If \(a=5\), \(xy\) is known: order nine \(z\) receipts and stop.
-Otherwise the middle order buys \(z\) from \(a\) of the other four
-suppliers. This leaves up to \(9-a\) receipts for a final order.
-
-When the middle replies agree, reversing \(z\) would cost at least
-\((5-a)+a=5\) faults. For two surviving \(xy\) values of opposite
-parity with counts \(m,n\), read their differing bit from \(m+n-1\)
-suppliers outside the first five. These suppliers have not been
-charged in either world. Take the largest requirement per axis.
-One axis needs at most four receipts; with two axes, the two
-maximizing edges meet at a corner of count \(c\le a\), so the sum
-is at most \(c+3\). This fits \(9-a\) for \(a\le3\); at \(a=4\)
-there are only two distinct \(xy\) values. The \(3,1,1\) split into
-a corner and its two neighbors can require all six remaining receipts.
-
-When the middle replies split, any \(xy\) singleton is ruled out:
-it spends four faults on \(xy\) and at least one on \(z\).
-
-- At \(a=4\) only the modal \(xy\) survives. Three more \(z\) reads
-  from that modal group exceed the two remaining fault budgets combined.
-- At \(a=3\) that group can have either \(z\); a runner-up of count
-  two can have only the two-vote \(z\). Read \(z\) from one modal
-  \(xy\) supplier and the wholly unused supplier. These separate the
-  two values of \(z\) at the modal corner. If the runner-up is an
-  adjacent corner, also read the differing \(xy\) bit from the two
-  suppliers in the \(z\) majority. If it is the opposite corner,
-  its only opposite-parity rival differs on all three axes. Their
-  charged sets cover every supplier except the unused one, so that
-  supplier's \(z\) read already separates them. Two \(z\) reads
-  confined to the modal \(xy\) group cannot substitute for it.
-- At \(a=2\) the \(z\) split spends one fault in every surviving
-  world. Each surviving \(xy\) value occurred twice, so every world
-  has spent all four faults. Buy all three signs at one wholly unused
-  supplier; it must answer truthfully regardless of which world holds.
-
-The [three-order replay](../../../examples/atlas/report_bank/phase_three_waves_tests.rs)
-checks every feasible prefix against all opposite-product pairs and
-uses literal fixed-source reply enumeration on tight and antipodal
-branches. With delivery one turn after each order, spending 19
-instead of 20 needs the additional order and actuation one turn
-later than the two-order deadline. A deciding frame arriving only
-through drain does not authorize that actuation.
-`cargo test --locked --offline --features experimental --example atlas phase_purchase`.
+**Four-fault control.** Buying only the \(a\) modal-count \(z\) replies
+in the middle (all nine if \(a=5\)) also attains 19. On counts
+`3,1,1,0` with one dissenting \(z\) and honest extra \(x\), it buys 15,
+not 16. On the [antipodal tape](../../../examples/atlas/report_bank/phase_three_waves_tests.rs)
+with counts `3,0,0,2` and one dissenting \(z\), two \(z\) stamps
+suffice only if they reach the wholly untouched supplier; two at modal
+suppliers have the same price but cannot distinguish the opposite products.
+That replay checks every feasible prefix, literal tight suffixes and the
+clock: 19 rather than 20 buys one more order, not authorization from drain.
 
 ##### Can one lost supplier right still fit the nineteen-receipt bill?
 
-**Yes, with a different first order.** Keep nine suppliers, three signs
-and at most four fixed faulty suppliers. After the second order, at most
-one supplier may lose its right to sell any further sign. The dispatcher
-learns which one before choosing the third order. Its delivered replies
-still count, and loss costs neither world a fault.
+**One late loss costs nothing at four faults; two raise 19 to 20.**
+Let up to \(k\) of \(2t+1\) suppliers lose their future selling rights
+after order two delivers. Their receipts and the fault budget stay put.
 
-For two feasible words of opposite product, let \(B_1,B_2\) be the
-suppliers already contradicted by the delivered replies in the two worlds.
-The final order must reach at least \(1+(4-|B_1|)+(4-|B_2|)\) distinct
-still-authorized suppliers **outside both sets**, on an as-yet unread
-coordinate where the words differ. Several such coordinates at one
-supplier count once. Below that number, assign each distinguishing
-supplier's entire reply to match one world and charge the other, splitting
-the charges within their remaining budgets. Suppliers already charged in
-one world can match the other at no further cost. This constructs a
-common transcript; exceeding the bound for every opposite pair excludes
-all such collisions.
+For live opposite-product words with forced-bad sets \(B,C\), a final
+mask must reach \(1+2t-|B|-|C|\) distinct suppliers outside \(B\cup C\)
+on differing signs. A smaller mask admits a common reply: split its
+fresh suppliers between the worlds within their remaining budgets,
+and at one-sided bad suppliers match the uncharged world. Outside the
+union **every** differing sign is unbought. Buying all rights therefore
+leaves exactly \(|B\cap C|\) spare separators before loss. The minimum
+intersection over live opposite pairs is the exact tolerance with
+unlimited purchases; an already settled product needs none. With a
+bill, a single lawful mask must cover all pairs at once.
 
-In the previous order's antipodal branch, only the wholly unused supplier
-is outside both charged sets. Losing that supplier defeats the branch even
-if every remaining right is used. There is also an opening constraint:
-after two honest orders, a coordinate with at most four receipts still
-admits a single flip. Revoke a supplier not yet read on that coordinate.
-Even buying all the remaining receipts reaches at most eight suppliers
-there, not the nine needed to separate that pair on every suffix.
+The same splice through order two leaves the old intersection unchanged.
+So on any first reply, pairs with intersection below \(k\) must already
+be separated by that atomic second mask. This also holds for a hidden
+preselected mask in an every-path guarantee: choose the same fixed
+loss identities on both spliced tapes. Early announcement is different.
+The [two-order witnesses](#when-does-limiting-feedback-to-one-turnaround-cost-a-receipt)
+now give \(\min(\text{two-order optimum},4t+2+k)\) for \(k\ge1\).
+The clean or smallest-axis split has intersection zero. If a cheaper
+bill survives that test, positive excesses \(a\ge b\ge1\) obey \(a+b\le k\).
+The one-bank flip witness has intersection at most \(b\); with distinct
+flips on two banks it is the number of flips on the other axis, at most
+\(a\). All their required axis reads must therefore fall in order two.
+At \(t=4,k=2\) the bound is 20, attained before any rights expire.
 
-**Buy all three signs at five suppliers first.** A possible word reported
-at \(m\) of them has \(m-1\) faults left. Stop whenever the product is
-already settled. With two words of opposite product, read a differing
-sign from all four untouched suppliers in the second order, before rights
-change. With five words, all are singletons with no faults left: one
-untouched supplier can report the full word.
+**Keep 19 by placing the middle order.** Start with five complete words.
+With two opposite words buy a differing sign from all four untouched
+suppliers; with five distinct words buy a full word at one. With three,
+buy two distinguishing axes at one untouched supplier; with four use
+any two. With counts `3,1,1` a surviving singleton charges the mode;
+with `2,2,1` its survival charges both modes, and without it the two
+modes cannot both match. In `2,1,1,1` two surviving singletons charge
+the mode its last fault. Thus an opposite pair has at most one fault
+left in total, or three words have none. Two untouched authorized
+suppliers finish in at most two stamps, for \(15+2+2=19\).
+One loss always leaves two; two losses do if the middle supplier is
+among them whenever both losses hit the four untouched suppliers.
 
-With three words, choose two coordinates that distinguish them; with four
-words, choose any two. Buy those two signs at **one** untouched supplier.
-A singleton survives only if it matches both signs. With three words of
-multiplicities \(3,1,1\), at most one singleton survives, and that reply
-charges the mode one fault. With \(2,2,1\), if the singleton survives, both
-modes spend their last fault; otherwise the two modes cannot both match.
-With four words of multiplicities \(2,1,1,1\), at most two singletons can
-share the requested two signs. If two survive, the mode cannot match
-those signs as well; it spends its last fault.
-
-Thus with two remaining words of opposite product, their combined
-remaining fault budget is at most one. Read a differing sign from up to
-two untouched suppliers. If three words remain, all have spent their
-fault budgets; two distinguishing signs at one untouched supplier
-suffice. Three suppliers were untouched before the loss, so at least
-two are still available. The largest bill is \(15+2+2=19\), and the
-[sequential lower bound](#which-first-wave-spends-the-fault-budget-best)
-still applies because the adversary may leave all rights intact.
+**Three hint values are sharp for this opener.** Before order two,
+name a middle supplier from a fixed triple of the four untouched sites,
+hitting the loss pair if both will expire. Rights expire only after
+delivery. For necessity use `000` three times and singleton \(x\)-
+and \(y\)-flips. A middle order of size \(m\) with \(n_i\) stamps on
+axis \(i=x,y\) can face that singleton's replies, leaving
+\(\max(0,3-n_i)\) required there. Since only \(4-m\) are affordable,
+both \(n_i\ge m-1\), hence \(m\le2\). With two untouched losses only
+two final sites survive, so each axis needs a middle stamp at a doomed
+site. This forces \(m=2\) with one \(x\) and one \(y\). A hint's \(x\)
+site must hit every loss pair it serves; two sites cannot hit all
+pairs of four. This is not a lower bound for other openers.
+Knowing the hint is not early expiry: on two opposite complete words,
+losing two untouched suppliers before order two prevents its four
+separating reads even with unlimited later spending.
 
 The [outage replay](../../../examples/atlas/report_bank/phase_outage_tests.rs)
-checks every feasible delivered prefix against every loss mask, then
-checks selected collisions against suffixes enumerated from fixed faulty
-sets. The prior 19-receipt policy works with intact rights. The
-[20-receipt policy](#when-does-limiting-feedback-to-one-turnaround-cost-a-receipt)
-settles before the loss but costs another receipt on its worst path.
-In either case, a purchased reply arriving during drain is billed but
-cannot authorize the scheduled actuation; a revoked right cannot be
-purchased at all.
+checks loss masks, the opener witnesses and literal fixed-fault suffixes.
+The old antipodal tape has zero spare separators. A late paid frame is
+still billed but cannot supply the action at its earlier latch.
+Replay both schedules with
+`cargo test --locked --offline --features experimental --example atlas phase_purchase`.
 
 #### How much backup does a pipelined product need?
 
