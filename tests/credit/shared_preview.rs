@@ -1,6 +1,6 @@
 //! A private shared schedule changes which owner can be omitted.
 use super::super::{literal, mask};
-use super::{Owners, install, notices, order, peak};
+use super::{Owners, install, notices, order};
 use std::collections::BTreeMap;
 
 #[path = "shared_preview_bits.rs"]
@@ -83,53 +83,130 @@ fn interval(start: usize, end: usize) -> Owners {
 // A block lists consecutive outsiders, with repeats for fractional tickets.
 // Blocks are sampled in proportion to length. Only the sender sees the draw
 // within a block; the dispatcher knows the block and the public symbol.
-fn offer<'a>(
-    s: Owners,
-    sent: usize,
-    block: &'a [usize],
-    fallback: &'a [usize],
-) -> (usize, &'a [usize]) {
-    if s & (1 << sent) == 0 {
-        return (0, fallback);
-    }
-    let h = fallback.len();
-    let subgroup = (sent - block[0]) / h;
-    let lo = block[0] + subgroup * h;
-    let start = block.partition_point(|&i| i < lo);
-    let end = block.partition_point(|&i| i < lo + h);
-    (subgroup + 1, &block[start..end])
+fn shared<const D: usize>(m: usize, blocks: &[&[usize]]) -> (Vec<Owners>, Masses<D>) {
+    scheduled(m, 0, D, blocks, false)
 }
 
-fn shared<const D: usize>(m: usize, blocks: &[&[usize]]) -> (Vec<Owners>, Masses<D>) {
+fn scheduled<const D: usize>(
+    m: usize,
+    blind: usize,
+    end: usize,
+    blocks: &[&[usize]],
+    leak_order: bool,
+) -> (Vec<Owners>, Masses<D>) {
     let h = D - m;
-    let fallback: [usize; D] = std::array::from_fn(|i| i);
+    let fallback: [usize; D] = std::array::from_fn(|i| blind + i);
+    let eligible = interval(blind, end);
+    let outsiders = end - blind - h;
+    let coin: usize = if end - blind == D {
+        1
+    } else {
+        (1..=m).product()
+    };
     let total: usize = blocks.iter().map(|b| b.len()).sum();
     let largest = blocks.iter().map(|b| b.len()).max().unwrap().max(h);
     let scale: usize = (1..=largest).product();
     let notices = notices::<D>(m as u32);
     let mut paths = Masses::new();
-    let draws = blocks
-        .iter()
-        .enumerate()
-        .flat_map(|(seed, &block)| block.iter().map(move |&sent| (seed, block, sent)));
+    let hits = |menu: &[usize], s: Owners| menu.iter().filter(|&&j| s & (1 << j) != 0).count();
     for (row, &s) in notices.iter().enumerate() {
         let mut mass = 0;
-        for (seed, block, sent) in draws.clone() {
-            let (symbol, menu) = offer(s, sent, block, &fallback[..h]);
-            let group = menu.iter().fold(0, |mask, i| mask | (1 << i));
-            let choices = menu.iter().copied().filter(|i| s & (1 << i) != 0);
-            let weight = scale / choices.clone().count();
-            for omit in choices {
-                let trace = installed(m, s, group, omit, symbol);
-                paths
-                    .entry((seed, trace))
-                    .or_insert_with(|| vec![0; notices.len()])[row] += weight;
-                mass += weight;
+        let hit_weight = coin * outsiders / (s & eligible).count_ones() as usize;
+        for (seed, block) in blocks.iter().enumerate() {
+            let mut record = |symbol, menu: &[usize], weight| {
+                if weight == 0 {
+                    return;
+                }
+                let group = menu.iter().fold(0, |mask, i| mask | (1 << i));
+                let weight = weight * scale / hits(menu, s);
+                for omit in menu.iter().copied().filter(|i| s & (1 << i) != 0) {
+                    let mut trace = installed(m, s, group, omit, symbol);
+                    assert!(trace.word[..blind].iter().copied().eq(0..blind));
+                    if leak_order && s & 2 != 0 {
+                        trace.word[m..D - 1].reverse();
+                        install(trace.word, s);
+                    }
+                    paths
+                        .entry((seed, trace))
+                        .or_insert_with(|| vec![0; notices.len()])[row] += weight;
+                    mass += weight;
+                }
+            };
+            let mut rest = block.len() * coin;
+            let subgroup = |j| (j - block[0]) / h;
+            for (i, menu) in block
+                .chunk_by(|&a, &b| subgroup(a) == subgroup(b))
+                .enumerate()
+            {
+                let weight = hit_weight * hits(menu, s);
+                record(i + 1, menu, weight);
+                rest -= weight;
             }
+            record(0, &fallback[..h], rest);
         }
-        assert_eq!(mass, total * scale);
+        assert_eq!(mass, total * scale * coin);
     }
     (notices, paths)
+}
+
+fn worst<const D: usize>(paths: &Masses<D>) -> (usize, usize) {
+    paths.values().fold((0, 1), |(a, b), masses| {
+        let (c, d) = (*masses.iter().max().unwrap(), masses.iter().sum());
+        if c * b > a * d { (c, d) } else { (a, b) }
+    })
+}
+
+pub(super) fn frontier<const D: usize>(
+    m: usize,
+    blind: usize,
+    symbols: usize,
+    seeds: usize,
+    leak_order: bool,
+) -> (usize, usize) {
+    let h = D - m;
+    let block_size = (symbols - 1) * h;
+    let end = D.min(blind + h + seeds * block_size);
+    let tickets: Vec<_> = (blind + h..end).collect();
+    let blocks: Vec<_> = tickets.chunks(block_size).collect();
+    let (rows, paths) = scheduled::<D>(m, blind, end, &blocks, leak_order);
+    check_prefixes(m, &paths);
+    let public = project(&paths, |_| [1]);
+    if !leak_order {
+        let total: usize = public.values().map(|counts| counts[0]).sum();
+        // One full word per eligible omission, not just the right sum
+        // after an observer forgets the prefix or symbol.
+        assert_eq!(public.len(), end - blind);
+        let mut omissions = 0;
+        for ((_, trace), counts) in &public {
+            let omit = 1 << trace.word[D - 1];
+            omissions |= omit;
+            for (&s, &count) in rows.iter().zip(counts) {
+                let hits = (s & interval(blind, end)).count_ones() as usize;
+                assert_eq!(count * hits, total * usize::from(s & omit != 0));
+            }
+        }
+        assert_eq!(omissions, interval(blind, end));
+    }
+    worst(&public)
+}
+
+#[test]
+fn shared_preview_delay_caps_the_return_on_an_extra_seed() {
+    for (blind, seeds, numerator, denominator) in
+        [(1, 1, 2, 21), (1, 2, 1, 14), (1, 3, 1, 14), (0, 3, 1, 15)]
+    {
+        let (a, b) = frontier::<7>(5, blind, 2, seeds, false);
+        assert_eq!(a * denominator, b * numerator);
+    }
+}
+
+fn check_prefixes<const D: usize>(m: usize, paths: &Masses<D>) {
+    let mut prefixes = BTreeMap::new();
+    for (seed, trace) in paths.keys() {
+        let prefix = &trace.word[..m];
+        let stored = prefixes.entry((*seed, trace.symbol)).or_insert(prefix);
+        assert_eq!(*stored, prefix);
+    }
 }
 
 fn audit<const D: usize>(
@@ -138,20 +215,7 @@ fn audit<const D: usize>(
     paths: &Masses<D>,
     split: Option<usize>,
 ) -> (usize, usize) {
-    let mut prefixes = BTreeMap::new();
-    let mut revealed = (0, 1);
-    for (&(seed, trace), masses) in paths {
-        let prefix = &trace.word[..m];
-        let stored = prefixes
-            .entry((seed, trace.symbol))
-            .or_insert_with(|| prefix.to_vec());
-        assert_eq!(stored, prefix);
-        let largest = *masses.iter().max().unwrap();
-        let total = masses.iter().sum::<usize>();
-        if largest * revealed.1 > total * revealed.0 {
-            revealed = (largest, total);
-        }
-    }
+    check_prefixes(m, paths);
     let public = project(paths, |_| [1]);
     assert!(balanced(notices, &public));
     let mut totals = [0; D];
@@ -166,7 +230,7 @@ fn audit<const D: usize>(
         assert_eq!(histories[j], 1 + usize::from(split == Some(j)));
         assert_eq!(totals[j], totals[0]);
     }
-    revealed
+    worst(paths)
 }
 
 #[test]
@@ -190,7 +254,7 @@ fn shared_preview_two_biased_states_reach_the_absolute_cap() {
         .keys()
         .any(|(seed, trace)| *seed == 0 && trace.symbol == 0 && paths.contains_key(&(1, *trace)));
     assert!(shared_fallback);
-    let (a, b) = peak::<5>(&notices, 3, 0, 2, false);
+    let (a, b) = frontier::<5>(3, 0, 2, 1, false);
     assert_eq!(5 * a, b);
     let (a, b) = audit::<5>(3, &notices, &paths, None);
     assert_eq!(2 * a, b);

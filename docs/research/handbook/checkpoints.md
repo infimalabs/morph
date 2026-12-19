@@ -1113,35 +1113,22 @@ the notice arrives. The public still sees the same preview and issues.
 
 #### How much private scheduling state removes the preview penalty?
 
-With \(b\ge2\) preview symbols, \(m\) early issues among \(d\) owners,
-and \(h=d-m\), the absolute posterior cap \(1/\binom{d-1}{m-1}\)
-requires exactly \(q=\lceil m/((b-1)h)\rceil\) positive-mass shared
-values. This counts support, not entropy or private coins.
+With an immediate preview, the frontier reaches the absolute cap
+$1/\binom{d-1}{m-1}$ when $r=d$. For $b\ge2$ this takes exactly
+$q=\lceil m/((b-1)h)\rceil$ positive shared values. A blind issue
+already prevents attaining that cap. This counts support, not bits.
 
-**Lower bound.** A complete trace omitting \(j\) must have the same
+**At the cap.** The following incidence argument also constrains
+prescribed seed weights. A complete trace omitting \(j\) must have the same
 likelihood on every notice \(S\) containing \(j\), and zero elsewhere.
 For each \(v=(\text{symbol},\text{ordered early issues})\), sum those
 likelihoods by omitted owner to get a row \(w_v\) supported on its \(h\)
 unserved owners. Then \(P(v\mid S)=\sum_{j\in S}w_v(j)\). This map on
 rows is injective: single-owner exchanges make a kernel row constant,
 then any notice sum makes it zero. Hence the rows sum to the constant
-row \(1/m\); any basis covers all \(d\) owners and has size at least
-\(\lceil d/h\rceil\). The prefix likelihoods lie in the span of the
-\(b\) symbol likelihoods at each of \(q\) values. Each such list sums
-to one, giving dimension at most \(1+q(b-1)\) even for random prefixes.
-
-**Schedule.** Put \(h\) owners in a common group \(G\); partition the
-\(m\) others into blocks of at most \((b-1)h\), each with at most
-\(b-1\) subgroups of size at most \(h\). Sample the shared block in
-proportion to size, then a uniform member privately at the sender.
-Signal its subgroup on a hit in \(S\), otherwise \(G\); lock the ordered
-prefix outside that group, padding to \(h\) without adding omission
-choices. Once the dispatcher receives \(S\), omit a uniform hit in the
-named group and issue the rest in fixed order. Hit mass for each subgroup
-is its hit count divided by \(m\). Fallback has probability \(|S\cap G|/m\)
-because there are that many outsider misses.
-Each omitted owner has mass \(1/m\) on eligible notices, and its word,
-including the fallback symbol and prefix, does not depend on the block.
+row \(1/m\). At minimal binary support the basis has size exactly
+\(q+1\): it must cover all \(d\) owners with at most \(h\) per row,
+and the frontier's rank bound gives the reverse inequality.
 
 At five owners with three early issues and two symbols, masses \(2/3,1/3\)
 reach \(1/6\) instead of the independent \(1/5\). Publishing the shared

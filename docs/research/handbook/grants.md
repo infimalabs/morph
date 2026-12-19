@@ -685,26 +685,10 @@ all possible public traces, including completion.
 | Native `A in S` | Between grants | 2 / 1 | $2/3$ |
 | Native `A in S` | Before first grant | 1 / 2 | $1/2$ |
 
-An omitted owner $j$ belongs to only three notices, giving the
-unconditional lower bound $1/3$. Before the first grant, split the
-owners into AB and CD. The source samples a uniform member of $S$
-and sends its group; install the other group in a fixed order. On
-private notice omit a uniform member of $S$ in the named group.
-Each $j\in S$ has probability $1/2$ of omission, and $j$ determines
-the whole trace. Publishing the group draw does not mean publishing
-the sampled member or the coin.
-
-Between grants, condition on the first public owner, say D. This
-owner is independent of $S$. The three notices AD, BD and CD each
-force a different omission, so their total probability $1/2$ is
-mass of three distinct notices on disjoint sets of traces. On these
-sets a posterior cap below $1/2$ would require more than unit total
-trace probability. To attain $1/2$, use omissions A for AB and AD,
-B for BC and BD, and C for AC and CD. Send the group bit after D:
-install C when the omission is A or B and A when it is C. Each full
-trace has two equally likely notices. After two owners are installed
-without a bit, the notice equal to the installed pair defeats every
-second-stage decision.
+For the recodable rows use the [joint schedule and delay frontier](#what-does-the-preview-deadline-cost-in-disclosure)
+with $d=4,m=2,b=2,q=1$: zero, one and two blind issues leave
+$r=4,3,2$ respectively. Publishing the group is not publishing the
+sampled owner or private coin.
 
 For the native predicate, condition on the negative bit and any
 public ordered prefix on that branch. The controller has only the
@@ -757,67 +741,66 @@ issue or allowed queued transfer. Run
 
 #### What does the preview deadline cost in disclosure?
 
-One issue of delay can make a public grant more revealing even when
-every notice can still be served. In the [unit-owner family](#how-many-demands-defeat-a-grant-made-before-notice),
-let the notice $S$ be uniform on the $N=\binom{d}{m}$ sets of size $m$.
-After $L$ of the $m$ early issues, $0\le L\le m$, an informed sender
-publishes one of $b\ge1$ symbols. The dispatcher learns $S$ privately
-only after issue $m$. Both can use independent private randomness, not
-a shared secret. The observer sees the symbol and every recipient in
-order, hence also the omitted owner $j$. Times and other metadata are
-fixed: choosing between two arrival slots would itself send a bit.
+**The delay and schedule bounds combine.** In the [unit-owner family](#how-many-demands-defeat-a-grant-made-before-notice)
+let $S$ be uniform on the $N=\binom{d}{m}$ notices of size $m$.
+After $L$ blind issues ($0\le L\le m$), the sender publishes one
+of $b$ symbols. The dispatcher sees $S$ privately only after issue
+$m$. Both actors may have private coins and a common secret draw
+with at most $q$ positive values, independent of $S$. The observer
+sees the symbol and the ordered issues, including which owner was
+omitted. Timing is fixed and the bit is recodable, not a named
+predicate. Put $h=d-m$, $k=1+q(b-1)$ and $r=\min(d-L,kh)$.
+**Service is impossible at $r\le h$; otherwise the smallest worst
+posterior is $r/[N(r-h)]$.**
 
-Put $h=d-m$ and $r=\min(d-L,bh)$. **No policy serves every notice
-if $r\le h$.** Otherwise the least possible maximum posterior probability
-of any one notice on any public history is
-$$
-\frac{r}{N(r-h)}.
-$$
-For five owners and two early issues, one bit before the first issue
-gives $1/4$, before the second $2/5$, and after both it is too late.
+Condition on a realized blind order; $S$ is still uniform. Let
+$v$ denote the symbol and ordered early prefix, $P_v$ its paid set,
+and $\mu_v>0$ its marginal. A posterior cap $p$ on full histories also
+bounds any projection. Form $T_{vu}=\Pr(u\mid S=P_v)$: it is
+stochastic with zero diagonal, since a prefix cannot serve its own
+paid set as a notice. Given seed and symbol, the early order law
+does not depend on $S$. Each seed's symbol likelihoods sum to one,
+so these $q$ lists, even with random prefixes, span at most $k$
+dimensions and $\operatorname{rank}T\le k$.
 
-**Why more random prefixes cannot help.** Condition on any realized
-first $L$ issues. They carry no information about $S$. For each used
-symbol fix one supported ordered prefix through issue $m$. Given the
-symbol, this choice was independent of $S$. Keep the original law of
-completion **conditional on that prefix**, the symbol and the late
-notice. Every resulting history has its old posterior: fixing the prefix
-rescales all its notice likelihoods by the same factor.
+Set $A_{vu}=\sqrt{\mu_v/\mu_u}\,T_{vu}$. Bayes gives
+$T_{vu}\le Np\mu_u$, hence $\|A\|_F^2\le Np$ by summing
+$\mu_vT_{vu}^2/\mu_u$. In an orthonormal basis starting with
+$\sqrt{\mu}$ and then completing the image of $A$, the first diagonal
+entry is one and entries beyond the image vanish. Since the trace
+is zero, the at most $k-1$ other entries sum to minus one.
+Cauchy–Schwarz gives $\|A\|_F^2\ge1+1/(k-1)$; at $k=1$ the trace
+is impossible. Separately, choose the notice excluding the $h$
+heaviest omission marginals among the $d-L$ unissued owners. The
+remaining marginal mass is at most $(d-L-h)/(d-L)$ and must be
+at least $1/(Np)$ by Bayes. At $L=m$ this contradicts exact service.
+Together these give the stated bound.
 
-Let $R$ be the union of the unserved owners at these prefixes.
-Its size $a$ is at most $r$, and it must meet every $S$, so $a>h$.
-A posterior cap $p$ on whole histories holds also on observing only $j$,
-by averaging. Since $j$ must belong to $S\cap R$, Bayes' rule gives
-$$
-1=\sum_{j\in S\cap R} P(j\mid S)
-\le pN\sum_{j\in S\cap R}P(j).
-$$
-Average over notices containing everyone outside $R$. Each member of
-$R$ appears in fraction $(a-h)/a$ of them. Thus
-$p\ge a/[N(a-h)]\ge r/[N(r-h)]$.
+**Attain it.** Choose $r$ eligible owners $R$ outside the blind prefix,
+$h$ of them in a common fallback group. Partition the $n=r-h$
+outsiders into at most $q$ blocks of at most $(b-1)h$, each with at most
+$b-1$ subgroups of size at most $h$. Sample the shared block in
+proportion to size and a private uniform member of it. On a hit in
+$S$, name its subgroup with probability $n/|S\cap R|$; otherwise name
+the fallback. Keep the blind issues first, then complete a fixed
+prefix avoiding that group. Omit a uniform hit within it and issue
+all others in fixed order after the dispatcher receives $S$.
+Each subgroup receives its hit count divided by $|S\cap R|$, and
+the fallback receives the remaining mass, its own hit count divided
+by the same number. Thus omissions are uniform on $S\cap R$. Each
+omission determines the full word, independently of the block;
+its marginal is $1/r$, and the smallest possible hit count is $r-h$.
 
-**How to attain it.** Choose $r$ owners outside the first $L$ and
-partition them into at most $b$ groups of size at most $h$. The sender
-samples uniformly from $S\cap R$ and names only its group. Complete
-the early issues in a fixed order avoiding that group. Once $S$ arrives,
-draw a fresh uniform member of its intersection with the group to omit.
-Serve everyone else still owed, in fixed order. The two draws make
-$j$ uniform on $S\cap R$, hence marginally uniform on $R$ by symmetry.
-The whole history is a function of $j$. Its largest posterior occurs
-when $|S\cap R|=r-h$, giving equality. Earlier observations are mixtures
-of these final posteriors.
-
-Order matters. In the five-owner example use groups `012` and `34`.
-When omitting `0`, install `34` first, then `12`. Reversing the last
-two issues exactly when `1` belongs to $S$ exposes `01` on the reverse
-path without changing a single final count. The [replay](../../../tests/credit/owner_preview.rs)
-searches legal prefixes and completions and counts exact public histories:
+At five owners with two early issues, a single unshared bit gives
+$1/4$ before the first issue and $2/5$ before the second; after both
+it is too late. At seven owners with five early issues, a blind first
+issue makes a second seed improve $2/21$ to $1/14$; a third cannot
+help unless the bit moves earlier, when it reaches $1/15$.
+Ordered completion matters: reversing the final two issues only on
+notices containing owner `1` can reveal `01` without changing any
+final count. The [replay](../../../tests/credit/owner_preview.rs) checks
+literal service and complete histories:
 `cargo test --locked --offline --features experimental-grants --test credit_handbook owner_prefix::preview::`.
-
-When the sender and dispatcher share private state, the
-[shared scheduling bounds](checkpoints.md#how-much-private-scheduling-state-removes-the-preview-penalty)
-separate the number of shared values, their probabilities, and the
-number of fair bits needed to sample on time.
 
 **Which reservation should move?** Keep four units in their original slots,
 with owners `AABC`, and demand final counts `(1,1,2)` at the same deadline.
