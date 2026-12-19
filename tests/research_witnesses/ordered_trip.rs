@@ -1,78 +1,121 @@
-//! Ordered probes and terminal motion on a small integer line.
+//! Ordered tails with either free actions or terminal motion on a line.
 
-#[derive(Clone, Copy, Debug)]
-struct Row {
-    key: i32,
-    lo: i32,
-    hi: i32,
-}
+use std::collections::BTreeMap;
+use std::ops::RangeInclusive;
+
+pub(super) type Row = (i32, RangeInclusive<i32>);
+pub(super) type Site = (i32, u32);
 
 #[derive(Debug)]
-enum Policy {
+pub(super) enum Policy {
     Act(i32),
     Ask(i32, Box<[Policy; 2]>), // key < site, key >= site
 }
 
 #[derive(Clone, Copy, Debug)]
-struct Trip<'a> {
-    sites: &'a [i32],
-    toll: i32,
-    head: i32,
-    budget: i32,
-    reads: u32,
+pub(super) struct Trip<'a> {
+    pub(super) sites: &'a [Site],
+    pub(super) head: Option<i32>, // None disables probe travel as well.
+    pub(super) budget: u32,
+    pub(super) reads: usize,
+    pub(super) terminal_motion: bool,
 }
 
 impl Trip<'_> {
-    // Both rows and sites are ordered. Witness bits index this slice, not keys:
-    // duplicate keys may require different terminal positions.
-    fn solve(self, rows: &[Row]) -> Result<Policy, u64> {
+    // Witness bits index rows, not keys: ties may have different actions.
+    pub(super) fn solve(self, rows: &[Row]) -> Result<Policy, u64> {
         if rows.is_empty() {
-            return Ok(Policy::Act(self.head));
+            return Ok(Policy::Act(self.head.unwrap_or(0)));
         }
-        let i = (0..rows.len()).max_by_key(|&i| rows[i].lo).unwrap();
-        let j = (0..rows.len()).min_by_key(|&j| rows[j].hi).unwrap();
-        let (lo, hi) = (rows[i].lo, rows[j].hi);
-        if lo > self.head + self.budget {
-            return Err(1 << i);
-        }
-        if hi < self.head - self.budget {
-            return Err(1 << j);
+        let i = (0..rows.len()).max_by_key(|&i| rows[i].1.start()).unwrap();
+        let j = (0..rows.len()).min_by_key(|&j| rows[j].1.end()).unwrap();
+        let (lo, hi) = (*rows[i].1.start(), *rows[j].1.end());
+        let (lo64, hi64) = (i64::from(lo), i64::from(hi));
+        let reach = |g: i32, budget: u32| {
+            let (g, budget) = (i64::from(g), i64::from(budget));
+            (g - budget, g + budget)
+        };
+        let head = self.head.unwrap_or(0);
+        if self.terminal_motion {
+            let (min, max) = reach(head, self.budget);
+            if lo64 > max {
+                return Err(1 << i);
+            }
+            if hi64 < min {
+                return Err(1 << j);
+            }
         }
         if lo <= hi {
-            return Ok(Policy::Act(self.head.clamp(lo, hi)));
+            return Ok(Policy::Act(head.clamp(lo, hi)));
         }
         let pair = (1 << i) | (1 << j);
         if self.reads == 0 {
             return Err(pair);
         }
-
-        // The extreme pair also excludes every individually unaffordable
-        // site. Within the affordable interval replace it by the last failed
-        // right branch: that witness excludes all smaller sites, even outside.
-        let mut lower = pair;
-        for &g in self.sites {
-            let budget = self.budget - (self.head - g).abs() - self.toll;
-            if budget < 0 || g + budget < lo || g - budget > hi {
-                continue;
+        let mut starts = self
+            .sites
+            .iter()
+            .filter_map(|&(g, fee)| {
+                let travel = self.head.map_or(0, |a| a.abs_diff(g));
+                let left = self.budget.checked_sub(fee)?.checked_sub(travel)?;
+                Some((g, fee, left))
+            })
+            .peekable();
+        if starts.peek().is_none() {
+            return Err(pair);
+        }
+        let fallback = if self.terminal_motion { pair } else { 0 };
+        let tails = |sites: &mut dyn Iterator<Item = (i32, u32, u32)>| {
+            let mut lower = fallback;
+            for (g, _, budget) in sites {
+                let (min, max) = reach(g, budget);
+                if self.terminal_motion && (lo64 > max || hi64 < min) {
+                    continue;
+                }
+                let child = Self {
+                    head: self.head.map(|_| g),
+                    budget,
+                    reads: self.reads - 1,
+                    ..self
+                };
+                let n = rows.partition_point(|r| r.0 < g);
+                let left = child.solve(&rows[..n]).map_err(|upper| lower | upper)?;
+                match child.solve(&rows[n..]) {
+                    Ok(right) => return Ok(Policy::Ask(g, Box::new([left, right]))),
+                    Err(bits) => lower = bits << n,
+                }
             }
-            let child = Self {
-                head: g,
-                budget,
-                reads: self.reads - 1,
-                ..self
-            };
-            let n = rows.partition_point(|r| r.key < g);
-            let left = match child.solve(&rows[..n]) {
-                Ok(policy) => policy,
-                // This one rules out g and every larger first site.
-                Err(upper) => return Err(lower | upper),
-            };
-            match child.solve(&rows[n..]) {
-                Ok(right) => return Ok(Policy::Ask(g, Box::new([left, right]))),
-                Err(bits) => lower = bits << n,
+            Err(lower | fallback)
+        };
+        // Free final actions require only the split on the last read. For
+        // longer paths try one effective chain, falling back to fee tiers.
+        let mut prev = None;
+        if (!self.terminal_motion && self.reads == 1)
+            || starts.clone().all(|(h, next_fee, right)| {
+                prev.replace((h, next_fee, right))
+                    .is_none_or(|(g, fee, left): (i32, u32, u32)| {
+                        if self.head.is_some() {
+                            left.abs_diff(right) <= g.abs_diff(h)
+                        } else {
+                            fee == next_fee
+                        }
+                    })
+            })
+        {
+            return tails(&mut starts);
+        }
+        let mut tiers = BTreeMap::<_, Vec<_>>::new();
+        for site in starts {
+            tiers.entry(site.1).or_default().push(site);
+        }
+        let mut witness = 0;
+        for sites in tiers.into_values() {
+            match tails(&mut sites.into_iter()) {
+                Ok(policy) => return Ok(policy),
+                Err(bits) => witness |= bits,
             }
         }
-        Err(lower | pair)
+        Err(witness)
     }
 
     // Referee: try terminal positions literally, then every affordable site,
@@ -83,49 +126,52 @@ impl Trip<'_> {
                 .enumerate()
                 .filter(|(i, _)| mask & (1 << i) != 0)
         };
-        if (self.head - self.budget..=self.head + self.budget)
-            .any(|x| active().all(|(_, row)| (row.lo..=row.hi).contains(&x)))
-        {
+        let head = self.head.unwrap();
+        let budget = self.budget as i32;
+        if (head - budget..=head + budget).any(|x| active().all(|(_, row)| row.1.contains(&x))) {
             return true;
         }
         if self.reads == 0 {
             return false;
         }
-        self.sites.iter().any(|&site| {
+        self.sites.iter().any(|&(site, fee)| {
             let mut next = self;
-            next.budget -= self.toll + self.head.abs_diff(site) as i32;
-            if next.budget < 0 {
+            let cost = fee + head.abs_diff(site);
+            if cost > self.budget {
                 return false;
             }
+            next.budget -= cost;
             next.reads -= 1;
-            next.head = site;
+            next.head = Some(site);
             let mut replies = [0; 2];
             for (i, row) in active() {
-                replies[usize::from(row.key >= site)] |= 1 << i;
+                replies[usize::from(row.0 >= site)] |= 1 << i;
             }
             replies.into_iter().all(|bits| next.possible(rows, bits))
         })
     }
 
-    fn replay(self, mut policy: &Policy, row: Row) -> i32 {
+    pub(super) fn replay(self, mut policy: &Policy, row: &Row) -> u32 {
         let mut head = self.head;
         let mut cost = 0;
         let mut probes = 0;
         loop {
             match policy {
                 Policy::Act(x) => {
-                    assert!((row.lo..=row.hi).contains(x));
-                    cost += (head - x).abs();
+                    assert!(row.1.contains(x));
+                    if self.terminal_motion {
+                        cost += head.unwrap().abs_diff(*x);
+                    }
                     assert!(cost <= self.budget);
                     return cost;
                 }
                 Policy::Ask(g, branches) => {
-                    assert!(self.sites.contains(g));
+                    let fee = self.sites.iter().find(|site| site.0 == *g).unwrap().1;
                     probes += 1;
                     assert!(probes <= self.reads);
-                    cost += (head - g).abs() + self.toll;
-                    head = *g;
-                    policy = &branches[usize::from(row.key >= head)];
+                    cost += fee + head.map_or(0, |at| at.abs_diff(*g));
+                    head = head.map(|_| *g);
+                    policy = &branches[usize::from(row.0 >= *g)];
                 }
             }
         }
@@ -141,7 +187,7 @@ impl Trip<'_> {
         );
         match &result {
             Ok(policy) => {
-                for &row in rows {
+                for row in rows {
                     self.replay(policy, row);
                 }
             }
@@ -159,29 +205,24 @@ impl Trip<'_> {
 #[test]
 fn the_first_site_must_leave_time_to_act() {
     let trip = Trip {
-        sites: &[1, 2],
-        toll: 1,
-        head: 3,
+        sites: &[(1, 1), (2, 1)],
+        head: Some(3),
+        terminal_motion: true,
         budget: 3,
         reads: 1,
     };
-    let rows = [
-        Row {
-            key: 0,
-            lo: 3,
-            hi: 3,
-        },
-        Row {
-            key: 3,
-            lo: 2,
-            hi: 2,
-        },
-    ];
+    let rows = [(0, 3..=3), (3, 2..=2)];
     let policy = trip.check(&rows).unwrap();
     assert!(matches!(policy, Policy::Ask(2, _)));
-    assert_eq!(rows.map(|r| trip.replay(&policy, r)), [3, 2]);
+    assert_eq!(rows.each_ref().map(|r| trip.replay(&policy, r)), [3, 2]);
+    let mixed = Trip {
+        sites: &[(1, 0), (2, 1)],
+        ..trip
+    };
+    let policy = mixed.check(&rows).unwrap();
+    assert_eq!(rows.each_ref().map(|r| mixed.replay(&policy, r)), [3, 2]);
     let far = Trip {
-        sites: &[1],
+        sites: &[(1, 1)],
         ..trip
     };
     assert_eq!(far.check(&rows).unwrap_err(), 3);
@@ -191,21 +232,22 @@ fn the_first_site_must_leave_time_to_act() {
 
 #[test]
 fn sparse_sites_and_ties_keep_the_same_rights_on_a_witness() {
-    let intervals = [(0, 0), (0, 2), (1, 3), (3, 3)];
+    let intervals = [0..=0, 0..=2, 1..=3, 3..=3];
     for keys in [[0, 1, 2, 3], [0, 1, 1, 3]] {
         for mut code in 0..intervals.len().pow(4) {
             let rows = keys.map(|key| {
-                let (lo, hi) = intervals[code % intervals.len()];
+                let interval = intervals[code % intervals.len()].clone();
                 code /= intervals.len();
-                Row { key, lo, hi }
+                (key, interval)
             });
             for sites in [&[][..], &[1, 3], &[1, 2, 3]] {
                 for (head, toll) in [(0, 0), (2, 1)] {
+                    let sites: Vec<_> = sites.iter().map(|&g| (g, toll)).collect();
                     for budget in 0..=6 {
                         let trip = Trip {
-                            sites,
-                            toll,
-                            head,
+                            sites: &sites,
+                            head: Some(head),
+                            terminal_motion: true,
                             budget,
                             reads: 2,
                         };
@@ -223,23 +265,15 @@ fn every_member_of_twice_the_leaf_count_can_be_necessary() {
         let k = 1 << reads;
         let mut rows = Vec::new();
         for i in 1..=k {
-            rows.push(Row {
-                key: 2 * i - 2,
-                lo: i - 1,
-                hi: i,
-            });
-            rows.push(Row {
-                key: 2 * i - 1,
-                lo: i + 1,
-                hi: i + 2,
-            });
+            rows.push((2 * i - 2, i - 1..=i));
+            rows.push((2 * i - 1, i + 1..=i + 2));
         }
-        let sites: Vec<_> = (1..2 * k).collect();
+        let sites: Vec<_> = (1..2 * k).map(|g| (g, 1)).collect();
         let trip = Trip {
             sites: &sites,
-            toll: 1,
-            head: 0,
-            budget: (reads as i32 + 1) * (2 * k + 3),
+            head: Some(0),
+            terminal_motion: true,
+            budget: (reads as u32 + 1) * (2 * k as u32 + 3),
             reads,
         };
         assert_eq!(trip.check(&rows).unwrap_err(), (1 << rows.len()) - 1);

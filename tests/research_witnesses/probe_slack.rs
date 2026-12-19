@@ -1,31 +1,5 @@
 //! A rounded policy is not a receipt. Walk its actual routes at posted prices.
-use super::{Row, Site, catalogue, certificate, issue, optimum};
-
-// Select a winning test by the rounded oracle, but charge the original fee
-// at its site. On a branch that already admits an action, spend nothing.
-fn billed(
-    rows: &[Row],
-    posted: &[Site],
-    rounded: &[Site],
-    head: i32,
-    budget: u32,
-    reads: usize,
-) -> u32 {
-    if optimum(rows, &[], None, 0).is_some() {
-        return 0;
-    }
-    assert!(reads > 0);
-    let &(cut, fee) = rounded
-        .iter()
-        .find(|&&site| issue(rows, rounded, Some(head), reads, site).is_some_and(|b| b <= budget))
-        .unwrap();
-    let travel = head.abs_diff(cut);
-    let remaining = budget - travel - fee;
-    let (left, right) = rows.split_at(rows.partition_point(|r| r.0 < cut));
-    let next = |side| billed(side, posted, rounded, cut, remaining, reads - 1);
-    let price = posted.iter().find(|site| site.0 == cut).unwrap().1;
-    travel + price + next(left).max(next(right))
-}
+use super::{Row, Site, Trip, catalogue, optimum};
 
 // Exact integer grid: epsilon = 2 * step / budget. Return a feasible true
 // bill, or check the reduced witness against the original, unrounded menu.
@@ -37,23 +11,45 @@ fn audit(rows: &[Row], posted: &[Site], budget: u32, step: u32) -> Option<u32> {
         .filter(|&&(_, fee)| fee <= budget + slack)
         .map(|&(cut, fee)| (cut, fee / step * step))
         .collect();
-    let witness = certificate(rows, &rounded, Some(0), budget, 2);
+    let trip = Trip {
+        sites: &rounded,
+        head: Some(0),
+        budget,
+        reads: 2,
+        terminal_motion: false,
+    };
     let cheap = optimum(rows, &rounded, Some(0), 2);
-    assert_eq!(witness.is_none(), cheap.is_some_and(|b| b <= budget));
-    if let Some(keys) = witness {
-        assert!(keys.len() <= 8 * (1 + budget / step) as usize);
-        let subset: Vec<_> = rows
-            .iter()
-            .filter(|r| keys.contains(&r.0))
-            .cloned()
-            .collect();
-        assert!(optimum(&subset, posted, Some(0), 2).is_none_or(|b| b > budget));
-        None
-    } else {
-        let cost = billed(rows, posted, &rounded, 0, budget, 2);
-        assert!(cost <= budget + slack);
-        assert!(optimum(rows, posted, Some(0), 2).is_some_and(|b| b <= cost));
-        Some(cost)
+    match trip.solve(rows) {
+        Err(bits) => {
+            assert!(cheap.is_none_or(|b| b > budget));
+            assert!(bits.count_ones() <= 8 * (1 + budget / step));
+            let subset: Vec<_> = rows
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| bits & (1 << i) != 0)
+                .map(|(_, row)| row.clone())
+                .collect();
+            assert!(optimum(&subset, posted, Some(0), 2).is_none_or(|b| b > budget));
+            None
+        }
+        Ok(policy) => {
+            assert!(cheap.is_some_and(|b| b <= budget));
+            let true_trip = Trip {
+                sites: posted,
+                budget: budget + slack,
+                ..trip
+            };
+            let cost = rows
+                .iter()
+                .map(|row| {
+                    trip.replay(&policy, row);
+                    true_trip.replay(&policy, row)
+                })
+                .max()
+                .unwrap_or(0);
+            assert!(optimum(rows, posted, Some(0), 2).is_some_and(|b| b <= cost));
+            Some(cost)
+        }
     }
 }
 
