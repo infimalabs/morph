@@ -545,6 +545,70 @@ of zeros and ones on each coordinate do not determine the product:
 swapping the two \(y\) replies between A and B can change the only
 legal action.
 
+#### When does limiting feedback to one turnaround cost a receipt?
+
+**Three signs and four faulty sources need 27 receipts preset,
+20 in two waves, but only 19 sequentially.** Here all nine sources
+sell each binary sign once, under the [same fixed fault
+budget](#which-first-wave-spends-the-fault-budget-best). The counts
+price receipts, not latency. The final actuation still has its own turn.
+
+**Spend 14 first.** Ask five sources for both \(x,y\), the other
+four for \(z\). Let \(v\) count replies outside a most frequent
+two-bit answer, \(u\) the minority count on \(z\). A possible
+truth requires \(v+u\le4\).
+
+- If \(v\le u\), any other two-bit answer would cost at least
+  \(5-v+u>4\) faults. Read \(z\) at \(5-2v\) agreeing two-bit
+  sources, enough to exceed the two remaining budgets combined.
+- Otherwise \(z\) is fixed: reversing it costs \(4-u+v>4\).
+  Each possible two-bit answer must occur at least \(u+1\) times.
+  Opposite products now differ in one bit. For two such answers
+  with counts \(a,b\), ask for that bit from \(a+b-1-2u\) sources
+  agreeing on \(z\). Use the largest requirement per bit. Each fits
+  among the \(4-u\) agreeing sources. For \(u\ge1\) at most two
+  answers survive, costing at most two receipts. For \(u=0\), if
+  both bits need orders the two maximizing edges of the square
+  share a corner. With counts \(c,a,b\) at the common corner and
+  its neighbors, the total is \(2c+a+b-2\le6\) since \(c\le3\).
+  `00,00,00,10,01` with unanimous \(z\) needs all six.
+
+**Why no opening gets 19.** Let \(n\) be the initial number bought
+on a coordinate. All-zero replies force every coordinate with
+\(n\le4\) to reach nine in the second order: compare zero with the
+single flip. Thus either all three counts are at least five or
+the counts must be \(5,5,k\) with \(k\le4\).
+
+- If all are at least five and some count exceeds five, take the
+  smallest count \(n\) (at most six within budget). Return four
+  zeros and \(n-4\) ones there, zeros elsewhere. Both values fit,
+  requiring another \(9-n\) distinct sources. The other two counts
+  already total at least eleven.
+- For \(5,5,k\), \(k\le3\), return a single one on \(x\). Against
+  zero, flipping \(x\) needs four more \(x\) receipts; flipping
+  \(z\) needs at least \(7-k\) more \(z\) receipts. For \(k=4\)
+  with any overlap, place the one on the five-source coordinate
+  at a source also selling \(z\). Each comparison then needs four.
+- For \(k=4\) without overlap, the two five-source banks coincide.
+  For \(5,5,5\), some two banks share at least two sources (there
+  are at least six repeat uses among fifteen purchases). Return one
+  on each of those coordinates at **different** shared sources,
+  zero elsewhere. Zero blames two sources; either single flip blames
+  four. Each axis needs three more receipts, breaking the budget.
+
+The [replay](../../../examples/atlas/report_bank/phase_three_tests.rs)
+checks these replies on every opening up to source permutation.
+Even minimizing over actual unused masks separately per axis costs
+too much, before imposing any three-bit demands. For a three-bit
+difference, count the **union** of separating sources: four `000`
+and three `111` replies leave room for one more bad source between
+the two worlds. Buying two bits from the eighth source still leaves
+a collision; splitting them across the eighth and ninth resolves it.
+The literal referee fixes bad sources and enumerates replies. A
+delayed decisive frame can settle the product through drain but not
+in time to issue. Run both the staggered control and three-sign case:
+`cargo test --locked --offline --features experimental --example atlas phase_purchase`.
+
 #### How much backup does a pipelined product need?
 
 **One reserved backup can verify a whole source, not just one sign.**

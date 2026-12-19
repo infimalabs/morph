@@ -1,13 +1,17 @@
-//! Two coordinates, with a bit per source in each issue mask.
+//! One bit per source in each coordinate's issue mask.
 use super::*;
 
-type Wave = [u8; 2];
+#[path = "phase_three_tests.rs"]
+mod three;
 
-fn subsets(mask: u8) -> impl Iterator<Item = u8> {
+type Order<const D: usize> = [u16; D];
+type Wave = Order<2>;
+
+fn subsets(mask: u16) -> impl Iterator<Item = u16> {
     std::iter::successors(Some(mask), move |&s| (s != 0).then(|| (s - 1) & mask))
 }
 
-fn source_mask(n: u32) -> u8 {
+fn source_mask(n: u32) -> u16 {
     (1 << n) - 1
 }
 
@@ -25,19 +29,25 @@ fn opening_orders(n: u32) -> impl Iterator<Item = Wave> {
     })
 }
 
-fn count(wave: Wave) -> u32 {
-    wave.into_iter().map(u8::count_ones).sum()
+fn count<const D: usize>(wave: Order<D>) -> u32 {
+    wave.into_iter().map(u16::count_ones).sum()
 }
 
-fn excluding(menu: u8, first: Wave) -> Wave {
+fn excluding<const D: usize>(menu: u16, first: Order<D>) -> Order<D> {
     first.map(|row| menu & !row)
 }
 
-fn replies(wave: Wave) -> impl Iterator<Item = Wave> {
-    subsets(wave[0]).flat_map(move |x| subsets(wave[1]).map(move |y| [x, y]))
+fn replies<const D: usize>(wave: Order<D>) -> impl Iterator<Item = Order<D>> {
+    std::iter::successors(Some(wave), move |answer| {
+        let mut next = *answer;
+        let i = next.iter().position(|&row| row != 0)?;
+        next[..i].copy_from_slice(&wave[..i]);
+        next[i] = (next[i] - 1) & wave[i];
+        Some(next)
+    })
 }
 
-fn observed(truth: u8, wave: Wave) -> Wave {
+fn observed<const D: usize>(truth: u8, wave: Order<D>) -> Order<D> {
     std::array::from_fn(|axis| {
         if truth & (1 << axis) == 0 {
             0
@@ -47,30 +57,32 @@ fn observed(truth: u8, wave: Wave) -> Wave {
     })
 }
 
-fn forced_bad(wave: Wave, answers: Wave, truth: u8) -> u8 {
+fn forced_bad<const D: usize>(wave: Order<D>, answers: Order<D>, truth: u8) -> u16 {
     let predicts = observed(truth, wave);
-    (answers[0] ^ predicts[0]) | (answers[1] ^ predicts[1])
+    (0..D).fold(0, |bad, i| bad | (answers[i] ^ predicts[i]))
+}
+
+fn demand(a: u16, b: u16, faults: u32) -> (u16, u32) {
+    let (left, right) = (a.count_ones(), b.count_ones());
+    if left > faults || right > faults {
+        (0, 0)
+    } else {
+        (!(a | b), (faults - left) + (faults - right) + 1)
+    }
 }
 
 // For each axis, the two pairs of opposite parities that differ in that bit.
 // The mask contains fresh separating sources, and the count is their minimum.
-fn demands(first: Wave, answers: Wave, faults: u32) -> Option<[[(u8, u32); 2]; 2]> {
+fn demands(first: Wave, answers: Wave, faults: u32) -> Option<[[(u16, u32); 2]; 2]> {
     let bad = [0, 1, 2, 3].map(|v| forced_bad(first, answers, v));
     if bad.iter().all(|b| b.count_ones() > faults) {
         return None;
     }
-    let pair = |i: usize, j: usize| {
-        let (left, right) = (bad[i].count_ones(), bad[j].count_ones());
-        if left > faults || right > faults {
-            (0, 0)
-        } else {
-            (!(bad[i] | bad[j]), (faults - left) + (faults - right) + 1)
-        }
-    };
+    let pair = |i: usize, j: usize| demand(bad[i], bad[j], faults);
     Some([[pair(0, 1), pair(2, 3)], [pair(0, 2), pair(1, 3)]])
 }
 
-fn buy_axis(available: u8, rules: [(u8, u32); 2]) -> Option<u8> {
+fn buy_axis<const N: usize>(available: u16, rules: [(u16, u32); N]) -> Option<u16> {
     subsets(available)
         .filter(|&order| {
             rules
@@ -80,12 +92,12 @@ fn buy_axis(available: u8, rules: [(u8, u32); 2]) -> Option<u8> {
         .min_by_key(|order| order.count_ones())
 }
 
-fn second_order(menu: u8, first: Wave, rules: [[(u8, u32); 2]; 2]) -> Option<Wave> {
+fn second_order(menu: u16, first: Wave, rules: [[(u16, u32); 2]; 2]) -> Option<Wave> {
     let spare = excluding(menu, first);
     Some([buy_axis(spare[0], rules[0])?, buy_axis(spare[1], rules[1])?])
 }
 
-fn meets_bound(menu: u8, faults: u32, first: Wave, bound: u32) -> bool {
+fn meets_bound(menu: u16, faults: u32, first: Wave, bound: u32) -> bool {
     count(first) <= bound
         && replies(first).all(|answers| {
             demands(first, answers, faults).is_none_or(|rules| {
@@ -100,7 +112,7 @@ fn staggered_opening(faults: u32) -> Wave {
     [x, source_mask(2 * faults + 1) & !x]
 }
 
-fn majority_sources(bought: u8, ones: u8) -> u8 {
+fn majority_sources(bought: u16, ones: u16) -> u16 {
     let zeros = bought & !ones;
     if ones.count_ones() > zeros.count_ones() {
         ones
@@ -109,7 +121,7 @@ fn majority_sources(bought: u8, ones: u8) -> u8 {
     }
 }
 
-fn keep(mut sources: u8, count: u32) -> u8 {
+fn keep(mut sources: u16, count: u32) -> u16 {
     while sources.count_ones() > count {
         sources &= sources - 1;
     }
@@ -151,18 +163,23 @@ fn phase_purchase_opening_search_finds_the_sequential_bound() {
 
 // Literal referee for selected first transcripts: fix the faulty subset and
 // enumerate delivered future bits; no pair thresholds or majority rule.
-fn literal_suffices(faults: u32, first: Wave, prefix: Wave, second: Wave) -> bool {
+fn literal_suffices<const D: usize>(
+    faults: u32,
+    first: Order<D>,
+    prefix: Order<D>,
+    second: Order<D>,
+) -> bool {
     let menu = source_mask(2 * faults + 1);
+    let orders: Order<D> = std::array::from_fn(|i| first[i] | second[i]);
     replies(second).all(|suffix| {
         let mut products = 0;
-        for truth in 0_u8..4 {
+        for truth in 0_u8..1 << D {
+            let expected = observed(truth, orders);
             let fits = subsets(menu)
                 .filter(|bad| bad.count_ones() <= faults)
                 .any(|bad| {
                     let honest = !bad;
-                    let orders = [first[0] | second[0], first[1] | second[1]];
-                    let expected = observed(truth, orders);
-                    (0..2).all(|i| ((prefix[i] | suffix[i]) ^ expected[i]) & honest == 0)
+                    (0..D).all(|i| ((prefix[i] | suffix[i]) ^ expected[i]) & honest == 0)
                 });
             if fits {
                 products |= 1 << (truth.count_ones() % 2);
@@ -207,17 +224,17 @@ fn phase_purchase_staggered_policy_survives_every_fixed_fault_assignment() {
     }
 }
 
-fn record(run: &mut Run, wave: Wave, tape: Wave, turn: u8) {
+fn record<const D: usize>(run: &mut Run, wave: Order<D>, tape: Order<D>, turn: u8) {
     for (axis, mask) in wave.into_iter().enumerate() {
         let axis = axis as u8;
-        for source in 0..u8::BITS as u8 {
+        for source in 0..u16::BITS as u8 {
             let bit = 1 << source;
             if mask & bit != 0 {
                 run.log.push(Receipt {
                     frame: [
                         METER,
                         EPOCH,
-                        axis * u8::BITS as u8 + source,
+                        axis * u16::BITS as u8 + source,
                         source,
                         axis,
                         axis + 1,
@@ -231,10 +248,10 @@ fn record(run: &mut Run, wave: Wave, tape: Wave, turn: u8) {
     }
 }
 
-fn opening_reply(run: &Run) -> Wave {
-    let mut received = [0; 2];
+fn opening_reply<const D: usize>(run: &Run) -> Order<D> {
+    let mut received = [0; D];
     for &[_, _, _, source, axis, _, sign] in run.delivered(ISSUE + 1) {
-        received[usize::from(axis)] |= sign << source;
+        received[usize::from(axis)] |= u16::from(sign) << source;
     }
     received
 }
