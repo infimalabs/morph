@@ -818,124 +818,86 @@ it would isolate \(z\) if present. At \(z=2\), actual 3 gives high on
 both \(\{0,1,3,4\}\) and \(\{0,1,2,3,4\}\); only the first permits
 release. Ask about the support, not whether the actual equals \(z\).
 
-The [private service tape](../../examples/session/meter_release_certificate.rs)
-books unconditionally, even if the issuer already knows a result not
-yet acknowledged publicly. Only acknowledged results can steer the
-second action. The observer sees service traffic and timing, not the
-payload, which is identical for all actuals on that support and schedule.
-
-Count a matching complete reply through the issue tick. Silence, truncation,
-a different query or cut, late delivery or a changed revision cannot certify
-absence. Retraction precedes sealing on a tie. Pay for stale replies even
-if the bit was unchanged; a new reply can still permit release.
-
-The first result is public at turn 4, the last issue at 5. A four-turn
-service booked at 1 qualifies; booking at acknowledgment returns at 8.
-Through the second answer retention costs four messages, staged membership
-six, hold two. A prebooked low costs four without issuing the second cut.
-Authorized admission on **hypothetical high** can replace membership for
-the same two private messages. Staging buys narrower authority, not fewer
-messages. These counts include unused and late traffic on a fixed schedule.
+The [service tape](../../examples/session/meter_release_certificate.rs)
+books at turn 1 before public acknowledgment at 4; booking at 4 returns
+at 8, past the last issue at 5. Only acknowledged results steer issue.
+The observer sees traffic, not the payload (fixed across actuals on the
+same support). A complete matching reply must arrive by issue; retraction
+precedes sealing on a tie. Silence, truncation, wrong cut/query, stale
+revision and late replies do not authorize issue, even if the bit agrees.
+Through drain, retention costs four messages, staged membership six,
+hold two, or prebooked low four. A hypothetical-high admission read costs
+the same two private frames; staging needs narrower authority.
 
 #### Which booked receipts survive a certified deletion?
 
-**A booked absence survives known-member deletions in the same lineage.**
-If \(S'\) is \(S\) with the certified members \(D\) removed, then
-\(1_{z\in S'}=1_{z\in S}\,1_{z\notin D}\). A booked presence only
-becomes absence when the deletion path names \(z\). A link that names \(z\)
-certifies absence without the booked bit if every later link through the
-current revision is present. Links identify their consecutive revisions,
-cut, query and epoch; a missing link or a different identity does not carry
-the bit. A duplicate delivery costs traffic but does not apply the edit
-twice. This assumes authorized deletion links, not a way to authenticate
-them. The acknowledged high branch and the upper flank of at least two
-current totals are still required.
+**Booked absence survives certified deletions in the same lineage.**
+For removal set \(D\), \(1_{z\in S\setminus D}=1_{z\in S}1_{z\notin D}\).
+A link removing \(z\) needs no booked bit if all later links are present.
+Missing links or mismatched revision, cut, query or epoch break the chain;
+duplicates cost traffic without reapplying edits. Issue still requires
+public high and two upper totals. The links are assumed authorized.
 
-**Check before announcing the deletion.** After high on \(\{0,1,3,4,5\}\),
-announcing removal of 5 leaves \(\{3,4\}\) and the cut can proceed.
-Announcing removal of 4 next would expose 3 even if the cut were held.
-Instead the archive withholds that update; secretly removing 3 with
-actual 4 gives identical traffic. Both private links are billed and
-both private upper flanks are too small to issue. This protects distinct
-actual sums, not support metadata or the number of compatible histories.
-
-At turn 5 the booked turn-1 receipt and the link arrive on time, after
-the public high at turn 4. Exact-stamp checking holds; the linked route
-issues with eight messages through its answer (including the announcement,
-the booked request and reply, and one private link). Retaining membership
-issues with five messages. With the same four-turn service, a fresh
-request at acknowledgment seals on the edited support and returns at
-turn 8, too late for issue turns 5–7. At turn 8 direct service issues
-with seven messages through its answer. A link arriving one tick after
-the last issue is still billed but cannot rescue that issue. These
-comparisons include drained unused traffic, not just successful replies.
+After high on \(\{0,1,3,4,5\}\), announcing removal of 5 allows issue;
+announcing 4 next exposes 3 even if issue holds. Hide that update:
+secretly removing 3 with actual 4 gives identical charged traffic, and
+neither private upper flank permits issue. Count distinct actuals, not
+histories. With the link and booked reply at 5, exact-stamp checking
+holds, the bridge issues for eight messages through the answer, and
+retention for five. Fresh service returning at 8 misses turns 5–7 but
+issues at 8 for seven. A late link still costs a frame, not authority.
 
 #### What must an archive remember when its support returns?
 
-**Remember which sums remain possible until there is enough slack
-for every remaining offer.** A public removal rules out a stationary
-actual sum even after the live support returns. A fresh draw would
-change this premise.
+**A public removal excludes a stationary total even after restoration.**
+After high on \(\{0,1,3,4,5\}\), removing and restoring 5 in A or 0 in B
+leaves the same current stamp and live support, but \(H_A=\{3,4\}\)
+and \(H_B=\{3,4,5\}\). For actual 3, privately offering 4 must hold in A
+and publish in B. Current support wrongly publishes in A; blanket hold
+loses B. Wrong, stale and late membership replies cost frames without
+granting authority. A fresh draw would not preserve the old exclusion.
 
-After high on \(\{0,1,3,4,5\}\), remove and restore 5 in A, 0 in B.
-The restart sees the same live support and stamp. With actual 3, the
-same private proposal to remove 4 must hold in A (only 3 would remain)
-but can publish in B (3 and 5 remain). Current support wrongly publishes
-in A; always holding loses B. The current membership receipt is
-separate from history: wrong, stale, or late receipts are billed but
-never authorize publication.
-
-Let \(H\) be the observer's possible sums from \(N\) values, floor
-\(k\ge2\). Any \(H\) above or at the floor can be prepared by publicly
-removing its complement and restoring it in two fixed slots, including
-empty confirmations. With no timely replay and opaque revision metadata,
-the exact number of decision states for at most \(L\) further offers is
+Let \(H\) be the possible totals, \(N\) the number of values and \(k\ge2\)
+the floor. Publicly remove the complement of \(H\) and restore it in two
+fixed slots (including empty confirmations). With opaque revision metadata,
+no timely replay and up to \(L\) offers, the exact state count is
 
 $$\sum_{k\le j<k+L,\,j\le N}\binom Nj + [k+L\le N].$$
 
-The schedule and validation of private offers are external. Each slot
-can propose any live value except the actual; publish its removal iff
-at least \(k\) members of \(H\) survive. A hold names nothing and leaves
-the proposal retryable. At the floor, **every** possible actual can explain
-the same hold traffic by offering another member of \(H\). Publication
-rules out just the named value. A public request guaranteed nonactual
-would already reveal that fact before the check.
+Any live nonactual target is legal in the full menu. Publish iff \(k\)
+totals survive; a hold names nothing and allows retry. Keep \(H\) below
+\(k+L\); at or above that threshold every sequence passes. Distinct sets
+with smaller size \(r\) first differ after \(r-k+1\) distinct offers from
+the smaller, including one absent from the other if tied. Both can choose
+a surviving actual; the same batch separates them if batches are allowed.
+At floor two, \(\{3,4,5\}\) and \(\{3,4,6\}\) need no state for one offer;
+with actual 4, both remove 3, then only the second can remove 5.
 
-Keep \(H\) below \(k+L\); otherwise one state suffices since each slot
-costs at most one possibility and consumes one offer. For distinct sets
-let the smaller size be \(r\). Fewer than \(r-k+1\) offers always pass.
-Propose \(r-k+1\) distinct members of the smaller set, including one
-absent from the other in case of a tie. Only the smaller must hold the last.
-Each side can choose a surviving actual, even for disjoint histories.
-The same deletions as one batch distinguish all pairs if arbitrary batches
-are allowed.
+**A narrower menu can make history unnecessary.** Above floor any single
+valid deletion passes. At floor only offers in \(M\cap H\) hold. A hold
+is impossible if the intersection is empty, excludes its sole member if
+there is one, and preserves all candidates if there are at least two:
+each actual can offer another member. This assumes a mandatory hidden
+offer and a valid target for every actual. A one-value menu containing
+a possible actual instead leaks at offer time, before the decision.
+A public nonactual request likewise excludes its named value before the check.
 
-For example, \(\{3,4,5\}\) and \(\{3,4,6\}\) merge for one offer at floor
-two. With actual 4, both publish removal of 3, then only the second may
-publish removal of 5. Extending the short checkpoint loses that distinction.
+With the paid reply occupying turn 10, \(\{0,1\}\) needs neither history
+nor cold reads. Adding 3 and 4 restores the A/B distinction: under A,
+actual 4 can offer 3 to explain the same hold. Adding only 4 makes an A
+hold identify 3 even though everyone can offer.
 
-**Paid pending work can make retention worthwhile.** The only post-restart
-archive order is at turn 9, when the private proposal arrives; the last
-usable delivery is at 10. Verified prefix replay and a decision-only
-lookup for that target each cost an order and a reply, with hidden
-payloads. A previous paid order delivers at 10 or drains at 11; its
-timing is not known at turn 9. If it occupies 10, both cold replies
-drain at 11, too late. All arms have the same access, paid delivery,
-authority check, and offer schedule.
+Cold replay and target lookup order at 9 and cost two frames; either
+drains at 11 if the previous paid reply takes 10, too late to act.
+Its arrival is unknown at 9. On an idle slot the cold arms match
+retention for one less (one per frame, three per retained byte);
+below two per byte retention wins. A privately known target needs
+only a saved permission bit; the unknown-target histories excluding
+3, 4 or 5 need more: every pair differs on one excluded offer under
+a common actual.
 
-Charge one per frame and three for the retained checkpoint byte.
-On an idle slot the two-frame lookup or replay is cheaper by one
-at the same decision; a price below two per retained byte reverses
-that comparison. At a busy slot, paying the cold bill cannot recover
-the lawful publication in B. If the target is privately fixed before
-restart, a single saved permission bit suffices. For an unknown target
-the three possible sets obtained by removing 3, 4, or 5 have distinct
-decisions: any pair has a common actual and differs when asked to
-remove one of the excluded values. One bit cannot encode all three.
-
-The [restart replay](../../examples/session/meter_release_restart_tests.rs)
-checks current-only disclosure, complete public prefixes and drain,
-and shortest separating batches. Run the receipt comparisons:
+The [literal replay](../../examples/session/meter_release_restart_tests.rs)
+checks distinct actuals through complete traffic, including paid drain:
 
 ```sh
 cargo test --locked --offline --features experimental --example session meter_release_certificate

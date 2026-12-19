@@ -102,63 +102,30 @@ fn meter_release_certificate_bridge_buys_the_interval_before_fresh_service() {
 
 #[test]
 fn meter_release_certificate_bridge_drains_late_and_duplicate_links() {
-    let tape = CROSSING;
-
     let late = [link(EDIT_TURN + 1, 0, EXTRA)];
-    let declined = run(
-        OPEN,
-        3,
-        Arm::Bridge,
-        Tape {
-            links: &late,
-            ..tape
-        },
-    );
-    assert_eq!(
-        (
-            declined.decision,
-            declined.messages,
-            declined.private_messages
-        ),
-        (Decision::Hold, 6, 3)
-    );
-    assert_eq!(
-        declined.trace.last(),
-        Some(&(EDIT_TURN + 1, Visible::BridgeTraffic))
-    );
-    let duplicate = [DELIVERED, DELIVERED];
-    let repeated = run(
-        OPEN,
-        3,
-        Arm::Bridge,
-        Tape {
-            links: &duplicate,
-            ..tape
-        },
-    );
-    assert_eq!(
-        (repeated.decision, repeated.messages),
-        (
-            Decision::Issue,
-            run(OPEN, 3, Arm::Bridge, tape).messages + 1
-        )
-    );
-    assert_eq!(
-        repeated
-            .trace
-            .iter()
-            .filter(|(_, event)| *event == Visible::CertifiedRemoval(EXTRA))
-            .count(),
-        1
-    );
-    privacy(
-        OPEN,
-        Arm::Bridge,
-        Tape {
-            links: &duplicate,
-            ..tape
-        },
-    );
+    let twice = [DELIVERED; 2];
+    for (links, expected) in [
+        (&late[..], (Decision::Hold, 6, 3)),
+        (&twice[..], (Decision::Issue, 9, 4)),
+    ] {
+        let tape = Tape { links, ..CROSSING };
+        let log = run(OPEN, 3, Arm::Bridge, tape);
+        assert_eq!((log.decision, log.messages, log.private_messages), expected);
+        assert_eq!(
+            log.trace
+                .iter()
+                .filter(|&&(_, e)| e == Visible::CertifiedRemoval(EXTRA))
+                .count(),
+            1
+        );
+        if log.decision == Decision::Hold {
+            assert_eq!(
+                log.trace.last(),
+                Some(&(EDIT_TURN + 1, Visible::BridgeTraffic))
+            );
+        }
+        privacy(OPEN, Arm::Bridge, tape);
+    }
 }
 
 #[test]
@@ -173,7 +140,7 @@ fn meter_release_certificate_bridge_rejects_gaps_and_unlinked_stamps() {
         links: &links,
         ..BASE
     };
-    let decision = |tape| run(initial, 3, Arm::Bridge, tape).decision;
+    let decision = |tape: Tape<'_>| run(initial, 3, Arm::Bridge, tape).decision;
     assert_eq!(decision(tape), Decision::Issue);
     for incomplete in [&links[..1], &links[1..], &[]] {
         assert_eq!(
@@ -200,16 +167,10 @@ fn meter_release_certificate_bridge_rejects_gaps_and_unlinked_stamps() {
     ] {
         let mismatched = [second, (first.0, Link { from, ..first.1 })];
         assert_eq!(
-            run(
-                initial,
-                3,
-                Arm::Bridge,
-                Tape {
-                    links: &mismatched,
-                    ..tape
-                }
-            )
-            .decision,
+            decision(Tape {
+                links: &mismatched,
+                ..tape
+            }),
             Decision::Hold
         );
     }
@@ -282,22 +243,12 @@ fn meter_release_certificate_bridge_recomputes_membership_on_literal_deletions()
     );
 }
 
-// Enumerate hidden edit histories and actual totals; compare recorded public
-// events and their silence through a given turn. Deduplicate by total, not
-// by how many edit histories produced it.
 fn possibilities(open: u8, histories: &[Tape<'_>], trace: &[(Tick, Visible)], by: Tick) -> u8 {
-    let seen = &trace[..trace.partition_point(|&(at, _)| at <= by)];
-    let mut possible = 0;
-    for &history in histories {
-        for actual in sums(survivors(open, history)) {
-            let candidate = run(open, actual, Arm::Bridge, history);
-            let through = candidate.trace.partition_point(|&(at, _)| at <= by);
-            if candidate.trace[..through] == *seen {
-                possible |= 1 << actual;
-            }
-        }
-    }
-    possible
+    let worlds = histories.iter().flat_map(|&history| {
+        sums(survivors(open, history))
+            .map(move |actual| (1 << actual, run(open, actual, Arm::Bridge, history).trace))
+    });
+    matching_totals(worlds, trace, by, usize::MAX)
 }
 
 #[test]
