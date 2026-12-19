@@ -1,8 +1,9 @@
 //! The encoder sees only the total; the decoder already has the balanced chart.
 use super::{Details, Four, check, predict};
 
-const MASS: Four = [28, 20, 10, 6];
-const PERIOD: u8 = 32;
+pub(super) const MASS: Four = [28, 20, 10, 6];
+pub(super) const PERIOD: u8 = 32;
+pub(super) const WITNESS: [Four; 2] = [[-1, 0, 0, 0], [6, 5, 2, 2]];
 const LOW: u8 = PERIOD / 2;
 const LABELS: usize = 13;
 const MIN_OFFSET: i64 = -3;
@@ -10,7 +11,7 @@ const NESTED: [[usize; 3]; 3] = check::OTHERS[1];
 const RIGHT: [[usize; 3]; 3] = check::OTHERS[2];
 const BALANCED: [[usize; 3]; 3] = check::OTHERS[3];
 
-fn offset(total: i64) -> i64 {
+pub(super) fn offset(total: i64) -> i64 {
     7 * predict(total, 3, 4) - 12 * predict(total, 7, 16)
 }
 
@@ -34,6 +35,11 @@ fn groups() -> Groups {
         group.count += 1;
     }
     groups
+}
+
+// Each phase in a root class has a different joint response.
+fn first_labels(groups: &Groups, suffixes: usize) -> usize {
+    groups.iter().map(|g| g.count.div_ceil(suffixes)).sum()
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -111,43 +117,38 @@ impl First {
         deadline: u64,
         groups: &Groups,
     ) -> Result<i64, Unanswered> {
+        let suffix = || match reply {
+            None => Err(Unanswered::NoReply),
+            Some((_, t)) if t > deadline => Err(Unanswered::Late),
+            Some((value, _)) => Ok(value),
+        };
         let phase = match self.scheme {
             Scheme::Upfront => self.label,
-            scheme => {
-                let (suffix, arrival) = reply.ok_or(Unanswered::NoReply)?;
-                if arrival > deadline {
-                    return Err(Unanswered::Late);
-                }
-                match scheme {
-                    Scheme::Offset => groups[usize::from(self.label)].phases[usize::from(suffix)],
-                    _ => self.label + LOW * suffix,
-                }
-            }
+            Scheme::Offset => groups[usize::from(self.label)].phases[usize::from(suffix()?)],
+            Scheme::LowResidue => self.label + LOW * suffix()?,
         };
-        Ok(inner(i64::from(phase), old))
+        Ok(-(-contrast(i64::from(phase), old)).div_euclid(3))
     }
 }
 
-fn inner(phase: i64, [v, u, w]: Details) -> i64 {
-    let [a, b, c, d] = MASS;
-    let ab = predict(phase, a + b, a + b + c + d) + u;
-    let a_sum = predict(ab, a, a + b) + v;
-    let c_sum = predict(phase - ab, c, c + d) + w;
-    let b_sum = ab - a_sum;
-    b_sum - predict(b_sum + c_sum, b, b + c)
+// A period adds 10 to B and 5 to C. Keep the exact numerator for voltage.
+pub(super) fn contrast(phase: i64, [v, u, w]: Details) -> i64 {
+    let ab = predict(phase, 3, 4) + u;
+    let b = ab - predict(ab, 7, 12) - v;
+    let c = predict(phase - ab, 5, 8) + w;
+    b - 2 * c
 }
 
-const WITNESS: [Four; 2] = [[-1, 0, 0, 0], [6, 5, 2, 2]];
 const SCHEMES: [Scheme; 3] = [Scheme::Offset, Scheme::LowResidue, Scheme::Upfront];
 
 pub(super) fn report() {
     let groups = groups();
     let small = groups.iter().filter(|g| g.count == 2).count();
     let large = groups.iter().filter(|g| g.count == 4).count();
+    let split = first_labels(&groups, 2);
     println!(
-        "{small} size-two groups and {large} size-four groups: {LABELS}..{} first labels still need two later bits; {} labels need one.",
-        LABELS + large - 1,
-        LABELS + large
+        "{small} size-two groups and {large} size-four groups: {LABELS}..{} first labels still need two later bits; {split} labels need one.",
+        split - 1
     );
     for scheme in SCHEMES {
         let (first, extra) = scheme.widths();
@@ -156,21 +157,33 @@ pub(super) fn report() {
         println!(
             "{scheme:?}: {first}+{extra} packed bits ({both} for both), {start_bytes} initial/{end_bytes} completed separately aligned bytes"
         );
-        for sums in WITNESS {
+        let labels = WITNESS.map(|sums| {
             let total = sums.iter().sum();
             let old = check::encode(MASS, sums, BALANCED);
             let (packet, held) = scheme.encode(total, &groups);
             let root = packet.root(old);
-            let timely = packet.inner(old, held.map(|label| (label, 1)), 1, &groups);
+            let read = |time| packet.inner(old, held.map(|s| (s, time)), 1, &groups);
+            let timely = read(1);
+            let missing = packet.inner(old, None, 1, &groups);
+            let late = read(2);
+            assert_eq!(old, [0; 3]);
+            assert_eq!(root, 0);
             assert_eq!(root, check::encode(MASS, sums, RIGHT)[0]);
             assert_eq!(timely, Ok(check::encode(MASS, sums, NESTED)[1]));
+            if held.is_some() {
+                assert_eq!(missing, Err(Unanswered::NoReply));
+                assert_eq!(late, Err(Unanswered::Late));
+            } else {
+                assert_eq!(missing, timely);
+                assert_eq!(late, timely);
+            }
             println!(
-                "  S={total}: label={} root={root}; no reply {:?}, late {:?}, timely {timely:?}",
-                packet.label,
-                packet.inner(old, None, 1, &groups),
-                packet.inner(old, held.map(|label| (label, 2)), 1, &groups)
+                "  S={total}: label={} root={root}; no reply {missing:?}, late {late:?}, timely {timely:?}",
+                packet.label
             );
-        }
+            packet.label
+        });
+        assert_eq!(labels[0] == labels[1], extra != 0);
     }
 }
 
@@ -186,6 +199,7 @@ mod tests {
                 for y in [-8, 0, 1, 18] {
                     let sums = [x, y, y - x, total - 2 * y];
                     let old = check::encode(MASS, sums, BALANCED);
+                    assert_eq!(contrast(total, old), y - 2 * (y - x));
                     let root = check::encode(MASS, sums, RIGHT)[0];
                     let bc = check::encode(MASS, sums, NESTED)[1];
                     for scheme in SCHEMES {
@@ -201,33 +215,28 @@ mod tests {
     #[test]
     fn staged_phase_group_boundary_and_deadline_change_the_price() {
         let groups = groups();
-        let large = groups.iter().filter(|g| g.count == 4).collect::<Vec<_>>();
-        assert_eq!(
-            large.iter().map(|g| g.phases).collect::<Vec<_>>(),
-            [[0, 1, 16, 17], [12, 13, 28, 29], [8, 9, 24, 25]]
+        assert!(
+            groups
+                .iter()
+                .filter(|g| g.count == 4)
+                .map(|g| g.phases)
+                .eq([[0, 1, 16, 17], [12, 13, 28, 29], [8, 9, 24, 25]])
         );
         assert_eq!(groups.iter().filter(|g| g.count == 2).count(), 10);
-        for scheme in [Scheme::Offset, Scheme::LowResidue] {
-            let [x, y] = WITNESS.map(|sums| {
-                let old = check::encode(MASS, sums, BALANCED);
-                assert_eq!(old, [0; 3]);
-                let (first, held) = scheme.encode(sums.iter().sum(), &groups);
-                assert_eq!(first.root(old), 0);
-                let held = held.unwrap();
-                assert_eq!(first.inner(old, None, 1, &groups), Err(Unanswered::NoReply));
-                assert_eq!(
-                    first.inner(old, Some((held, 2)), 1, &groups),
-                    Err(Unanswered::Late)
-                );
-                (
-                    first.label,
-                    first.inner(old, Some((held, 1)), 1, &groups).unwrap(),
-                )
-            });
-            assert_eq!(x.0, y.0);
-            assert_eq!((x.1, y.1), (0, 1));
-        }
+        assert_eq!([4, 2, 1].map(|m| first_labels(&groups, m)), [13, 16, 32]);
+        report();
         assert_eq!(SCHEMES.map(|s| s.bill(false)), [(4, 1), (4, 1), (5, 1)]);
         assert_eq!(SCHEMES.map(|s| s.bill(true)), [(6, 2), (5, 2), (5, 1)]);
+    }
+
+    #[test]
+    fn rounded_inner_cannot_settle_a_voltage_threshold() {
+        // Move one count from A to B in both histories.
+        let values = WITNESS.map(|[a, b, c, d]| {
+            let sums = [a - 1, b + 1, c, d];
+            assert_eq!(check::encode(MASS, sums, NESTED)[1], 1);
+            contrast(sums.iter().sum(), check::encode(MASS, sums, BALANCED))
+        });
+        assert_eq!(values, [1, 2]);
     }
 }

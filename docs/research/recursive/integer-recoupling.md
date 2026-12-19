@@ -126,10 +126,10 @@ its transmitted values fit. These are fixed layouts, not a measured
 compression rate. The host binds epoch and tick to the same immutable
 window; the reader rejects a mismatched address or incomplete frame.
 
-Rotate `((AB)(CD))` to `(A(B(CD)))` then `(A((BC)D))`. At the
-representative total $S\bmod32$ recover the BC sum and its left child
-B; compute $3B-2(BC)$, not just the rounded detail. Adding 32 to the
-total translates B by 10 and C by 5, leaving the numerator unchanged.
+The relative reader uses the [inner split's numerator](#what-if-the-receiver-asks-for-the-inner-split-later)
+at $S\bmod32$. Move one count from A to B in each signed window
+`(-1,0,0,0)` and `(6,5,2,2)`: the numerators are now 1 and 2. Both
+rounded details are 1, but only the second numerator reaches 2.
 Adding one count to **every** sample gives identical relative bytes but
 raises each absolute mean by one count. `cargo test --locked --offline
 --example recouple voltage::` checks all phases against direct row sums.
@@ -185,7 +185,7 @@ Iterate $m$ times: $m u=P(t+m(u+v),a,m)-P(t,a,m)=a(u+v)$, so $u/a=v/b$. The shif
 
 **One more rotation costs one bit.** With masses $(28,20,10,6)$ the move `((AB)(CD))` → `(A(B(CD)))` treats $CD$ as one block. The three masses $(28,20,16)$ give $64/4=16$ labels: these are the only two three-block shapes, and the internal detail of $CD$ can be held fixed at any block sum.
 
-Continue to `(A((BC)D))`. For every integer $S$, the leaf sums $(S,0,0,0)$ and $(S+7,5,2,2)$ agree in detail through the first move: the three blocks shift by $(7,5,4)$ and the $CD$ prediction rises by $\lfloor 4\cdot10/16\rfloor=2$. But the new $B|C$ detail is zero versus $5-\lfloor 7\cdot20/30\rfloor=1$. This separates the two residues modulo 32 inside **each** class modulo 16. Since $64/2=32$ labels suffice for every tree, five bits are exact for this path.
+Asking also for $B|C$ in `(A((BC)D))` [separates all 32 phases](#what-if-the-receiver-asks-for-the-inner-split-later).
 
 ### Read the extra phase at the new split
 
@@ -309,34 +309,51 @@ Replay the signed leaf comparisons and jump count with
 
 ### What if the receiver asks for the inner split later?
 
-For masses $(28,20,10,6)$ the balanced chart has
-$u=e_{AB|CD}$, $v=e_{A|B}$ and the $C|D$ detail. The root offset
-$h=7\lfloor3S/4\rfloor-12\lfloor7S/16\rfloor$ has 13 distinct
-values. It recovers $e_{A|BCD}=v+\lfloor(7u+h)/12\rfloor$.
-The offset only sees the low four bits: adding 16 increments its two
-floors by 12 and 7, which cancel. Among $0,\ldots,15$, the only repeated
-pairs are $(0,1),(8,9),(12,13)$; at least one floor jumps on every
-other boundary. Thus among the 32 phases, three root labels have four
-members and ten have two. The inner $B|C$ split can distinguish each
-pair within a root label for some shared old details.
+**Price the reply by what it must distinguish.** For a finite phase
+set, group phases that give the same root answer for every admissible
+old chart. Inside each group $G$, let $n_G$ count distinct responses
+to the whole authorized menu, again as functions of the old details.
+The sender sees only the phase; one refinement must support that menu.
+With at most $M\ge1$ refinement symbols the minimum initial label count is
+$$\sum_G\lceil n_G/M\rceil.$$
+The first label cannot cross root groups and each label can name at
+most $M$ joint responses. Pack each group's responses in batches of
+$M$ and send the batch, then the index within it. This assumes common
+possible details at all phases, not an encoder that sees them or gets
+to choose a different refinement for each query.
 
-With 13–15 first labels, at least one of the three four-member groups
-remains unsplit and needs **two worst-case follow-up bits**. Splitting
-all three takes 16 labels, still four initial bits, with one bit left
-to send on request. Simply send the low residue first and the high bit
-later. An upfront phase needs five bits and never needs that second
-message. With packed bits and free framing, a four-bit prefix plus an
-optional bit saves one bit on root-only reads. If each reply must be
-separately byte-aligned, both initial replies cost a byte and refinement
-adds a second byte; use the upfront phase if both answers must be ready
-by one deadline. A late or unavailable second reply cannot turn a
-root-only answer into a certified inner detail.
+At $(28,20,10,6)$ write the balanced details as $(v,u,w)$ in boundary
+order. Put $p=\lfloor3S/4\rfloor$, $q=\lfloor7S/16\rfloor$ and $j=7p-12q$.
+The new root is $v+\lfloor(7u+j)/12\rfloor$. The threshold argument
+above separates different offsets. Modulo 16, $j$ takes every value
+from $-3$ to $9$, repeating only on $(0,1),(8,9),(12,13)$. Thus 32 phases
+give ten pairs and three groups of four. The 13 groups are not a
+[divisor cover](#which-local-phase-reads-should-the-receiver-buy).
+Any sufficient modulus is a period of $j$, so its gcd with 16 is
+also a period; no proper divisor of 16 can distinguish 13 groups.
+
+**The inner detail breaks every tie.** At any signed representative set
+$$U=p+u,\quad B=U-\lfloor7U/12\rfloor-v,\quad C=\lfloor5(S-U)/8\rfloor+w.$$
+The voltage numerator $B-2C$ gives $e_{B|C}=\lceil(B-2C)/3\rceil$.
+Adding 32 shifts $B,C$ by 10 and 5. For two increasing representatives
+in $0,\ldots,31$ tied on $j$, $(\Delta p,\Delta q)=(12k,7k)$ with
+$k=0$ or $1$. If $k=1$, $B$ changes by five, so the numerator changes
+by an odd amount. Otherwise the totals are consecutive: choose $u$
+so $S-U$ goes from one to two, raising $C$ by one at fixed $B$.
+In either case vary $v$ to put the smaller numerator at zero. The
+ceilings now differ.
+
+With 13–15 initial labels some four-member group still needs two
+follow-up bits. With 16, send $S\bmod16$ then the high bit: both this
+residue and $j+3$ cost four packed bits. The offset moves two floors
+to the sender, leaving one at the receiver. Five bits upfront need
+no return trip. Separately aligned, each message costs one byte;
+a paid but missing or late refinement leaves the inner query unanswered.
 
 `cargo run --locked --offline --example recouple -- --staged-phase`
-shows the two totals −1 and 15 with identical balanced details: the
-first reply gives root 0 in both, while the second gives inner 0 or 1.
-`cargo test --locked --offline --example recouple staged_phase` compares
-all signed phase representatives with direct leaf sums.
+replays totals −1 and 15: same zero details and root, inner 0 versus 1.
+Run `cargo test --locked --offline --example recouple staged_phase` for
+signed leaves and prices; use `requesting_the_inner` for every phase pair.
 
 ### Can a separate receipt repair a damaged detail?
 
@@ -486,46 +503,6 @@ ranges with holes.
 `cargo test --locked --offline --test research_witnesses batch_coding`
 replays the old packets and new roots directly from leaf moments and
 checks both batch decoders and a signed interval control.
-
-### Which second question breaks every root tie?
-
-Return to `((AB)(CD))` with masses $(28,20,10,6)$. Write the starting
-details as $u$ at the root, $v$ at $A|B$ and $w$ at $C|D$. For total
-$S$ put
-$$
-p=\lfloor3S/4\rfloor,\qquad q=\lfloor7S/16\rfloor,\qquad j=7p-12q.
-$$
-**For just the root of `(A(B(CD)))`, 13 labels suffice.** The answer
-is $v+\lfloor(7u+j)/12\rfloor$. Different offsets separate by the
-threshold argument above. Modulo 16, $j$ runs through every integer
-from $-3$ to $9$, repeating only at $(0,1),(8,9),(12,13)$. These are
-all the merges, with the same classes repeated 16 higher. A sufficient
-modulus must itself be a period, so its gcd with 16 is a period too.
-No proper divisor has room for 13 classes.
-
-**Add only the $B|C$ detail in `(A((BC)D))` and all 32 labels are
-necessary.** Take two distinct representatives in $0,\ldots,31$ in
-increasing order with the same $j$. Then $(\Delta p,\Delta q)=(12k,7k)$
-for $k=0$ or $1$. The sum of $AB$ is $p+u$ and the sum of $A$ shifts by
-$\Delta q$, so $B$ shifts by $5k$. The requested detail is
-$\lceil(B-2C)/3\rceil$, writing letters for sums.
-
-- For $k=1$ the numerator changes by an odd integer, whatever $C$ does.
-- For $k=0$ the totals are consecutive. Pick $u$ to make the first
-  $CD$ sum one. The second is two, so $C=\lfloor5(CD)/8\rfloor+w$
-  increases by one while $B$ stays fixed.
-
-In either case varying $v$ subtracts the same integer from both
-numerators. Set the smaller to zero to separate the ceilings. A shift
-of 32 preserves every detail by the primitive translation above.
-
-**Keep the residue.** For the root, $j+3$ takes four bits just like
-$S\bmod16$. It moves two floors to the sender, leaving one at the
-receiver; the residue costs a remainder and three receiver floors.
-If the second question may follow, send $S\bmod32$ at once. Five
-receiver floors give $p,q,A,C$ and the final contrast; no intermediate
-tree is needed. Replay all residue pairs with
-`cargo test --locked --offline --example recouple requesting_the_inner`.
 
 ## Run the comparison
 

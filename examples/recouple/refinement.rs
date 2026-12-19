@@ -167,14 +167,14 @@ struct Fine {
 }
 
 pub(super) fn report() {
-    for [a, b, c, d] in [[-1, 0, 0, 0], [6, 5, 2, 2]] {
+    for [a, b, c, d] in super::staged_phase::WITNESS {
         let coarse = Coarse::freeze(1, [28, 20, 16], [a, b, c + d]);
         let local = Split::read(coarse.stamp, 2, coarse.scale(), [10, 6], [c, d]);
         let fine = coarse.refine(&[local]).unwrap();
         let [_, bc, _] = super::check::encode(
             fine.masses.try_into().unwrap(),
             fine.moments.as_slice().try_into().unwrap(),
-            [[0, 1, 4], [1, 2, 3], [1, 3, 4]],
+            super::check::OTHERS[1],
         );
         println!(
             "snapshot {}: coarse phase {}, child detail {}, local label {}/{}, fine phase {}, B|C detail {bc}",
