@@ -1471,53 +1471,85 @@ only; pure $A$ gets the seven non-$B$ notices with $A$ but not both $C,D$.
 Split the last 18 between $C,D$: four force each and the ten containing both
 split evenly. Preview $AB$ or $CD$ and use fixed order as in balance.
 
-At horizon $H\ge3$, take $a=\ln(8/7)$, choose positive $\epsilon$ just
-below $1-e^{-a/H}$, within $O(H^{-2})$, and take
-$\epsilon^H/(2H)\le\delta\le\epsilon^H/H$. For $A^H$ the summed
-likelihood is $7+(1-\delta)^H+8\epsilon^H>8$; for $B^H$ it is
-$1+8(1-\epsilon)^H+\delta^H>8$. Both have maximum one, as do $C^H,D^H$,
-each on nine pure rows. On a mixed word with $i$ letters $A$, the eight
-equal likelihoods $u=\epsilon^i(1-\epsilon)^{H-i}$ dominate the
-exceptional positive likelihood $(1-\delta)^i\delta^{H-i}$: the latter
-is at most $\epsilon^H/H$, whereas $u>\epsilon^H$. All orders thus beat
-$1/8$; marginalization covers shorter horizons. But in $A^{H+1}$,
-$1-(1-\delta)^{H+1}\ge(H+1)\delta(1-H\delta)>8\epsilon^{H+1}$
-since $8\epsilon<8a/3$ and $H\delta\le\epsilon^H$. Retuning wins on
-the same possible words. Sealing stays below $1/8$; full-coverage
-uniform refresh gives $1/4$ at three reports.
+Write $a=\ln(8/7)$, $u=1-e^{-a/H}$ and $D_H=8u^H/H$. If $p_H$ is
+the best worst posterior for $H$ fresh reports, then
+$$
+\Delta_H=1/p_H-8\ \sim\ \frac{D_H^{H-1}}{u(1-u)^{H-1}}.
+$$
+At $H\ge3$ use $\epsilon=u(1-H^{-3})$ and
+$\delta=8\epsilon^H(1-H^{-2})/H$ in the installed law above. Repeated
+$A,B$ have maximum likelihood one, and summed likelihoods exceed
+eight by at least $8\epsilon^H/H^2$ and
+$8H(u-\epsilon)(1-u)^{H-1}$ respectively. The other two repeated
+columns have nine pure rows. In a mixed word with $i$ letters $A$ the
+exceptional row contributes the following excess over eight in the
+sum divided by the maximum:
+$$
+\frac{(1-\delta)^i\delta^{H-i}}{\epsilon^i(1-\epsilon)^{H-i}}.
+$$
+The ratio increases with $i$ and is below one at $H-1$ (at most
+$8\epsilon/[H(1-\epsilon)]$), so the eight equal rows attain the
+maximum. The minimum is at $i=1$ and gives the equivalent above:
+$(\delta/D_H)^{H-1}\to1$. Both repeated-column excesses are larger
+asymptotically.
 
-**Precision, not entropy.** If omission chances are multiples of
-$2^{-B}$, strict improvement costs $B=H\log_2(H/a)+\log_2 H+O(1)$.
-The construction allows a dyadic $\delta$ in the stated factor-two
-interval and $\epsilon=a/H+O(H^{-2})$ on the same grid. Conversely,
-project to omissions. A triple has four origins, excluding support of
-size three. Every mixed pair needs nine rows, so incident edges cannot
-fit: their eligible notices have union $10+10-4=16$. Pick each pure owner and one
-endpoint per edge with neither pure: this hits every notice, needing at
-least four picks. Each costs nine rows except that an edge with two pure
-endpoints may use 17 for two picks (their repeated columns each need
-mass $>8$). At most three edges can give this discount, so 35 rows imply
-exactly four picks and a two-pick component of exactly 17 rows.
+**Why no other law buys a larger leading gain.** Project to omissions.
+To beat $1/8$ a mixed pair needs at least nine rows and a triple is
+impossible (only four origins). No two edges can share an owner: their
+eligible notices have union $10+10-4=16$, but need 18 different rows.
+Pick each pure owner and one endpoint per edge with neither pure.
+They hit every notice, so there are at least four picks. Every pick
+costs nine rows except that an edge with both endpoints pure can use
+17 for two picks: both repeated columns need mass greater than eight.
+With 35 rows this forces a 17-row component with two pure endpoints.
 
-In that component the event that both letters occur has summed
-likelihood $<1$ after accounting for the two repeated columns,
-so each row's likelihood of that event is $<1/8$. For its minority
-chance $q$, $(1-q)^{H-1}\ge (1-q)^H+q^H>7/8$, hence $q<a/(H-1)$.
-No fixed rule wins forever: a mixed row is required but its positive
-minority chance would have to tend to zero.
-Round each row to its majority. One endpoint wins at most eight
-rows. At least one of those is mixed: otherwise it has at most
-seven pure wins (there are at least nine mixed rows and a pure
-win at the other endpoint) and cannot reach eight on its repeated
-word even with all minority contributions. The mixed win loses at
-least $1-(1-2^{-B})^H=\Omega(H2^{-B})$ from unit likelihood, since
-$H2^{-B}$ is bounded by the minority bound. At most 16 minority
-contributions of size $(a/(H-1))^H$ can repay it. Taking logs yields
-the lower bound, independent of the preview alphabet.
+There the total mixed likelihood is below one, after the two repeated
+columns. Each row contributes less than one eighth of it by the
+per-word cap. Thus $(1-q)^H+q^H>7/8$; this sum is at most
+$(1-q)^{H-1}$ for $q\le1/2$, giving $q<v=a/(H-1)$. The majorities split
+8 to 9: seven majorities could not reach eight even with all the
+minority contributions $q^H$. Put $\tau=\max q$ among the nine
+$B$-major rows and sum the minorities $\delta_i$ of the eight
+$A$-major rows. Repeated $A$ gives
+$\sum_i[1-(1-\delta_i)^H]<8\tau^H$, since at least one $B$ row
+is pure. Thus $\sum_i\delta_i\le(1+O(v^H))8\tau^H/H$, using
+$1-(1-x)^H\ge Hx(1-x)^{H-1}$ first with $x<v$, then with
+$x=O(v^H/H)$. On $AB^{H-1}$ the $B$-major rows contribute at most
+eight times its maximum, which is at least $\tau(1-\tau)^{H-1}$.
+The remaining likelihood is at most $(\sum_i\delta_i)^{H-1}$.
+The resulting upper bound increases with $\tau$ after substitution;
+$\tau\le u+O(v^H/H)$ from the mixed-event bound. Even after the
+$H(H-1)$ power this perturbation gives a ratio tending to one.
 
-The [integer replay](../../../tests/credit/refresh_triple.rs) uses
-complete plans, tests a fourth report under both laws, and checks
-the six-owner supports independently of their weights.
+**Grid and score are different prices.** There are at least nine
+mixed rows, hence some $\delta_i>0$. A dyadic grid must accommodate
+it below the summed-minority bound; this costs
+$B=H\log_2(H/a)+\log_2 H+O(1)$ denominator bits. For sufficiency
+choose $\epsilon<u$ within $O(H^{-2})$ and a grid point
+$\epsilon^H/(2H)\le\delta\le\epsilon^H/H$; the same columns beat
+$1/8$. A fixed mixed row cannot keep beating balance forever since
+its minority would have to tend to zero. The replay keeps the same
+possible words while retuning a law whose fourth repeated $A$ loses.
+Sealing instead stays below $1/8$; full-coverage uniform refresh
+gives $1/4$ at three.
+
+**What binary64 displays.** At $H=4$, the mixed probability
+$1-(1-q)^4-q^4$ is increasing up to $1/2$ and exceeds $1/8$
+at $q=329/10000$. The repeated-$A$ bound first gives
+$\sum\delta_i<3/10^6$, then
+$(\sum\delta_i/\tau^4)^3<81/10$ using
+$1-(1-x)^4\ge4x(1-3x)$. The mixed-word bound now gives
+$\Delta_4<(81/10)\,(329/10000)^{11}/(9671/10000)^3<2^{-51}$.
+Hence $1/8-p_4=\Delta_4/[8(8+\Delta_4)]<2^{-57}$, the midpoint
+gap to the preceding binary64 number. Longer horizons inherit the
+bound by projection. Their **exact** optimal score rounds to $1/8$
+under round-to-nearest; evaluating likelihoods in floating point
+need not correctly round it. The installed three-report law does
+clear the midpoint. Extra precision only helps a decision whose
+threshold can distinguish that gain.
+
+The [integer replay](../../../tests/credit/refresh_triple.rs) tests
+both sides of the midpoint and the six-owner support obstruction.
 
 #### Can I publish my next grant?
 

@@ -179,6 +179,26 @@ fn tickets<const D: usize>(s: Owners, eligible: Owners) -> Vec<(Plan<D>, u128)> 
         .collect()
 }
 
+fn check_uniform<const D: usize, const H: usize>(m: u32) -> u128 {
+    let rows = notices::<D>(m);
+    let support = |r| rows.iter().filter(|&&s| s & r == r).count() as u128;
+    let (fresh, sealed) = tapes::<D, H>(m, |s| tickets(s, mask::<D>()));
+    for (word, weights) in fresh.iter().chain(&sealed) {
+        let omitted = word.iter().fold(0, |out, report| {
+            let issued = report[1..].iter().fold(0, |mask, &i| mask | (1 << i));
+            out | (mask::<D>() ^ issued)
+        });
+        assert_eq!(weights.len() as u128, support(omitted));
+        assert!(weights.keys().all(|s| s & omitted == omitted));
+        let first = weights.values().next().unwrap();
+        assert!(weights.values().all(|mass| mass == first));
+    }
+    let many = support((1 << H.min(m as usize)) - 1);
+    ratio(worst(&fresh, |_| true), 1, many);
+    ratio(worst(&sealed, |_| true), 1, support(1));
+    many
+}
+
 fn worst<const D: usize, const H: usize>(
     cols: &Columns<D, H>,
     include: impl Fn(&[Plan<D>; H]) -> bool,
