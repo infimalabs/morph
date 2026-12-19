@@ -822,6 +822,73 @@ path without changing a single final count. The [replay](../../../tests/credit/o
 searches legal prefixes and completions and counts exact public histories:
 `cargo test --locked --offline --features experimental-grants --test credit_handbook owner_prefix::preview::`.
 
+#### How much private scheduling state removes the preview penalty?
+
+With the preview before all early issues and $b\ge2$ symbols, the
+best possible worst posterior is $1/\binom{d-1}{m-1}$. Reaching that
+bound takes exactly $\lceil m/((b-1)h)\rceil$ values of private shared
+state, where $h=d-m$. Both actors know the shared draw before the
+notice; it is independent of the notice and need not be uniform.
+They can also use independent private coins. The observer still
+sees the ordered issues and the symbol, not the draw or any timing
+or traffic that reveals it.
+
+**Why that many values?** A transcript omitting $j$ rules out any
+notice not containing $j$. There are $\binom{d-1}{m-1}$ remaining
+notices. To reach the bound, every positive-mass transcript omitting
+$j$ must have identical likelihood on all of them. Write
+$v=(\text{symbol},\text{ordered early prefix})$. Summing transcript
+likelihoods gives
+$$
+P(v\mid S)=\sum_{j\in S}w_v(j)
+$$
+for a nonnegative row $w_v$ supported only on the $h$ unserved owners.
+The map $w\mapsto(\sum_{j\in S}w(j))_S$ is injective: exchanging one
+owner in a notice shows that every kernel vector has equal
+coordinates, and any notice sum then makes their common value zero.
+The sum of the $w_v$ is therefore the row with every coordinate
+$1/m$, which maps to the constant likelihood one. A basis chosen from
+the $w_v$ must cover all $d$ owners, so the row span has dimension at
+least $\lceil d/h\rceil$.
+
+On the other hand, conditional on a shared value and the symbol, the
+dispatcher has no further information about $S$ before locking the
+prefix. Each $P(v\mid S)$ is a linear combination of the symbol
+likelihoods for the $q$ shared values, with coefficients independent
+of $S$. At each shared value the $b$ likelihoods sum to the same
+constant function one. Their span has dimension at most
+$1+q(b-1)$, even if the dispatcher randomizes the public prefix.
+Injectivity gives the same upper bound on the row span, so
+$q\ge\lceil m/((b-1)h)\rceil$.
+
+**How to attain it.** Reserve a common group $G$ of $h$ owners.
+Partition the other $m$ owners into blocks of at most $(b-1)h$,
+and each block into at most $b-1$ subgroups of size at most $h$.
+Choose a block $B$ with probability $|B|/m$ as the shared value.
+The source samples a uniform owner in $B$. If it belongs to $S$,
+send its subgroup's symbol, otherwise send the common $G$ symbol.
+Install the $m$ owners outside the named group padded to $h$ in a
+fixed order. Padding does not add eligible omissions. After private
+notice, omit a uniform member of $S$ in the named, unpadded group
+and issue everyone else still owed in fixed order.
+
+If $S$ avoids $G$, all outsiders belong to $S$ and fallback cannot
+occur. Each $j\in S\setminus G$ is omitted with probability $1/m$:
+the probability of selecting its subgroup is $|S\cap\text{subgroup}|/m$.
+Fallback has probability $|S\cap G|/m$, so each $j\in S\cap G$ also
+has probability $1/m$. The public trace is determined by $j$; in
+particular fallback has the same symbol and ordered prefix in every
+block. The posterior is uniform over the notices containing $j$.
+
+For $d=5,m=3,b=2$, two shared values of probabilities $2/3$ and
+$1/3$ reach $1/6$ instead of the independent $1/5$. Revealing the
+shared value raises the worst posterior to $1/2$ on this schedule.
+The bound counts possible shared values, not entropy or the number
+of fair bits: a single fair coin does not sample these probabilities
+exactly. The [replay](../../../tests/credit/shared_preview.rs) checks
+the ordered prefixes, final obligations and exact public weights:
+`cargo test --locked --offline --features experimental-grants --test credit_handbook shared_preview`.
+
 **Which reservation should move?** Keep four units in their original slots,
 with owners `AABC`, and demand final counts `(1,1,2)` at the same deadline.
 Initially no unit is locked and every destination is eligible. Price movement
