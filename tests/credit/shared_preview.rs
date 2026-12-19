@@ -3,6 +3,9 @@ use super::super::{literal, mask};
 use super::{Owners, install, notices, order, peak};
 use std::collections::BTreeMap;
 
+#[path = "shared_preview_bits.rs"]
+mod bits;
+
 #[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
 struct Trace<const D: usize> {
     symbol: usize,
