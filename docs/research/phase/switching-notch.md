@@ -612,6 +612,94 @@ isometry but breaks regrouping, and applies the same swap projector to
 the total-zero amplitudes. This is a model comparison, not a device
 experiment or a derivation of complex linearity or the Born rule.
 
+### Can we recover the split order without seeing the tree?
+
+**Yes, around a ring.** With calibrated bits we can even tell which way
+round. With unknown local bases we can still find both neighbors, but
+neither is marked as next. No read can recover the starting point or
+the bracketing. Without the signs, every permutation ties.
+
+Suppose someone hides the order of \(N\ge4\) named sites in the
+[two-bit split](#what-can-an-exchange-reveal-about-a-repeated-split)
+at total zero. Use fresh independent copies of that same pure state.
+In secret order, its amplitude is
+\(2^{1-N}(-1)^{\sum_{i<j}r_i y_j}\) on two even words \(r,y\),
+zero elsewhere. Bracketing already dropped out by regrouping.
+
+**Decode before discarding.** As in the
+[tag calculation](#how-much-interference-survives-dropping-one-of-two-binary-labels),
+Fourier transform each \(y_j\) to a bit \(p_j\). All bit sums are modulo
+two. The amplitude is now
+\[
+  2^{1-N}2^{-N/2}\sum_{y\ \mathrm{even}}
+       (-1)^{\sum_j y_j(p_j+\sum_{i<j}r_i)} .
+\]
+If two coefficients of \(y\) differ, flipping those two bits cancels
+the sum. Otherwise all \(2^{N-1}\) terms agree:
+\(p_j=c+\sum_{i<j}r_i\), **either** common offset \(c\) allowed.
+At each site relabel the two bits reversibly as
+\((L_j,R_j)=(p_j,p_j+r_j)\). Then \(R_j=L_{j+1}\), including
+\(R_N=L_1\) by even parity. Conversely *any* \(N\) left bits give one
+legal word \(r\) by successive differences and fix \(c=L_1\).
+All \(2^N\) amplitudes are \(2^{-N/2}\), not just equal in magnitude.
+This is exactly one independent Bell pair
+\((|00\rangle+|11\rangle)/\sqrt2\) per link \(R_j,L_{j+1}\).
+
+This neighboring-pair form is familiar from
+[Cirac et al., §II.5.1, Eq. (34)](https://arxiv.org/abs/2011.12127)
+on fixed points of matrix product states. Here the split itself gives
+the decoder. For **any** subset with \(k\) crossing links, internal
+pairs stay pure and each crossing leaves a fair bit. The nonzero
+spectrum is \(2^k\) copies of \(2^{-k}\): entropy \(k\) bits.
+Unsigned, the state factors into two uniform even words. Each word
+ties the two sides only by parity, with two equally weighted orthogonal
+parity sectors on both sides. Every nonempty proper cut thus has four
+equal weights and entropy two bits, regardless of order.
+
+**Which reader?** [Chen et al.](https://doi.org/10.1103/PRXQuantum.4.040347)
+study network inference using local measurements, including measured
+mutual information and covariance. Here we know the source family and
+only have to identify a permutation.
+
+* **Aligned axes, one copy per trial.** Read \(Z_r,X_y\) locally,
+  computing \(L,R\) from the two results; no joint gate needed. Match
+  each right bit's history to the identical left history. A wrong match
+  survives \(t\) trials with probability \(2^{-t}\). The \(N\) left
+  histories are independent uniform strings, so the chance of any
+  collision is \(1-\prod_{j=0}^{N-1}(1-j/2^t)\) for \(N\le2^t\),
+  otherwise one. This bounds ambiguity before enforcing one cycle;
+  if multiple cycles still fit, don't pick one. With the exact law the
+  successor is unique, hence only rotations tie.
+* **Unknown fixed local unitaries, two copies per trial.** At each
+  site jointly measure exchange of its two four-level systems, not an
+  exchange between neighbors. The same two-copy basis change commutes
+  with exchange. One simultaneous sign record supplies all pair products.
+  By the [purity identity](../../math/ladder/reader-shares.md#does-the-source-use-least-memory-or-leave-greatest-uncertainty),
+  their means are \(1/4\) for neighbors (two crossings), \(1/16\)
+  otherwise (four). Errors strictly below \(3/32\) suffice to separate
+  them. These edges determine a cycle up to rotation and reversal.
+  Reversal really is invisible: forward and reversed exponents add to
+  \((\sum r_i)(\sum y_i)+\sum r_i y_i=\sum r_i y_i\).
+  The local sign \((-1)^{r_i y_i}\) swaps the decoded left and right
+  bits. Unknown bases can absorb it, even for a reader with more copies.
+
+Dephase in the decoded basis and the **whole first read** is unchanged:
+one shared classical coin per link suffices. A neighboring pair now has
+three independent bits and purity \(1/8\), not \(1/4\). Seeing matching
+bits alone does not certify entanglement. Neither reconstruction
+establishes physical geometry.
+
+**Withhold the even-numbered names** (names start at zero) and their
+complement. At four sites omit both pair means too: each vertex has
+one unknown candidate, settled by degree two. At six the pair reader
+never needs a triple. Count crossings from recovered edges, then check
+the original amplitude matrix across the withheld cut. For orders
+\((2,1,0,3)\) and \((2,3,0,5,4,1)\) the disconnected cuts give four
+and six bits respectively; regrouping the names into contiguous sides
+gives two in both cases. The [exact replay](../../../tests/research_witnesses/hidden_order.rs)
+checks the full spectra, the directed matches and the dephased rival:
+`cargo test --locked --offline --test research_witnesses hidden_order`.
+
 ### Which emission order fits the same coherent memory?
 
 With a carrier of dimension \(m\), emit \(a,d,b,c\), not \(a,b,c,d\),
