@@ -59,6 +59,16 @@ pub(super) struct Case {
     pub(super) schedule: Vec<Slot>,
 }
 
+impl Case {
+    pub(super) fn slot(&self, index: usize) -> Option<(u8, usize)> {
+        if self.schedule.is_empty() {
+            self.commands.get(index).map(|_| (self.issue, index))
+        } else {
+            self.schedule.get(index).map(|slot| (slot.at, slot.command))
+        }
+    }
+}
+
 fn deliveries(raw: &str, handover: Option<u8>) -> Result<Vec<Delivery>, &'static str> {
     if raw == "-" {
         return Ok(Vec::new());
