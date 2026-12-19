@@ -27,6 +27,7 @@ An advisory is scored on the answer it gave at the moment, from what was known t
 - **Compose**: Keep the clock of each offer, or a separately counted number of misses, beside the bill. After this projection only questions that are functions of the seven counts can be answered.
 - **Witness**: `examples/atlas/host.rs` (`floor`) calls `Work::bill` on both wait lists.
 - **Evidence**: `docs/research/coordination/readiness.md#host-floor-1-why-a-bill-cannot-certify-a-deadline`; `src/experimental/readiness.rs`.
+- **Related**: [Ready repairs under an editable calendar](../research/coordination/readiness.md#how-much-can-the-next-repair-batch-promise) keep exactly the future batch limits when slots are fixed, not the count of work already billed.
 
 ## HOST.BAND — Bands, step limits and reserve
 

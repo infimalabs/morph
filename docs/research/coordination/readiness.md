@@ -62,6 +62,36 @@ on heavy blocks.
 
 **GA.** Both histories have exactly the same image in the grade-one work space of HOST-COST-1, not merely the same projection on one price vector. Every GA expression of that image alone therefore agrees on them. No choice of reciprocal prices recovers the number of misses. The replay checks this equality and the unequal counts by simulating both histories; this finite counterexample proves the obstruction, not a universal ranking of policies.
 
+## How much can the next repair batch promise?
+
+**Keep the lowest remaining slack at each deadline if the calendar is fixed. Keep the due dates if you might move or restore slots.** These are already identified, independent one-slot repairs, all ready before service starts. Slots are guaranteed and interchangeable; deadlines are inclusive. A promise is made before any slot runs.
+
+Let $S(t)$ count slots through date $t$ and $D(t)$ count repairs due through $t$ on a finite calendar. Sorting repairs by due date and assigning them to the earliest slots works exactly when $D(t)\le S(t)$ at every date. If some prefix fails, its $D(t)$ repairs cannot use any slot after $t$. If every prefix passes, the $k$th slot exists and is no later than the $k$th repair's deadline. For instance, with cumulative slots $(1,2)$, two jobs due on date two can use dates one and two; with both slots moved to date two, any repair due on date one misses that first prefix.
+
+**What is sufficient for the next batch?** Write $L=S-D$ and $H(t)=\min_{u\ge t}L(u)$. If the opening is feasible, a batch with cumulative due counts $B$ fits exactly when $B(t)\le H(t)$ for every $t$. The prefix test gives $B(u)\le L(u)$, and $B(t)\le B(u)$ for $u\ge t$; conversely $H(t)\le L(t)$. Equality is allowed. At date $t$ where two headroom curves differ, put one more job than the smaller $H(t)$ all at that deadline. The larger admits it and the smaller does not. Thus equal headroom means exactly equal batch decisions on the same dates. This describes which states must be distinguished, not their smallest byte encoding. If the opening is already infeasible, no added batch can undo that missed prefix.
+
+**Which changes can be applied after a restart?** For a nondecreasing cumulative count $R$, either remove those slots (only where they exist) or add those ready obligations. With $M$ denoting the suffix minimum,
+
+$$
+H_{\rm new}=M(L-R)=M(H-R).
+$$
+
+Since $H\le L$, $M(H-R)\le M(L-R)$. For any $u$, choose $v\ge u$ attaining $H(u)=L(v)$. Then $L(v)-R(v)\le H(u)-R(u)$; minimizing over such $u$ in each suffix gives the reverse inequality. This law computes negative margins too: a valid calendar edit need not preserve feasibility. If an operator only accepts edits that preserve promises, refuse a negative result without changing the saved record.
+
+**Moving a slot is not just tightening.** Under $S=(1,2)$ the cumulative due curves $(0,2)$ and $(1,2)$ both give $H=(0,0)$.
+
+| Change | For $(0,2)$ | For $(1,2)$ |
+|---|---|---|
+| Move the early slot later: $S'=(0,2)$ | Feasible | Misses the first prefix |
+| Add a late slot: $S'=(1,3)$ | $H'=(1,1)$ | $H'=(0,1)$ |
+| Cancel one common late repair | $H'=(1,1)$ | $H'=(0,1)$ |
+
+In the last two rows a new early repair distinguishes the openings. If **any** cumulative slot calendar may replace the old one, two different due curves differ at some date where one is smaller. Give both openings the calendar equal to that smaller-at-this-date due curve (a legal cumulative slot calendar). It meets its own obligations and fails the other at that date. Thus the due curve is sufficient for anonymous counts and cannot be merged further for unrestricted replacements. It is not enough for **named** cancellation: give jobs X and Y deadlines one and two, then swap their deadlines in the other history. Cancelling X leaves room for one more early job only in the first history. Keep the name-to-deadline association when that command is allowed.
+
+**What the host supplies.** A hoped-for slot is not a promise: one job fits one forecast slot but misses under an allowed zero-slot outcome. To guarantee service across a known family of calendars, test each prefix against the minimum cumulative service over that family; serving ready work in due-date order as slots arrive meets all those promises. With releases, even exact prefix counts are insufficient: one job first available at date two cannot use a slot at date one, though its due date is two. These checks also differ from the [online FIFO reserve promise](../recursive/reserves.md#who-tells-daily-which-jobs-to-serve), which must honor queue position and surviving workers. The [work ledger](../../atlas/host.md#host-floor-1--a-bill-cannot-certify-a-deadline) loses timing in a different direction: equal bills do not determine which waits missed a fixed deadline.
+
+Run `cargo test --locked --offline --test research_witnesses deadline_headroom`. On the [three-date replay](../../../tests/research_witnesses/deadline_headroom.rs) the dense checkpoint is three signed headroom bytes **or** three due-count bytes, excluding the common three calendar bytes. The replay restores either record, compares the next admission after batch and capacity changes including refusals, and uses an assignment search separate from the prefix and due-date rules. More generally, with $T$ dates a dense headroom lookup for one deadline is constant work; a dense batch check, update or rebuild scans $T$ dates. Building headroom from due counts adds a reverse minimum pass after the cumulative slack pass. Flat portions of $H$ can instead be encoded by their change dates and levels, with a lookup among the stored breaks. No memory win follows for the dense fixture, and unrestricted changes need the due record anyway. Keep due counts alone when edits are common or when one scan at admission is cheap; cache headroom only when it saves actual reads.
+
 ## What can be issued without scheduling authority?
 
 The [dry-run adapter](../../../examples/readiness_advisory.rs) applies the [HOST.ADV.M/G projection and version checks](../../proofs/advisory.md). It displays one valid receipt two ticks after observation and refuses missing, stale, superseded and disabled readings. It has no interface for starting or moving a worker.
