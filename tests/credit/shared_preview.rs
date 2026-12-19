@@ -286,49 +286,52 @@ fn arms(directions: u8) -> impl Iterator<Item = [u8; 2]> + Clone {
     })
 }
 
-// Independent relaxation: a zero-demand direction bars its entire arm.
-// Exhaust forced singleton grants before allowing free routing on the rest.
-fn can_serve<const N: usize, const Q: usize>(
-    arms: [[u8; 2]; Q],
-    mut masses: [usize; Q],
-    mut demand: [usize; N],
-) -> bool {
-    loop {
-        let active = (0..N).fold(0, |set, i| set | (u8::from(demand[i] != 0) << i));
-        let mut forced = None;
-        let legal = arms.map(|pair| {
-            pair.into_iter()
-                .filter(|a| a & !active == 0)
-                .fold(0, |a, b| a | b)
-        });
-        for (s, menu) in legal
-            .into_iter()
-            .enumerate()
-            .filter(|(s, _)| masses[*s] != 0)
-        {
-            if menu == 0 {
-                return false;
-            }
-            if menu.is_power_of_two() {
-                forced = Some((s, menu.trailing_zeros() as usize));
-            }
+// Missing a direction forces the entire opposite arm. A mixed arm gives
+// each member strictly positive mass, not a free choice among its members.
+fn forced<const Q: usize>(
+    states: [[u8; 2]; Q],
+    masses: [usize; Q],
+    missing: u8,
+    target: u8,
+) -> (usize, bool) {
+    let mut lower = 0;
+    let mut strict = false;
+    for ([a, b], mass) in states.into_iter().zip(masses) {
+        let arm = if a & missing != 0 {
+            b
+        } else if b & missing != 0 {
+            a
+        } else {
+            continue;
+        };
+        if arm == target {
+            lower += mass;
+        } else if arm & target != 0 {
+            strict = true;
         }
-        let Some((s, j)) = forced else {
-            return demand.iter().enumerate().all(|(i, &need)| {
-                need <= legal
-                    .into_iter()
-                    .zip(masses)
-                    .filter(|(menu, _)| menu & (1 << i) != 0)
-                    .map(|(_, mass)| mass)
-                    .sum()
-            });
-        };
-        let Some(left) = demand[j].checked_sub(masses[s]) else {
-            return false;
-        };
-        demand[j] = left;
-        masses[s] = 0;
     }
+    (lower, strict)
+}
+
+// Necessary only. The first two directions share any deficit, including
+// the endpoint where one alone is short. Their capacities must accommodate
+// both maxima even when different notices force them.
+fn within_capacity<const Q: usize>(states: [[u8; 2]; Q], masses: [usize; Q], full: usize) -> bool {
+    let mut pair = (0, false);
+    for i in 0..=Q {
+        let bound = (0..=Q)
+            .map(|j| forced(states, masses, 1 << j, 1 << i))
+            .max()
+            .unwrap();
+        if bound > (full, false) {
+            return false;
+        }
+        if i < 2 {
+            pair.0 += bound.0;
+            pair.1 |= bound.1;
+        }
+    }
+    pair <= (masses.iter().sum::<usize>() - (Q - 2) * full, false)
 }
 
 #[test]
@@ -358,9 +361,16 @@ fn shared_preview_bias_changes_which_owners_must_split_a_ticket() {
     let (rows, paths) = shared::<6>(4, &[&[2, 3], &[4, 5]]);
     audit(4, &rows, &paths, None);
 
-    // Beyond the ceiling: 3/4 at (d,m)=(5,3), then 5/8 at (6,4).
-    assert!((0..=24).all(|split| !supports_weights(3, [108, 36], split)));
-    assert!(!supports_weights(4, [120, 72], 0));
+    // Quarter tickets: short, split and full blocks above share a fallback.
+    for masses in [[4, 8], [6, 6], [8, 8]] {
+        assert!(within_capacity([[1, 4], [2, 4]], masses, 8));
+    }
+    for a in arms(3) {
+        for b in arms(3) {
+            assert!(!within_capacity([a, b], [9, 3], 8)); // 3/4 at 5/3
+            assert!(!within_capacity([a, b], [10, 6], 8)); // 5/8 at 6/4
+        }
+    }
 }
 
 #[test]
@@ -376,53 +386,26 @@ fn shared_preview_short_block_uses_bias_but_full_blocks_use_equal_mass() {
     audit(5, &rows, &paths, Some(5));
     let (rows, paths) = shared::<8>(6, &[&[2, 3], &[4, 5], &[6, 7]]);
     audit(6, &rows, &paths, None);
+    let blocks = [[4, 8], [1, 8], [2, 8]];
+    for masses in [[8, 7, 5], [8, 8, 4], [8; 3]] {
+        assert!(within_capacity(blocks, masses, 8));
+    }
 }
 
 #[test]
 fn shared_preview_equal_three_states_cannot_place_the_missing_ticket() {
-    for masses in [[80; 3], [90, 90, 60]] {
-        assert!((0..=24).all(|split| !supports_weights(5, masses, split)));
-    }
-}
-
-fn supports_weights<const Q: usize>(m: usize, masses: [usize; Q], split: usize) -> bool {
-    const TICKET: usize = 48;
-    // h=2: disjoint blocks, one short, or one shared ticket. The tested
-    // weights give even breakpoints; odd coordinates cover the open cells.
-    let all = (1 << (m + 2)) - 1;
-    let supports = std::array::from_fn::<_, 4, _>(|i| {
-        let start = 2 * i - usize::from(i > 0 && split > 0);
-        interval(start, start + 2) & all
-    });
-    let demand = |s: Owners| {
-        let mut row = supports.map(|t| (s & t).count_ones() as usize * TICKET);
-        if split != 0 && s & 2 != 0 {
-            row[0] -= TICKET - split;
-            row[1] -= split;
+    // Every seed here is deficient. An arm containing an ordinary full
+    // direction or both sharing directions saturates, so one arm must be
+    // singleton I or J. Relabel these directions as bits 0 and 1.
+    let menus = arms(4).filter(|pair| pair.contains(&1) || pair.contains(&2));
+    // Seven nonempty opposite arms per singleton, with I|J counted once.
+    assert_eq!(menus.clone().count(), 2 * 7 - 1);
+    for a in menus.clone() {
+        for b in menus.clone() {
+            for c in menus.clone() {
+                assert!(!within_capacity([a, b, c], [5; 3], 6)); // thirds
+                assert!(!within_capacity([a, b, c], [15, 15, 10], 16)); // eighths
+            }
         }
-        row
-    };
-    let rows: Vec<_> = (0..=all)
-        .filter(|s: &Owners| s.count_ones() as usize == m)
-        .map(demand)
-        .collect();
-    let supply = demand(all);
-    let full = (0..Q + 1).fold(0, |mask, i| mask | (u8::from(supply[i] == 2 * TICKET) << i));
-    let saturates = |arm| arm & full != 0 || (split != 0 && arm & 3 == 3);
-    let menus = masses.map(|mass| {
-        arms((Q + 1) as u8)
-            .filter(|&[a, b]| mass >= 2 * TICKET || !saturates(a) || !saturates(b))
-            .collect::<Vec<_>>()
-    });
-    if masses.as_slice() == [80; 3] && split == TICKET / 3 {
-        assert!(menus.iter().all(|m| !m.is_empty()));
     }
-    (0..menus.iter().map(Vec::len).product::<usize>()).any(|mut k| {
-        let chosen = menus.each_ref().map(|m| {
-            let option = m[k % m.len()];
-            k /= m.len();
-            option
-        });
-        rows.iter().all(|&row| can_serve(chosen, masses, row))
-    })
 }

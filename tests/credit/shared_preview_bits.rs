@@ -1,5 +1,7 @@
 //! Fixed fair tapes: peers share the bucket, not the sender's draw.
-use super::{Masses, Owners, arms, audit, can_serve, installed, interval, notices, shared};
+use super::{
+    Masses, Owners, arms, audit, forced, installed, interval, notices, shared, within_capacity,
+};
 
 const BLOCK_COUNT: usize = 3;
 const TWELVE_OWNERS: usize = 12;
@@ -77,14 +79,6 @@ fn shared_preview_unrestricted_local_draws_make_one_shared_bit_sufficient() {
 
 type Arms = [u8; 2];
 
-fn allows_missing(states: [Arms; 2], missing: usize) -> bool {
-    can_serve(
-        states,
-        [1; 2],
-        std::array::from_fn::<_, BLOCK_COUNT, _>(|i| usize::from(i != missing)),
-    )
-}
-
 fn isolated_arm(states: [Arms; 2]) -> bool {
     let [a, b] = states;
     (0..BLOCK_COUNT).map(|i| 1 << i).any(|block| {
@@ -99,12 +93,17 @@ fn isolated_arm(states: [Arms; 2]) -> bool {
 fn shared_preview_one_bit_must_leave_one_block_on_its_own_arm() {
     let arms = arms(BLOCK_COUNT as u8);
     let [a, b, c] = std::array::from_fn(|i| 1 << i);
-    assert!((0..BLOCK_COUNT).all(|i| allows_missing([[a, b], [a, c]], i)));
-    assert!(!allows_missing([[a, b | c], [a, b | c]], 1));
+    assert!(within_capacity([[a, b], [a, c]], [1; 2], 1));
+    assert!(!within_capacity([[a, b | c], [a, b | c]], [1; 2], 1));
+    // Without A the union relaxation would send BC to C and B to B.
+    // B is already full, yet the forced BC arm must still contribute to B.
+    let mixed = [[a, b | c], [b, a | c]];
+    assert_eq!(forced(mixed, [1; 2], a, b), (1, true));
+    assert!(!within_capacity(mixed, [1; 2], 1));
     for a in arms.clone() {
         for b in arms.clone() {
             let states = [a, b];
-            if (0..BLOCK_COUNT).all(|i| allows_missing(states, i)) {
+            if within_capacity(states, [1; 2], 1) {
                 assert!(isolated_arm(states), "{states:?}");
             }
         }
