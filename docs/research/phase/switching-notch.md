@@ -364,6 +364,95 @@ rational and \(1/\sqrt2\) coefficients. It checks the examples, not the
 universal bound, which follows from the argument above. As before,
 untrusted reports cannot establish coherent preparation or these operations.
 
+### How much interference survives dropping one of two binary labels?
+
+**Change a sign at every second site. This makes adjacent partners
+agree in X. No local processing can make all sites agree more often
+than one independent fair coin per pair would.** Two sites look
+perfectly repaired, four succeed half the time, six only a quarter.
+
+Here the label is a pair of bits, not a digit modulo four. Number
+\(N=2L\) sites from 1, with \(L\ge1\). Write \(M=2^{N-1}\) for the
+number of even words (an even number of ones). Assume the pure state
+\[
+  \frac1M\sum_{r,y\ \mathrm{both\ even}}
+       (-1)^{\sum_{i<j}r_i y_j}|r\rangle|y\rangle .
+\]
+Each retained one changes the sign for every **later** tag one. Compare
+the same source without the signs. This specifies the amplitudes, not
+how a source makes them.
+
+Keep \(r_i\) exactly on every basis input. Use any deterministic local
+quantum channels with independent environments, no communication,
+shared auxiliaries, retries, postselection or saved outcomes. Discard
+everything else **before** choosing the calibrated Z or X read on
+identically prepared trials. Every Z read is uniform on the even words.
+The joint X predictions for the following policies are:
+
+| Source and operation | Equally likely X words | Probability all agree |
+| --- | --- | ---: |
+| Unsigned, drop tags | All plus or all minus | \(1\) |
+| Signed, drop tags | Every word | \(2^{1-N}\) |
+| Signed, flip the sign on \((r_i,y_i)=(1,1)\) at even sites, then drop tags | Each pair \(1,2;\ 3,4;\ldots\) agrees | \(2^{1-L}\) |
+
+**What did the discarded tags learn?** For fixed \(r\), let
+\(p_j=\sum_{i<j} r_i\bmod2\). In the tag X basis the normalized tag state is
+\[
+            (|p\rangle_X+|\bar p\rangle_X)/\sqrt2 ,
+\]
+where a bar flips every bit. Indeed, the two X words add on even
+\(y\) and cancel on odd \(y\), leaving the sign \((-1)^{p\cdot y}\).
+Since \(p_1=0\), two different prefixes give orthogonal tag states.
+Successive differences recover all of \(r\), using even parity for
+the last bit. Tracing the tags therefore removes every off-diagonal
+entry. Without signs the tag state would instead be independent of \(r\).
+
+The local sign changes add \(r_{2j}\) to \(p_{2j}\) modulo two. Now
+positions \(2j\) and \(2j+1\), when both present, record the same
+prefix through \(2j\); the first and last positions are zero. The tags
+distinguish precisely the **pair parities**
+\(r_{2j-1}+r_{2j}\bmod2\), whose sum is even. Within each class the
+residues are still a coherent product of uniform pairs of the given
+parities. Either pair parity gives the same X probabilities: \(++\)
+and \(--\) each with probability \(1/2\). This gives the last row.
+
+**Why even arbitrary local channels cannot do better.** Use a local
+[Stinespring dilation](https://www.jstor.org/stable/2032342). Exact
+residue output forces \(|b,y_i\rangle\mapsto |b\rangle V_{i,b}|y_i\rangle\)
+with each \(V_{i,b}\) an isometry: the output bit is pure and the two
+inputs at fixed \(b\) must stay orthogonal. Let \(e_r\) be the normalized
+joint environment vector after these maps act on the original tag state.
+As in the [four-reader projection](#can-four-readers-discard-a-digit-before-choosing-a-basis),
+X unanimity on even support has probability
+\[
+                    \left\|\frac1M\sum_r e_r\right\|^2 .
+\]
+
+Fix the \(L\) even-position residues. On those sites the original tags
+have support on just the two X strings \((p_2,p_4,\ldots,p_N)\) and
+its complement. This unordered pair determines the odd residues too:
+choose the string ending in \(p_N=r_N\) by even parity, read
+\(r_1=p_2\), then use
+\(r_{2j+1}=p_{2j+2}+p_{2j}+r_{2j}\bmod2\).
+Thus the \(2^{L-1}\) possible odd-position words give **disjoint**
+supports on the fixed sites. The same local isometries there preserve
+orthogonality; operations on the other sites cannot change it.
+
+Each fixed group's vector sum therefore has norm \(\sqrt{2^{L-1}}\).
+The triangle inequality across the \(2^L\) groups bounds the probability
+by \((2^L\sqrt{2^{L-1}}/M)^2=2^{1-L}\), attained by the signs alone.
+One cannot multiply four-site bounds: both parity constraints and the
+prefix signs run across group boundaries. Unlike the cyclic carry above,
+the remaining record cannot be erased locally. Using a
+[saved tag outcome](#can-a-calibration-bit-still-help-after-the-digit-is-gone)
+would change the rules.
+
+Replay `cargo test --locked --offline --test research_witnesses ordered_binary_tags`.
+The [integer replay](../../../tests/research_witnesses/digit_discard.rs)
+sums the squared amplitudes separately for each discarded tag word,
+checking every Z and X outcome at two, four and six sites without
+grouping by prefixes. These are model predictions, not device tests.
+
 ### Can one pair rule prepare the state at both resolutions?
 
 **Yes, in a rooted outward schedule that records only differences.**

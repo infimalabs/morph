@@ -1,4 +1,4 @@
-//! Literal traces of the four-site zero-sum states. All amplitudes are unnormalized.
+//! Literal traces of zero-sum states. All amplitudes are unnormalized.
 
 const SITES: usize = 4;
 const WORDS: usize = 1 << SITES;
@@ -419,4 +419,64 @@ fn calibration_never_changes_a_basis_residue() {
             }
         }
     }
+}
+
+// Two binary labels per site, not one cyclic digit. Site 1 is the low bit.
+// For each fixed tag word y, read a whole vector of residue amplitudes.
+// Adding probabilities (not amplitudes) across y traces out the tags.
+fn chain_tables<const W: usize>(signed: bool, flip_sites: usize) -> ([i32; W], [i32; W]) {
+    let mut z = [0; W];
+    let mut x = [0; W];
+    let sites = W.ilog2() as usize;
+    for y in (0..W).filter(|y| y.count_ones().is_multiple_of(2)) {
+        let mut row = [0; W];
+        for r in (0..W).filter(|r| r.count_ones().is_multiple_of(2)) {
+            let mut flips = (r & y & flip_sites).count_ones();
+            if signed {
+                for i in 0..sites {
+                    if r & (1 << i) != 0 {
+                        flips += (y >> (i + 1)).count_ones();
+                    }
+                }
+            }
+            row[r] = if flips.is_multiple_of(2) { 1 } else { -1 };
+            z[r] += row[r] * row[r];
+        }
+        for site in 0..sites {
+            hadamard(&mut row, site);
+        }
+        for (probability, amplitude) in x.iter_mut().zip(row) {
+            *probability += amplitude * amplitude;
+        }
+    }
+    (z, x)
+}
+
+fn check_chain<const W: usize>() {
+    let pairs = W.ilog2() / 2;
+    let even_sites = (1..W.ilog2()).step_by(2).map(|i| 1usize << i).sum();
+    let (z, unsigned) = chain_tables::<W>(false, 0);
+    let (bare_z, bare) = chain_tables::<W>(true, 0);
+    let (fixed_z, fixed) = chain_tables::<W>(true, even_sites);
+    assert_eq!(bare_z, z);
+    assert_eq!(fixed_z, z);
+    let norm = (W / 2).pow(2) as i32;
+    let x_scale = norm * W as i32; // One omitted factor of 1/2 per Hadamard.
+    for word in 0..W {
+        let even = word.count_ones().is_multiple_of(2);
+        let unanimous = word == 0 || word == W - 1;
+        let paired = (0..pairs).all(|j| matches!((word >> (2 * j)) & 3, 0 | 3));
+        assert_eq!(z[word], if even { (W / 2) as i32 } else { 0 });
+        assert_eq!(unsigned[word], if unanimous { x_scale / 2 } else { 0 });
+        assert_eq!(bare[word], norm);
+        assert_eq!(fixed[word], if paired { x_scale >> pairs } else { 0 });
+    }
+    assert_eq!((fixed[0] + fixed[W - 1]) << (pairs - 1), x_scale);
+}
+
+#[test]
+fn ordered_binary_tags_leave_agreement_within_pairs() {
+    check_chain::<{ 1 << 2 }>();
+    check_chain::<{ 1 << 4 }>();
+    check_chain::<{ 1 << 6 }>();
 }
