@@ -4,10 +4,15 @@ use std::{
     ffi::OsString,
     fs::{self, File},
     io::{self, Read, Seek, SeekFrom, Write},
+    ops::Range,
+    path::Path,
 };
 
 #[path = "range/batch.rs"]
 pub(super) mod batch;
+
+const CHUNK: usize = 8192;
+type Span = Range<u64>;
 
 const USAGE: &str = "usage: flow --range SNAPSHOT START END LIMIT FILE...
        flow --resume-range SNAPSHOT CHECKPOINT LIMIT FILE...";
@@ -35,7 +40,7 @@ impl Reply {
 
 #[derive(Default)]
 struct Bill {
-    metadata: usize,
+    peak: usize,
     opens: usize,
     seeks: usize,
     reads: usize,
@@ -53,43 +58,93 @@ pub(super) fn number(text: &str) -> io::Result<u64> {
         .map_err(|_| invalid("expected an unsigned byte count"))
 }
 
-fn copy_reply<R: Read + Seek>(
-    view: Partition<'_>,
-    mut open: impl FnMut(usize) -> io::Result<R>,
-    reply: &mut Reply,
-    allowance: u64,
-    sink: &mut impl Write,
-    bill: &mut Bill,
-) -> io::Result<()> {
-    if reply.next > reply.end || reply.end > view.total() {
+fn validate(span: &Span, total: u64) -> io::Result<()> {
+    if span.start > span.end || span.end > total {
         return Err(invalid("range is outside the frozen byte view"));
     }
-    let stop = reply.end.min(reply.next.saturating_add(allowance));
-    let mut buf = [0; 8192];
-    while reply.next < stop {
-        let (file, mut offset) = view.locate(reply.next).unwrap();
-        let file_stop = view.range(file).unwrap().end.min(stop);
+    Ok(())
+}
+
+// Only validated ranges reach here. Empty files have no address to visit.
+fn pieces(view: Partition<'_>, mut span: Span) -> impl Iterator<Item = (usize, u64, Span)> {
+    std::iter::from_fn(move || {
+        if span.is_empty() {
+            return None;
+        }
+        let (file, offset) = view.locate(span.start).unwrap();
+        let end = view.range(file).unwrap().end.min(span.end);
+        let start = std::mem::replace(&mut span.start, end);
+        Some((file, offset, start..end))
+    })
+}
+
+enum Fill {
+    Available,
+    Exact,
+}
+
+fn transfer<R: Read + Seek>(
+    view: Partition<'_>,
+    reads: &[Span],
+    mut open: impl FnMut(usize) -> io::Result<R>,
+    fill: Fill,
+    bill: &mut Bill,
+    mut consume: impl FnMut(u64, &[u8], &mut Bill) -> io::Result<()>,
+) -> io::Result<()> {
+    let mut buf = [0; CHUNK];
+    for (file, offset, mut part) in reads.iter().flat_map(|r| pieces(view, r.clone())) {
         bill.opens += 1;
         let mut source = open(file)?;
         if offset != 0 {
             bill.seeks += 1;
             source.seek(SeekFrom::Start(offset))?;
         }
-        while reply.next < file_stop {
-            let want = (file_stop - reply.next).min(buf.len() as u64) as usize;
-            bill.reads += 1;
-            let read = match source.read(&mut buf[..want]) {
-                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-                result => result?,
-            };
-            if read == 0 {
-                return Err(io::Error::new(
-                    io::ErrorKind::UnexpectedEof,
-                    "source ended inside frozen file extent",
-                ));
+        while part.start < part.end {
+            let want = (part.end - part.start).min(CHUNK as u64) as usize;
+            let mut n = 0;
+            while n < want {
+                bill.reads += 1;
+                let read = match source.read(&mut buf[n..want]) {
+                    Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                    Ok(0) => {
+                        return Err(io::Error::new(
+                            io::ErrorKind::UnexpectedEof,
+                            "source ended inside frozen file extent",
+                        ));
+                    }
+                    result => result?,
+                };
+                bill.bytes_read += read as u64;
+                n += read;
+                if matches!(fill, Fill::Available) {
+                    break;
+                }
             }
-            bill.bytes_read += read as u64;
-            let mut pending = &buf[..read];
+            bill.peak = bill.peak.max(n);
+            consume(part.start, &buf[..n], bill)?;
+            part.start += n as u64;
+        }
+    }
+    Ok(())
+}
+
+fn copy_reply<R: Read + Seek>(
+    view: Partition<'_>,
+    open: impl FnMut(usize) -> io::Result<R>,
+    reply: &mut Reply,
+    allowance: u64,
+    sink: &mut impl Write,
+    bill: &mut Bill,
+) -> io::Result<()> {
+    validate(&(reply.next..reply.end), view.total())?;
+    let stop = reply.end.min(reply.next.saturating_add(allowance));
+    transfer(
+        view,
+        std::slice::from_ref(&(reply.next..stop)),
+        open,
+        Fill::Available,
+        bill,
+        |_, mut pending, bill| {
             while !pending.is_empty() {
                 bill.writes += 1;
                 let written = match sink.write(pending) {
@@ -103,26 +158,28 @@ fn copy_reply<R: Read + Seek>(
                     ));
                 }
                 bill.bytes_written += written as u64;
-                offset += written as u64;
-                // The byte just accepted exists even if the next one is an extent end.
-                reply.next = view.rank((file, offset - 1)).unwrap() + 1;
+                reply.next += written as u64;
                 pending = &pending[written..];
             }
-        }
+            Ok(())
+        },
+    )
+}
+
+fn file_len(path: &Path) -> io::Result<u64> {
+    let metadata = fs::metadata(path)?;
+    if !metadata.is_file() {
+        return Err(invalid("expected a regular file"));
     }
-    Ok(())
+    Ok(metadata.len())
 }
 
 fn file_ends(files: &[OsString]) -> io::Result<Vec<u64>> {
     let mut ends = Vec::with_capacity(files.len());
     let mut total = 0u64;
     for path in files {
-        let metadata = fs::metadata(path)?;
-        if !metadata.is_file() {
-            return Err(invalid("expected a regular file"));
-        }
         total = total
-            .checked_add(metadata.len())
+            .checked_add(file_len(path.as_ref())?)
             .ok_or_else(|| invalid("file extents exceed u64"))?;
         ends.push(total);
     }
@@ -154,10 +211,7 @@ pub(super) fn run(resume: bool, mut args: impl Iterator<Item = OsString>) -> io:
     if files.is_empty() {
         return Err(invalid(USAGE));
     }
-    let mut bill = Bill {
-        metadata: files.len(),
-        ..Bill::default()
-    };
+    let mut bill = Bill::default();
     let ends = file_ends(&files)?;
     let view = Partition::from_ends(&ends).unwrap();
     let mut out = io::stdout().lock();
@@ -178,7 +232,7 @@ pub(super) fn run(resume: bool, mut args: impl Iterator<Item = OsString>) -> io:
         "payload_read={} payload_written={} metadata_calls={} index_bytes={} checkpoint_bytes={} opens={} seeks={} reads={} writes={}",
         bill.bytes_read,
         bill.bytes_written,
-        bill.metadata,
+        files.len(),
         size_of_val(ends.as_slice()),
         checkpoint.len(),
         bill.opens,

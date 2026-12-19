@@ -1,9 +1,11 @@
 //! A bounded logical clock. Decisions see admitted jobs and settled bills only.
-use super::{Span, Tariff, invalid, plan, union};
+use super::{Span, Tariff, deliver, invalid, permit, plan, validate};
 use morph::partition::Partition;
 use std::{
     collections::{BTreeMap, VecDeque},
-    io,
+    fs::File,
+    io::{self, Cursor},
+    path::PathBuf,
 };
 
 const LATENCY: u64 = 2;
@@ -29,9 +31,56 @@ struct Request {
     due: u64,
 }
 
+fn job(id: &str, at: u64, version: u64, span: Span, due: u64) -> Request {
+    Request {
+        id: id.into(),
+        at,
+        version,
+        span,
+        due,
+    }
+}
+
+enum Data {
+    File(PathBuf),
+    Bytes(Vec<u8>),
+}
+
 struct Source {
     ends: [u64; 1],
     permits: Vec<Span>,
+    data: Data,
+}
+
+impl Source {
+    fn memory(bytes: Vec<u8>, permits: Vec<Span>) -> Self {
+        Self {
+            ends: [bytes.len() as u64],
+            permits,
+            data: Data::Bytes(bytes),
+        }
+    }
+
+    fn read(
+        &self,
+        view: Partition<'_>,
+        reads: &[Span],
+        spans: &[Span],
+    ) -> io::Result<Vec<Vec<u8>>> {
+        let mut bodies: Vec<_> = spans
+            .iter()
+            .map(|s| Vec::with_capacity((s.end - s.start) as usize))
+            .collect();
+        let emit = |i: usize, bytes: &[u8]| {
+            bodies[i].extend_from_slice(bytes);
+            Ok(())
+        };
+        match &self.data {
+            Data::File(path) => deliver(view, reads, spans, |_| File::open(path), emit)?,
+            Data::Bytes(data) => deliver(view, reads, spans, |_| Ok(Cursor::new(data)), emit)?,
+        };
+        Ok(bodies)
+    }
 }
 
 type Sources = BTreeMap<u64, Source>;
@@ -48,6 +97,22 @@ struct Bill {
 }
 
 impl Bill {
+    fn policy(comparisons: u64, switched: bool) -> Self {
+        Self {
+            comparisons,
+            switches: u64::from(switched),
+            ..Self::default()
+        }
+    }
+
+    fn receipt(job: &Request, at: u64) -> Self {
+        Self {
+            wait: at - job.at,
+            misses: u64::from(at > job.due),
+            ..Self::default()
+        }
+    }
+
     fn bill(self) -> u128 {
         TARIFF.charge(self.ops, self.read)
             + u128::from(self.wait) * u128::from(WAIT_PRICE)
@@ -95,15 +160,16 @@ enum Mark {
 
 type Trace = Vec<(u64, Bill, Mark)>;
 
-type Payloads = Option<Vec<Vec<u8>>>; // None only in the prefix cost scorer.
-
-type Reader<'a> = dyn FnMut(u64, Partition<'_>, &[Span], &[Span]) -> io::Result<Payloads> + 'a;
+enum Output<'a> {
+    Live(&'a mut Trace),
+    Score(&'a mut Bill),
+}
 
 #[derive(Clone)]
 struct Flight {
     settles: u64,
     jobs: Vec<Request>,
-    bodies: Payloads,
+    bodies: Vec<Vec<u8>>,
     saved: i128,
 }
 
@@ -113,17 +179,6 @@ enum Policy {
     Fixed(u64),
     BreakEven,
     Learn,
-}
-
-impl Policy {
-    fn name(self) -> &'static str {
-        match self {
-            Self::Now => "immediate",
-            Self::Fixed(_) => "trained",
-            Self::BreakEven => "break-even",
-            Self::Learn => "learned",
-        }
-    }
 }
 
 #[derive(Clone)]
@@ -164,21 +219,15 @@ impl Clock {
         let now = self.next;
         while self.flight.front().is_some_and(|f| f.settles == now) {
             let f = self.flight.pop_front().unwrap();
-            let mut bodies = f.bodies.unwrap_or_default().into_iter();
-            for job in f.jobs {
-                let bytes = bodies.next().unwrap_or_default();
-                let late = now > job.due;
+            for (job, bytes) in f.jobs.into_iter().zip(f.bodies) {
+                let bill = Bill::receipt(&job, now);
                 trace.push((
                     now,
-                    Bill {
-                        wait: now - job.at,
-                        misses: u64::from(late),
-                        ..Bill::default()
-                    },
+                    bill,
                     Mark::Receipt {
                         id: job.id,
                         bytes,
-                        late,
+                        late: bill.misses != 0,
                     },
                 ));
             }
@@ -193,17 +242,8 @@ impl Clock {
                     std::cmp::Ordering::Less => self.wait.saturating_sub(1).max(1),
                     std::cmp::Ordering::Equal => self.wait,
                 };
-                let switches = u64::from(wait != self.wait);
+                trace.push((now, Bill::policy(1, wait != self.wait), Mark::Tune(wait)));
                 self.wait = wait;
-                trace.push((
-                    now,
-                    Bill {
-                        comparisons: 1,
-                        switches,
-                        ..Bill::default()
-                    },
-                    Mark::Tune(wait),
-                ));
             }
         }
     }
@@ -212,7 +252,7 @@ impl Clock {
         self.pending.iter().map(|j| self.next - j.at).sum::<u64>() * WAIT_PRICE
     }
 
-    fn decision(&self, trace: &mut Trace) -> Option<Reason> {
+    fn decision(&self, output: &mut Output<'_>) -> Option<Reason> {
         let first = self.pending.first()?;
         if self.pending.iter().any(|j| j.due <= self.next + LATENCY) {
             return Some(Reason::Deadline);
@@ -220,14 +260,10 @@ impl Clock {
         if self.next < self.active_at || matches!(self.policy, Policy::Now) {
             return Some(Reason::Immediate);
         }
-        trace.push((
-            self.next,
-            Bill {
-                comparisons: 1,
-                ..Bill::default()
-            },
-            Mark::Account,
-        ));
+        match output {
+            Output::Live(trace) => trace.push((self.next, Bill::policy(1, false), Mark::Account)),
+            Output::Score(total) => total.comparisons += 1,
+        }
         if matches!(self.policy, Policy::BreakEven) {
             (self.chargeable_delay() >= u64::from(TARIFF.fixed)).then_some(Reason::BreakEven)
         } else {
@@ -239,37 +275,49 @@ impl Clock {
         &mut self,
         reason: Reason,
         sources: &Sources,
-        read: &mut Reader<'_>,
-        trace: &mut Trace,
+        output: &mut Output<'_>,
     ) -> io::Result<()> {
         let version = self.pending[0].version;
         let source = &sources[&version];
         let view = Partition::from_ends(&source.ends).unwrap();
         let requests: Vec<_> = self.pending.iter().map(|job| job.span.clone()).collect();
-        let batch = plan(view, &requests, source.permits.clone(), TARIFF)?;
-        let bodies = read(version, view, &batch.reads, &requests)?;
+        let batch = plan(view, &requests, &source.permits, TARIFF)?;
         let bytes = batch.reads.iter().map(|s| s.end - s.start).sum::<u64>();
-        let required = union(requests).iter().map(|s| s.end - s.start).sum::<u64>();
         let ops = batch.reads.len() as u64;
+        let bill = Bill {
+            ops,
+            read: bytes,
+            extra: bytes - batch.required,
+            ..Bill::default()
+        };
+        let settles = self.next + LATENCY;
+        let trace = match output {
+            Output::Live(trace) => trace,
+            Output::Score(total) => {
+                // Fixed timers never react to settlement. Price known delivery
+                // dates without reading bytes or manufacturing receipt events.
+                total.add(bill);
+                for job in self.pending.drain(..) {
+                    total.add(Bill::receipt(&job, settles));
+                }
+                return Ok(());
+            }
+        };
+        let bodies = source.read(view, &batch.reads, &requests)?;
         let saved = TARIFF.charge(batch.direct.reads, batch.direct.bytes) as i128
             - TARIFF.charge(ops, bytes) as i128
             - i128::from(self.chargeable_delay());
         let jobs = std::mem::take(&mut self.pending);
         let ids = jobs.iter().map(|j| j.id.clone()).collect();
         self.flight.push_back(Flight {
-            settles: self.next + LATENCY,
+            settles,
             jobs,
             bodies,
             saved,
         });
         trace.push((
             self.next,
-            Bill {
-                ops,
-                read: bytes,
-                extra: bytes - required,
-                ..Bill::default()
-            },
+            bill,
             Mark::Flush {
                 version,
                 reason,
@@ -284,22 +332,23 @@ impl Clock {
         &mut self,
         arrivals: &[Request],
         sources: &Sources,
-        read: &mut Reader<'_>,
-        trace: &mut Trace,
+        output: &mut Output<'_>,
     ) -> io::Result<()> {
-        self.settle(trace);
+        if let Output::Live(trace) = output {
+            self.settle(trace);
+        }
         for request in arrivals {
             if self
                 .pending
                 .first()
                 .is_some_and(|p| p.version != request.version)
             {
-                self.issue(Reason::Version, sources, read, trace)?;
+                self.issue(Reason::Version, sources, output)?;
             }
             self.pending.push(request.clone());
         }
-        if let Some(reason) = self.decision(trace) {
-            self.issue(reason, sources, read, trace)?;
+        if let Some(reason) = self.decision(output) {
+            self.issue(reason, sources, output)?;
         }
         self.next += 1;
         Ok(())
