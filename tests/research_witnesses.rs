@@ -18,6 +18,8 @@ mod planar_trip;
 mod probe_tariff;
 #[path = "research_witnesses/recoupling.rs"]
 mod recoupling;
+#[path = "research_witnesses/swap_mean.rs"]
+mod swap_mean;
 
 #[test]
 fn paired_losses_need_a_boundary_valid_at_every_look() {

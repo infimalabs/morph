@@ -4,6 +4,7 @@
 
 | Use | Work | Cited in |
 | --- | --- | --- |
+| Input | A. J. Daley, H. Pichler, J. Schachenmayer, P. Zoller (2012). [Measuring entanglement growth in quench dynamics of bosons in an optical lattice](https://arxiv.org/abs/1205.1521). arXiv, two-copy measurement. | [reader-shares](../math/ladder/reader-shares.md) |
 | Input | I. Daubechies, C. S. Güntürk, Y. Wang, Ö. Yilmaz (2008). [The Golden Ratio Encoder](https://arxiv.org/abs/0809.1257). arXiv. | [drifting-converter](../research/phase/drifting-converter.md) |
 | Input | H. Davenport (1939). [On the Product of Three Homogeneous Linear Forms (III)](https://doi.org/10.1112/plms/s2-45.1.98). Proceedings of the London Mathematical Society. | [plastic-turn-pairs](../research/phase/plastic-turn-pairs.md) |
 | Input | H. Davenport, K. Mahler (1946). [Simultaneous Diophantine approximation](https://carmamaths.org/resources/mahler/docs/089.pdf). Duke Mathematical Journal. | [flat-fields](../research/phase/flat/fields.md) [plastic-turn-pairs](../research/phase/plastic-turn-pairs.md) |
