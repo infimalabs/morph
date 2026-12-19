@@ -38,6 +38,7 @@ phases. [Classical waves can interfere too](switching-notch.md#what-would-turn-h
 
 - **Which digit?** Compare [four and six levels](#can-four-readers-discard-a-digit-before-choosing-a-basis), then change [when calibration arrives](#can-a-calibration-bit-still-help-after-the-digit-is-gone) or [when the clock ticks](#when-does-a-parity-reduction-need-to-know-the-tick).
 - **Which record?** Extend the [opening example](#how-much-interference-survives-dropping-one-of-two-binary-labels) to more sites. Compare [one raw bit with one parity computed from two reports](#what-does-a-saved-bit-buy-before-or-after-pooling).
+- **Which one-bit summary?** See [when four readers can rule out shared instructions](#which-one-bit-note-preserves-evidence-against-local-explanations).
 - **Where did the order come from?** Start with [one interaction](#can-one-pair-rule-prepare-the-state-at-both-resolutions), [exchange two outputs](#what-can-an-exchange-reveal-about-a-repeated-split), then [recover neighbors without seeing the tree](#can-we-recover-the-split-order-without-seeing-the-tree).
 - **What can neighbors do without names?** [Try to disagree](#can-identical-neighbors-disagree-without-messages), then multiply the answers around the ring.
 - **What can a cut tell us?** Compare [memory costs](#which-emission-order-fits-the-same-coherent-memory), [predict a hidden cut](#can-a-network-predict-the-missing-cut) or [test a smaller rival](#which-separate-meters-rule-out-a-smaller-mixed-state-rival). With two copies, see [when a second setting beats saving every result](../../math/ladder/reader-shares.md#can-exchange-decide-the-same-sum-for-a-mixed-source).
@@ -779,6 +780,116 @@ and six bits respectively; regrouping the names into contiguous sides
 gives two in both cases. The [exact replay](../../../tests/research_witnesses/hidden_order.rs)
 checks the full spectra, the directed matches and the dephased rival:
 `cargo test --locked --offline --test research_witnesses hidden_order`.
+
+### Which one-bit note preserves evidence against local explanations?
+
+**Keep a nonlinear bit.** Four readers can rule out shared instructions
+with 16 of the 35 balanced ways to save one bit. Every single parity
+loses that evidence. The difference is which trials the note groups
+together, not how many trials survive. Use all of them.
+
+Start with the [four decoded links](#can-we-recover-the-split-order-without-seeing-the-tree)
+in known order. Each site reversibly changes $(L,R)$ to $(L,L\oplus R)$
+and reads **only** the second bit. A recorder collects all four flags
+$t$ and saves one bit, with no feedback. Only then draw a uniformly
+random even word $x$, independently of everything prepared so far.
+Each site gets just its own setting ($0$ for X, $1$ for Y) and returns
+a sign. One bit of storage still costs four reports, a joint operation
+on the two ports at each site and a live first bit until the setting
+arrives. The scorer also needs the settings and returned signs.
+
+**What a flag fixes.** Since $R_j=L_{j+1}$, the flags are even.
+Reconstruct $p$ starting at $p_1=0$ by $p_{j+1}=p_j\oplus t_j$.
+Of the 16 equal link amplitudes, two remain: $L=p$ and its complement
+$\bar p$. Each flag word has probability $1/8$, leaving
+$(|p\rangle+|\bar p\rangle)/\sqrt2$. For sign $s_j$ the measurement
+row is $(1,s_j(-i)^{x_j})/\sqrt2$. The two contributions have equal
+magnitude and their ratio is
+$\prod_j s_j\,(-1)^{|x|/2+p\cdot x}$, where $|x|$ counts ones.
+They add for eight sign words and cancel for the other eight. Thus
+the product is $g(x)(-1)^{p\cdot x}$ with $g(x)=(-1)^{|x|/2}$;
+every proper subset is uniformly random. Reading both ports first
+gives exactly the same flags but destroys the cross term: now all 16
+sign words are equally likely. At $p=0000$ the product rule is
+[Mermin’s game](https://arxiv.org/abs/quant-ph/0408052).
+
+**What the note fixes.** Each bit value names a cell $C$ of four
+representatives $p$. Write $\chi_u(x)=(-1)^{u\cdot x}$, using the
+eight indices $u$ starting with zero. The conditional product mean is
+$E_C(x)=g(x)\sum_{p\in C}\chi_p(x)/4$. A sign word with product $s$
+has probability $(1+sE_C(x))/16$.
+
+Give a local rival the note and arbitrary shared randomness independent
+of the future setting word. Each site must answer from its own setting
+and those prior instructions. For fixed instructions its two answers
+give a constant sign times a possible flip at Y. Their product is
+therefore $\pm\chi_u$: complementing $u$ makes no difference on even
+settings. Following the [Werner–Wolf correlation test](https://arxiv.org/abs/quant-ph/0102024),
+but averaging **only over the eight promised settings**, put
+
+$$
+ w_u=\tfrac18\sum_{x\ \mathrm{even}} E_C(x)\chi_u(x),\qquad
+ W_C=\sum_u |w_u|.
+$$
+
+The characters are orthogonal: for distinct indices, flipping the first
+setting and one where the indices differ reverses the product. Hence
+mixtures of local tables have $W_C\le1$. Conversely choose each signed
+character with probability $|w_u|$, filling spare mass with a fair
+constant sign. Implement it with local flips and multiply the answers
+by a shared uniform sign word of product $+1$. This makes all eight
+words of each product equiprobable, reproducing the **whole law**.
+For a direct test score every trial by
+$s\sum_u\operatorname{sgn}(w_u)\chi_u(x)$, using the predicted weights
+for its note and zero for a zero weight. Its conditional mean is $W_C$
+in the model and at most one for any local table.
+
+**Which partitions work?** The transform of $g$ is $-1/2$ at zero,
+$+1/2$ at the other three even indices and zero at odd indices (only
+`0000` and `1111` have positive $g$). Multiplying by $\chi_p$ shifts
+the index by $p$. So if $r$ members of $C$ have the parity of $u$,
+$w_u=(r-2[ u\in C ])/8$.
+
+* A 4–0 or 2–2 split by parity gives $W_C=1$. A balanced linear
+  parity of the flags is linear in $p$, so it either fixes its parity
+  or leaves it balanced.
+* A 3–1 split, for example `0000,0011,0101,0001`, gives
+  $W_C=(6+4)/8=5/4$, also for the complement. Choose the omitted
+  even index and included odd index in $4\times4=16$ ways.
+  The all-trials mean is therefore $5/4$ against a local ceiling of one.
+
+Here **nonlinear means quadratic** in the three free bits of $p$.
+In a multilinear polynomial over bits, only the product of all three
+bits is one an odd number of times on the eight inputs. Its coefficient
+must vanish for a balanced bit, which is one four times. Degree alone
+does not decide the test: only 7 of the 19 local partitions are parities.
+
+**Can the same quadratic rule lose the evidence and get it back?**
+Before collecting data, move the four triples in the example cell by
+one [plastic step modulo two](../../math/plastic/counters.md#reading-gain-and-lag-on-a-wrapping-clock)
+$T(a,b,c)=(b,c,a\oplus b)$. Keep the sites and their axes fixed.
+This changes which inputs the recorder groups, not the names of its
+two outputs. The cubic $X^3+X+1$ governs the step; the step itself is
+linear, so the bit remains quadratic.
+
+XOR the four triples in a cell to get $d$. Its parity is odd exactly
+for a 3–1 split. In the example $d=111$; one step gives $110$ and the
+violation disappears. The XOR moves by $T$ too. Four distinct triples
+XOR to zero exactly when they form an affine plane (translate one to
+zero; the other three must be $u,v,u\oplus v$). Those are the parity
+partitions. Every other $d$ visits all seven nonzero triples, four of
+odd parity. So **every** balanced nonlinear note beats the bound in four
+positions and admits a local explanation in three. Merely permuting
+the three coordinates keeps parity fixed. Choose the position before
+the settings: a discarded record cannot be regrouped afterward.
+
+Regrouping a local record made before independent settings only mixes
+local tables; it cannot create a violation. These are model predictions,
+not evidence about hardware, signaling or physical causes. The
+[exact replay](../../../tests/research_witnesses/one_bit_note.rs)
+compares both cells of every partition with direct link amplitudes and
+all 256 deterministic tables:
+`cargo test --locked --offline --test research_witnesses one_bit_note`.
 
 ### Can identical neighbors disagree without messages?
 

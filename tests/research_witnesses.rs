@@ -20,6 +20,8 @@ mod emission_order;
 mod hidden_order;
 #[path = "research_witnesses/meter_witness.rs"]
 mod meter_witness;
+#[path = "research_witnesses/one_bit_note.rs"]
+mod one_bit_note;
 #[path = "research_witnesses/ordered_convex.rs"]
 mod ordered_convex;
 #[path = "research_witnesses/ordered_trip.rs"]
