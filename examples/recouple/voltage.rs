@@ -1,5 +1,6 @@
 //! Send one addressed 64-row window. No source or scorer in the reader.
-use super::{Four, check, predict, ranges, turn};
+use super::staged_phase::{MASS, PERIOD, contrast};
+use super::{Four, check, ranges};
 use std::error::Error;
 use std::io::{BufRead, BufReader, Read, Write};
 
@@ -8,9 +9,7 @@ pub(super) mod link;
 
 type Result<T, E = Box<dyn Error>> = std::result::Result<T, E>;
 type Rows = [[i32; 3]; 64];
-const MASS: Four = [28, 20, 10, 6];
 const ENDS: [u64; 4] = [28, 48, 58, 64];
-const PERIOD: u8 = 32;
 const CHANNELS: &[u8] = b"V1,V2,V3";
 const SCALE: i64 = 100_000;
 
@@ -173,19 +172,6 @@ fn word(bytes: [u8; 4]) -> i64 {
     i64::from(i32::from_le_bytes(bytes))
 }
 
-// (AB)(CD) -> A(B(CD)) -> A((BC)D). In the last chart retain
-// the fractional part as well as the rounded B|C detail.
-fn contrast(phase: u8, mut details: [i64; 3]) -> i64 {
-    let [a, b, c, d] = MASS;
-    let sum = i64::from(phase);
-    turn(sum, [a, b, c + d], [0, 1], &mut details, true);
-    let bcd = sum - predict(sum, a, a + b + c + d) - details[0];
-    turn(bcd, [b, c, d], [1, 2], &mut details, false);
-    let bc = predict(bcd, b + c, b + c + d) + details[2];
-    let left = predict(bc, b, b + c) + details[1];
-    3 * left - 2 * bc
-}
-
 fn unpack(bytes: &[u8], address: Address) -> Result<(u8, &[u8])> {
     let stamped = bytes.strip_prefix(CHANNELS).ok_or("wrong channel order")?;
     let payload = stamped
@@ -206,7 +192,7 @@ fn receive(bytes: &[u8], address: Address) -> Result<Window> {
             }
             let contrast = data.each_ref().map(|ch| {
                 let details = ch[1..].as_chunks::<4>().0;
-                contrast(ch[0], std::array::from_fn(|i| word(details[i])))
+                contrast(i64::from(ch[0]), std::array::from_fn(|i| word(details[i])))
             });
             return Ok(Window {
                 contrast,

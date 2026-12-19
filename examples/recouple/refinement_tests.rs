@@ -1,5 +1,6 @@
 use super::*;
 use crate::check::encode;
+use crate::staged_phase::{MASS, WITNESS};
 use std::collections::BTreeSet;
 
 // Directly normalize the actual fine moments by the primitive fine mass
@@ -19,23 +20,17 @@ fn check_direct<const N: usize>(fine: &Fine, masses: [i64; N], moments: [i64; N]
 #[test]
 fn local_label_recovers_signed_chart_and_a_new_detail() {
     let stamp = 42;
-    let mut pair = [[0; 3]; 2];
-    let mut packets = Vec::new();
-    for (i, moments @ [a, b, c, d]) in [[-1, 0, 0, 0], [6, 5, 2, 2]].into_iter().enumerate() {
+    let [(c0, s0, first), (c1, s1, second)] = WITNESS.map(|moments @ [a, b, c, d]| {
         let coarse = Coarse::freeze(stamp, [28, 20, 16], [a, b, c + d]);
         let split = Split::read(stamp, 2, coarse.scale(), [10, 6], [c, d]);
         let fine = coarse.refine(&[split]).unwrap();
         assert_eq!(fine.stamp, stamp);
-        check_direct(&fine, [28, 20, 10, 6], moments, 2);
-        let shape = [[1, 2, 3], [1, 3, 4], [0, 1, 4]];
-        pair[i] = encode([28, 20, 10, 6], moments, shape);
+        check_direct(&fine, MASS, moments, 2);
+        let shape = crate::check::OTHERS[1];
+        let details = encode(MASS, moments, shape);
         assert_eq!(
-            encode(
-                fine.masses.try_into().unwrap(),
-                fine.moments.try_into().unwrap(),
-                shape
-            ),
-            pair[i],
+            encode(MASS, fine.moments.try_into().unwrap(), shape),
+            details
         );
         assert!(
             coarse
@@ -53,12 +48,11 @@ fn local_label_recovers_signed_chart_and_a_new_detail() {
                 }])
                 .is_none()
         );
-        packets.push((coarse, split));
-    }
-    let [(c0, s0), (c1, s1)] = packets.try_into().unwrap();
+        (coarse, split, details[1])
+    });
     assert_eq!((c0, s0.detail, s0.bucket), (c1, s1.detail, Some(0)));
     assert_eq!(s1.bucket, Some(1));
-    assert_eq!((pair[0][0], pair[1][0]), (0, 1));
+    assert_eq!((first, second), (0, 1));
 }
 
 #[test]
