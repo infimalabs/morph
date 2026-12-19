@@ -10,6 +10,8 @@ mod closure_phase;
 mod coherent_split;
 #[path = "research_witnesses/cyclic_placement.rs"]
 mod cyclic_placement;
+#[path = "research_witnesses/dated_headroom.rs"]
+mod dated_headroom;
 #[path = "research_witnesses/detector_routing.rs"]
 mod detector_routing;
 #[path = "research_witnesses/digit_discard.rs"]
