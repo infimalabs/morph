@@ -723,6 +723,8 @@ All $2^N$ amplitudes are $2^{-N/2}$, not just equal in magnitude.
 This is exactly one independent Bell pair
 $(|00\rangle+|11\rangle)/\sqrt2$ per link $R_j,L_{j+1}$.
 
+For a different preparation on the same two-port layout, [compare a spin-1 chain's half-edge reading with a classical whole-unit lottery](spin-edge.md).
+
 This neighboring-pair form is familiar from
 [Cirac et al., §II.5.1, Eq. (34)](https://arxiv.org/abs/2011.12127)
 on fixed points of matrix product states. Here the split itself gives
