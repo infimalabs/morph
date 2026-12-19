@@ -667,14 +667,10 @@ fixture, either repair uses two late slots: two issues after
 deferral, or one transfer and one issue. With only one late slot,
 neither suffices on the hard input.
 
-**A bit can arrive on time for service but too late for privacy.** Use
-the six equally likely two-owner notices on four owners. The observer
-sees the preview bit, when it arrives, and the ordered grants. The
-controller sees the full notice privately only after the early grants;
-before the bit it has no information about the notice. Delivery and
-silence follow a fixed schedule, and private coins are not published.
-Measure the largest conditional probability of any one notice over
-all possible public traces, including completion.
+**A bit can arrive on time for service but too late for privacy.**
+For the six uniform two-owner notices on four owners, measure the worst
+posterior given the public bit and all ordered issues. Timing is fixed;
+the dispatcher learns the full notice privately only after the early issues.
 
 | Preview right | Bit arrives | Early / late issues | Best worst posterior |
 |---|---|---:|---:|
@@ -684,40 +680,34 @@ all possible public traces, including completion.
 | Native `A in S` | Before first grant | 2 / 1 | $2/3$ |
 | Native `A in S` | Between grants | 2 / 1 | $2/3$ |
 | Native `A in S` | Before first grant | 1 / 2 | $1/2$ |
+| Native `A in S` | After the one early grant | 1 / 2 | $2/3$ |
 
-For the recodable rows use the [joint schedule and delay frontier](#what-does-the-preview-deadline-cost-in-disclosure)
-with $d=4,m=2,b=2,q=1$: zero, one and two blind issues leave
-$r=4,3,2$ respectively. Publishing the group is not publishing the
-sampled owner or private coin.
+The [recodable frontier](#what-does-the-preview-deadline-cost-in-disclosure)
+gives \(r=4,3,2\). Between grants, issue D, then A on AC/CD and C otherwise.
+Omit A on AB/AD, B on BC/BD and C on AC/CD; the whole word agrees in each pair.
 
-For the native predicate, condition on the negative bit and any
-public ordered prefix on that branch. The controller has only the
-bit, so the triangle BC, BD, CD is still uniform. A viable prefix
-includes A and one triangle owner; each of the latter owner's two
-incident notices forces a different omission. Their mass $2/3$ on
-disjoint outputs gives the $2/3$ lower bound even for a randomly
-selected public prefix. Install AB on this branch and split the
-remaining notice CD equally between C and D. On the positive
-branch install BC and omit A. A deterministic split (or exposing the
-split coin) leaves a singleton trace on the negative branch.
-The same \(2/3\) remains attainable if the bit arrives between grants:
-issue B first on both branches, then A or C as before.
+**Native membership.** For uniform \(m\)-subsets of \(d\), commit \(e\le m\)
+issues, the first \(L\le e\) before the bit; leave \(d-1-e\) slots for after
+notice. The ordered prefix depends only on the bit and independent coins,
+so conditioning on it preserves the uniform branch. If A is present and
+uninstalled, always omit A: the cap is the branch prior \(1/\binom{d-1}{m-1}\).
+Otherwise let \(n=d-1\), \(t=m\) for negative or \(m-1\) for positive, and
+\(j\) be the number of installed non-A owners. At \(j\ge t\), some notice
+has no eligible omission. Else take the notice containing all \(j\) locked
+owners and the \(t-j\) lightest omission marginals among the \(n-j\) others.
+It must put all probability on at most fraction \((t-j)/(n-j)\) of the
+public mass, giving cap at least \((n-j)/[\binom nt(t-j)]\) by Bayes.
+Uniformly omit a remaining hit and fix the tail order by prefix and
+omission. Equal marginals and the minimum hit count \(t-j\) attain the bound.
 
-Deferring a grant costs a second late issue slot. With the bit before
-the first grant, install A for a negative bit, B otherwise. In the
-negative triangle omit a uniform endpoint; each omission has two
-equally likely notices. The positive branch still omits A. Two
-notices per negative omission also bound any scheme below by $1/2$.
-If the preview arrives only after the one early grant, that grant
-must be independent of the notice. For first owner A, the positive
-notices force three distinct omissions; for any other first owner
-the negative triangle has two forced omissions and a split, again
-costing $2/3$, which is attained with first owner B. One late slot
-cannot finish a deferred grant, regardless of the bit. Order the
-late recipients by a fixed rule conditional on the public prefix
-and omission. After A with omission C, issue B then D on both BC
-and CD. Issuing D then B only on CD reveals the notice without
-changing the final allocation.
+If \(L<e\), hold A until the bit and install it only on negative. For
+\(L=e>0\), compare blind A (\(j=e-1\) on both branches) with no A (negative
+\(j=e\)); minimize the worse branch, rejecting infeasible choices.
+An empty notice demands all \(d\) issues, so it cannot be served.
+At \(e=0\), A is unissued; at \(L=e=m>0\), both choices fail. At \(6/4\)
+with \(L=e=1\), locking A wins \(1/4\) versus \(4/15\), reversing the
+four-owner choice. There a fixed or public completion coin discloses a
+notice; so does reversing the deferred tail only on CD.
 
 [Replay the locked restart, exact notice weights, slot failures, and
 ordered output](../../../tests/credit/preview_slots.rs):

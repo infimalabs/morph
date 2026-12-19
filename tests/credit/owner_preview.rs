@@ -47,21 +47,65 @@ pub(super) fn order<const D: usize>(m: usize, group: Owners, omit: usize) -> [us
         *slot = i;
         prefix |= 1 << i;
     }
-    let late = (0..D).filter(|&i| i != omit && prefix & (1 << i) == 0);
-    for (slot, i) in word[m..].iter_mut().zip(late) {
+    for (slot, i) in word[m..].iter_mut().zip(tail::<D>(prefix, omit)) {
         *slot = i;
     }
     word
 }
 
-pub(super) fn install<const D: usize>(word: [usize; D], s: Owners) {
-    let mut stock = booked::<D>(0, true);
-    for &i in &word[..D - 1] {
-        issue(&mut stock, i, true);
+pub(super) fn tail<const D: usize>(
+    paid: Owners,
+    omit: usize,
+) -> impl DoubleEndedIterator<Item = usize> {
+    (0..D).filter(move |&i| i != omit && paid & (1 << i) == 0)
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Commitment<const D: usize> {
+    stock: [super::Owner; D],
+    word: [usize; D],
+}
+
+impl<const D: usize> Commitment<D> {
+    pub(super) fn new(prefix: &[usize]) -> Self {
+        let mut saved = Self {
+            stock: booked(0, true),
+            word: [D; D],
+        };
+        saved.extend(prefix.iter().copied());
+        saved
     }
-    let paid = live_records(&stock);
-    assert_eq!(paid | s, mask::<D>());
-    assert_eq!(paid ^ mask::<D>(), 1 << word[D - 1]);
+
+    fn extend(&mut self, owners: impl IntoIterator<Item = usize>) {
+        let first = self.paid().count_ones() as usize;
+        for (i, owner) in owners.into_iter().enumerate() {
+            issue(&mut self.stock, owner, true);
+            self.word[first + i] = owner;
+        }
+    }
+
+    pub(super) fn paid(&self) -> Owners {
+        live_records(&self.stock)
+    }
+
+    pub(super) fn finish(
+        mut self,
+        s: Owners,
+        omit: usize,
+        suffix: impl IntoIterator<Item = usize>,
+    ) -> [usize; D] {
+        self.extend(suffix);
+        let paid = self.paid();
+        assert_eq!(paid | s, mask::<D>());
+        assert_eq!(paid ^ mask::<D>(), 1 << omit);
+        assert!(self.stock.iter().all(|o| o.assigned == o.locked));
+        self.word[D - 1] = omit;
+        self.word
+    }
+}
+
+pub(super) fn install<const D: usize>(word: [usize; D], s: Owners) {
+    Commitment::<D>::new(&[]).finish(s, word[D - 1], word[..D - 1].iter().copied());
 }
 
 // Split the consecutive eligible owners into groups of at most d-m.
