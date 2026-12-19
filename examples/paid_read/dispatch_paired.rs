@@ -1,5 +1,5 @@
 //! A finite paired replay prices a dispatch trial on its own queue.
-use super::{A, ACK, Credit, Desk, FEE, Job, MISS, Rule, burst};
+use super::{A, ACK, Credit, Desk, FEE, Job, MISS, Rule, SendSlot, burst};
 use std::collections::VecDeque;
 
 #[path = "dispatch_guarded.rs"]
@@ -125,6 +125,34 @@ impl Bill {
     }
 }
 
+// Relative bill segment, including the empty prefix. Not a continuation state.
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
+struct Exposure {
+    excess: i64,
+    peak: i64,
+}
+
+impl Exposure {
+    fn fee(excess: i64) -> Self {
+        Self {
+            excess,
+            peak: excess.max(0),
+        }
+    }
+
+    fn then(self, next: Self) -> Self {
+        Self {
+            excess: self.excess + next.excess,
+            peak: self.peak.max(self.excess + next.peak),
+        }
+    }
+
+    fn record(&mut self, balance: i64) {
+        self.excess = balance;
+        self.peak = self.peak.max(balance);
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Tick {
     observed: Observation,
@@ -200,9 +228,15 @@ impl Run {
         *self = Self::restore(saved);
     }
 
-    fn settle(&mut self, now: usize, tape: Tape, delivered: Job) {
+    fn settle(
+        pending: &mut Vec<(usize, Receipt)>,
+        bill: &mut Bill,
+        now: usize,
+        tape: Tape,
+        delivered: Job,
+    ) {
         let late = now > delivered.due;
-        self.bill.misses += usize::from(late);
+        bill.misses += usize::from(late);
         let id = delivered.id;
         let lag = if id == 0 { tape.first_ack_lag } else { Some(0) };
         if let Some(lag) = lag {
@@ -211,16 +245,16 @@ impl Run {
                 delivered: now,
                 late,
             };
-            self.pending.push((now + lag, ack));
+            pending.push((now + lag, ack));
             if id == 0 && tape.repeat_ack {
-                self.pending.push((now + lag + 1, ack));
+                pending.push((now + lag + 1, ack));
             }
         }
     }
 
-    fn collect(&mut self, now: usize, order: usize) -> Vec<Receipt> {
+    fn collect(pending: &mut Vec<(usize, Receipt)>, now: usize, order: usize) -> Vec<Receipt> {
         let mut receipts = Vec::new();
-        self.pending.retain(|&(at, receipt)| {
+        pending.retain(|&(at, receipt)| {
             if at == now {
                 receipts.push(receipt);
             }
@@ -251,32 +285,35 @@ impl Run {
         arrivals: &[Job],
         decide: impl FnOnce(Option<bool>) -> Option<bool>,
     ) -> Tick {
-        for &job in arrivals {
-            self.desk.lanes[job.lane].push_back(job);
-        }
-        let delivered = self.desk.receive(now);
-        if let Some(job) = delivered {
-            self.settle(now, tape, job);
-        }
-        let buy = now == 0 && trial != Trial::Never;
-        if buy {
-            self.bill.attempts += 1;
-            if let Some(at) = tape.probe_at {
-                self.pending
-                    .push((at, Receipt::Probe((!tape.single).then_some(tape.urgent_b))));
+        let Self {
+            desk,
+            bill,
+            pending,
+        } = self;
+        let (delivered, sent, receipts) = desk.turn(now, arrivals, |_, delivered| {
+            if let Some(job) = delivered {
+                Self::settle(pending, bill, now, tape, job);
             }
-        }
-        let receipts = self.collect(now, tape.order[now % 2]);
-        let priority = receipts.iter().find_map(|receipt| match *receipt {
-            Receipt::Probe(order) if now == REPLY_TICK => order,
-            _ => None,
+            let buy = now == 0 && trial != Trial::Never;
+            if buy {
+                bill.attempts += 1;
+                if let Some(at) = tape.probe_at {
+                    pending.push((at, Receipt::Probe((!tape.single).then_some(tape.urgent_b))));
+                }
+            }
+            let receipts = Self::collect(pending, now, tape.order[now % 2]);
+            let slot = if buy && trial == Trial::Shared {
+                bill.slots_taken += 1;
+                SendSlot::SpentOnRead
+            } else {
+                let priority = receipts.iter().find_map(|receipt| match *receipt {
+                    Receipt::Probe(order) if now == REPLY_TICK => order,
+                    _ => None,
+                });
+                SendSlot::Grant(decide(priority))
+            };
+            (slot, receipts)
         });
-        let sent = if buy && trial == Trial::Shared {
-            self.bill.slots_taken += 1;
-            None
-        } else {
-            self.desk.send(now, decide(priority))
-        };
         if let Some(job) = sent {
             self.bill.sends += 1;
             self.bill.bytes += job.payload.len();
@@ -298,66 +335,5 @@ impl Run {
         self.desk.lanes.iter().all(|lane| lane.is_empty())
             && self.desk.receiver.iter().all(Option::is_none)
             && self.pending.is_empty()
-    }
-}
-
-#[cfg(test)]
-struct Pair {
-    observed: [Observation; END],
-    excess: [i64; END],
-}
-
-#[cfg(test)]
-impl Pair {
-    fn run(tape: Tape, trial: Trial) -> Self {
-        let (mut treatment, mut comparator) = (Run::new(), Run::new());
-        let mut excess = [0; END];
-        let observed = std::array::from_fn(|now| {
-            let t = treatment.step(tape, trial, now);
-            let b = comparator.step(tape, Trial::Never, now);
-            excess[now] = t.bill.cost() - b.bill.cost();
-            t.observed
-        });
-        assert!(treatment.drained() && comparator.drained());
-        Self { observed, excess }
-    }
-}
-
-#[cfg(test)]
-#[derive(Clone)]
-struct Evidence {
-    compatible: Vec<usize>,
-    next: usize,
-}
-
-#[cfg(test)]
-impl Evidence {
-    fn new(worlds: &[Pair]) -> Self {
-        Self {
-            compatible: (0..worlds.len()).collect(),
-            next: 0,
-        }
-    }
-
-    fn observe(&mut self, worlds: &[Pair], delivered: &Observation) {
-        self.compatible
-            .retain(|&i| worlds[i].observed[self.next] == *delivered);
-        self.next += 1;
-    }
-
-    fn reserve(&self, worlds: &[Pair]) -> Option<i64> {
-        self.compatible
-            .iter()
-            .map(|&i| {
-                // Include the current balance even if all future steps save money.
-                let now = self.next.saturating_sub(1);
-                let peak = *worlds[i].excess[now..].iter().max().unwrap();
-                if self.next == 0 { peak.max(0) } else { peak }
-            })
-            .max()
-    }
-
-    fn admits(&self, worlds: &[Pair], cap: i64) -> bool {
-        self.reserve(worlds).is_some_and(|reserve| reserve <= cap)
     }
 }

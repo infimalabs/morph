@@ -60,6 +60,11 @@ enum Rule {
     Shared,
 }
 
+enum SendSlot {
+    Grant(Option<bool>),
+    SpentOnRead,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Reply {
     sampled: usize,
@@ -157,44 +162,60 @@ impl Desk {
         self.accept(now, job.id)
     }
 
-    fn send(&mut self, now: usize, urgent_b: Option<bool>) -> Option<Job> {
-        let job = self.grant(urgent_b);
-        self.receiver[now % ACK] = job.map(|job| (now + ACK, job));
-        job
-    }
-
-    fn step(&mut self, now: usize, arrivals: &[Job], cancel: Option<usize>) -> Events {
-        let mut events = Events {
-            accepted: self.receive(now),
-            ..Events::default()
-        };
+    fn turn<T>(
+        &mut self,
+        now: usize,
+        arrivals: &[Job],
+        choose: impl FnOnce(&mut Self, Option<Job>) -> (SendSlot, T),
+    ) -> (Option<Job>, Option<Job>, T) {
+        let delivered = self.receive(now);
         for &job in arrivals {
             self.lanes[job.lane].push_back(job);
         }
-        events.cancelled = cancel.and_then(|id| self.cancel(id));
-        events.answer = self.pending.take();
-        let usable = events.answer.filter(|&reply| self.current(now, reply));
-        events.applied = usable.is_some();
+        let (slot, observation) = choose(self, delivered);
+        let sent = match slot {
+            SendSlot::Grant(priority) => {
+                let job = self.grant(priority);
+                self.receiver[now % ACK] = job.map(|job| (now + ACK, job));
+                job
+            }
+            SendSlot::SpentOnRead => None,
+        };
+        (delivered, sent, observation)
+    }
 
-        if let [_, a, b] = arrivals {
-            // One-step estimate: the last accepted burst's miss penalty, not
-            // the current hidden priorities or a promise that a read saves it.
-            let quote = usize::from(self.missed) * MISS;
-            events.quote = Some(quote);
-            self.missed = false;
-            if matches!(self.rule, Rule::Side | Rule::Shared) && quote > FEE {
-                events.requested = true;
-                self.pending = Some(Reply {
-                    sampled: now,
-                    pair: [a.id, b.id],
-                    b_first: b.due < a.due,
-                });
-                if self.rule == Rule::Shared {
-                    return events;
+    fn step(&mut self, now: usize, arrivals: &[Job], cancel: Option<usize>) -> Events {
+        let (accepted, sent, mut events) = self.turn(now, arrivals, |desk, _| {
+            let cancelled = cancel.and_then(|id| desk.cancel(id));
+            let answer = desk.pending.take();
+            let usable = answer.filter(|&reply| desk.current(now, reply));
+            let mut events = Events {
+                answer,
+                cancelled,
+                applied: usable.is_some(),
+                ..Events::default()
+            };
+
+            let mut slot = SendSlot::Grant(usable.map(|reply| reply.b_first));
+            if let [_, a, b] = arrivals {
+                let quote = usize::from(std::mem::take(&mut desk.missed)) * MISS;
+                events.quote = Some(quote);
+                if matches!(desk.rule, Rule::Side | Rule::Shared) && quote > FEE {
+                    events.requested = true;
+                    desk.pending = Some(Reply {
+                        sampled: now,
+                        pair: [a.id, b.id],
+                        b_first: b.due < a.due,
+                    });
+                    if desk.rule == Rule::Shared {
+                        slot = SendSlot::SpentOnRead;
+                    }
                 }
             }
-        }
-        events.sent = self.send(now, usable.map(|reply| reply.b_first));
+            (slot, events)
+        });
+        events.accepted = accepted;
+        events.sent = sent;
         events
     }
 }

@@ -53,7 +53,7 @@ fn project(world: &Pair, trial: Trial, cost: i64) -> (i64, i64) {
         let mut next = world.clone();
         next.charge(cost);
         next.phase(tape, trial);
-        peak = peak.max(next.peak);
+        peak = peak.max(next.exposure.peak);
         total += next.excess();
     }
     (peak, total)
@@ -110,7 +110,7 @@ pub(super) fn play(
         bought,
         effort: live.effort,
         excess: live.excess(),
-        peak: live.peak,
+        peak: live.exposure.peak,
     }
 }
 
@@ -218,7 +218,7 @@ pub(super) fn overlap(
             trace,
             ticket,
             sealed,
-            peak: pair.peak,
+            peak: pair.exposure.peak,
         }
     })
 }

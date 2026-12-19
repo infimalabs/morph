@@ -178,15 +178,44 @@ fn tapes(single: bool, urgent_b: bool, tail: bool) -> impl Iterator<Item = Tape>
         })
 }
 
+type Trace = [[Tick; 2]; END];
+
+fn model(tape: Tape, trial: Trial) -> Trace {
+    rejoin::Pair::new(Credit::EVEN).phase(tape, trial)
+}
+
+fn relative([live, base]: &[Tick; 2]) -> i64 {
+    live.bill.cost() - base.bill.cost()
+}
+
+fn compatible(world: &Trace, seen: &[Observation]) -> bool {
+    world
+        .iter()
+        .zip(seen)
+        .all(|([live, _], obs)| live.observed == *obs)
+}
+
+fn reserve(worlds: &[Trace], seen: &[Observation]) -> Option<i64> {
+    let first = seen.len().saturating_sub(1);
+    worlds
+        .iter()
+        .filter(|world| compatible(world, seen))
+        .map(|world| {
+            let peak = world[first..].iter().map(relative).max().unwrap();
+            if seen.is_empty() { peak.max(0) } else { peak }
+        })
+        .max()
+}
+
 fn direct_bounds(tapes: &[Tape], trial: Trial) {
-    let worlds: Vec<_> = tapes.iter().map(|&tape| Pair::run(tape, trial)).collect();
+    let worlds: Vec<_> = tapes.iter().map(|&tape| model(tape, trial)).collect();
     let rows: Vec<_> = tapes
         .iter()
         .map(|&tape| (reference(tape, trial), reference(tape, Trial::Never)))
         .collect();
     for (&actual, (treatment, baseline)) in tapes.iter().zip(&rows) {
         let (mut t, mut b) = (Run::new(), Run::new());
-        let mut evidence = Evidence::new(&worlds);
+        let mut evidence = Vec::with_capacity(END);
         for seen in 0..=END {
             let expected = rows
                 .iter()
@@ -199,7 +228,7 @@ fn direct_bounds(tapes: &[Tape], trial: Trial) {
                 .unwrap();
             let expected = if seen == 0 { expected.max(0) } else { expected };
             assert_eq!(
-                evidence.reserve(&worlds),
+                reserve(&worlds, &evidence),
                 Some(expected),
                 "{actual:?} {trial:?} at {seen}"
             );
@@ -207,7 +236,7 @@ fn direct_bounds(tapes: &[Tape], trial: Trial) {
                 let event = t.step(actual, trial, seen);
                 assert_eq!(event, treatment[seen], "{actual:?} {trial:?} at {seen}");
                 assert_eq!(b.step(actual, Trial::Never, seen), baseline[seen]);
-                evidence.observe(&worlds, &event.observed);
+                evidence.push(event.observed);
             }
         }
         assert!(t.drained() && b.drained());
@@ -233,8 +262,7 @@ fn paired_dispatch_every_receipt_order_matches_literal_replay() {
 
 #[test]
 fn paired_dispatch_same_queue_quote_accepts_a_cap_violation() {
-    let worlds = [Pair::run(SINGLE, Trial::Shared)];
-    let evidence = Evidence::new(&worlds);
+    let worlds = [model(SINGLE, Trial::Shared)];
     let mut treatment = Run::new();
     let first = treatment.step(SINGLE, Trial::Shared, 0);
     assert_eq!(first.observed.sent, None);
@@ -248,10 +276,7 @@ fn paired_dispatch_same_queue_quote_accepts_a_cap_violation() {
     let wrong = treatment.bill.cost() - borrowed.bill.cost();
     let risk = (FEE + 1 + MISS) as i64;
     assert_eq!(wrong, FEE as i64);
-    assert_eq!(evidence.reserve(&worlds), Some(risk));
-    assert!(!evidence.admits(&worlds, wrong));
-    assert!(!evidence.admits(&worlds, risk - 1));
-    assert!(evidence.admits(&worlds, risk));
+    assert_eq!(reserve(&worlds, &[]), Some(risk));
     let control = reference(SINGLE, Trial::Never);
     let treated = reference(SINGLE, Trial::Shared);
     let job = burst(0, false)[0];
@@ -266,12 +291,6 @@ fn paired_dispatch_same_queue_quote_accepts_a_cap_violation() {
         (0, 1)
     );
     assert_eq!(treatment.bill.bytes, job.payload.len());
-    println!(
-        "packet {:?} due {}: baseline delivered at {ACK}; shared trial delivered at {}; borrowed quote={wrong}; paired peak={risk}",
-        job.payload,
-        job.due,
-        ACK + 1
-    );
 }
 
 #[test]
@@ -281,21 +300,37 @@ fn paired_dispatch_cap_prices_before_waiting_for_savings() {
         urgent_b: true,
         ..SINGLE
     };
-    let worlds = [SINGLE, changed].map(|tape| Pair::run(tape, Trial::Side));
-    let evidence = Evidence::new(&worlds);
+    let worlds = [SINGLE, changed].map(|tape| model(tape, Trial::Side));
     let cap = FEE as i64;
-    assert!(!evidence.admits(&worlds, cap - 1));
-    assert!(evidence.admits(&worlds, cap));
-    assert_eq!(worlds[0].excess[END - 1], cap);
-    assert_eq!(worlds[1].excess[END - 1], cap - MISS as i64);
-    let short = Pair::run(
+    assert_eq!(reserve(&worlds, &[]), Some(cap));
+    assert_eq!(relative(&worlds[0][END - 1]), cap);
+    assert_eq!(relative(&worlds[1][END - 1]), cap - MISS as i64);
+    // Every cut of this ledger includes the review paid before issue.
+    let trace = worlds[1].each_ref().map(relative);
+    let segment = |start, end, offset, fee| {
+        let mut exposure = Exposure::fee(fee);
+        for &balance in &trace[start..end] {
+            exposure.record(fee + balance - offset);
+        }
+        exposure
+    };
+    for split in 0..=END {
+        let before = segment(0, split, 0, 1);
+        let after = segment(split, END, before.excess - 1, 0);
+        let expected = Exposure {
+            excess: 1 + cap - MISS as i64,
+            peak: 1 + cap,
+        };
+        assert_eq!(before.then(after), expected);
+    }
+    let short = model(
         Tape {
             probe_at: None,
             ..changed
         },
         Trial::Side,
     );
-    assert_eq!(short.excess[END - 1], cap);
+    assert_eq!(relative(&short[END - 1]), cap);
 }
 
 #[test]
@@ -315,12 +350,11 @@ fn paired_dispatch_restart_retains_credit_flights_and_receipts() {
             ..tape
         },
     ]
-    .map(|w| Pair::run(w, Trial::Shared));
+    .map(|w| model(w, Trial::Shared));
     let mut live = Run::new();
-    let mut live_evidence = Evidence::new(&worlds);
-    for now in 0..3 {
-        live_evidence.observe(&worlds, &live.step(tape, Trial::Shared, now).observed);
-    }
+    let mut live_evidence: Vec<_> = (0..3)
+        .map(|now| live.step(tape, Trial::Shared, now).observed)
+        .collect();
     let saved = live.clone().checkpoint();
     assert!(saved.flights.iter().all(Option::is_some));
     assert_eq!(saved.receipts, [(3, Receipt::Probe(Some(false)))]);
@@ -330,30 +364,26 @@ fn paired_dispatch_restart_retains_credit_flights_and_receipts() {
     erased.desk.credit = Credit::EVEN;
     assert_ne!(
         erased.step(tape, Trial::Shared, 3).observed.sent,
-        worlds[0].observed[3].sent
+        worlds[0][3][0].observed.sent
     );
     for now in 3..END {
         let direct = live.step(tape, Trial::Shared, now);
         let resumed = restarted.step(tape, Trial::Shared, now);
         assert_eq!(resumed, direct);
-        restored_evidence.observe(&worlds, &resumed.observed);
-        live_evidence.observe(&worlds, &direct.observed);
+        restored_evidence.push(resumed.observed);
+        live_evidence.push(direct.observed);
         assert_eq!(
-            restored_evidence.reserve(&worlds),
-            live_evidence.reserve(&worlds)
+            reserve(&worlds, &restored_evidence),
+            reserve(&worlds, &live_evidence)
         );
     }
-    assert_eq!(restored_evidence.compatible, [0]);
+    assert!(compatible(&worlds[0], &restored_evidence));
+    assert!(!compatible(&worlds[1], &restored_evidence));
     assert!(restarted.drained());
-    let mut impossible = Evidence::new(&worlds);
-    impossible.observe(
-        &worlds,
-        &Observation {
-            released: 0,
-            receipts: Vec::new(),
-            sent: None,
-        },
-    );
-    assert_eq!(impossible.reserve(&worlds), None);
-    assert!(!impossible.admits(&worlds, i64::MAX));
+    let impossible = Observation {
+        released: 0,
+        receipts: Vec::new(),
+        sent: None,
+    };
+    assert_eq!(reserve(&worlds, &[impossible]), None);
 }

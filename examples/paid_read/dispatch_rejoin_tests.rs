@@ -83,9 +83,12 @@ fn dispatch_rejoin_refuses_an_unmatched_queue_flight_or_comparator() {
         Some(2)
     );
     assert_eq!(agree(true, Some(ACK), [&a]), Err(Refusal::Outstanding));
+    assert!(agree(true, Some(ACK), [&b]).is_ok());
     let mut flight = b.clone();
     flight.comparator.desk.receive(ACK);
     assert_eq!(flight.live.desk.lanes, flight.comparator.desk.lanes);
+    assert_eq!(flight.live.desk.credit, b.live.desk.credit);
+    assert_eq!(flight.comparator.desk.credit, b.comparator.desk.credit);
     for settles in [None, Some(REPLY_TICK), Some(ACK)] {
         assert_eq!(agree(true, settles, [&flight]), Err(Refusal::Outstanding));
     }
