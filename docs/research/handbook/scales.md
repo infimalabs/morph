@@ -658,6 +658,70 @@ later than the two-order deadline. A deciding frame arriving only
 through drain does not authorize that actuation.
 `cargo test --locked --offline --features experimental --example atlas phase_purchase`.
 
+##### Can one lost supplier right still fit the nineteen-receipt bill?
+
+**Yes, with a different first order.** Keep nine suppliers, three signs
+and at most four fixed faulty suppliers. After the second order, at most
+one supplier may lose its right to sell any further sign. The dispatcher
+learns which one before choosing the third order. Its delivered replies
+still count, and loss costs neither world a fault.
+
+For two feasible words of opposite product, let \(B_1,B_2\) be the
+suppliers already contradicted by the delivered replies in the two worlds.
+The final order must reach at least \(1+(4-|B_1|)+(4-|B_2|)\) distinct
+still-authorized suppliers **outside both sets**, on an as-yet unread
+coordinate where the words differ. Several such coordinates at one
+supplier count once. Below that number, assign each distinguishing
+supplier's entire reply to match one world and charge the other, splitting
+the charges within their remaining budgets. Suppliers already charged in
+one world can match the other at no further cost. This constructs a
+common transcript; exceeding the bound for every opposite pair excludes
+all such collisions.
+
+In the previous order's antipodal branch, only the wholly unused supplier
+is outside both charged sets. Losing that supplier defeats the branch even
+if every remaining right is used. There is also an opening constraint:
+after two honest orders, a coordinate with at most four receipts still
+admits a single flip. Revoke a supplier not yet read on that coordinate.
+Even buying all the remaining receipts reaches at most eight suppliers
+there, not the nine needed to separate that pair on every suffix.
+
+**Buy all three signs at five suppliers first.** A possible word reported
+at \(m\) of them has \(m-1\) faults left. Stop whenever the product is
+already settled. With two words of opposite product, read a differing
+sign from all four untouched suppliers in the second order, before rights
+change. With five words, all are singletons with no faults left: one
+untouched supplier can report the full word.
+
+With three words, choose two coordinates that distinguish them; with four
+words, choose any two. Buy those two signs at **one** untouched supplier.
+A singleton survives only if it matches both signs. With three words of
+multiplicities \(3,1,1\), at most one singleton survives, and that reply
+charges the mode one fault. With \(2,2,1\), if the singleton survives, both
+modes spend their last fault; otherwise the two modes cannot both match.
+With four words of multiplicities \(2,1,1,1\), at most two singletons can
+share the requested two signs. If two survive, the mode cannot match
+those signs as well; it spends its last fault.
+
+Thus with two remaining words of opposite product, their combined
+remaining fault budget is at most one. Read a differing sign from up to
+two untouched suppliers. If three words remain, all have spent their
+fault budgets; two distinguishing signs at one untouched supplier
+suffice. Three suppliers were untouched before the loss, so at least
+two are still available. The largest bill is \(15+2+2=19\), and the
+[sequential lower bound](#which-first-wave-spends-the-fault-budget-best)
+still applies because the adversary may leave all rights intact.
+
+The [outage replay](../../../examples/atlas/report_bank/phase_outage_tests.rs)
+checks every feasible delivered prefix against every loss mask, then
+checks selected collisions against suffixes enumerated from fixed faulty
+sets. The prior 19-receipt policy works with intact rights. The
+[20-receipt policy](#when-does-limiting-feedback-to-one-turnaround-cost-a-receipt)
+settles before the loss but costs another receipt on its worst path.
+In either case, a purchased reply arriving during drain is billed but
+cannot authorize the scheduled actuation; a revoked right cannot be
+purchased at all.
+
 #### How much backup does a pipelined product need?
 
 **One reserved backup can verify a whole source, not just one sign.**
