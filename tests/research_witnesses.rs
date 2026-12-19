@@ -1,5 +1,7 @@
 //! Independent calculations used in the research handbook; no archived studies or inputs.
 
+#[path = "research_witnesses/anonymous_cycle.rs"]
+mod anonymous_cycle;
 #[path = "research_witnesses/clock_correction.rs"]
 mod clock_correction;
 #[path = "research_witnesses/closure_phase.rs"]
