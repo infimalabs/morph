@@ -2,7 +2,9 @@ use crate::{
     capture_new, capture_old,
     policy::{Item, exhaustive, priced},
 };
+use morph_control::plan::Error;
 use std::{
+    cell::Cell,
     fs,
     path::{Path, PathBuf},
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -27,6 +29,8 @@ pub(super) struct Policy<'a> {
     rule: Rule,
     /// Availability and avoided reread loss, frozen before held-out requests.
     observed: &'a [Reading<'a>],
+    // Publication returns the complete capture even if planning fails.
+    decision: Cell<Option<Result<(), Error>>>,
 }
 
 struct Reading<'a> {
@@ -87,19 +91,29 @@ pub(super) fn prune(
     // Current output is complete even when nothing can make the cap hold. The
     // advisory preference declines; the mandatory age cleanup already ran.
     let kept = match policy.rule {
-        Rule::Priced => match priced(&items, cap, base) {
-            Ok(plan) => {
-                assert_eq!(Some(plan.keep), exhaustive(&items, cap, base));
-                println!(
-                    "capture_choice {} items {} rows {} table bytes",
-                    items.len(),
-                    plan.rows,
-                    plan.table_bytes
-                );
-                plan.keep
-            }
-            Err(_) => return,
-        },
+        Rule::Priced => {
+            let choice = priced(&items, cap, base);
+            policy.decision.set(Some(choice.map(|_| ())));
+            let plan = match choice {
+                Ok(plan) => plan,
+                Err(Error::Overcommitted(bytes)) => {
+                    println!("capture_choice protected excess {bytes} bytes");
+                    return;
+                }
+                Err(reason) => {
+                    println!("capture_choice refused: {reason:?}");
+                    return;
+                }
+            };
+            assert_eq!(Some(plan.keep), exhaustive(&items, cap, base));
+            println!(
+                "capture_choice {} items {} rows {} table bytes",
+                items.len(),
+                plan.rows,
+                plan.table_bytes
+            );
+            plan.keep
+        }
         Rule::All => return,
         Rule::Recency | Rule::Largest => {
             let mut indices: Vec<_> = (0..items.len()).collect();
@@ -209,6 +223,7 @@ fn current_boundaries(root: &Path, rule: Rule) {
     let policy = Policy {
         rule,
         observed: &[],
+        decision: Cell::new(None),
     };
     let refresh = || Ok((keep.clone(), ()));
     match rule {
@@ -232,7 +247,22 @@ fn current_boundaries(root: &Path, rule: Rule) {
     assert!(!debris.exists() && !empty.exists());
     assert_eq!(fs::read(&keep).unwrap(), b"exact");
     assert!(fs::metadata(&keep).unwrap().modified().unwrap() >= now);
+    if matches!(rule, Rule::Priced) {
+        assert_eq!(policy.decision.take(), Some(Err(Error::Overcommitted(1))));
+    }
     publish(&dir, b"", 0, &policy);
+    if matches!(rule, Rule::Priced) {
+        // The refreshed predecessor has no observation, so stays protected.
+        assert_eq!(policy.decision.take(), Some(Err(Error::Overcommitted(5))));
+        assert_eq!(fs::read(&keep).unwrap(), b"exact");
+
+        // Plenty of bytes, but more identities than the trial can price.
+        for key in ["a", "b", "c", "d", "e"] {
+            log(&dir, key, b"x", now);
+        }
+        publish(&dir, b"next", 20, &policy);
+        assert_eq!(policy.decision.take(), Some(Err(Error::TableFull)));
+    }
 }
 
 fn workload(root: &Path, scene: &str, rule: Rule, held: &[&str], cap: u64) -> (usize, usize) {
@@ -280,10 +310,14 @@ fn workload(root: &Path, scene: &str, rule: Rule, held: &[&str], cap: u64) -> (u
     let policy = Policy {
         rule,
         observed: &training,
+        decision: Cell::new(None),
     };
     let current = b"NOW";
     let peak = current.len() + samples.iter().map(|(_, bytes)| bytes.len()).sum::<usize>();
     publish(&dir, current, cap, &policy);
+    if matches!(rule, Rule::Priced) {
+        assert_eq!(policy.decision.take(), Some(Ok(())));
+    }
     let mut hits = 0;
     for key in held {
         if let Ok(actual) = fs::read(dir.join(format!("{key}.log"))) {

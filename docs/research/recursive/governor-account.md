@@ -253,8 +253,11 @@ protected even when empty or larger than the allowance. Hard expiry and
 empty predecessor cleanup are separate from the preference. Actual reread
 bytes price optional retention; observed reread order determines the
 recency rival. Neither sees the held-out reads. An unobserved entry is not
-given a zero price. On mandatory excess, the
-price-based variant refuses optional choices it cannot fund. The workload
+given a zero price. Publication still succeeds when protected bytes alone
+exceed the allowance. The replay reports the shortfall separately from a
+full choice table: five bytes under a four-byte allowance leave one byte
+unfunded. With an empty current capture and zero allowance, the unobserved
+five-byte predecessor still needs all five. The workload
 prints logical retained and removed bytes, the full temporary peak, and
 misses. These are not filesystem release receipts.
 
