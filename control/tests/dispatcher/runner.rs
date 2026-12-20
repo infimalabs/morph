@@ -17,6 +17,7 @@ struct Job {
 }
 
 type Work = (usize, Job);
+type Reading = (Option<f64>, Option<usize>, bool);
 
 fn waves(jobs: &[Job]) -> Vec<Vec<Work>> {
     let mut pending = jobs.iter().copied().enumerate().peekable();
@@ -31,14 +32,29 @@ enum Case {
     Burst,
     Misleading,
     Missing,
+    Cold,
+    Warm,
+    Stale,
+    Reversal,
 }
 
 impl Case {
-    // Only this observation reaches the decision. A higher fanout cannot be
-    // inferred from a quiet reading taken before the children start.
+    // Same inclusive load; a prior completed attempt may distinguish fanout.
+    fn prior(self) -> Option<usize> {
+        match self {
+            Self::Cold => None,
+            Self::Warm => Some(0),
+            Self::Misleading => Some(2),
+            _ => Some(1),
+        }
+    }
+
     fn observed(self, tick: usize) -> Option<f64> {
         match self {
-            Self::Steady | Self::Misleading => Some(3.0),
+            Self::Steady | Self::Misleading | Self::Reversal | Self::Cold | Self::Stale => {
+                Some(3.0)
+            }
+            Self::Warm => Some(6.0),
             Self::Burst => Some(if (1..=3).contains(&tick) { 8.0 } else { 0.0 }),
             Self::Missing => None,
         }
@@ -47,11 +63,33 @@ impl Case {
     fn actual(self, tick: usize) -> (usize, usize) {
         match self {
             Self::Misleading => (5, 2),
-            Self::Steady => (3, 1),
+            Self::Reversal => (3, 4),
+            Self::Steady | Self::Cold | Self::Stale => (3, 1),
+            Self::Warm => (6, 0),
             Self::Missing => (0, 1),
             Self::Burst => (if (1..=3).contains(&tick) { 8 } else { 0 }, 1),
         }
     }
+}
+// Completed jobs have constant fanout over their interval in this fixture.
+// Give the direct control the same peak without charging it library work.
+#[cfg(feature = "nested")]
+fn observe(job: &Running, children: usize) -> Option<usize> {
+    use morph_control::{
+        Room,
+        nested::{Child, peak},
+    };
+    let key = (job.id, job.start, job.phase);
+    let mut spans = std::array::from_fn::<_, 4, _>(|id| Child {
+        key,
+        id: id as u64,
+        start: job.start as u64,
+        end: job.end as u64,
+    });
+    let Room::Fresh(n) = peak(&key, Some(children), &mut spans[..children]) else {
+        panic!("expected complete delivery");
+    };
+    Some(n)
 }
 
 #[derive(Default)]
@@ -69,6 +107,10 @@ struct Bill {
 
 struct Running {
     id: usize,
+    #[cfg(feature = "nested")]
+    start: usize,
+    #[cfg(feature = "nested")]
+    phase: &'static str,
     end: usize,
     release: Sender<()>,
 }
@@ -77,6 +119,7 @@ struct Running {
 struct Clock {
     now: Cell<usize>,
     reads: Cell<usize>,
+    prior: Cell<Option<usize>>,
 }
 
 struct Events<'a> {
@@ -101,6 +144,10 @@ impl Events<'_> {
             self.bill.wait += now;
             self.running.push(Running {
                 id,
+                #[cfg(feature = "nested")]
+                start: now,
+                #[cfg(feature = "nested")]
+                phase: job.action,
                 end: now + job.ticks,
                 release,
             });
@@ -118,6 +165,11 @@ impl Events<'_> {
             self.bill.nested = self.bill.nested.max(active * children);
             self.bill.excess += (background + active * (1 + children)).saturating_sub(CPUS);
         }
+        let (_, children) = self.case.actual(next.end - 1);
+        #[cfg(feature = "nested")]
+        self.clock.prior.set(observe(&next, children));
+        #[cfg(not(feature = "nested"))]
+        self.clock.prior.set(Some(children));
         self.clock.now.set(next.end);
         self.bill.completed.push(next.id);
         next.release.send(()).unwrap();
@@ -137,7 +189,10 @@ fn dispatch(
     outcome: Outcome,
     bill: &mut Bill,
 ) -> Result<Vec<Work>, schedule::WorkerPanic> {
-    let clock = Clock::default();
+    let clock = Clock {
+        prior: Cell::new(case.prior()),
+        ..Clock::default()
+    };
     let (started, starts) = mpsc::channel();
     let mut events = Events {
         starts,
@@ -153,7 +208,11 @@ fn dispatch(
         |active| events.finish_next(active),
         || {
             clock.reads.set(clock.reads.get() + 1);
-            case.observed(clock.now.get())
+            (
+                case.observed(clock.now.get()),
+                clock.prior.get(),
+                matches!(case, Case::Stale),
+            )
         },
         |job| {
             let (release, wait) = mpsc::channel();
@@ -289,7 +348,16 @@ fn trial(case: Case, policy: &str) {
 fn main() {
     let policy = std::env::args().nth(1).unwrap();
     failures(policy != "serial");
-    for case in [Case::Steady, Case::Burst, Case::Misleading, Case::Missing] {
+    for case in [
+        Case::Steady,
+        Case::Burst,
+        Case::Misleading,
+        Case::Missing,
+        Case::Cold,
+        Case::Warm,
+        Case::Stale,
+        Case::Reversal,
+    ] {
         trial(case, &policy);
     }
 }

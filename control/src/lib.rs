@@ -8,6 +8,7 @@
 //! permits, rechecks the snapshot before dispatch and accounts for releases.
 //! A stale observation is not a release. No clock or execution authority lives here.
 
+pub mod nested;
 pub mod partition;
 pub mod permits;
 pub mod plan;

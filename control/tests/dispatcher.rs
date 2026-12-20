@@ -11,7 +11,7 @@ mod support;
 use support::{Scratch, run, source};
 
 const SOURCE: &str = "spice/src/gate_command/prove/single_flight";
-const ADAPTER: &str = r#"
+const UNIT: &str = r#"
     fn limit(self, load: Option<f64>, active: usize, pending: usize) -> usize {
         use morph_control::{Offer, Room, Window, choose};
         // Load may already include the active roots. Charge at least those roots,
@@ -27,6 +27,27 @@ const ADAPTER: &str = r#"
         choose(window, &offers[..pending.min(offers.len())]).committed
     }
 "#;
+const ADAPTER: &str = r#"
+    fn limit(self, (load, peak, stale): super::Reading, active: usize, pending: usize) -> usize {
+        use morph_control::{Room, nested::Load};
+        let occupied = load.filter(|v| v.is_finite() && *v >= 0.0)
+            .map_or(Room::Missing, |v| Room::Fresh(v.ceil() as usize));
+        let children = if stale { Room::Stale } else { peak.map_or(Room::Missing, Room::Fresh) };
+        Load { capacity: self.cpus, occupied, children }.width(self.ceiling, active, pending).committed
+    }
+"#;
+const DIRECT: &str = r#"
+    fn limit(self, (load, peak, stale): super::Reading, active: usize, pending: usize) -> usize {
+        let extra = match (load, peak) {
+            (Some(v), Some(n)) if !stale => {
+                let free = self.cpus.saturating_sub((v.ceil() as usize).max(active * (1+n)));
+                free / (1+n)
+            }
+            _ => 0,
+        };
+        (active + pending.min(extra)).max(1).min(self.ceiling)
+    }
+"#;
 
 fn dispatcher(source: &str, policy: &str) -> String {
     // Omit OS sampling and upstream test fixtures. Use the same callback to
@@ -37,10 +58,21 @@ fn dispatcher(source: &str, policy: &str) -> String {
             "mut load: impl",
             "mut boundary: impl FnMut(usize), mut load: impl",
         )
+        .replace("FnMut() -> Option<f64>", "FnMut() -> super::Reading")
         .replace(
             "let (index, outcome) = completions",
             "boundary(active); let (index, outcome) = completions",
         );
+    let input = match policy {
+        "candidate" | "direct" => "load()",
+        _ => "load().0",
+    };
+    let call = if matches!(policy, "candidate" | "direct" | "unit") {
+        format!("budget.limit({input}, active, next.as_ref().map_or(0, |(i, _)| total - i))")
+    } else {
+        format!("budget.limit({input})")
+    };
+    code = code.replace("budget.limit(load())", &call);
     if policy != "original" {
         let start = code.find("    /// Current dispatch width").unwrap();
         let end = start + code[start..].find("\n}").unwrap();
@@ -48,6 +80,8 @@ fn dispatcher(source: &str, policy: &str) -> String {
         let branch = match policy {
             "serial" => "    fn limit(self, _: Option<f64>) -> usize { self.ceiling.min(1) }",
             "open" => "    fn limit(self, _: Option<f64>) -> usize { self.ceiling }",
+            "unit" => UNIT,
+            "direct" => DIRECT,
             "candidate" => ADAPTER,
             _ => unreachable!(),
         };
@@ -56,10 +90,6 @@ fn dispatcher(source: &str, policy: &str) -> String {
         let stop = code.find("const MAX_PARALLEL_ACTIONS").unwrap();
         code.replace_range(constant..stop, "");
         if policy == "candidate" {
-            code = code.replace(
-                "budget.limit(load())",
-                "budget.limit(load(), active, next.as_ref().map_or(0, |(i, _)| total - i))",
-            );
             println!(
                 "adapter: removed {} lines, added {} including changed call",
                 removed + 2,
@@ -91,7 +121,13 @@ fn build(dir: &Path, policy: &str, schedule: String, runner: &str) -> Vec<Vec<us
     let mut manifest = String::from(
         "[package]\nname='trial'\nversion='0.0.0'\nedition='2024'\npublish=false\n[[bin]]\nname='trial'\npath='main.rs'\n[workspace]\n",
     );
+    let imported = matches!(policy, "unit" | "candidate");
     if policy == "candidate" {
+        manifest.push_str("[features]\ndefault=['nested']\nnested=[]\n");
+    } else {
+        manifest.push_str("[features]\nnested=[]\n");
+    }
+    if imported {
         manifest.push_str(&format!(
             "[dependencies.morph-control]\npath={:?}\n",
             env!("CARGO_MANIFEST_DIR")
@@ -106,7 +142,7 @@ fn build(dir: &Path, policy: &str, schedule: String, runner: &str) -> Vec<Vec<us
         .env("CARGO_TARGET_DIR", dir.join("target"))
         .args(["build", "--offline", "--message-format=json"]));
     let artifacts = messages.matches("\"reason\":\"compiler-artifact\"").count();
-    assert_eq!(artifacts, 1 + usize::from(policy == "candidate"));
+    assert_eq!(artifacts, 1 + usize::from(imported));
     let bin = dir
         .join("target/debug")
         .join(format!("trial{}", env::consts::EXE_SUFFIX));
@@ -172,10 +208,10 @@ fn replay_dispatcher() {
     fs::create_dir(&dir).unwrap();
     let scratch = Scratch(dir);
     println!(
-        "case wait completed peak_roots peak_nested excess_cpu_ticks switches prebuild reads elapsed"
+        "case wait completed peak_roots peak_nested excess_demand_ticks switches prebuild reads elapsed"
     );
-    let [old, serial, open, candidate] =
-        ["original", "serial", "open", "candidate"].map(|policy| {
+    let [old, serial, open, unit, direct, candidate] =
+        ["original", "serial", "open", "unit", "direct", "candidate"].map(|policy| {
             build(
                 &scratch.0.join(policy),
                 policy,
@@ -183,13 +219,28 @@ fn replay_dispatcher() {
                 &runner,
             )
         });
-    // Same observations in steady and misleading; nested work is revealed only at execution.
-    let [steady, burst, misleading, missing] = [0, 1, 2, 3];
+    let [
+        steady,
+        burst,
+        misleading,
+        missing,
+        cold,
+        warm,
+        stale,
+        reversal,
+    ] = [0, 1, 2, 3, 4, 5, 6, 7];
     let [wait, excess] = [0, 4];
+    assert_eq!(candidate, direct);
     assert!(candidate[steady][wait] < old[steady][wait]);
     assert_eq!(candidate[steady], open[steady]);
     assert!(candidate[burst][excess] < open[burst][excess]);
-    assert!(candidate[misleading][excess] > old[misleading][excess]);
+    assert!(unit[misleading][excess] > old[misleading][excess]);
+    assert_eq!(candidate[misleading][excess], old[misleading][excess]);
+    assert!(candidate[reversal][excess] > candidate[misleading][excess]);
+    assert!(candidate[reversal][excess] < unit[reversal][excess]);
+    assert!(candidate[cold][wait] > candidate[steady][wait]);
+    assert_eq!(candidate[warm], open[warm]);
+    assert_eq!(candidate[stale], serial[stale]);
     assert_eq!(candidate[missing], serial[missing]);
     assert!(candidate[missing][wait] > old[missing][wait]);
 }
