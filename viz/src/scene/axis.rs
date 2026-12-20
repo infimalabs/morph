@@ -213,6 +213,8 @@ mod tests {
     use core::f64::consts::PI;
     use morph::experimental::bend::Chart as Shape;
 
+    mod matched_skin;
+
     fn view(from: Chart, to: Chart, t: f64, mode: &str) -> [f32; 16] {
         let mut matrix = core::array::from_fn(|i| if i % 5 == 0 { 1. } else { 0. });
         let lab = Lab {

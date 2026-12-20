@@ -175,6 +175,7 @@ path = "../examples/ends.rs"
 [[example]]
 name = "entitlement_resume"
 path = "../examples/entitlement_resume.rs"
+test = true
 
 [[example]]
 name = "evidence"
@@ -542,6 +543,7 @@ path = "../examples/roster_cut.rs"
 name = "round_trip"
 path = "../examples/round_trip.rs"
 required-features = ["std"]
+test = true
 
 [[example]]
 name = "salem_exchange"
@@ -780,6 +782,10 @@ path = "../tests/rank_48_72_80.rs"
 name = "rank_minus_one"
 path = "../tests/rank_minus_one.rs"
 required-features = ["experimental"]
+
+[[test]]
+name = "paid_read_plan"
+path = "../tests/paid_read_plan.rs"
 
 [[test]]
 name = "ratio_record"

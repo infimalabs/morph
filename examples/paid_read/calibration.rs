@@ -1,4 +1,4 @@
-use morph::paid_read::{ReadValue, price_read};
+use morph::paid_read::{PricedRead, ReadPlan, prepare_read};
 
 #[path = "drift.rs"]
 pub(super) mod drift;
@@ -168,27 +168,22 @@ fn reply_index(reply: Option<Action>) -> usize {
     }
 }
 
-struct Plan {
-    value: ReadValue,
-    actions: [Action; 3],
-}
-
-impl Plan {
-    fn issue(
-        &self,
-        scene: Receipt<2>,
-        delivered: Option<Receipt<3>>,
-        acquire: impl FnOnce() -> Option<Receipt<3>>,
-    ) -> Action {
-        if let Some(action) = turn(scene, delivered, DEADLINE, 0) {
-            return action;
-        }
-        let reply = self.value.buy.then(acquire).flatten();
-        self.actions[reply_index(turn(scene, reply, DEADLINE, 0))]
+fn issue(
+    price: PricedRead<'_>,
+    scene: Receipt<2>,
+    delivered: Option<Receipt<3>>,
+    acquire: impl FnOnce() -> Option<Receipt<3>>,
+) -> Action {
+    if let Some(action) = turn(scene, delivered, DEADLINE, 0) {
+        return action;
     }
+    let column = price
+        .act(|| Some(reply_index(turn(scene, acquire(), DEADLINE, 0))))
+        .unwrap();
+    ACTIONS[column]
 }
 
-fn plan(cases: &[Case], fee: u64) -> Plan {
+fn plan(cases: &[Case]) -> ReadPlan<3> {
     let mut table = [[0; 3]; 3];
     for case in cases {
         let i = reply_index(turn(case.scene, Some(case.pilots), DEADLINE, 0));
@@ -196,14 +191,7 @@ fn plan(cases: &[Case], fee: u64) -> Plan {
             *cost += loss(action, case.truth);
         }
     }
-    let best = |row: [u64; 3]| ACTIONS[(0..3).min_by_key(|&i| row[i]).unwrap()];
-    let value = price_read(&table, cases.len() as u64, fee).unwrap();
-    let actions = if value.buy {
-        table.map(best)
-    } else {
-        [best(std::array::from_fn(|i| table.iter().map(|r| r[i]).sum())); 3]
-    };
-    Plan { value, actions }
+    prepare_read(&table, cases.len() as u64).unwrap()
 }
 
 pub(super) fn demo() {
@@ -213,22 +201,24 @@ pub(super) fn demo() {
     println!(
         "Costs: {WRONG_COST} wrong turn, {HOLD_COST} hold; a pilot attempt pays even if late."
     );
+    let plan = plan(&worlds);
     for fee in 0..=2 {
-        let plan = plan(&worlds, fee);
-        let actions = worlds.map(|case| plan.issue(case.scene, None, || Some(case.pilots)));
+        let price = plan.at_fee(fee).unwrap();
+        let value = price.quote();
+        let actions = worlds.map(|case| issue(price, case.scene, None, || Some(case.pilots)));
         println!(
             "fee {fee}: buy {} / stop {}, informed {} before fee (loss numerators over {}) / {actions:?}",
-            plan.value.buy,
-            plan.value.stop,
-            plan.value.informed,
+            value.buy,
+            value.stop,
+            value.informed,
             worlds.len(),
         );
     }
     let [ordinary, _, reflected, _] = worlds;
-    let fallback = plan(&worlds, 0);
+    let fallback = plan.at_fee(0).unwrap();
     let mut attempts = 0;
     let direct = [ordinary, reflected].map(|case| {
-        fallback.issue(case.scene, Some(case.pilots), || {
+        issue(fallback, case.scene, Some(case.pilots), || {
             attempts += 1;
             Some(case.pilots)
         })
@@ -239,6 +229,7 @@ pub(super) fn demo() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use morph::paid_read::ReadValue;
 
     #[test]
     fn affine_turn_matches_the_inverse_and_refuses_unproved_signs() {
@@ -306,11 +297,12 @@ mod tests {
             .min()
             .unwrap();
         assert_eq!((stop, informed), (8, 4));
+        let plan = plan(&worlds);
         for fee in 0..=2 {
-            let plan = plan(&worlds, fee);
+            let price = plan.at_fee(fee).unwrap();
             let buy = informed + fee * (worlds.len() as u64) < stop;
             assert_eq!(
-                plan.value,
+                price.quote(),
                 ReadValue {
                     stop,
                     informed,
@@ -319,7 +311,7 @@ mod tests {
             );
             for case in worlds {
                 let mut issued = 0;
-                let action = plan.issue(case.scene, None, || {
+                let action = issue(price, case.scene, None, || {
                     issued += 1;
                     Some(case.pilots)
                 });
@@ -343,17 +335,20 @@ mod tests {
         stale.stamp.exposure += 1;
         let mut unauthorized = ordinary.pilots;
         unauthorized.stamp.domain = ordinary.scene.stamp.domain;
+        let plan = plan(&worlds);
         for fee in 0..=2 {
-            let plan = plan(&worlds, fee);
+            let price = plan.at_fee(fee).unwrap();
             for case in [ordinary, reflected] {
-                let action = plan.issue(case.scene, Some(case.pilots), || panic!("duplicate read"));
+                let action = issue(price, case.scene, Some(case.pilots), || {
+                    panic!("duplicate read")
+                });
                 assert_eq!(action, case.truth);
                 assert_eq!(loss(action, case.truth), 0);
             }
             // An invalid ordinary bundle must not override the reflected scene.
             for delivered in [None, Some(stale), Some(unauthorized), Some(late.pilots)] {
                 let mut attempted = false;
-                let action = plan.issue(reflected.scene, delivered, || {
+                let action = issue(price, reflected.scene, delivered, || {
                     attempted = true;
                     Some(reflected.pilots)
                 });

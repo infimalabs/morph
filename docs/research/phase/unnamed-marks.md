@@ -342,3 +342,86 @@ The [exact replay](../../../tests/research_witnesses/random_cluster.rs)
 counts legal filling pairs and passing test masks directly, then
 checks those counts against components, independently enumerated
 simple paths and edge cuts, and the frozen independent rival.
+
+## What does closing an odd cycle reveal?
+
+**Read $a\cdot b$ and $b\cdot c$ from the same preparation.** Two
+populations can give those signed overlaps exactly the same joint law.
+Read $c\cdot a$ without losing the alignment: a negative product of the
+three overlaps rules out one population, but a positive product alone
+does not rule out either. This is a statement about complete distributions,
+not just expected pair and triangle measurements.
+
+**Prepare a fixed number $n\ge3$ of unit arrows.** For independent
+uniform arrows in whole ambient dimension $d\ge2$, the angle density is
+proportional to $\sin^{d-2}\theta$ on $(0,\pi)$
+([Cai, Fan and Jiang, Eq. (5)](https://jmlr.org/papers/v14/cai13a.html)).
+With $t=|\cos\theta|$, a change of variables gives
+$t^2\sim\operatorname{Beta}(1/2,(d-1)/2)$. Continue **just this law** to
+a parameter $D>1$ and draw one shared $t$ for each preparation.
+
+Start with the matrix $G(c)=(1-c)I+c\mathbf 1\mathbf 1^\top$. Its
+diagonal entries are one; every overlap off the diagonal is $c$.
+Population A uses $c=t$. Population B uses $c=-t$ when
+$0<t<1/(n-1)$ and $c=t$ otherwise. In both cases, choose independent
+fair vertex signs $s_i$ and use overlaps $c s_i s_j$.
+This conjugation preserves the eigenvalues: $1-c$ on the complement of
+$\mathbf 1$ and $1+(n-1)c$ on its span, before conjugation. Nonnegative
+eigenvalues let us factor the matrix as a Gram matrix of unit arrows in
+ordinary $\mathbb R^n$. The negative choice is feasible through the
+boundary $t=1/(n-1)$, where it has rank $n-1$, and infeasible above it.
+The construction uses the positive branch at equality, a null event.
+At $t=0$ both matrices are the identity; at $t=1$ only the positive
+branch is feasible and has rank one. The arrows are not independent,
+and the rule is for a fixed size, not a consistent process across sizes.
+
+**Before closing.** Draw the observed pairs as edges on the same named
+arrows. Conditional on $t>0$, each edge magnitude is $t$. On a forest,
+choose one vertex sign per component; every prescribed edge sign
+determines the next vertex sign as you walk the tree. Thus every
+edge-sign word has the same number of completions, in either population.
+In particular all pairs have the continued angle law, and every two
+distinct overlaps have the same joint distribution between populations,
+whether or not they share an endpoint. Their magnitudes are not
+independent. On any bipartite observation graph, flipping every vertex
+sign on one side maps the positive branch's table bijectively to the
+negative branch's table; even a closed square cannot separate them.
+
+**After closing.** On a cycle every vertex sign occurs twice. The
+product has sign $\operatorname{sgn}(c)^\ell$ for cycle length $\ell$.
+The first odd cycle suffices: a triangle already gives a negative
+product with probability $\Pr(0<t<1/(n-1))>0$ in B and never in A.
+For $n=3$, at a fixed $0<t<1/2$, each opening sign pair has
+probability $1/4$. The last sign equals their product in A and its
+negative in B. At $D=3$, $t$ is uniform and an aligned triangle in B
+gives a negative product on half the preparations. Missing it on $m$
+independent preparations has probability $2^{-m}$ in that control, not
+zero. If the observed magnitude is also known to lie strictly inside
+the negative-branch range, a positive product rules out B at that
+magnitude; a positive sign alone, without such a magnitude reading,
+is inconclusive.
+
+**What to retain.** Keep the preparation and endpoint identities and
+the two opening signs (or their product) until the closing read.
+Reopening one edge on a fresh preparation makes its sign fair
+conditional on the old readings, even if its magnitude happens to
+match. A zero overlap or an error interval containing zero cannot
+certify the product's sign. If the meter cannot bring three aligned
+signs clear of zero, leave the pair of explanations unresolved.
+
+The simpler planar-versus-shared-magnitude rivals in *How many
+directions fit?*, p. 6, already differ at two aligned magnitudes:
+the shared model makes them always equal, while the continuous
+planar model gives equality probability zero. Both populations here
+share the same magnitude by construction. Like
+[matching apertures](../cameras/fractional-shadows.md), matching
+readings do not certify the source, much less a physical space of
+fractional dimension.
+
+Run `cargo test --locked --offline --test research_witnesses overlap_cycles`.
+The [exact replay](../../../tests/research_witnesses/overlap_cycles.rs)
+uses principal minors of scaled integer Gram matrices and enumerates
+literal vertex signs on three to five arrows. It compares the opening,
+aligned closing and fresh-preparation closing tables. The finite
+replay checks these controls; the change of variables and sign
+bijections establish the continuous laws.

@@ -1,5 +1,6 @@
-use super::{Action, Plan, Receipt, Stamp, cases, loss, plan};
+use super::{Action, Receipt, Stamp, cases, issue, loss, plan};
 use morph::credit::{Credit, Share};
+use morph::paid_read::{PricedRead, ReadPlan};
 
 #[cfg(test)]
 #[path = "drift_tests.rs"]
@@ -14,9 +15,9 @@ const CONFIRMATIONS: u8 = 2;
 const WITNESS: u64 = 2;
 const LONG_DELAY: usize = 3;
 
-fn quote() -> Plan {
+fn quote() -> ReadPlan<3> {
     let [a, late_a, b, late_b] = cases();
-    plan(&[a, a, a, late_a, b, b, b, late_b], FEE)
+    plan(&[a, a, a, late_a, b, b, b, late_b])
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -69,7 +70,7 @@ impl Host {
 
     fn issue(
         &mut self,
-        price: &Plan,
+        price: &PricedRead<'_>,
         scene: Receipt<2>,
         available: bool,
         acquire: impl FnOnce() -> Option<Receipt<3>>,
@@ -88,10 +89,10 @@ impl Host {
         };
         let grant;
         (grant, self.credit) = self.credit.grant(1, share);
-        let attempted = grant == 1 && available && self.remaining > 0 && price.value.buy;
+        let attempted = grant == 1 && available && self.remaining > 0 && price.quote().buy;
         let turn = if attempted {
             self.remaining -= 1;
-            let action = price.issue(scene, None, acquire);
+            let action = issue(*price, scene, None, acquire);
             if action != Action::Hold {
                 self.guess = action;
             }
@@ -135,7 +136,7 @@ fn reflected(id: usize, drift: bool) -> bool {
     drift && (PHASE..2 * PHASE).contains(&id)
 }
 
-fn frame(host: &mut Host, price: &Plan, drift: bool) {
+fn frame(host: &mut Host, price: &PricedRead<'_>, drift: bool) {
     let id = host.issues.len();
     let late = id % 4 == 2;
     let mut case = cases()[2 * usize::from(reflected(id, drift)) + usize::from(late)];
@@ -170,7 +171,7 @@ fn deliver(host: &mut Host, now: usize, drift: bool) {
     }
 }
 
-fn finish(host: &mut Host, price: &Plan, frames: usize, drift: bool) {
+fn finish(host: &mut Host, price: &PricedRead<'_>, frames: usize, drift: bool) {
     for now in host.issues.len()..frames {
         deliver(host, now, drift);
         frame(host, price, drift);
@@ -202,7 +203,7 @@ fn bill(issues: &[Issue]) -> Bill {
     b
 }
 
-fn train(price: &Plan) -> u64 {
+fn train(price: &PricedRead<'_>) -> u64 {
     PERIODS
         .into_iter()
         .min_by_key(|&period| {
@@ -214,7 +215,8 @@ fn train(price: &Plan) -> u64 {
 }
 
 pub(crate) fn demo() {
-    let price = quote();
+    let plan = quote();
+    let price = plan.at_fee(FEE).unwrap();
     let p = train(&price);
     println!("{PHASE} training frames, periods {PERIODS:?} -> {p}; test cap {CAP} attempts");
     println!("Attempt {FEE}, period change {SWITCH}, hold 2, wrong 8; late attempts hold.");

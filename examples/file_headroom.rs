@@ -365,5 +365,8 @@ fn main() -> Result<(), String> {
     Ok(())
 }
 #[cfg(test)]
+#[path = "file_headroom/edits.rs"]
+mod edits;
+#[cfg(test)]
 #[path = "file_headroom/tests.rs"]
 mod tests;

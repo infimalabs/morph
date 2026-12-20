@@ -1,10 +1,11 @@
 //! Ways to give out turns whose cost is known only when they end, and a
 //! meter for how far each task is from its share of what was spent.
 
-use morph::credit::reserve;
+use morph::credit::{Reservations, Ticket, reserve};
 use morph::partition::Partition;
 use morph::split::Weights;
 use morph::turn::rank;
+use std::num::NonZeroU64;
 
 #[derive(Clone, Copy)]
 pub enum Rule {
@@ -59,6 +60,9 @@ pub struct Sharing {
     zero: Zero,
     /// Balances in units of one spent unit over the shares' total.
     owed: Vec<i64>,
+    pending: Option<Reservations<Vec<u64>, 1>>,
+    ticket: Option<Ticket>,
+    eligible: Vec<bool>,
     /// The tasks handed to the kernel, their balances and their cumulative
     /// shares.
     ranked: Vec<usize>,
@@ -80,9 +84,12 @@ impl Sharing {
             rule,
             zero,
             owed: vec![0; tasks],
-            ranked: Vec::with_capacity(tasks),
-            part: Vec::with_capacity(tasks),
-            cuts: Vec::with_capacity(tasks),
+            pending: None,
+            ticket: None,
+            eligible: Vec::new(),
+            ranked: Vec::new(),
+            part: Vec::new(),
+            cuts: Vec::new(),
             at: 0,
             fresh: false,
             state: seed,
@@ -117,6 +124,31 @@ impl Sharing {
         Some(self.ranked[served])
     }
 
+    fn book(&mut self, shares: Partition<'_>, ends: &[u64], look: u64) -> Option<usize> {
+        if self.pending.is_none() {
+            // Each Sharing instance owns one synchronous account. Its tickets
+            // never cross into another instance or leave this replay.
+            let tasks = self.owed.len();
+            self.pending =
+                Reservations::new(0, NonZeroU64::new(shares.total())?, tasks, [vec![0; tasks]]);
+        }
+        let mask = if self.zero == Zero::Kept {
+            self.eligible.clear();
+            self.eligible
+                .extend((0..ends.len()).map(|task| width(ends, task) > 0));
+            Some(self.eligible.as_slice())
+        } else {
+            None
+        };
+        let ticket = self
+            .pending
+            .as_mut()?
+            .issue(&mut self.owed, shares, mask, look)
+            .ok()?;
+        self.ticket = Some(ticket);
+        Some(ticket.recipient())
+    }
+
     pub fn owed(&self) -> &[i64] {
         &self.owed
     }
@@ -132,7 +164,7 @@ impl Sharing {
         let shares = Partition::from_ends(ends)?;
         let (tasks, total) = (ends.len(), shares.total());
         match self.rule {
-            Rule::Owed(look) => self.owed_most(ends, look),
+            Rule::Owed(look) => self.book(shares, ends, look),
             Rule::Turns => self.owed_most(ends, 1),
             Rule::Carry(round) => {
                 if total == 0 {
@@ -164,12 +196,13 @@ impl Sharing {
     /// Charge the turn `task` just took. None on overflow.
     pub fn charge(&mut self, ends: &[u64], task: usize, cost: u64) -> Option<()> {
         match self.rule {
-            Rule::Owed(look) => {
-                self.gather(ends);
-                let served = self.ranked.iter().position(|&ranked| ranked == task)?;
-                let shares = Partition::from_ends(&self.cuts)?;
-                morph::credit::settle(&mut self.part, shares, served, look, cost)?;
-                self.scatter();
+            Rule::Owed(_) => {
+                let ticket = self.ticket.filter(|ticket| ticket.recipient() == task)?;
+                self.pending
+                    .as_mut()?
+                    .correct(&mut self.owed, ticket, cost)
+                    .ok()?;
+                self.ticket = None;
             }
             Rule::Carry(_) => {
                 let total = i64::try_from(*ends.last()?).ok()?;

@@ -7,6 +7,37 @@ loss? Neither answer implies the other.
 
 [`morph::paid_read::price_read`](../../src/paid_read.rs) needs no feature. It quotes a read from joint losses **before** acquisition; it neither grants permission nor establishes which replies are possible. The [queue replay](https://github.com/infimalabs/morph/blob/HEAD/examples/paid_read.rs) also uses the experimental support-set reader: run `cargo run --locked --offline --features experimental --example paid_read`. It checks 240 outcomes against all eight reply-to-action maps.
 
+### What must survive a fee change?
+
+Use [`prepare_read`](../../src/paid_read.rs) when the caller will act on
+the quote. Save the stop column, one column per modeled reply, two loss
+numerators and total mass, along with the host's model identity. The
+first minimizing column wins ties. A fee change only reprices: stop on
+equality and don't invoke the read. Buying still needs host permission;
+act only on a verified reply index. A modeled timeout has a row; an
+unmodeled reply supplies no action.
+
+Rebuild if the joint losses, total mass, ordered action identities, or
+reply meanings or order change. A restart checks the identity before
+restoring; matching scalar risks do not establish that two mappings
+agree. Don't reprice a purchase already issued under the old fee.
+
+With \(R\) replies and \(A\) actions, preparation visits \(RA\) loss
+cells, using \(A\) temporary column totals. The saved model state is
+three `u64`s and \(R+1\) action indices, not \(RA\) losses; also keep the
+map length and host model ID. Restoration checks \(R+1\) indices.
+Repricing uses one checked multiplication and a comparison; acting
+uses the stop column or one indexed lookup. If the caller only needs a
+single quote, `price_read` stores no action map. If a valid reply
+already settles the action there is no need to save a plan at all.
+
+The [independent consumer](../../tests/paid_read_plan.rs) checks steady
+fees, a rise to the stop tie, and a return after restart. It swaps
+columns without changing either scalar risk; the saved reply action
+would now pick the wrong column. The calibration and battery examples
+keep their own reply checks and use the same planner. Replay with
+`cargo test --locked --offline -p morph-checkout --no-default-features --test paid_read_plan`.
+
 ### Is a reference worth more than a copy?
 
 Run `cargo run --locked --offline --features experimental --example paid_read -- --stamped`.

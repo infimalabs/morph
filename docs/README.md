@@ -29,6 +29,166 @@ Follow the operation, not its feature flag. A proof applies under its stated hyp
 
 Before promoting an experiment to the public API, [name the decision and check its edge cases](math/README.md#what-should-move-into-the-normal-library-surface). Keep it a composition if existing calls already answer the question.
 
+## How do I revise a budgeted decision in Rust?
+
+Import only `morph`. Use Rust and Cargo 1.97.1 or later and a prepared,
+unpacked [library archive](../README.md#check-a-change) named `morph-0.1.0`
+next to a new project. No registry dependency or source checkout is needed
+to build the caller. This is a source dependency, not a crates.io release
+or an ABI promise. Keep the [Apache-2.0 license](../LICENSE).
+
+Put this in `Cargo.toml`:
+
+```toml
+[package]
+name = "budget-caller"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+morph = { path = "../morph-0.1.0", default-features = false }
+```
+
+In `src/lib.rs`, group three ordered jobs into launchable ranges. Each
+item adds one seat to the batch; either range may explicitly wait.
+
+```rust
+#![no_std]
+use morph::menu::{Error, Offer, Table};
+use morph::partition::ordered::{Cut, Span, minimize};
+
+pub type Range = (usize, usize);
+
+pub fn ranges() -> [Range; 2] {
+    let mut scratch = [Cut::default(); 3];
+    let plan = minimize(3, &mut scratch, |start| move |end| {
+        let n = (end - start) as u128;
+        if n <= 2 { Span::Cost(3 + n * n) } else { Span::End }
+    }).unwrap();
+    let mut ranges = plan.ranges();
+    core::array::from_fn(|_| {
+        let r = ranges.next().unwrap();
+        (r.start, r.end)
+    })
+}
+
+pub fn propose(
+    ranges: [Range; 2], live: Option<Range>, ceiling: usize, fresh: bool, tariff: u32,
+) -> Result<[Option<usize>; 2], Error> {
+    let held = live.map_or(0, |(a, b)| b - a);
+    let offer = |i: usize, saving, units: u64| {
+        let (a, b) = ranges[i];
+        // Stale readings and already committed ranges allow no new start.
+        (fresh && live != Some(ranges[i])).then_some(Offer {
+            spend: b - a, saving, transition: units * u64::from(tariff), ..Offer::default()
+        })
+    };
+    let wait = Some(Offer::default());
+    let first = Table::<2, 4>::leaf(0, 0, &[wait, offer(0, 8, 2), offer(0, 5, 0)])?;
+    let second = Table::leaf(1, 0, &[wait, offer(1, 5, 1)])?;
+    Ok(first.join(&second)?.select(ceiling, held, |_| true)?.plan.selected)
+}
+```
+
+In `src/main.rs`, let the first invocation record the selected range
+before lowering its ceiling. Run `cargo run --offline -- start` once in
+a fresh directory, then `cargo run --offline -- resume` there.
+
+```rust
+use budget_caller::{propose, ranges};
+use std::{env, fs, io::Write};
+
+fn main() {
+    let ranges = ranges();
+    if env::args().nth(1).as_deref() == Some("start") {
+        let pick = propose(ranges, None, 2, true, 1).unwrap();
+        let i = pick.iter().position(|&id| id != Some(0)).unwrap();
+        let (a, b) = ranges[i];
+        let mut receipt = fs::File::create_new("commitment").unwrap();
+        writeln!(receipt, "1 {a} {b} {}", pick[i].unwrap()).unwrap();
+        println!("start {pick:?}: {a}..{b}");
+    } else {
+        let receipt = fs::read_to_string("commitment").unwrap();
+        let mut saved = receipt.split_whitespace().map(|n| n.parse::<usize>().unwrap());
+        let stamp = saved.next().unwrap();
+        let live = (saved.next().unwrap(), saved.next().unwrap());
+        let option = saved.next().unwrap(); // stable within this range's menu
+        assert!(ranges.contains(&live));
+        println!("reopened {a}..{b} option {option}", a = live.0, b = live.1);
+        println!("drain {:?}", propose(ranges, Some(live), 1, false, 1));
+        // Restarted at epoch 2. The old reading is stale; the grant is not.
+        let stale = propose(ranges, Some(live), 3, stamp == 2, 1).unwrap();
+        println!("stale {stale:?}");
+        let next = propose(ranges, Some(live), 3, true, 1).unwrap();
+        println!("fresh {next:?}");
+        // Separate quote on an idle account at a new tariff, not a release.
+        let repriced = propose(ranges, None, 2, true, 4).unwrap();
+        println!("repriced {repriced:?}");
+    }
+}
+```
+
+The two-seat start uses option 1. At ceiling one, the live range exceeds
+the ceiling by one; no new grant is made. Restart keeps the exact range
+and option, not just the total committed. Only fresh evidence admits the
+other range.
+At tariff four, option 2 wins in the first menu. It uses the same seats as
+option 1 and disappeared from the table at tariff one: reprice the original
+offers, not the retained rows. With identical prices and eligibility, a
+ceiling change can query the retained table without reconstructing it.
+
+Keep roster order, range and option identities, tariffs, observation
+epochs and commitments in host state. A previous reading is not a permit
+or a release. The sample has one writer and a generated ledger; a real
+host must revalidate and commit before dispatch and attest each release.
+[`minimize`](../src/partition/ordered.rs) needs a scratch slot per item;
+unknown work is not free and a failed cover is not a partial plan.
+[`Table`](../src/menu.rs) needs a row per attainable resource pair at each
+node. Refused joins need disjoint menus or one jointly priced menu, not
+separate permits. Where only a single batch can start, use
+[`menu::single`](../src/menu.rs) or direct code if there is nothing to rank.
+The [pinned dispatcher comparison](research/recursive/governor-account.md)
+is checkout research; its host policies are not in the archive.
+
+## How do I resume an eligibility search?
+
+Use [`morph::search`](../src/search.rs) when a valid witness suffices but
+inspection can stop before the domain is covered. Keep the ordered view
+and the eligibility rule with the cursor. If either changes, restart or
+revalidate; the same ordinal no longer certifies the same prefix.
+`First` stops at an unresolved predecessor. `Any` can defer unresolved
+slots and take a later witness; its caller chooses how many gaps to
+retain. If it runs out of slots, the unknown at the cursor has not been
+excluded. Recheck after new evidence arrives; only complete rejection
+proves absence. The returned witness is not permission to act on it.
+
+The [phase exchange](../examples/phase_read/fixture.rs) supplies the
+channel-first onset order and transfers the donor's actual count. The
+[Salem tap](../examples/pump_entry/salem/carrier.rs) supplies predictions
+in offer order; the witness carries both predictions to the one extra
+read. Both callers drop their local first-match traversal. The search
+does not plant a deficit without a donor, buy a tap with equal
+predictions, or turn a contradictory reply into a match.
+
+For the [generated sparse scan](../src/search/tests.rs), a witness at
+slot 16 takes 17 inspections with restart at every two-probe boundary.
+Replaying the prefix at those boundaries takes 89. Forgetting the
+position spends 18 and still has no answer. Reusing the same witness
+takes no further probe; changing the rule to reject all slots takes 17,
+and reversing the view puts the witness first. These are predicate-call
+counts, not runtime measurements. Uninterrupted `find` takes the same
+17 without a checkpoint. If every indexed slot is already known
+eligible, direct indexing needs no eligibility probe, even at a billion
+and one slots.
+On the ARM64 replay, the inline cursor without gaps occupies 56 bytes and
+the witness with one ordinal as evidence occupies 40. Those are native
+Rust sizes, not a persisted format. An uninterrupted scan retains no
+checkpoint; prefix replay needs its retry boundary but no evidence.
+
+```sh
+cargo test --locked --offline -p morph --lib search::tests -- --nocapture
+```
+
 ## Who gets the boundary?
 
 - **Assign a unit:** [Partition](proofs/partition.md#address-bijection-locate-rank) includes the left end, not the right. In the [byte example](../README.md#which-record-owns-this-byte), byte 2 belongs to the third record, not the first or the empty second.

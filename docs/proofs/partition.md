@@ -57,6 +57,41 @@ The block prefix tells which record owns the code before the last two bits
 arrive; code `2` is padding, while code `4` gives byte `2`. Rounding each record
 up to whole blocks takes four bits here, one more than an ordinary byte offset.
 
+### Carry a partial address through new boundaries
+
+Keep the nonempty interval of possible ranks, **not the destination cell**.
+`Partition::point` starts from a complete local address. With fewer fields,
+use `RankSpan::new(total, start..end)` after validating the source and unit.
+EOF stays separate. The host must bind the same ordered contents and generation
+to every view; even an exact size match cannot authenticate them.
+
+`RankSpan::locate` checks the total, then finds the first cell end $c$ strictly
+above `start`. If `end` exceeds $c$, both $c-1$ and $c$ remain possible, in
+different cells. Otherwise subtract the cell origin from **both** endpoints.
+Their difference is unchanged: the offset is exact only for width one.
+The resulting span lives on the cell width, ready for the next partition.
+`lift` adds the origin back after checking that width. Neither sum can exceed
+the parent's cell end. Thus lifting after descent restores both endpoints,
+and going via another view gives the direct answer, even after restart.
+Publishing only the cell can break that law.
+
+For instance, carry `1..3` on five units into a first cell `0..4`.
+After a new cut at one, both retained ranks go right. Reopening just the cell
+leaves zero possible too, so the same question now requires another reading.
+The [sensor](../research/recursive/extensible-sensor.md#named-views-of-one-sealed-sample)
+cannot buy back an expired offset. The [byte replay](../research/recursive/flow.md#resume-the-same-bytes-after-repacking)
+checks actual contents; an absolute cursor wins there when a local address
+is unnecessary.
+
+The span carries three `u64` words including the domain size. With size
+supplied separately at restart, save two endpoints or one exact rank.
+Each descent uses one binary search rather than locating two endpoints;
+lifting takes constant work. A direct conversion between known views costs
+one lift and one descent. Replaying $k$ previous successful conversions from
+the original record adds $k$ such pairs and needs the previous views.
+Neither route avoids verifying the source. Compare with literal width walks:
+`cargo test --locked --offline -p morph --lib partition_checks::span`.
+
 ### Machine-checked address model
 
 The [Lean list walk](../../proofs/lean/PartitionAddress.lean) proves both

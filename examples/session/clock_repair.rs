@@ -1,4 +1,6 @@
 //! Restart from framed evidence, then execute the declared command tape.
+#[path = "clock_repair_menu.rs"]
+mod menu;
 #[path = "clock_repair_tape.rs"]
 mod tape;
 #[path = "clock_repair_timed.rs"]
@@ -9,9 +11,9 @@ mod wire;
 use std::error::Error;
 use tape::{Case, Delivery};
 use timed::replay;
-use wire::{Format, Reply, Source, Stamp, Ticket, Y, Z};
+use wire::{Format, Reply, Source, Stamp, Ticket};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Phase {
     P,
     Q,
@@ -34,27 +36,16 @@ impl Clock {
     fn tick(&mut self, command: Command, expanded: bool) -> bool {
         match command {
             Command::A if self.phase == Phase::P || expanded => {
-                self.x = (self.x + 2 * (self.parities & Y)) & 3;
+                self.x = (self.x + 2 * (self.parities & wire::Y)) & 3;
                 self.phase = Phase::P;
             }
             Command::A => return false,
             Command::B => {
-                self.parities ^= (self.parities & Z) >> 1;
+                self.parities ^= (self.parities & wire::Z) >> 1;
                 self.phase = Phase::Q;
             }
         }
         true
-    }
-
-    fn label(self, expanded: bool) -> Self {
-        if expanded {
-            self
-        } else {
-            Self {
-                parities: self.parities & !wire::missing(self.phase),
-                ..self
-            }
-        }
     }
 }
 

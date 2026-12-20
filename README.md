@@ -79,6 +79,7 @@ Run `cargo fetch --locked` once at the checkout root. Run the commands below fro
 
 - [Run the viewer](https://github.com/infimalabs/morph/blob/HEAD/viz/README.md) to compare a picture with its numbers.
 - [Find a proof or experiment](https://github.com/infimalabs/morph/blob/HEAD/docs/README.md) by the question it answers. See [recording sources and terms](https://github.com/infimalabs/morph/blob/HEAD/docs/README.md#replay-recordings) for the replay data.
+- [Revise a budgeted decision in Rust](https://github.com/infimalabs/morph/blob/HEAD/docs/README.md#how-do-i-revise-a-budgeted-decision-in-rust) from a standalone project using only the Morph archive.
 
 The [tour](https://github.com/infimalabs/morph/blob/HEAD/docs/examples/README.md) runs Markdown recipes through `/bin/sh` and checks quoted results. Use `cargo run --locked --offline --release --example tour -- --list` to list them without running them. For a priced forecast and the case where it loses, start with the [three-minute notice replay](https://github.com/infimalabs/morph/blob/HEAD/docs/examples/README.md#when-is-a-forecast-worth-sending).
 

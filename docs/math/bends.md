@@ -714,6 +714,88 @@ the layers during the bend; its endpoints no longer supply this cost.
 Replay [the placed tracks](../../viz/src/scene/axis.rs) with
 `cargo test --locked --offline -p morph-viz --lib whole_turn`.
 
+### Can matching the tilt hide dots beyond the band?
+
+**Yes. Count dots beyond the belt’s latitude cutoff in the centered, unturned frame.**
+At squared band width $3/5$, the two laws below have the same covariance
+and turn cost. The belt has no dots beyond its cutoff; the other law
+puts a fraction $1-(3/5)^{1/4}$ there. The [native replay](../../viz/src/scene/axis/tests/matched_skin.rs)
+counts **0 vs 30 of 256** midpoint latitudes from placed points before
+projection. Center and tilt alone cannot make that distinction.
+
+Keep Lab’s unwarped Circle → Sphere sweep, the same longitude and
+hemisphere for each label, and the same clock and pose. Subtract the
+moving center and undo the common tilt. At $\theta=\pi t/2$ the enclosing
+sphere has radius $L=\sqrt{a^2\cos^2\theta+R^2\sin^2\theta}$, where
+$a=1/\pi$ and $R=1/\sqrt\pi$. The [belt](../../viz/src/scene/belt.rs)
+uses a uniform interval of area shares. Its normalized absolute
+latitude height $H$ is $kU$, where $k=R\sin\theta/L$ and $U=|2v-1|$
+for uniform second share $v$.
+
+The [two-axis skin law](../research/recursive/dimension-dial.md#one-plane-two-missing-coordinates)
+in whole dimension $D>2$ gives a fraction $(1-r^2)^{(D-2)/2}$
+outside projected radius $r$. Substitute $r=\sqrt{1-h^2}$:
+the omitted length has $\Pr(H\le h)=h^\varepsilon$ with
+$\varepsilon=D-2$. Continue this scalar marginal to $\varepsilon>0$
+and put the omitted length along the same signed height axis:
+$H=U^{1/\varepsilon}$. This is a three-coordinate placement of a prescribed
+distribution, not a claim about a solid's volume or a fractional physical space.
+
+The belt has $\mathbb E H^2=k^2/3$; the power law has
+$\mathbb E H^2=\varepsilon/(\varepsilon+2)$. Thus the matched clock is
+$\varepsilon=2k^2/(3-k^2)$, using the collapsed limit at launch.
+Uniform independent longitude and balanced signs give centered covariance
+$L^2\operatorname{diag}((1-p)/2,p,(1-p)/2)$ in the held frame, with
+$p=k^2/3$ and height in the middle coordinate. In any common rotated
+frame the matrices still agree. The transverse inertia is
+$J=L^2(1+p)/2=(a^2/2)\cos^2\theta+(2R^2/3)\sin^2\theta$.
+Each label holds its longitude; the mixed angular term averages to zero
+over those longitudes. So the same rigid turn costs the same, including
+Lab’s [least-cost timing](#when-does-a-quarter-turn-have-a-closed-form).
+A finite or warped deal need not integrate these moments exactly.
+
+The normalized fourth moments are $k^4/5$ and
+$\varepsilon/(\varepsilon+4)=k^2/(6-k^2)$; at $k^2=3/5$ they are
+$9/125$ and $1/9$. For every interior $k$, the power law gives
+$\Pr(H>k)=1-k^\varepsilon>0$ while the belt gives zero. Both use the
+same enclosing sphere, not the same area density or support. The
+construction in the supplied *How Morph lifts a circle into a sphere*
+(§§2–6) compares these laws using fixed percentiles. Drawing new
+percentiles at each frame can preserve the marginal without preserving
+any path or action.
+
+**At launch.** Each fixed $U<1$ leaves the original circle continuously;
+$U=1$ jumps to a pole for any positive progress. At $t=0.001$ the
+native midpoint deal misses the whole positive tail beyond the belt.
+Reversing progress with the same labels retraces the points, including
+the two ordinary chart endpoints for interior labels.
+
+**Shape action, not speed of the implementation.** With centroid and turn
+removed, squared speed is $\dot L^2+L^2\dot H^2/(1-H^2)$.
+For the belt, longitude and hemisphere cancel out of the integral,
+and the angular coefficient of $\dot k^2$ is
+$(\operatorname{atanh}k-k)/k^3$. For the power law, substitute
+$U=H^\varepsilon$ and expand $1/(1-H^2)$ in powers of $H^2$.
+The angular term before multiplying by $L^2$ is
+$\dot\varepsilon^2/(4\varepsilon)\sum_{m=1}^{\infty}(m+\varepsilon/2)^{-3}$.
+With $\varepsilon=t$ this diverges like a constant times $1/t$ at launch,
+although every finite collection of fixed interior quantiles has finite
+action. The matched $\varepsilon$ is proportional to $t^2$ near zero:
+its angular action density stays bounded there.
+
+The replay refines finite steps and labels and compares them with
+midpoint time quadrature of these population speeds. The belt tends to
+the ellipse result above (about **0.170** shape action); the power-law
+quadrature estimates **0.258**. These are unit-clock squared speeds
+integrated over time, excluding translation and the rigid turn.
+The series tail is bounded separately; time quadrature is a numerical
+estimate, not an interval proof. The higher action buys a different
+observable, not a faster implementation.
+
+```sh
+cargo test --locked --offline -p morph-viz --lib matched_skin -- --nocapture
+```
+
 ### How fast must a quarter turn get?
 
 **A limit of three quarters of Even’s peak rules out both Even and Low, but not the turn below.** Compare [Lab’s quarter-turn sweep](../../viz/docs/lab.md#what-does-bend-keep) (`compose=1`) between a circle and a disk, bowl or sphere, not the default straight path. Price the root-mean-square (RMS) speed due to rotation alone, not the fastest dot or total motion. Keep the shape clock, centroid path and both end frames.

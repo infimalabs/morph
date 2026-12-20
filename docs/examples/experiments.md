@@ -20,6 +20,7 @@ demo() { name=$1; shift; cargo run -q --offline --locked --release --example "$n
 | `demo progressive_palette` | On a six-cluster synthetic image, the append-only Morph palette's worst-prefix RGB MSE was **5,386.216553**, below all four ordinary progressive streams at the same bytes. | It failed the all-family gate: octree and dyadic won the gradient and edge families. [Inputs, prefix accounting and limits](../research/palette.md) |
 | `demo scratch_layout` | Across four wrapping sheet sizes and two patch areas, equal-capacity plastic and golden/root-two layouts beat balanced random on every worst-loss row. | Neither passed the unchanged-lattice transfer test. Plastic beat `x+2y` once, tied once and lost six times; golden/root-two tied once and lost seven times. The fixed `x+7y` layout matched plastic's one win. [Shapes, survival counts and limits](../research/recursive/scratch-layout.md) |
 | `demo plastic_selector` | On equal one-scalar reads Halton detected 160 of 1,308 held-out channel/lag episodes; the plastic pair detected 141. | Plastic covered static grids quickly but left 2 moving-cut cells dark and lost on new, burst and shifted pulses. [Mappings, controls and limits](../research/recursive/plastic-selector.md) |
+| `demo plastic_selector --onsets` | Two schedules reach the same maximum expected detections, but one misses every odd static target on even grids. | [Uniform starts and blind targets](../research/recursive/plastic-selector.md#which-targets-have-no-chance) |
 | `demo plastic_selector --drifting` | With 256 reads under hidden moving cuts, ordinary Sobol is kept and no morphic schedule is: the plastic pair left up to 99 cells unread under integer drift versus 33 for Sobol. | The plastic ladder's worst moving darkness of 59 was matched by a doubling ladder with the same first span. On rattling cuts plastic left 18 versus 25 for Sobol, but on the permuted twin 21 versus 18 for scrambled Sobol. [Matched movement and scope](../research/recursive/plastic-selector.md#when-both-cuts-keep-moving) |
 | `demo turn_gaps` | The golden turn's gap ratio stays below 2.6181 through 24,157,817 points. | Tighten that threshold to the exact $\varphi^2$ and the initial run ends at **five** on the represented integer grid. |
 | `demo retry_slots 64 24` | Sixteen stable tickets retry at least two slots apart without knowing the count. Count-aware spacing gives four; independent jitter has an 87.1% collision chance. | Try `demo retry_slots 3 5`: the golden schedule can collide even before clients outnumber slots. [Spacing certificate and churn](../research/recursive/retry-slots.md) |
@@ -178,7 +179,9 @@ receiver against literal masses and carriage endpoints.
 
 `file_headroom` takes [two local Git directories](../research/coordination/review.md#does-moving-file-allowances-pay-on-later-revisions)
 or no arguments for generated changes. The flags below for that example
-belong to Git, not the example's command line.
+belong to Git, Cargo and the test harness, not the example's command
+line. The [parallel edit replay](../research/coordination/review.md#hold-out-actual-merges)
+uses a disposable checkout.
 
 <!-- command spellings -->
 ```text
@@ -199,7 +202,7 @@ demand_split: --activity --censored
 dimension_dial: --six-ranges
 extensible_sensor: --carriage --refinement-audit --route-carriage --schedule --tune-archive empirical safe
 feedback_population: --revision --state
-file_headroom: --first-parent --no-abbrev --no-color --no-ext-diff --no-replace-objects --raw --reverse
+file_headroom: --exact --first-parent --list --locked --no-abbrev --no-color --no-ext-diff --no-replace-objects --no-run --nocapture --offline --raw --reverse --target-dir --test
 flow: --batch-range --flush-range --pulse-meter --pulses --range --repack --resume-range
 flux: --adaptive-reserves --adjacent-menus --allowance --allowance-fixtures --beam-menus --changes --correct-backlog --daily-knobs --depth --derived-menus --example --exchange --executor-time --full-grid --generated-streams --grow-shrink --hash-cap --help --hint --history --jitter --live --live-clearing --live-facts --live-forget --live-hold --live-kept --live-measured --live-prices --live-restart --live-shifts --live-sizes --live-squared --live-stations --live-week --locked --look-when --lull-release --matched-placement --nasa-holdout --offline --order-utility --price-reserve --priced-confirmation --priced-menus --quiet --range --regroup --release --reserve-reach --reserve-review-trace --reserves --retune-spares --return-host --review-clock --sensor-inputs --sessions --set-once --shadow-delay --shadow-resize --shadow-starts --shapes --share-transitions --shared --soaked --soaked-flows --start-drift --start-limits --steady-spans --surprise --surrogate --three-kept --tick-time --unattended --unattended-facts cost instant0 lookbacks marginals query queued4 ranges seal show time wall
 follow: --fixed --soaked
@@ -224,7 +227,7 @@ oriented_shells: --handoff --order then
 paid_read: --audit --audit-cadence --calibration --carousel --dispatch --dispatch-rejoin --drift --effort --guarded-dispatch --headroom --joint-queue --paired-audit --queue --shared-queue --stamped home jump late-half menu slide tune two-scan
 phase_read: --episodes --gain-action --sign-action --trace --view-action
 pisot_neighbors: --collisions --handoff --handoff-fibers --links --recorded --sliding
-plastic_selector: --drifting --packets read send
+plastic_selector: --drifting --onsets --packets read send
 pool: --coupled --tune bursts
 progressive_palette: --held-out --recorded
 pump_entry: --alias-cost --battery --calibration --closure --composite-laws --coupled-clocks --encounter --family --golden-clock --histories --leaf-weight --locks --memory --mirror --octonion --probes --rank-budget --return-gain --springs --switching

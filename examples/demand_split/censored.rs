@@ -1,5 +1,6 @@
 //! Two queues, expiring requests, and a counter charged per attempted read.
 use super::settle::{Desk, Rule, movement};
+use morph::menu::{Offer, Table};
 use morph::split::IntegerWeights;
 
 const CAP: u64 = 4; // Public bound on requests per queue per issue.
@@ -66,8 +67,12 @@ struct Quote {
     units: Counts,
     weight: u64,
     missed: u64,
-    comparisons: u64,
+    visits: u64,
 }
+
+// Both menus offer 0..=budget. Before the exact-spend filter the joint
+// table must hold every total up to twice the largest budget.
+type Queues = Table<2, { 2 * HIGH as usize + 1 }>;
 
 // Score every legal split on the same finite persistence model. Each world
 // in the previous issue's compatible box has weight one. If its last exact
@@ -75,28 +80,57 @@ struct Quote {
 fn quote(bounds: Bounds, budget: u64, hint: Option<Counts>, keep: Counts) -> Quote {
     let width = |i: usize| bounds.high[i] - bounds.low[i] + 1;
     let mass = width(0) * width(1);
-    let mut costs = [0; HIGH as usize + 1];
-    let mut weight = 0;
+    let hint = hint.filter(|&point| bounds.contains(point));
+    let weight = if hint.is_some() { 2 * mass } else { mass };
+    // The perfect-information service bound depends on both queues together.
+    let mut bound = 0;
     for a in bounds.low[0]..=bounds.high[0] {
         for b in bounds.low[1]..=bounds.high[1] {
-            let demand = [a, b];
-            let w = 1 + if hint == Some(demand) { mass } else { 0 };
-            weight += w;
-            for cut in 0..=budget {
-                let served = sum(service([cut, budget - cut], demand));
-                costs[cut as usize] += w * (budget.min(sum(demand)) - served);
-            }
+            bound += budget.min(a + b);
         }
     }
+    if let Some(point) = hint {
+        bound += mass * budget.min(sum(point));
+    }
+
+    // The kth unit serves exactly the worlds with at least k requests.
+    // Count the extra point in each marginal, not a product of marginals.
+    let n = budget as usize + 1;
     let keep = split(budget, keep)[0];
-    let cut = (0..=budget)
-        .min_by_key(|&cut| (costs[cut as usize], cut.abs_diff(keep), cut))
-        .unwrap();
+    let mut cuts = std::array::from_fn::<_, { HIGH as usize + 1 }, _>(|k| k);
+    cuts[..n].sort_unstable_by_key(|&k| ((k as u64).abs_diff(keep), k));
+    let queue = |i: usize| {
+        let mut entries = [None; HIGH as usize + 1];
+        let mut saving = 0;
+        for k in 0..=budget {
+            if k != 0 {
+                saving += (bounds.high[i] + 1).saturating_sub(k.max(bounds.low[i])) * width(1 - i);
+                if hint.is_some_and(|point| point[i] >= k) {
+                    saving += mass;
+                }
+            }
+            entries[k as usize] = Some(Offer {
+                spend: k as usize,
+                saving,
+                ..Offer::default()
+            });
+        }
+        if i == 0 {
+            entries = cuts.map(|k| entries[k]);
+        }
+        Queues::leaf(i, 0, &entries[..n]).unwrap()
+    };
+    let joint = queue(0).join(&queue(1)).unwrap();
+    let plan = joint
+        .select(budget as usize, 0, |o| o.spend == budget as usize)
+        .unwrap()
+        .plan;
+    let cut = cuts[plan.selected[0].unwrap()] as u64;
     Quote {
         units: [cut, budget - cut],
         weight,
-        missed: costs[cut as usize],
-        comparisons: mass * (budget + 1),
+        missed: bound - plan.offer.saving,
+        visits: mass + (2 * n + n * n) as u64,
     }
 }
 
@@ -211,7 +245,7 @@ impl Dispatcher {
                     (plan.units, 0)
                 } else {
                     let plan = self.quote(last);
-                    (plan.units, plan.comparisons)
+                    (plan.units, plan.visits)
                 }
             }
             _ => (split(b, self.fixed), 0),
@@ -261,7 +295,7 @@ impl Dispatcher {
         let buy = plan.missed * UNITS_PER_JOB > fee * plan.weight;
         self.plan = Some(plan);
         self.last.as_mut().unwrap().requested = buy;
-        (buy, plan.comparisons)
+        (buy, plan.visits)
     }
 
     fn deliver(&mut self, counter: Counter) -> bool {
@@ -377,7 +411,7 @@ fn replay(rule: RuleSet, fee: u64, scrambled: bool, allowed: bool) -> [Score; 3]
 
 pub(super) fn report() {
     println!(
-        "Expiring requests; caps {LOW}/{HIGH}, max {CAP} per queue. Replay work counts split/world pairs, not elapsed time."
+        "Expiring requests; caps {LOW}/{HIGH}, max {CAP} per queue. Work counts worlds, menu entries and joined pairs, not elapsed time."
     );
     let fixed = fixed_weights();
     let mut before = Dispatcher::new(RuleSet::Explore, EVEN, [3, 1]);

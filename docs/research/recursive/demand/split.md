@@ -41,13 +41,24 @@ the box nor a guessed point trains the forecast. The host chooses the
 request bound, budget schedule, measurement rights, fee, deadline and
 whether persistence is an appropriate model at all.
 
+Each queue offers service for zero through the whole budget. The value
+of its next unit is the weight of worlds still needing that unit.
+The extra vote goes to the same point in both marginals; multiplying
+the marginals would change the model. Only the perfect-information
+bound needs a joint demand sum. [Join the menus](../../../../src/menu.rs)
+and require exact spend. Ties prefer the cut closest to the previous
+split scaled to the new budget, then the lower cut.
+
 The replay uses generated quiet, surge and return legs and an interleaving
 with the same requests at each budget. It reruns decisions at each fee.
 Compare equal division, prefix-trained fixed weights, last service counts,
 and the boxed decision with and without counters or memory. Zero fees do
 not make extra decision work disappear: holding serves the same quiet
-requests without reading a counter. `work` counts split/world evaluations,
-not time; `recovery` is the first high-budget tick matching the direct
+requests without reading a counter. For budget $b$, `work` counts one
+visit per compatible world, $2(b+1)$ menu entries and $(b+1)^2$ joined
+pairs. It omits tie ordering and table searches; it is not elapsed
+time. With one possible world a direct scan needs just $b+1$ cuts and
+no tables. `recovery` is the first high-budget tick matching the direct
 service bound within that leg. Moves exclude capacity added or removed.
 On the free-counter tape, exploration serves 24 surge requests versus
 20 for holding, loses one job on the return (15 versus 16), and ties at
@@ -57,9 +68,10 @@ Requests here expire after the issue. A queue that carries work has a
 different next-state law; a rejected count in this replay is not such a
 queue's continuing backlog.
 
-`cargo test --locked --offline --features experimental --example demand_split censored::`
-replays the actual settlements and checks the quote against literal
-enumeration of compatible demands.
+`cargo test --locked --offline --features experimental --example demand_split censored:: -- --nocapture`
+replays the settlements and compares both budgets in both directions
+with literal enumeration. It prints work and storage per table; the
+join needs two leaves and a result.
 
 ## Which forecast should divide the budget?
 

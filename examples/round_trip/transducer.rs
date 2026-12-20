@@ -1,5 +1,7 @@
 use super::machine::{Symbol, step};
+#[cfg(feature = "experimental")]
 use morph::experimental::rim::Rim;
+use morph::machine::{Error, Machine, Migration};
 
 // Each column stores the single nonzero row of M and the coefficient of O.
 const ROTATE: [(usize, u8); 4] = [(1, 1), (2, 0), (3, 0), (0, 0)];
@@ -48,6 +50,7 @@ fn finite_transducer_matches_every_state_and_output_of_short_words() {
     }
 }
 
+#[cfg(feature = "experimental")]
 #[test]
 fn finite_transducer_order_merge_and_native_permutation() {
     use Symbol::{Decrement, Rotate};
@@ -68,6 +71,7 @@ fn finite_transducer_order_merge_and_native_permutation() {
     }
 }
 
+#[cfg(feature = "experimental")]
 #[test]
 fn witnessed_decoder_predicts_parity_only_for_the_closed_command() {
     use morph::experimental::evidence::witnessed_decoder;
@@ -89,6 +93,7 @@ fn witnessed_decoder_predicts_parity_only_for_the_closed_command() {
     assert_eq!(witnessed_decoder(partial), Err((0, 2)));
 }
 
+#[cfg(feature = "experimental")]
 #[test]
 fn parity_decision_needs_a_finer_key_at_each_of_two_deadlines() {
     use morph::experimental::evidence::witnessed_decoder;
@@ -146,35 +151,14 @@ fn parity_decision_needs_a_finer_key_at_each_of_two_deadlines() {
     assert_eq!(partial.get(&3), None);
 }
 
-// Reference construction for a *complete* finite table. After n passes
-// representatives agree on the first n readings and n refusal checks.
-fn classes<L: Ord, const C: usize>(rows: &[(L, [Option<usize>; C])]) -> Option<Vec<usize>> {
-    use std::collections::BTreeMap;
-
-    let mut current = vec![0; rows.len()];
-    let mut next = vec![0; rows.len()];
-    loop {
-        let mut names = BTreeMap::new();
-        for (i, (label, steps)) in rows.iter().enumerate() {
-            let mut destinations = [None; C];
-            for (slot, &step) in destinations.iter_mut().zip(steps) {
-                if let Some(j) = step {
-                    *slot = Some(*current.get(j)?);
-                }
-            }
-            next[i] = *names.entry((label, destinations)).or_insert(i);
-        }
-        if next == current {
-            return Some(current);
-        }
-        std::mem::swap(&mut current, &mut next);
-    }
-}
-
 #[test]
 fn refinement_matches_exploring_pairs_until_repetition() {
-    assert_eq!(classes::<u8, 0>(&[]), Some(vec![]));
-    assert_eq!(classes(&[(0, [Some(1)])]), None);
+    let empty = Machine::<u8, 0>::new(0, vec![]).unwrap();
+    assert!(empty.classes().is_empty());
+    assert_eq!(
+        Machine::new(0, vec![(0, [Some(1)])]).unwrap_err(),
+        Error::BadTarget
+    );
     // A cyclic command plus every partial map and yes/no reading on three states.
     for map in 0..64usize {
         for mask in 0..8 {
@@ -183,8 +167,14 @@ fn refinement_matches_exploring_pairs_until_repetition() {
                 let steps = [Some((i + 1) % 3), (target < 3).then_some(target)];
                 (mask >> i & 1, steps)
             });
-            let key = classes(&rows).unwrap();
+            let table = Machine::new(0, rows.to_vec()).unwrap();
+            let key = table.classes();
             for i in 0..3 {
+                // Every step from every start, not just the final partition.
+                assert_eq!(table.read(key[i]), Ok(&rows[i].0));
+                for (command, target) in rows[i].1.into_iter().enumerate() {
+                    assert_eq!(table.step(key[i], command), Ok(target.map(|j| key[j])));
+                }
                 for j in 0..i {
                     let mut seen = [[false; 3]; 3];
                     let mut stack = vec![(i, j)];
@@ -219,14 +209,33 @@ fn refinement_matches_exploring_pairs_until_repetition() {
         let b = if i == 2 { 1 } else { i };
         (i == 0, [Some(a), Some(b)])
     });
+    let both = Machine::new(0, rows.to_vec()).unwrap();
+    assert_ne!(both.classes()[2], both.classes()[3]);
     for k in 0..2 {
-        let single = classes(&rows.map(|(label, steps)| (label, [steps[k]]))).unwrap();
-        assert_eq!(single[2], single[3]);
+        let single =
+            Machine::new(0, rows.map(|(label, steps)| (label, [steps[k]])).to_vec()).unwrap();
+        assert_eq!(single.classes()[2], single.classes()[3]);
     }
-    let both = classes(&rows).unwrap();
-    assert_ne!(both[2], both[3]);
+    // Restrict to A. Its old class {2,3} splits only after B then A.
+    let a = Machine::new(0, rows.map(|(label, steps)| (label, [steps[0]])).to_vec()).unwrap();
+    let saved = a.classes()[2];
+    assert_eq!(a.migrate(saved, &both, 0), Err(Error::Workspace));
+    assert_eq!(
+        a.migrate(saved, &both, 16),
+        Ok(Migration::Split {
+            starts: [2, 3],
+            word: vec![1, 0]
+        })
+    );
+    for i in [2, 3] {
+        assert_eq!(
+            both.migrate(both.classes()[i], &a, 0),
+            Ok(Migration::Ready(saved))
+        );
+    }
 }
 
+#[cfg(feature = "experimental")]
 #[test]
 fn two_slow_phases_recover_the_fast_lap() {
     use morph::experimental::{evidence::witnessed_decoder, frame::lap::Lap};
@@ -274,9 +283,10 @@ fn two_slow_phases_recover_the_fast_lap() {
                     (states[at(offset)][0], [Some(at(gap))])
                 })
                 .collect();
-            classes(&table).unwrap()
+            Machine::new(0, table).unwrap()
         };
         let (fast, even, odd) = (read(0, 1), read(0, 2), read(1, 2));
+        let (fast, even, odd) = (fast.classes(), even.classes(), odd.classes());
         let paired = |i: usize| (even[i], odd[i]);
         let starts = 0..states.len();
         let merged = witnessed_decoder(starts.clone().map(|i| (paired(i), codes[i]))).unwrap();

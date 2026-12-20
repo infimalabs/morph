@@ -1,6 +1,7 @@
 use super::*;
 use Command::{A, B};
 use Phase::{P, Q};
+use wire::{Y, Z};
 
 #[test]
 fn clock_repair_all_openings_resume_the_literal_suffix() {
@@ -128,4 +129,70 @@ fn clock_repair_rejects_an_unbound_source_and_malformed_tape() {
     assert_eq!(bill.arrivals, [(4, Receipt::Accepted), (5, Receipt::Late)]);
     assert_eq!(bill.trace.reads, [(Q, 3), (P, 1), (P, 3)]);
     assert_eq!(cases[0].commands, [B, A, A]);
+}
+
+#[test]
+fn clock_repair_restricting_then_expanding_requires_new_evidence() {
+    use morph::machine::Migration;
+    let old = menu::menu(false);
+    let expanded = menu::menu(true);
+    for (phase, fields) in [(P, Z), (Q, Y | Z)] {
+        for x in 0..4 {
+            for parities in 0..4 {
+                let word = [x, parities & Y, parities >> 1];
+                let frame = wire::checkpoint([1, 2], phase, word, Format::Ready);
+                let (_, _, full) = wire::open(frame, true).unwrap();
+                let (_, _, restricted) = wire::open(frame, false).unwrap();
+                let saved = restricted.end().unwrap();
+                assert_eq!(
+                    saved,
+                    Clock {
+                        phase,
+                        x,
+                        parities: parities & !fields
+                    }
+                );
+                assert_eq!(full.end(), Some(Clock { phase, x, parities }));
+                let menu::Position::Ready(class) = restricted else {
+                    unreachable!()
+                };
+                let Migration::Split {
+                    starts,
+                    word: witness,
+                } = old.migrate(class, expanded, 32 * 32).unwrap()
+                else {
+                    panic!("restriction lost parity")
+                };
+                let [a, b] = starts.map(|i| {
+                    assert_eq!(old.classes()[i], class);
+                    let mut now = expanded.classes()[i];
+                    for &command in &witness {
+                        now = expanded.step(now, command).unwrap().unwrap();
+                    }
+                    *expanded.read(now).unwrap()
+                });
+                assert_ne!(a, b);
+                let old_frame = wire::checkpoint([1, 2], phase, word, Format::Old);
+                let (_, _, mut split) = wire::open(old_frame, true).unwrap();
+                assert_eq!(split.end(), None);
+                let mut pending = Pending {
+                    ticket: wire::ticket([1, 2], 3, phase),
+                    cutoff: 5,
+                    admitted: None,
+                };
+                assert_eq!(
+                    pending.receive(4, [1, 2, 3, fields, 4]),
+                    Receipt::WrongField
+                );
+                assert_eq!(pending.admitted, None);
+                let reply = Source::seal([1, 2], phase, word).serve(pending.ticket, true);
+                assert_eq!(pending.receive(5, reply), Receipt::Accepted);
+                split.accept(pending.admitted.unwrap());
+                assert_eq!(split, full);
+            }
+        }
+    }
+    for (header, value) in [(0, 8), (1, 4), (2, 16), (4, 64), (6, 0)] {
+        assert!(wire::open([1, 2, header, value], true).is_none());
+    }
 }

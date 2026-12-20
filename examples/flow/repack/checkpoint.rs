@@ -73,12 +73,24 @@ impl Next {
             .ok_or_else(|| invalid("cursor exceeds stream length"))
     }
 
-    pub(super) fn rank(self, view: Partition<'_>) -> io::Result<u64> {
+    pub(super) fn translate(
+        self,
+        old: Partition<'_>,
+        new: Partition<'_>,
+    ) -> io::Result<(u64, Self)> {
         match self {
-            Self::End => Ok(view.total()),
-            Self::Byte(i, off) => view
-                .rank((i, off))
-                .ok_or_else(|| invalid("cursor is not a source byte")),
+            Self::End if old.total() == new.total() => Ok((new.total(), Self::End)),
+            Self::End => Err(invalid("stream length changed")),
+            Self::Byte(i, off) => {
+                let point = old
+                    .point((i, off))
+                    .ok_or_else(|| invalid("cursor is not a source byte"))?;
+                let (cell, offset) = point
+                    .locate(new)
+                    .map_err(|_| invalid("stream length changed"))?;
+                let address = Self::Byte(cell, offset.exact().unwrap());
+                Ok((point.exact().unwrap(), address))
+            }
         }
     }
 }

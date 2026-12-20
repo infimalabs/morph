@@ -4,6 +4,8 @@
 
 The aperture measures a projection, not a slice. Light from all depths adds, with no occlusion or attenuation.
 
+For a different measurement, [two overlap averages constrain how many directions can coexist](overlap-population.md). That test uses aligned pairs and triangles, not aperture counts.
+
 ## Match every aperture with flat circles
 
 Sort the measured aperture radii. For each band with positive mass, put that mass uniformly on one circle at a positive radius strictly inside the band. Each circle contributes to exactly the same apertures as its band did. The new source is a finite union of circles of Hausdorff dimension one. It agrees at every measured band edge, but a finer aperture or another view can give a different reading.

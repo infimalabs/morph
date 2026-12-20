@@ -27,8 +27,15 @@ fn saturated_history_does_not_pick_a_unique_next_split() {
 fn censored_quote_matches_a_literal_referee() {
     // Directly filter all possible initial demands by their actual receipts,
     // rather than relying on the receiver's interval construction.
-    for old in 0..=LOW {
-        let units = [old, LOW - old];
+    let mut worst_gap = 0;
+    let mut comparisons = 0;
+    let mut direct = 0;
+    let mut visits = 0;
+    let changes = [(LOW, HIGH), (HIGH, LOW), (LOW, LOW), (HIGH, HIGH)];
+    for (units, budget) in changes
+        .into_iter()
+        .flat_map(|(previous, next)| (0..=previous).map(move |old| ([old, previous - old], next)))
+    {
         for a in 0..=units[0] {
             for b in 0..=units[1] {
                 let delivered = [a, b];
@@ -37,8 +44,9 @@ fn censored_quote_matches_a_literal_referee() {
                     .filter(|&d| service(units, d) == delivered)
                     .collect();
                 let bounds = Bounds::from_service(units, delivered);
-                for hint in [None, Some([3, 1]), Some([1, 3])] {
-                    let keep = split(HIGH, units)[0];
+                let hints = (0..=CAP).flat_map(|i| (0..=CAP).map(move |j| Some([i, j])));
+                for hint in std::iter::once(None).chain(hints) {
+                    let keep = split(budget, units)[0];
                     let score = |cut| {
                         worlds
                             .iter()
@@ -48,20 +56,33 @@ fn censored_quote_matches_a_literal_referee() {
                                 } else {
                                     0
                                 };
-                                w * ((d[0] + d[1]).min(HIGH) - d[0].min(cut) - d[1].min(HIGH - cut))
+                                w * ((d[0] + d[1]).min(budget)
+                                    - d[0].min(cut)
+                                    - d[1].min(budget - cut))
                             })
                             .sum::<u64>()
                     };
-                    let want = (0..=HIGH)
+                    let want = (0..=budget)
                         .map(|cut| (score(cut), cut.abs_diff(keep), cut))
                         .min()
                         .unwrap();
-                    let got = quote(bounds, HIGH, hint, units);
-                    assert_eq!((got.missed, got.units), (want.0, [want.2, HIGH - want.2]));
+                    let got = quote(bounds, budget, hint, units);
+                    let extra = hint.is_some_and(|point| worlds.contains(&point));
+                    assert_eq!(got.weight, worlds.len() as u64 * (1 + u64::from(extra)));
+                    assert_eq!(got.units, [want.2, budget - want.2]);
+                    worst_gap = worst_gap.max(got.missed.abs_diff(want.0));
+                    direct += worlds.len() as u64 * (budget + 1);
+                    visits += got.visits;
+                    comparisons += 1;
                 }
             }
         }
     }
+    assert_eq!(worst_gap, 0);
+    println!(
+        "{comparisons} quotes; worst gap={worst_gap}; direct split/world={direct}; joint visits={visits}; table={} bytes",
+        size_of::<Queues>()
+    );
 }
 
 #[test]
