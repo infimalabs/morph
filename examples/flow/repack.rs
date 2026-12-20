@@ -145,10 +145,9 @@ fn local(
     if new.stream != old.stream {
         return Err(invalid("target manifest names a different logical stream"));
     }
-    let payload = verify(target, &new, bill)?;
-    let next = checkpoint.rank(old.view())?;
-    let address = Next::at(new.view(), next)?;
+    let (next, address) = checkpoint.translate(old.view(), new.view())?;
     bill.maps += 2 * usize::from(checkpoint != Next::End);
+    let payload = verify(target, &new, bill)?;
     Ok(LocalResume {
         payload,
         next: next as usize,
