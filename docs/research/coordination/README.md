@@ -220,3 +220,52 @@ In `1001100011`, the fourth one is at position 8, so cell 3 ends at $8-3=5$. The
 This is unary gap coding and rank/select, not new mathematics. For widely spaced endpoints, **Elias–Fano** packs the low $\ell$ bits of each end separately and uses the separator trick only on `e_i >> ℓ`. [Elias (1974)](https://doi.org/10.1145/321812.321820), [Vigna's description and worked example with duplicate 8](https://vigna.di.unimi.it/ftp/papers/QuasiSuccinctIndices.pdf), and [the Rust `sux` implementation](https://docs.rs/sux/0.15.4/sux/dict/elias_fano/index.html) cover the representation, access and prior art. Morph's `Partition::rank` maps a cell and offset to a global unit; it is **not** bitvector rank, which counts marked bits in a prefix.
 
 **Decision:** a payload bound is not a faster lookup, a smaller whole application, or an original structure. Keep the borrowed endpoints in the kernel. If a caller retains enough immutable views for memory or cache misses to dominate, first measure an existing Elias–Fano implementation including its directories, rebuilds, payload IDs and lookup latency. No new codec or generic storage interface without that measurement.
+
+### Which room sources can wait for the next page?
+
+**Skip a suffix only when the sources permit it.** A room inbox delivers
+in [journal order](https://github.com/infimalabs/spice/blob/c25bf71e88ebf659222fbf8ebaeed2cf8ffb00d6/spice/src/rooms/catch_up.rs#L78-L143)
+but [reads citations by room](https://github.com/infimalabs/spice/blob/c25bf71e88ebf659222fbf8ebaeed2cf8ffb00d6/spice/src/room_command/unread.rs#L156-L211).
+First validate **all** metadata, including routes and repeated positions
+after the item ceiling. The first selection finds up to 16 owed items.
+Their rendered lengths start at zero, a lower bound, not a measurement.
+
+As each length arrives, stop considering ranks beyond the first prefix
+known to exceed 4,096 bytes. Nonnegative lengths can only move this cut
+earlier. Still read earlier holes in the original room order. At widths
+above half a page and rooms B, B, A, A, A, reading A first proves a stop
+at item four. Reading B moves it to three, then two. The first item always
+goes through, even alone above budget. The final selector still decides
+which skipped positions the delivery passes. Only accounting the delivery
+line advances the cursor; neither retry nor another snapshot inherits
+measured lengths.
+
+The [Rust replay](../../../checkout/tests/inbox.rs) starts just after
+gathering, with generated room rows and Git citations. It compares the
+pinned reader, a direct journal walk with a reader per touched room, and
+the room-order bound. Require the same text, structured result, errors,
+delivery and next page. Require fewer projections and blob bytes on a
+byte-limited drain, without new speculative reads or extra opens or renders.
+Read each page twice before accounting, through the final empty page.
+
+For 16 one-per-page posts from one room, eager projection takes
+$2(16+15+\cdots+1)=272$ reads of a 1,000-byte blob. Both alternatives
+need $2(15\cdot2+1)=62$, including the first refused post. With small
+posts at the item ceiling neither saves a read. Interleaving can cost the
+bound extra reads: four rather than two on the first B, B, A, A page.
+The replay reports Git opens, logical blob bytes, publication renders
+(pricing and display), rows submitted to each selector and scanned in
+the surrounding passes, rank comparisons, prefix probes and peak retained
+items separately. These are not disk traffic or timing measurements.
+
+On immutable inputs, prefer the direct walk if keeping several readers
+is cheap. The bound keeps one reader at a time and two extra machine words
+over existing candidate storage. If availability can change during a read,
+even preserving relative order can change the answer: remove the repository
+just before projection four, and the first B citation changes from unreadable
+to available when an A read is omitted. Keep the original path without a
+freshness guarantee. No new Morph operation: rebuilding cumulative ends
+after each out-of-order measurement buys no reusable index here.
+
+With `MORPH_RUNNER_SOURCE` and optional `MORPH_RUNNER_VENDOR` as above,
+run `cargo test --locked --offline -p morph-checkout --test inbox -- --include-ignored --nocapture`.
