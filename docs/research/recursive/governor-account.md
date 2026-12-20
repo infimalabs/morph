@@ -105,13 +105,49 @@ The import ties the simple reservation-aware pool on both branches
 and held-out bursts. On the nine-job burst the fenced slices wait
 20 task-ticks, versus 3 for either pooled rule. Holding one right for
 one tick changes the pool from one deadline miss to none, with four
-width changes instead of three. A restart carries the outstanding ledger
-forward:
-a reduction below spend drains before admitting anything, and neither
-duplicate requests nor old receipts manufacture room. An acknowledged
-failure can release its right and unblock the next queued request;
-silence alone cannot. This finite recovery example is not a general
-fairness guarantee.
+width changes instead of three.
+
+### Which slots can be spent again?
+
+A [pool snapshot](../../../control/src/permits.rs) carries outstanding slots
+and the last accepted generation. Pending starts, reservations, running
+work and observed failures all count against capacity. Shrinking below
+that count reports the exact excess and admits nothing; a confirmed
+return drains it. The same reading supplies a direct free count and the
+chooser's window. No load sample can stand in for a return.
+
+Generations are allocated in order within a never-reused pool identity.
+Two readers can propose different intents at the same generation; only
+one can be accepted. Retrying that exact request reports its current
+state, not a second grant. A missing entry at or below the persisted
+watermark is retired, not new. Neither reusing a slot nor losing the
+reply changes that rule. The host must retain the original request,
+serialize acceptance, persist the updated state before replying, fence
+former owners and verify return receipts. It must not relabel an
+accepted intent as a new request. Independent observations of one
+pool cannot be added; independently governed grants can be added only
+after checking that the rights are disjoint. Exhaustion never wraps.
+
+The [bounded replay](../../../control/tests/permits.rs) compares histories
+with sets of outstanding and retired requests, then tries the next grant
+after restoring pending starts and draining below a tighter limit. The
+private slot ledger and its separate free-capacity calculation are gone.
+The replacement scans at most the slot array for a new admission or
+reading, uses one indexed lookup per receipt, and checks uniqueness on
+restore. It stores one entry per possible slot plus the pool header,
+independent of the number of retired requests.
+
+The [pinned caller](../../../control/tests/dispatcher/ordinary_pool.rs)
+holds real `WorkerScheduler` permits for two consumers of one declared
+two-slot pool. Each must finish the same five jobs. Fixed one-slot
+slices finish them at ticks 2, 3, 4, 2, 3; direct pooling and the fold
+both finish at 2, 1, 2, 3, 3. Pooling helps the burst and delays its
+competitor's first job. The replay prints the pool and receipt sizes
+and counts 18 inspected slots for the fold; direct counting uses two
+owner counts and no slot scan. For these equally priced starts, direct
+pooling wins on accounting work. It does not retain enough information
+to recognize a stale receipt after restart. No live scheduler has gained
+shared authority or a durable fence from this trial.
 
 **Do not adopt the extra chooser here.** If the host establishes a
 coordinated ordinary pool, remove the fixed ratio and its advisory

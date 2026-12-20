@@ -6,9 +6,10 @@
 //!
 //! A host offers legal batches relative to the same snapshot. It owns the
 //! permits, rechecks the snapshot before dispatch and accounts for releases.
-//! A stale observation is not a release. No history or clock lives here.
+//! A stale observation is not a release. No clock or execution authority lives here.
 
 pub mod partition;
+pub mod permits;
 pub mod plan;
 pub mod retention;
 pub mod wake;
