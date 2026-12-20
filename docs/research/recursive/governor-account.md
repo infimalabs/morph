@@ -14,6 +14,90 @@ The replay builds the pinned scheduling code in temporary Cargo packages, not th
 
 All four policies complete the same eleven actions on each generated trace. With the steady reading, the candidate cuts total queue wait from 33 to 17 action-ticks, exactly matching dispatch without a load governor. Keep the reading but raise background demand and the number of children per root: the same choice now incurs 15 excess CPU-ticks against the original’s zero. During a burst, the original and candidate both incur 10, against 16 without a governor. With no reading, the candidate runs serially and waits 33 against 17 for the original. These counts include a two-tick prebuild once, not once per test group. The adapter replaces 11 lines with 15 and adds one compiled crate. The trial removes a decision branch, not yet a maintenance cost.
 
+## Can ordinary builds borrow an idle right?
+
+**Borrow a fenced right, not an idle CPU.** The pinned consumer makes
+two different decisions. The aggregate proof dispatcher admits
+compatible waves and drains a wave before the next barrier. The
+ordinary `cargo_budget.rs` gives each invocation up to three roots
+and warns when its sequential phase peak exceeds a nominal fourth of
+host capacity. The warning does not reserve anything. Four independent
+local observations still cannot make one shared permit pool.
+
+The [ordinary replay](../../../control/tests/dispatcher/ordinary.rs)
+replaces that slice and its four-lane advisory calculation in the
+disposable build. Both old and new builds compile the actual ordinary
+budget, root permit scheduler and canonical policy scheduler from the
+pin. The actual policy-before-test branch runs with generated callbacks;
+its mandatory inputs, serial staging, error cutoff and result order are
+not choices offered to Morph. The test and build limits inside a root
+remain host policy. No live leases, journal, selection store or release
+proof is opened. This is a caller replay, not a release validation.
+
+The host must know which rights are in the same pool, which generation
+owns each committed right (including starts not yet observed) and which
+returns are confirmed after fencing. Alternatively, it can give each
+caller disjoint rights up front. The ordinary import offers a width only
+within those rights; the `WorkerScheduler` still enforces it. One trial
+fixes the host at six rights, with two already fenced away. The original
+uses three ordinary roots; the import can use four. Four is not a safe
+default for every ordinary invocation on a six-CPU host.
+
+The opt-in run reports active roots and overlapping `rustc` children
+of generated Cargo jobs for ordinary execution; the proof trace still
+counts generated nested demand. The system `time` tool records
+user/system CPU time and maximum resident size for both caller replays,
+with separate ordinary serial, policy and test samples. Neither actual
+CPU time nor maximum RSS is a simultaneous aggregate resource bound.
+The ordinary policy and test samples run in sequence, so the configured
+slot commitment is their **maximum**, not their sum. Nor may a proof wave
+reuse those same rights while ordinary work owns them. Cold build units,
+binary size and wall time are printed; only the units are an invariant.
+
+### What can a reservation buy?
+
+At tick zero two ordinary jobs need four ticks each, with two rights
+available. Starting both ends them at tick four. If a one-tick urgent
+job arrives at tick one due at two, the earliest eager completion
+for it is tick five. Hold one right to tick one instead: if the urgent
+job arrives it ends at two and the second ordinary job ends at six;
+if not, that ordinary job ends at five. Fixed disjoint one-right slices
+also protect the urgent lane but finish the second ordinary job at eight
+in either case. EDF can order *arrived* work; it cannot undo the eager
+starts.
+
+A promise of arrival supports a reservation when the deadline is
+binding. A paid hint can be wrong in both directions. If a missed urgent
+deadline costs $M$, an urgent wait-tick $U$ and an ordinary wait-tick $W$,
+reservation instead of eagerness saves $M+3U-2W$ on an arrival and costs
+$W$ without one. Charge the hint fee and any independently priced idle
+right as well. With no promise, only a declared prior or urgency budget
+can price that choice; there is no signal in the common prefix.
+
+The [generated traces](../../../control/tests/dispatcher/rights.rs)
+count queue wait, reserved idle ticks, deadline misses, completions
+and root-width changes. They compare fixed fenced slices, eager permits,
+reservation-aware EDF and the import at identical rights and evidence.
+The import ties the simple reservation-aware pool on both branches
+and held-out bursts. On the nine-job burst the fenced slices wait
+20 task-ticks, versus 3 for either pooled rule. Holding one right for
+one tick changes the pool from one deadline miss to none, with four
+width changes instead of three. A restart carries the outstanding ledger
+forward:
+a reduction below spend drains before admitting anything, and neither
+duplicate requests nor old receipts manufacture room. An acknowledged
+failure can release its right and unblock the next queued request;
+silence alone cannot. This finite recovery example is not a general
+fairness guarantee.
+
+**Do not adopt the extra chooser here.** If the host establishes a
+coordinated ordinary pool, remove the fixed ratio and its advisory
+branch; greedily fill the legally available rights unless the caller
+commits a reservation. The caller still chooses deadlines and evidence,
+and the added compiled dependency does not improve any matched start.
+Do not remove the upstream per-invocation cap until the replacement
+authority actually exists.
+
 ## The job
 
 Each tick the governor requests a worker count before it knows future demand. That request is not a receipt. To audit a bill, keep timestamps, prices, requests and actual outcomes.
