@@ -14,6 +14,49 @@ The replay builds the pinned scheduling code in temporary Cargo packages, not th
 
 All four policies complete the same eleven actions on each generated trace. With the steady reading, the candidate cuts total queue wait from 33 to 17 action-ticks, exactly matching dispatch without a load governor. Keep the reading but raise background demand and the number of children per root: the same choice now incurs 15 excess CPU-ticks against the original’s zero. During a burst, the original and candidate both incur 10, against 16 without a governor. With no reading, the candidate runs serially and waits 33 against 17 for the original. These counts include a two-tick prebuild once, not once per test group. The adapter replaces 11 lines with 15 and adds one compiled crate. The trial removes a decision branch, not yet a maintenance cost.
 
+## What should run again?
+
+**A boundary saves work after a transient failure, not necessarily after a
+source edit.** In the [partition replay](../../../control/tests/partition.rs)
+a package has twelve required targets. Its first takes 70 ticks, and the
+third fails after two ticks. A receipt just before the third saves 72 ticks
+on retry for three ticks of extra dispatch. Edit the package’s shared file
+instead and **every** group needs a new receipt, however small. A second
+package across a serial boundary keeps its result.
+
+For each compatible run, [partition](../../../control/src/partition.rs)
+tries each possible first group that fits the execution clock, adding the
+cheapest remaining suffix. A stop in that group loses the completed prefix
+since the last receipt. Price that prefix once per observed retry on
+unchanged inputs, plus each group’s dispatch charge. Targets keep their
+order. This minimizes the stated serial bill, not parallel elapsed time.
+No duration estimate means no proposal. Freeze the chosen boundaries before
+dispatch: two workers must not each replan from their own clocks.
+
+```sh
+cargo test --locked --offline -p morph-control --test partition
+MORPH_RUNNER_SOURCE=/path/to/checkout cargo test --locked --offline -p morph-control --test partition -- --ignored --nocapture
+```
+
+The second command runs the pinned consumer’s source-weighted partition,
+coverage check and package input selection on generated files in fresh
+processes. It compares the eight-target rule with one group per package,
+one per target and the last run’s cost-based cuts. The execution clock and
+receipts are simulated, not live proofs. Each nonempty attempt pays one
+shared prebuild; each group gets one deadline, not one per executable. The
+report counts newly grouped targets, launches, proof hits and misses, key
+payload and planner scratch, not process memory.
+
+Over three generated revisions, sum the ticks to first failure and then
+through successful retry on the same inputs. The source-weighted rule
+takes 279 + 83 ticks; the proposed cuts take 261 + 95. The earlier failure
+does not buy an equally large improvement in completion time. Alternate
+the expensive target and the failure instead: the source rule takes
+261 + 241 ticks and the proposed cuts take 290 + 306. Even keeping the
+package whole costs one tick less than chasing the previous stop.
+**Keep the existing policy** until independent callers can reproduce an
+admitted plan and actual retries repay the change.
+
 ## The job
 
 Each tick the governor requests a worker count before it knows future demand. That request is not a receipt. To audit a bill, keep timestamps, prices, requests and actual outcomes.
