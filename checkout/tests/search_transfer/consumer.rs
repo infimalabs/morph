@@ -1,6 +1,8 @@
 mod host;
 mod image;
 
+use std::io::Read as _;
+
 use host::{paused, scope};
 use morph::search::{Cursor, Order, Pause, Probe, Step, UnchangedPrefix};
 
@@ -16,11 +18,30 @@ fn main() {
             save_any();
         }
         Some("resume") => {
-            host::resume();
-            resume_any();
+            if let Err(refused) = resume() {
+                eprintln!("{refused:?}");
+                std::process::exit(2);
+            }
         }
         _ => panic!("expected save or resume"),
     }
+}
+
+fn resume() -> Result<(), image::Refusal> {
+    let mut authority = String::new();
+    std::io::stdin().read_to_string(&mut authority).unwrap();
+    let mut lines = authority.lines();
+    let [dispatch, shorter, room, any, other] = std::array::from_fn(|_| lines.next().unwrap());
+    assert!(lines.next().is_none());
+    let [dispatch, shorter, room] = host::open(dispatch, shorter, room)?;
+    let a = scope(5, FRONT + 1);
+    let full = image::open(ANY, any, a, Order::Any)?;
+    let other = image::open(DIFFERENT, other, a, Order::Any)?;
+
+    // No probe runs until the whole requested set passes both checks.
+    host::resume(dispatch, shorter, room);
+    resume_any(full, other);
+    Ok(())
 }
 
 fn save_any() {
@@ -44,10 +65,8 @@ fn save_any() {
     }
 }
 
-fn resume_any() {
+fn resume_any(full: Cursor<GAPS>, other: Cursor<GAPS>) {
     let a = scope(5, FRONT + 1);
-    let full = image::open::<GAPS>(ANY, a, Order::Any);
-    let other = image::open::<GAPS>(DIFFERENT, a, Order::Any);
     assert_eq!(full.position(), other.position());
     assert!(full.deferred().eq([1, 0]));
     assert!(other.deferred().eq([0]));
@@ -85,25 +104,29 @@ fn resume_any() {
     };
     let mut changed = full.clone();
     changed.transfer(proof).unwrap();
-    let direct_queue: Vec<_> = full.deferred().filter(|&i| i < proof.len).collect();
-    let mut visited = Vec::new();
-    let step = changed.recheck(b, GAPS, |i| {
-        visited.push(i);
+    let direct = host::repair_direct(&full, proof);
+    let probe = |i| {
         if i == proof.len {
             Probe::Match(91)
         } else {
             Probe::Unknown
         }
+    };
+    let mut visited = Vec::new();
+    let step = changed.recheck(b, GAPS, |i| {
+        visited.push(i);
+        probe(i)
     });
     let Step::Found(w) = step else {
         panic!("legal later witness")
     };
     assert_eq!((w.scope, w.slot, w.evidence), (b, proof.len, 91));
-    assert!(
-        visited
-            .into_iter()
-            .eq(direct_queue.into_iter().chain([proof.len]))
-    );
+    let mut direct_seen = Vec::new();
+    let alternative = direct.recheck(b, GAPS, |i| {
+        direct_seen.push(i);
+        probe(i)
+    });
+    assert_eq!((alternative, direct_seen), (Step::Found(w), visited));
     // Identical frontiers do not make the next decision identical. Both
     // images resolve everything else to a miss; only one still owes slot one.
     let observe = |i| {

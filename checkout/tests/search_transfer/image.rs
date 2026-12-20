@@ -2,8 +2,8 @@ use morph::search::{Cursor, Order, Scope};
 use std::{fmt::Write, fs};
 
 // Private fixture format, not an ABI or an authentication mechanism. The
-// runner owns this fresh directory. An actual host must authenticate its
-// envelope and bind it to the retained view and eligibility evidence.
+// save process gives the runner approved bytes separately from the files.
+// An actual host must bind its trusted envelope to the scan and evidence.
 pub fn save<const N: usize>(name: &str, scope: Scope, order: Order, cursor: &Cursor<N>) {
     let tag = match order {
         Order::First => "first",
@@ -20,11 +20,27 @@ pub fn save<const N: usize>(name: &str, scope: Scope, order: Order, cursor: &Cur
     for slot in cursor.deferred() {
         write!(image, " {slot}").unwrap();
     }
-    fs::write(name, image).unwrap();
+    fs::write(name, &image).unwrap();
+    println!("{image}");
 }
 
-pub fn open<const N: usize>(name: &str, scope: Scope, order: Order) -> Cursor<N> {
-    decode(&fs::read_to_string(name).unwrap(), scope, order).unwrap()
+#[derive(Debug)]
+pub enum Refusal {
+    UnapprovedImage,
+    InvalidShape,
+}
+
+pub fn open<const N: usize>(
+    name: &str,
+    approved: &str,
+    scope: Scope,
+    order: Order,
+) -> Result<Cursor<N>, Refusal> {
+    let image = fs::read_to_string(name).unwrap();
+    if image != approved {
+        return Err(Refusal::UnapprovedImage);
+    }
+    decode(&image, scope, order).ok_or(Refusal::InvalidShape)
 }
 
 pub fn decode<const N: usize>(image: &str, expected: Scope, order: Order) -> Option<Cursor<N>> {

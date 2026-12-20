@@ -146,7 +146,19 @@ while any unresolved slot remains.
 
 The [standalone replay](../checkout/tests/search_transfer.rs) builds
 with only `morph`, default features off. It saves First and Any in one
-process and resumes in another. Its generated dispatcher uses the
+process and resumes in another. The save process sends the generated
+images separately to the runner, which retains them and supplies the
+approved bytes to each new process. Exact comparison comes before shape
+and scope checks; no probes run until all images are accepted. Replacing
+a valid Any image by one with the same scope and frontier but different
+gaps, or a valid First image by one with less coverage in the same scope,
+is refused. With the rightful Any images, gap queue `[1, 0]` leaves
+an unresolved candidate while `[0]` returns absence. The rightful
+First images probe different next slots. This trusts the runner’s
+separate channel and publication, not
+the file's name or directory; it is not an authentication protocol.
+
+The generated dispatcher uses the
 [host-ranked offer order](https://github.com/infimalabs/spice/blob/c25bf71e88ebf659222fbf8ebaeed2cf8ffb00d6/board/src/next.rs#L526-L556);
 its generated room scan finds the first owed row of a
 [validated snapshot](https://github.com/infimalabs/spice/blob/c25bf71e88ebf659222fbf8ebaeed2cf8ffb00d6/spice/src/rooms/catch_up.rs#L87-L139).
@@ -156,16 +168,27 @@ The dispatcher spends six prefix comparisons and two new probes
 after the append, versus eight probes from zero. The room checks all
 four ordering edges in either arm, then spends five prefix comparisons
 and one new probe instead of five probes after a suffix replacement.
-With these same cuts, direct continuation spends the same probes.
-The library replaces the caller’s minimum, stable gap filter and
-shape rebuild with one transfer call; it does not remove prefix
-certification. `First` needs no gap storage. `Any` saves one ordinal
-per pending gap; the replay’s two-gap text image is 15 bytes, not an
-ABI. Transfer uses constant scratch, visits at most the saved gaps,
-and visits none when the old frontier survives. The replay builds the
-consumer once and uses two process starts. Setup and validation can
-outweigh saved probes when the predicate is cheap; keep a plain scan
-for that case.
+With the same certified cuts, direct repair gives the same answers and
+probe counts. Both arms use `certify` to check authority and ordered rows,
+and `image::save`, `image::open` and `image::decode` to save, compare and
+check the image. The shared envelope moves one approved copy per saved
+scan through the runner; it compares the entire file on success. A
+two-gap text image is 15 bytes, not an ABI. The replay builds the consumer
+once and starts one save and three resume processes, two of which are
+substitution controls. That setup is not charged to either repair arm.
+
+After those shared checks, [`repair_direct`](../checkout/tests/search_transfer/host.rs)
+has seven nonbrace body lines: clamp the frontier, reserve fixed gap
+scratch, track its length, filter in FIFO order, write and count the kept
+gaps, and call checked restore. The transfer arm is one call and needs
+constant extra scratch. Count only nonblank, non-comment, nonbrace lines
+inside the repair body or at its transfer call site; exclude cloning for
+the comparison and subsequent probes. `First` needs no gap storage. In
+`Any`, direct repair checks both saved gaps and rebuilds the retained one;
+transfer checks both and keeps that one in place. When the old frontier
+survives, transfer does not walk the saved gaps. Setup and validation can
+outweigh saved probes when the predicate is cheap; keep a plain scan for
+that case.
 
 ```sh
 cargo test --locked --offline -p morph-checkout --test search_transfer -- --nocapture
