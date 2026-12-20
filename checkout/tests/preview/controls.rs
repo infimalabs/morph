@@ -1,6 +1,6 @@
 use super::*;
 
-const CLEAR: Scope<'static> = Scope {
+pub(super) const CLEAR: Scope<'static> = Scope {
     path: PATH,
     policy: 1,
     latch: Some([false; 2]),
@@ -18,11 +18,15 @@ const TEXTS: [(&[u8], Option<Shape>); 5] = [
 // A structured composer, unlike a generic diff, owns whole disjoint blocks.
 // Valid chunks independently ending in LF cannot join distinct boundaries;
 // CRLF is contained within a chunk. Therefore both coordinates add exactly.
+pub(super) fn chunk(bytes: &[u8]) -> Option<Shape> {
+    (bytes.is_empty() || bytes.ends_with(b"\n")).then(|| shape(bytes))?
+}
+
 fn additive(image: Shape, removed: &[u8], inserted: &[u8]) -> Option<Shape> {
-    let chunk =
-        |bytes: &[u8]| (bytes.is_empty() || bytes.ends_with(b"\n")).then(|| shape(bytes))?;
-    let [rl, rb] = chunk(removed)?;
-    let [il, ib] = chunk(inserted)?;
+    replace(image, chunk(removed)?, chunk(inserted)?)
+}
+
+pub(super) fn replace(image: Shape, [rl, rb]: Shape, [il, ib]: Shape) -> Option<Shape> {
     Some([
         image[0].checked_sub(rl)?.checked_add(il)?,
         image[1].checked_sub(rb)?.checked_add(ib)?,

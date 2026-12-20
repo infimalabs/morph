@@ -211,8 +211,9 @@ observed repeated costs, prefer no new advisory rule.
 
 ### When is a prepared edit cheap enough to preview?
 
-**Reuse a measurement only on its exact base and policy.** Valid complete
-LF-terminated UTF-8 blocks without NUL give additive line and byte counts:
+**For an arbitrary edit, reuse a quote only on its exact base and
+policy.** Valid complete LF-terminated UTF-8 blocks without NUL give
+additive line and byte counts:
 all separators are internal to their blocks, including CRLF. A structured
 composer may subtract and add counts at proven disjoint block addresses.
 Do not apply that rule to arbitrary Git edits. Overlapping edits can conflict;
@@ -263,6 +264,36 @@ fitting edit, whose postimage is still checked. With stale evidence, all
 three compositions, rebases and checks remain and preparation is extra.
 Do not make the preview unconditional. Keep direct composition without
 already available measurements or demonstrated savings.
+
+**What can survive a change of base?** The
+[structured replay](../../../checkout/tests/preview/transport.rs)
+gives the editor stable, ordered slots in a versioned partition.
+An edit sets one slot from a prepared body and a separate enable flag.
+It names both neighboring guards. Bind the edit identity and bytes,
+the path and partition revision, the old slot, the flag and both guards.
+Check them again on the current snapshot before using the quote.
+An independent replacement elsewhere, even of equal length, need not
+invalidate those facts. Recompute the total from the **current** count
+minus the old block plus the replacement. No pending trim counts.
+
+This stronger contract catches both second-step crossings at 1,507
+in six **generated** orders. It says nothing new about the historical
+merges. A lower bound strictly above either active ceiling can rule
+an edit out. A straddling interval cannot. Compose on missing evidence
+and check the actual selected bytes. A changed rule invalidates a
+verdict, not a raw count of identical bytes under the same parser.
+For example, the same 1,495 lines fit 1,500 but not a latched 1,000.
+
+Compare four ways to scan the same offers through the first fit.
+The replay charges validation of complete blocks, preparation, identity
+comparisons, composition, final parsing, retries and extra retained state.
+The editor already supplies both snapshots and the offers. Count each
+avoided composition and check against the **extra** bytes read to
+predict it. On a quiet queue there is nothing to skip. On a stale
+dependency the work of preparing a quote is lost. Even on a busy queue,
+direct incremental counting can skip the same work without storing
+an old quote. If proving independence requires composing the text,
+keep those bytes and check them once.
 
 Run the generated cases offline without any local Spice clone:
 

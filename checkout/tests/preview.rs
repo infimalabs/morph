@@ -6,6 +6,8 @@ mod controls;
 mod pinned;
 #[allow(dead_code)]
 mod support;
+#[path = "preview/transport.rs"]
+mod transport;
 
 use std::{env, fs, path::Path, process::Command};
 use support::Scratch;
