@@ -29,6 +29,113 @@ Follow the operation, not its feature flag. A proof applies under its stated hyp
 
 Before promoting an experiment to the public API, [name the decision and check its edge cases](math/README.md#what-should-move-into-the-normal-library-surface). Keep it a composition if existing calls already answer the question.
 
+## How do I use the control library?
+
+Use `morph-control` to propose a next start, not to grant a permit. This
+experimental API comes from the [source checkout](../README.md#full-source-checkout),
+not crates.io or the kernel archive. Pin the revision you tested; there is
+no stable API or ABI promise. Use Rust and Cargo 1.97.1 or later.
+The library uses neither `std` nor an allocator. `control/Cargo.toml` and
+`control/src/` suffice to build it as a dependency: no workspace
+lockfile, build script, network fetch or other crate, not even `morph`.
+Keep the [Apache-2.0 license](../LICENSE) with distributed copies.
+
+In a new project next to the `morph` checkout, put this in `Cargo.toml`
+and the next block in `src/main.rs`. Run `cargo run --offline` there.
+
+```toml
+[package]
+name = "control-caller"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+morph-control = { path = "../morph/control" }
+```
+
+```rust
+use morph_control::{Constraint, Offer, Room, Window, choose};
+use morph_control::partition::{Cut, Estimate, Refusal, partition};
+use morph_control::plan::{Error, Table};
+
+fn admit(window: &mut Window, menu: &[Offer]) -> Option<Constraint> {
+    let proposal = choose(*window, menu);
+    if let Some(index) = proposal.selected {
+        // This caller owns the ledger and admits synchronously.
+        let total = window.active.checked_add(menu[index].starts).unwrap();
+        assert!(total <= window.ceiling);
+        window.active = total;
+    }
+    proposal.first
+}
+
+fn main() {
+    let mut window = Window { ceiling: 3, active: 1, room: Room::Fresh(1), progress: false };
+    let wait = Offer { starts: 0, demand: 0, saving: 0, transition: 0 };
+    let small = Offer { starts: 1, demand: 1, saving: 4, transition: 1 };
+    let large = Offer { starts: 2, demand: 2, saving: 9, transition: 1 };
+    let menu = [small, large];
+    let first = admit(&mut window, &menu);
+    println!("start {} {first:?}", window.active);
+    window.room = Room::Stale;
+    let next = admit(&mut window, &menu);
+    println!("stale {} {next:?}", window.active);
+    window.ceiling = 1;
+    let refused = admit(&mut window, &menu);
+    println!("drain {} {refused:?}", window.active);
+
+    type Menus = Table<2, 4>;
+    let left = Menus::leaf(0, 0, &[Some(wait), Some(small)]).unwrap();
+    let right = Menus::leaf(1, 0, &[Some(wait), Some(large)]).unwrap();
+    let joint = left.join(&right).unwrap();
+    let next = Window { ceiling: 2, active: 0, room: Room::Fresh(2), progress: false };
+    println!("join {:?}", joint.select(next).unwrap().plan.selected);
+    assert!(matches!(left.join(&left), Err(Error::Overlap)));
+
+    let items = [
+        Estimate { ticks: Some(2), retries: 0 },
+        Estimate { ticks: Some(2), retries: 3 },
+    ];
+    let mut scratch = [Cut::default(); 2];
+    assert!(matches!(partition(&items, 4, 5, &mut scratch[..1]), Err(Refusal::Storage)));
+    let mut cuts = partition(&items, 4, 5, &mut scratch).unwrap();
+    println!("cuts {:?}", [cuts.next(), cuts.next()]);
+    assert_eq!(cuts.next(), None);
+}
+```
+
+- [`choose`](../control/src/lib.rs): `room` observes **additional** load;
+  missing, stale and measured zero are distinct. Only explicit idle
+  progress can override the room test for one profitable start.
+  `ceiling` is hard permission; `active` counts existing commitments
+  including reservations. The example starts one job (net saving 3),
+  starts none on stale evidence, and keeps both commitments when the
+  ceiling falls to one. `first` names a constraint encountered, not
+  necessarily a refusal of the selected offer. A concurrent host must
+  recheck eligibility and reserve against the live ledger. A new
+  limit or observation never releases an existing grant.
+- [`plan::Table`](../control/src/plan.rs): keep leaf IDs, option positions
+  and coupling domains stable. Disable an option with `None`, without
+  shifting the menu. Join only disjoint, independent menus whose
+  charges add. Price overlapping work as one joint menu. Each leaf must
+  choose; include an explicit wait if legal. Only the larger start fits
+  at the best net saving here. A room change just reselects at the root;
+  eligibility changes rebuild the affected path. On `TableFull`, supply
+  more rows per node or price a smaller legal problem, not a partial plan.
+- [`partition`](../control/src/partition.rs): the host owns canonical order,
+  item identity, proof compatibility and actual deadlines. Charge the
+  dispatch tariff and repeated prefix work in the same ticks over the same
+  window. One group costs 4 plus 6 in the example; two groups cost 8.
+  On `Storage`, provide one reusable scratch slot per item. Missing
+  duration is not zero; on unknown or oversize, get evidence or use a
+  legal host fallback, not a partial cut list.
+
+The [pinned dispatcher replay](research/recursive/governor-account.md)
+uses the same dependency in a disposable consumer. The import can replace
+its width calculation, not measurement-to-room mapping, action grouping,
+fences or live reservation. Keep a direct fixed-width rule when the host
+only allows serial execution: there is no width choice to price.
+
 ## Who gets the boundary?
 
 - **Assign a unit:** [Partition](proofs/partition.md#address-bijection-locate-rank) includes the left end, not the right. In the [byte example](../README.md#which-record-owns-this-byte), byte 2 belongs to the third record, not the first or the empty second.
