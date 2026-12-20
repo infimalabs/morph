@@ -80,7 +80,11 @@ cargo build --locked --offline -p morph-checkout --features experimental \
   --message-format=json
 ```
 
-Count `compiler-artifact` rows with `fresh: false`. Repeat the command after appending a comment to `examples/support/exact.rs`, then after one to `examples/harmonic_read.rs`, then to `examples/aligned_splits.rs`. Build test harnesses with the same example flags (`cargo test --no-run`; add `--lib` in the private layout) and count runs of `cancellation_at_word_limits` and `overflow_is_not_a_valid_fraction`. The six bounded example outputs matched (`--split-clock` for rulers, `--mirror` for pump, no arguments for the others). `stream_closure` also built and passed with `--no-default-features` in both layouts: 56 caller tests in both, plus two arithmetic tests in the source layout. `cargo package --locked --offline -p morph --list --allow-dirty` listed the same files; neither checkout layout was in the kernel archive.
+Count `compiler-artifact` rows with `fresh: false`. Repeat the command after appending a comment to `examples/support/exact.rs`, then after one to `examples/harmonic_read.rs`, then to `examples/aligned_splits.rs`.
+
+To count fixture runs, use `cargo test` instead of `cargo build`, drop `--message-format=json`, keep the same package, features and example flags, and add `--lib` in the private layout. Run once with the filter `cancellation_at_word_limits` and once with `overflow_is_not_a_valid_fraction`; count the passing fixtures.
+
+The six bounded example outputs matched (`--split-clock` for rulers, `--mirror` for pump, no arguments for the others). `stream_closure` also built and passed with `--no-default-features` in both layouts: 56 caller tests in both, plus two arithmetic tests in the source layout. `cargo package --locked --offline -p morph --list --allow-dirty` listed the same files; neither checkout layout was in the kernel archive.
 
 Source sharing costs one path import per caller and repeated test compilation. A library adds a cross-crate interface and a separate test target to maintain. An optional unpublished dependency could stay out of builds when disabled, but its feature belongs to the package, not a single example. In a mixed build it still reaches nonusers; requiring it would also change the caller commands, or keeping both paths would add a second configuration to check. None is needed here. Keep the bounded operators (including comparison) separate from checked pole and word-exhaustion results. The replay changes neither arithmetic nor the callers' independent checks.
 
