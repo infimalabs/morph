@@ -27,7 +27,7 @@ const CASES: &[Case] = &[
         name: "busy",
         arrivals: &[0],
         incumbent_free: 120,
-        observation: Service::Fresh(120),
+        observation: exact(120),
         latest_start: None,
         interruption: Interruption::None,
     },
@@ -35,7 +35,7 @@ const CASES: &[Case] = &[
         name: "gap",
         arrivals: &[0],
         incumbent_free: 1,
-        observation: Service::Fresh(1),
+        observation: exact(1),
         latest_start: None,
         interruption: Interruption::None,
     },
@@ -43,7 +43,7 @@ const CASES: &[Case] = &[
         name: "burst",
         arrivals: &[0, 1, 2, 17],
         incumbent_free: 42,
-        observation: Service::Fresh(42),
+        observation: exact(42),
         latest_start: None,
         interruption: Interruption::None,
     },
@@ -51,7 +51,7 @@ const CASES: &[Case] = &[
         name: "missing-short",
         arrivals: &[0],
         incumbent_free: 1,
-        observation: Service::Missing,
+        observation: Service::Unknown,
         latest_start: None,
         interruption: Interruption::None,
     },
@@ -59,7 +59,7 @@ const CASES: &[Case] = &[
         name: "missing-long",
         arrivals: &[0],
         incumbent_free: END,
-        observation: Service::Missing,
+        observation: Service::Unknown,
         latest_start: None,
         interruption: Interruption::None,
     },
@@ -75,7 +75,7 @@ const CASES: &[Case] = &[
         name: "refusal",
         arrivals: &[0],
         incumbent_free: END,
-        observation: Service::Fresh(END),
+        observation: exact(END),
         latest_start: None,
         interruption: Interruption::ReserveRefused,
     },
@@ -83,7 +83,7 @@ const CASES: &[Case] = &[
         name: "unstarted",
         arrivals: &[0],
         incumbent_free: END,
-        observation: Service::Fresh(END),
+        observation: exact(END),
         latest_start: None,
         interruption: Interruption::StartupFailed,
     },
@@ -91,9 +91,33 @@ const CASES: &[Case] = &[
         name: "moved",
         arrivals: &[0, 1],
         incumbent_free: END,
-        observation: Service::Fresh(END),
+        observation: exact(END),
         latest_start: None,
         interruption: Interruption::SelectedRemoved,
+    },
+    // At decision time both the generated bound and job list are identical.
+    // Only the unseen order of useful incumbent service changes.
+    Case {
+        name: "reversal-short",
+        arrivals: &[0, 1, 2, 17],
+        incumbent_free: 1,
+        observation: Service::Bounded {
+            earliest: 1,
+            latest: 42,
+        },
+        latest_start: None,
+        interruption: Interruption::None,
+    },
+    Case {
+        name: "reversal-long",
+        arrivals: &[0, 1, 2, 17],
+        incumbent_free: 42,
+        observation: Service::Bounded {
+            earliest: 1,
+            latest: 42,
+        },
+        latest_start: None,
+        interruption: Interruption::None,
     },
 ];
 
@@ -116,6 +140,8 @@ struct Bill {
     moved: u64,
     useful: u64,
     duplicates: u64,
+    rescans: u64,
+    no_delay_gain: u64,
 }
 
 impl Bill {
@@ -126,6 +152,7 @@ impl Bill {
             + self.total_delay
             + self.refusal
             + self.moved
+            + self.rescans
     }
 
     fn start(&mut self, ready: Instant, now: Instant, state: &mut State) {
@@ -172,6 +199,38 @@ fn refuse(backoff: &mut Backoff, lane: Target, now: Instant) {
     );
 }
 
+fn scan(
+    case: &Case,
+    policy: Policy,
+    state: &[State],
+    job: usize,
+    facts: Facts,
+    backoff: &Backoff,
+) -> (Target, Option<Instant>) {
+    let row = SelectedReady {
+        at: case.arrivals[job],
+        eligible: case
+            .arrivals
+            .iter()
+            .zip(state)
+            .filter(|(t, s)| **t <= facts.now && **s == State::Waiting)
+            .count(),
+        immediate: false,
+        handoff_wait: false,
+        last_resort: false,
+    };
+    let lane = target(decide(policy, Some(row), false, facts));
+    let wait = match resolve(std::slice::from_ref(&lane), backoff, facts.now) {
+        Resolution::Wait { deadline, .. } => Some(deadline),
+        Resolution::Attempt {
+            trigger: Trigger::DrainQueue,
+            ..
+        } => None,
+        other => panic!("no ordinary resolution for {}: {other:?}", case.name),
+    };
+    (lane, wait)
+}
+
 fn replay(case: &Case, policy: Policy) -> Bill {
     let mut bill = Bill::default();
     let mut state = vec![State::Waiting; case.arrivals.len()];
@@ -179,6 +238,8 @@ fn replay(case: &Case, policy: Policy) -> Bill {
     let mut seat: Option<Seat> = None;
     let mut backoff = Backoff::default();
     let mut interrupt = case.interruption;
+    let mut observation = case.observation;
+    let mut scheduled = None;
     for now in 0..=END + JOB {
         // An occupied seat excludes fresh launches until it leaves, including
         // its startup. Count one idle second after the modeled job finishes.
@@ -200,6 +261,9 @@ fn replay(case: &Case, policy: Policy) -> Bill {
         if incumbent <= now {
             if let Some(job) = waiting(&state) {
                 bill.start(case.arrivals[job], now, &mut state[job]);
+                // A bound on the previous availability is not a new bound on
+                // the worker after it takes more work.
+                observation = Service::Stale;
                 incumbent = now + JOB;
             }
         }
@@ -214,35 +278,27 @@ fn replay(case: &Case, policy: Policy) -> Bill {
         }
         if now == RESTART_AFTER_OUTAGE && case.name == "late-scan" {
             backoff = Backoff::default();
+            scheduled = None;
         }
         let Some(job) = waiting(&state).filter(|_| seat.is_none()) else {
             continue;
         };
-        let row = SelectedReady {
-            at: case.arrivals[job],
-            eligible: case
-                .arrivals
-                .iter()
-                .zip(&state)
-                .filter(|(t, s)| **t <= now && **s == State::Waiting)
-                .count(),
-            immediate: false,
-            handoff_wait: false,
-            last_resort: false,
-        };
+        if let Some((previous, at)) = scheduled
+            && previous == job
+            && now < at
+            && !case.arrivals.contains(&now)
+        {
+            continue;
+        }
+        bill.rescans += 1;
         let facts = Facts {
             now,
-            service: case.observation,
+            service: observation,
             latest_start: case.latest_start,
         };
-        let lane = target(decide(policy, Some(row), false, facts));
-        if !matches!(
-            resolve(&[lane], &backoff, now),
-            Resolution::Attempt {
-                trigger: Trigger::DrainQueue,
-                ..
-            }
-        ) {
+        let (lane, wait) = scan(case, policy, &state, job, facts, &backoff);
+        scheduled = wait.map(|at| (job, at));
+        if wait.is_some() {
             continue;
         }
         // Model callbacks, not the transaction: an attempt first confirms the
@@ -257,6 +313,7 @@ fn replay(case: &Case, policy: Policy) -> Bill {
             }
             Interruption::ReserveRefused => {
                 bill.refusal += 1;
+                scheduled = Some((job, now + RETRY_SECONDS));
                 refuse(&mut backoff, lane, now);
             }
             Interruption::StartupFailed => {
@@ -266,6 +323,7 @@ fn replay(case: &Case, policy: Policy) -> Bill {
                 // never by Morph. No useful work was performed.
                 state[job] = State::Waiting;
                 bill.refusal += 1;
+                scheduled = Some((job, now + RETRY_SECONDS));
                 refuse(&mut backoff, lane, now);
             }
             Interruption::None => {
@@ -273,6 +331,7 @@ fn replay(case: &Case, policy: Policy) -> Bill {
                 state[job] = State::Reserved;
                 bill.launches += 1;
                 let ready = now + STARTUP;
+                bill.no_delay_gain += u64::from(incumbent <= ready);
                 seat = Some(Seat {
                     job,
                     ready,
@@ -293,18 +352,21 @@ fn replay(case: &Case, policy: Policy) -> Bill {
 }
 
 pub(super) fn compare() {
-    println!("case policy launches idle overlap delay max refusal moved useful dup cost");
+    println!(
+        "case policy launches idle overlap delay max refusal moved useful dup scans no-gain cost"
+    );
     for case in CASES {
-        let [old, early, fixed, priced] = [
+        let [old, early, fixed, direct, priced] = [
             Policy::Original,
             Policy::Immediate,
             Policy::FixedWait,
-            Policy::Priced,
+            Policy::Direct,
+            Policy::Imported,
         ]
         .map(|policy| {
             let bill = replay(case, policy);
             println!(
-                "{} {policy:?} {} {} {} {} {} {} {} {} {} {}",
+                "{} {policy:?} {} {} {} {} {} {} {} {} {} {} {} {}",
                 case.name,
                 bill.launches,
                 bill.idle,
@@ -315,10 +377,13 @@ pub(super) fn compare() {
                 bill.moved,
                 bill.useful,
                 bill.duplicates,
+                bill.rescans,
+                bill.no_delay_gain,
                 bill.cost()
             );
             bill
         });
+        assert_eq!(direct, priced, "{}", case.name);
         match case.name {
             "busy" => {
                 assert_eq!(priced, early);
@@ -329,12 +394,14 @@ pub(super) fn compare() {
                 assert_eq!(priced, old);
                 assert_eq!(priced.launches, 0);
                 assert_eq!((priced.max_delay, early.max_delay), (1, 2));
+                assert_eq!(early.no_delay_gain, 1);
                 assert!(early.cost() > priced.cost());
             }
             "burst" => {
                 assert_eq!((priced.max_delay, old.max_delay), (45, 45));
                 assert_eq!((priced.total_delay, old.total_delay), (111, 117));
                 assert_eq!(priced.launches, old.launches);
+                assert_eq!((priced.rescans, old.rescans), (3, 6));
                 assert!(priced.cost() < early.cost());
             }
             "missing-long" => {
@@ -361,6 +428,12 @@ pub(super) fn compare() {
                 ),
                 (1, 1, 1, 6)
             ),
+            "reversal-short" => {
+                assert_eq!((priced.useful, priced.cost(), old.cost()), (4, 110, 85));
+            }
+            "reversal-long" => {
+                assert_eq!((priced.useful, priced.cost(), old.cost()), (4, 275, 185));
+            }
             _ => unreachable!(),
         }
     }
