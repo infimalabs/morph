@@ -1,6 +1,9 @@
 use super::{Spread, direct, row_total, squared};
 use std::array::from_fn;
 
+#[path = "holdout.rs"]
+mod holdout;
+
 // Distances are squared Euclidean distances on four labels. This is not an
 // embedding validator. The Gram matrix uses twice the ordinary inner products.
 fn sphere(ranges: [[i128; 4]; 4]) -> Option<(usize, i128, i128)> {

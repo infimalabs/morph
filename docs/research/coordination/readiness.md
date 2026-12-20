@@ -207,6 +207,65 @@ translation. The [sphere solve](../../../tests/research_witnesses/shared_deviati
 uses integer Gram determinants and checks all defining equations before
 reporting a radius; it assumes the supplied ranges are Euclidean.
 
+## What does one withheld comparison test?
+
+**A failed sphere fit need not mean the distances are wrong.** Predict
+the missing distance before measuring it. For example, take three
+noncollinear anchors on a unit circle. Each of two more sites is
+equidistant from all three, with squared ranges $5$ and $5/4$
+respectively. These nine measurements leave their mutual distance open:
+
+| Last distance (not squared) | What the ten exact ranges permit |
+| --- | --- |
+| $5/2$ | A common sphere in three dimensions |
+| $3/2$ | Three dimensions, but no common sphere |
+| $2$ | A fourth independent direction is necessary |
+| Above $5/2$ | No Euclidean realization |
+
+Here is the range-only calculation. For squared anchor distances
+$a,b,c$, the circle has $r^2=abc/(4ab-(a+b-c)^2)$ by the area
+formula. Equal ranges place each site's projection at its circumcenter.
+Subtract $r^2$ from the squared ranges to obtain squared heights
+$h^2,k^2$. For distinct positive heights, a single normal direction
+allows only $|h-k|$ and $h+k$. With two normal directions the angle
+between the heights can vary, filling exactly the interval between them.
+In three dimensions a sphere through the anchors has center at some
+signed height $z$; its axial intersections solve $t^2-2zt-r^2=0$.
+Their product is negative. Thus the common sphere requires $hk=r^2$
+and predicts only the **far** endpoint. Agreement permits this model;
+it does not establish how the measurements were made.
+
+**When to buy a side check.** Take two anchors distance two apart.
+The other sites have squared ranges $(h^2,4+h^2)$ and $(2,2)$ for
+$h\ge0$. Subtracting each pair of squared ranges fixes projections
+at zero and one along the baseline. Under a planar promise, the final
+squared distance can only be $1+(h-1)^2$ or $1+(h+1)^2$.
+At $h=2$ these are $2$ and $10$; a reading of $6$ fits neither,
+but a third direction allows it. Without the planar promise, an
+intermediate value need not mean a faulty instrument.
+
+The five exact readings alone cannot tell whether the two sites lie
+on opposite sides. For $h>0$ one independent cross measurement with
+absolute squared-distance error at most $e$ always resolves that
+choice precisely when $2e<4h$: the two closed bands are then disjoint.
+At equality even their midpoint fits both. Keep both possibilities
+where the bands overlap; reject the model if neither fits. Paying for
+a copy with the same unknown bias need not narrow the overlap.
+At $h=0$ the first site lies on the baseline and has no side to recover.
+If only a link-length limit matters, measure the link directly instead:
+one range, no anchor readings or planar promise. For a squared limit
+$2+h^2$ this gives the same near/far split on the exact planar pair
+when $h>0$, but says nothing about the consistency of the other five.
+
+Run `cargo test --locked --offline --test research_witnesses holdout`.
+The [replay](../../../tests/research_witnesses/shared_deviation/holdout.rs)
+checks both families against the completed Gram matrix above. Positive
+pivots count independent directions; a negative pivot or a zero
+diagonal with a nonzero remaining row rules out a Euclidean fit.
+Conversely a positive semidefinite Gram matrix factors into vectors
+realizing those distances. Its rank is the **minimum** affine
+dimension, not a reading of ambient dimension or orientation.
+
 ## What can be issued without scheduling authority?
 
 The [dry-run adapter](../../../examples/readiness_advisory.rs) applies the [HOST.ADV.M/G projection and version checks](../../proofs/advisory.md). It displays one valid receipt two ticks after observation and refuses missing, stale, superseded and disabled readings. It has no interface for starting or moving a worker.
