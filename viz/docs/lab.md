@@ -44,6 +44,14 @@ The viewer keeps the labels. [Letting destinations trade places](#can-changing-p
 With Steps off and Warp centred, each centre identifies `i % 8`; four more bits identify `⌊i/8⌋`. At 129 dots one centre needs 17 labels. From 151 to 152 the [ray count](../../docs/research/phase/ball-bands.md#how-many-golden-rays-reach-the-disk) rises from eight to nine. Arrival 8 changes from second at its centre to first at another. A local rank is not a stable label.
 
 - **Cube → ball** (`#chart=cube&to=ball&compose=1&bend=1&pose=front`). **Hold** volume 8: corners retreat, faces advance to radius $(6/\pi)^{1/3}$. Holding width 2 (`hold=width`) divides the [solid](../../docs/research/phase/shell/cube.md#what-keeps-the-amount-of-material-fixed) by its half-width $h$. Volume $8/h^3$ ends at $4\pi/3$. Both keep camera and enclosed fraction per shell. No spacing or Crowded.
+  Select **Sweep clock → Uniform corner travel** (`shell-clock=corner`) to
+  pace **Rate** by the hardest trip. **Progress** still selects the
+  geometric frame; **Elapsed fraction** locates it on the chosen clock.
+  Changing clocks keeps the picture (a stopped time sample becomes the
+  new start at zero milliseconds). The choice waits if you leave the sweep
+  and returns when you come back. Sweep links carry the clock and geometric
+  Progress. The default **Uniform progress** leaves old links and Rate
+  unchanged. See the [action and step bounds](../../docs/research/phase/shell/cube.md#what-if-the-corner-sets-the-clock).
 - **Cube → circle** (`#chart=cube&to=circle&compose=1`). Both transverse widths scale by $1-t$. Volume $8(1-t)^2$; inside compresses, outside stretches.
 - **Circle → disk** (`#chart=circle&to=disk&compose=1`). Rims separate. Squared radius is linear in share two. Area $4\sin^2(\pi t/2)$, exactly 2 halfway.
 

@@ -20,6 +20,7 @@ use crate::camera::Pose;
 
 pub(crate) mod axis;
 mod belt;
+pub(crate) mod corner_clock;
 pub mod detector;
 mod direct;
 mod fan;
