@@ -120,6 +120,93 @@ one wide cost and status per selected date instead of $k+1$ byte
 costs in the small specialized replay. Direct assignment keeps the
 old job windows instead; it handles old windows with holes as well.
 
+## Can a group check deviations without choosing an exemplar?
+
+**Yes, from labeled pairwise disagreements and one weighted reduction.**
+Use the same named binary checks at every member. Disagreement count is
+squared Euclidean distance $D_{ij}$ between the binary vectors; applying a
+second square would change the question. For the supplied positive weights
+$w_i$, set $W=\sum_i w_i$. Member $i$ forms $S_i=\sum_j w_jD_{ij}$ from its
+own row. Reduce and share $B=\sum_i w_i S_i/2$. No member's result serves
+as the reference:
+
+$$
+V=B/W^2,\qquad \|x_i-m\|^2=S_i/W-V,\qquad m=\sum_i w_i x_i/W.
+$$
+
+Expanding each row about $m$ cancels the centered linear term and leaves
+the member's squared deviation plus $V$. The
+[squared-loss identity](../../math/bends.md#which-members-set-the-limit-for-one-moving-origin)
+makes $m$ the unique minimizer of mean squared distance, not necessarily the
+point minimizing maximum distance. Compare each deviation with its limit,
+including equality. The mean need not be a possible check result.
+Neither agreement nor disagreement establishes correctness or grants
+release authority.
+
+**What the reduction adds.** A member holding `00` has row `(0,1,1)`
+whether the other results are `01,01` or `01,10`. Its squared deviation
+is $4/9$ or $2/9$: at $1/3$ the first fails and the second fits. At
+$2/9$ the second fits exactly. Before learning the other pair's
+comparison the right answer is unresolved. Giving `00` double weight
+in the first group changes its deviation to $1/4$ without changing a
+single comparison; splitting that new weight among identical copies
+preserves every deviation. Bind each total and reduction to the named
+roster, case set, metric and weights, and one snapshot. Same cardinality
+does not transfer coverage; changing the weights can retain the
+comparisons, not their old reduction.
+
+**Cost against a member as reference.** For $n$ members and $k$ binary
+checks, forming all shared rows uses $n(n-1)/2$ pair comparisons of $k$
+checks, or three comparisons of two checks here. If each pair is
+compared at one endpoint and shared with the other, this takes one
+extra scalar delivery per pair. With rows available, both methods
+localize $n-1$ weighted terms per row and can gather $n-1$ totals and
+broadcast $n-1$ scalar replies on a tree (two each here). The squared
+medoid takes the least $S_i$ in that same gather, with explicit identity
+ties; it returns a member ID instead of $B$. To answer the next budget
+query without rereading, keep one row total per member for the mean
+versus up to $n-1$ comparisons per member if the exemplar may change.
+With a fixed known exemplar only one comparison per member is needed
+and the reduction buys nothing. These are counts, excluding common scope
+tags and any transport framing; if producing the comparisons needs access
+to raw vectors, charge those $k$ bits per delivered vector separately.
+Neither reducer receives raw results. At limit $5/9$ all three fit the
+mean of `00,01,10`, but no actual member can match that coverage.
+
+**When is the reference also a sphere center?** The weighted center is
+equidistant exactly when the $S_i$ are all equal. For an arbitrary
+common sphere, pick a temporary algebraic anchor, not a member to use
+as the reference. Its relative Gram matrix follows from the ranges:
+$G_{ij}=(D_{0i}+D_{0j}-D_{ij})/2$. With $v_i=x_i-x_0$, solve
+$2\langle c,v_i\rangle=D_{0i}$ in the span of the $v_i$ and check
+every remaining row. A solution in that span is unique; inconsistency
+means no sphere, even in a larger ambient space. Otherwise every
+ambient center adds an arbitrary perpendicular displacement to that
+solution, increasing the squared radius by its squared length. A
+balanced planar circle has the same weighted and in-plane centers;
+biased weights move the former but not the latter. A flat four-point
+set can be inconsistent rather than merely nonunique in the ambient
+space. None of these readings supplies an origin or handedness.
+
+Three unit anchors $(\pm1,0,0),(0,1,0)$ and the fourth point
+$(0,-1-\delta,\epsilon)$ give center height
+$((1+\delta)^2+\epsilon^2-1)/(2\epsilon)$ for $\epsilon>0$. For
+$0<\epsilon\le1/16$, $\delta=0$ and $\delta=\epsilon$ straddle
+sphere radius $5/4$ although the midpoint of their squared-range tables
+fits both under error $(4\epsilon+\epsilon^2)/2$ per entry. The
+equal-weight spread changes by only $(8\epsilon+3\epsilon^2)/16$.
+More generally, a per-entry squared-range error at most $e$ changes
+$V$ by at most $e/2$ at fixed weights. Withhold a sphere verdict when
+feasible completions disagree.
+
+Run `cargo test --locked --offline --test research_witnesses shared_deviation`.
+The [generated witness](../../../tests/research_witnesses/shared_deviation.rs)
+checks the range-only decisions with independent coordinate calculations,
+including a stale reduction, weight splitting, relabeling and a reflected
+translation. The [sphere solve](../../../tests/research_witnesses/shared_deviation/sphere.rs)
+uses integer Gram determinants and checks all defining equations before
+reporting a radius; it assumes the supplied ranges are Euclidean.
+
 ## What can be issued without scheduling authority?
 
 The [dry-run adapter](../../../examples/readiness_advisory.rs) applies the [HOST.ADV.M/G projection and version checks](../../proofs/advisory.md). It displays one valid receipt two ticks after observation and refuses missing, stale, superseded and disabled readings. It has no interface for starting or moving a worker.

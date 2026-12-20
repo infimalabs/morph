@@ -61,6 +61,8 @@ mod reversible_movie;
 #[cfg(feature = "std")]
 #[path = "research_witnesses/ring_election.rs"]
 mod ring_election;
+#[path = "research_witnesses/shared_deviation.rs"]
+mod shared_deviation;
 #[path = "research_witnesses/spin_edge.rs"]
 mod spin_edge;
 #[path = "research_witnesses/swap_mean.rs"]
