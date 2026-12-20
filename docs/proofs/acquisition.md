@@ -38,6 +38,52 @@ would now pick the wrong column. The calibration and battery examples
 keep their own reply checks and use the same planner. Replay with
 `cargo test --locked --offline -p morph-checkout --no-default-features --test paid_read_plan`.
 
+### Which one of several observations should I buy?
+
+**Buy the cheapest way to settle the action, not necessarily the exact
+address.** In the [two generated readers](../../tests/paid_read_plan/locations.rs)
+the old cell says that one unknown byte or target is in `2..6`. This
+is not a request for four bytes. Repacking puts it in `1..7`, at offsets
+`1..5`. A child boundary at offset three asks whether the original rank
+is below four. A timely answer selects a whole frame or retry group, but
+does not establish an exact offset. Move that boundary to offset two
+and the lower reply still straddles it. Defer rather than guess.
+
+Use [`ReadMenu`](../../src/paid_read/menu.rs) with one immutable model.
+The host binds the prior, loss unit, mass scale, deadline, ordered actions
+and meanings of replies. Preparation checks that **every** action has
+the same total loss across replies in every channel. Equal minima alone
+are insufficient. For channel \(i\) with informed numerator \(I_i\),
+fee \(f_i\), common mass \(M\) and stop numerator \(S\), choose the first
+permitted, affordable maximum of \(S-I_i-Mf_i\) if positive. Otherwise
+stop. This is one purchase, not a rule for a sequence of questions.
+
+The replay gives each position equal weight, charges eight for deferral
+and forty for a wrong group. The cheap cut arrives late half the time;
+the exact index is timely. At the initial boundary their losses before
+fees are four and zero against eight for stopping. Fees `(1, 6)` buy
+the cut, `(3, 6)` the index, and `(4, 8)` neither. These are chosen
+prices. The fee budget is separate from the final frame read or retry.
+Recheck authority before issue, pay once even on timeout, and reject
+stale, unknown or contradictory evidence. Verify the remaining positions
+before acting. An equal-sized rewrite, reordered domain or changed unit
+invalidates the hint; a changed loss model requires new plans.
+
+Both channels together cost 21 loss cells to prepare, versus 21 per
+fully priced decision for two direct `price_read` calls. Repricing scans
+two offers without touching the cells or asking either source. The menu
+keeps a shared stop decision and one bounded action map and informed
+loss per channel. Direct pricing avoids retaining maps for a one-off
+quote. The host still translates evidence, checks identity and performs
+the action. An exact tape locus already in hand needs neither index;
+charge the containing frame before decode, as in the
+[tape reader](https://github.com/infimalabs/spice/blob/c25bf71/tape/src/read.rs#L151-L192).
+The coarse hint is upstream of that contract, not a replacement for it.
+
+Replay the [enumerated decisions](../../tests/paid_read_plan/choices.rs),
+storage and accesses with
+`cargo test --locked --offline -p morph-checkout --no-default-features --test paid_read_plan -- --nocapture`.
+
 ### Is a reference worth more than a copy?
 
 Run `cargo run --locked --offline --features experimental --example paid_read -- --stamped`.

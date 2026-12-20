@@ -1,4 +1,7 @@
 //! Choose a least-cost cover of an ordered run by nonempty contiguous spans.
+//!
+//! Use [`minimize`] for one bill or [`by_count`] to keep alternatives for
+//! changing group allowances and common per-group fees.
 
 use core::ops::Range;
 
@@ -20,7 +23,8 @@ pub enum Span {
 /// Refusal to quote a complete cover. Scratch contents are not a partial plan.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Error {
-    /// Fewer scratch slots than items. No span is visited.
+    /// Insufficient scratch, including a size that cannot fit in `usize`.
+    /// No span is visited.
     Storage,
     /// A visited span could not be evaluated. The end is exclusive.
     Unknown {
@@ -210,4 +214,135 @@ pub fn minimum_cost<E: FnMut(usize) -> Span>(
     start_span: impl FnMut(usize) -> E,
 ) -> Result<u128, Error> {
     solve(scratch.get_mut(..len).ok_or(Error::Storage)?, start_span)
+}
+
+/// Best covers of a fixed run, indexed by exact group count.
+/// Borrowing the scratch keeps the boundaries and their costs together.
+#[derive(Clone, Copy, Debug)]
+pub struct Counts<'a> {
+    cuts: &'a [Cut],
+    len: usize,
+    horizon: usize,
+}
+
+/// Why a requested count cannot supply a plan.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CountError {
+    /// The count exceeds the horizon passed to [`by_count`].
+    BeyondHorizon,
+    /// No complete cover has this many groups.
+    NoCover,
+    /// Every complete cover at this count overflows `u128`.
+    Overflow,
+}
+
+impl<'a> Counts<'a> {
+    /// Least base charge for exactly `groups` nonempty spans, in constant time.
+    /// Zero groups cover only the empty run.
+    ///
+    /// # Errors
+    /// Distinguishes an unsupported query from an impossible or overflowing bill.
+    pub fn cost(self, groups: usize) -> Result<u128, CountError> {
+        if groups > self.horizon {
+            return Err(CountError::BeyondHorizon);
+        }
+        if groups == 0 && self.len == 0 {
+            return Ok(0);
+        }
+        if groups == 0 || groups > self.len {
+            return Err(CountError::NoCover);
+        }
+        match self.cuts[groups - 1].value() {
+            Value::Finite(cost) => Ok(cost),
+            Value::Overflow => Err(CountError::Overflow),
+            Value::Impossible => Err(CountError::NoCover),
+        }
+    }
+
+    /// Recover a complete choice in order, in constant work per group.
+    ///
+    /// # Errors
+    /// The same refusals as [`Self::cost`], before yielding any range.
+    pub fn ranges(
+        self,
+        groups: usize,
+    ) -> Result<impl ExactSizeIterator<Item = Range<usize>> + use<'a>, CountError> {
+        self.cost(groups)?;
+        let width = self.len.min(self.horizon);
+        let mut start = 0;
+        Ok((0..groups).rev().map(move |remaining| {
+            let end = self.cuts[start * width + remaining].end;
+            core::mem::replace(&mut start, end)..end
+        }))
+    }
+}
+
+/// Retain the cheapest ordered cover for every count through `horizon`.
+/// Supply `len * min(len, horizon)` [`Cut`] slots. Zero width needs no
+/// scratch or observations. Otherwise the reader contract is [`minimize`]'s:
+/// each start is extended once, not once per requested group count.
+///
+/// For fixed additive charges, after the first cut only the suffix and its
+/// remaining count matter. At a tie take the latest first cut, recursively.
+/// A common per-group fee cannot change the best cuts at any fixed count.
+/// Rebuild if the order, eligibility or base costs change. When combining
+/// runs, only claim a joint optimum if the horizons cover all feasible counts.
+///
+/// For `n` items and width `k = min(n, horizon)`, at most `n(n+1)/2`
+/// span visits and `k` checked additions per visit. No allocation.
+///
+/// ```
+/// use morph::partition::ordered::{Cut, Span, by_count};
+/// let mut scratch = [Cut::default(); 9];
+/// let plans = by_count(3, 3, &mut scratch, |start| {
+///     move |end| Span::Cost([0, 6, 10][end - start - 1])
+/// }).unwrap();
+/// assert_eq!(plans.cost(2), Ok(6));
+/// assert!(plans.ranges(2).unwrap().eq([0..2, 2..3]));
+/// ```
+///
+/// # Errors
+/// Refuses insufficient storage before reading, or the first unknown span
+/// without returning a partial table. Infeasibility and overflow are local
+/// to a count; see [`Counts::cost`].
+pub fn by_count<'a, E: FnMut(usize) -> Span>(
+    len: usize,
+    horizon: usize,
+    scratch: &'a mut [Cut],
+    mut start_span: impl FnMut(usize) -> E,
+) -> Result<Counts<'a>, Error> {
+    let width = len.min(horizon);
+    let slots = len.checked_mul(width).ok_or(Error::Storage)?;
+    let cuts = scratch.get_mut(..slots).ok_or(Error::Storage)?;
+    if width == 0 {
+        return Ok(Counts { cuts, len, horizon });
+    }
+    for start in (0..len).rev() {
+        let (row, later) = cuts[start * width..].split_at_mut(width);
+        row.fill(Cut::default());
+        let mut extend = start_span(start);
+        for end in start + 1..=len {
+            let charge = match extend(end) {
+                Span::Cost(cost) => Value::Finite(cost),
+                Span::Skip => continue,
+                Span::End => break,
+                Span::Unknown => return Err(Error::Unknown { start, end }),
+                Span::Overflow => Value::Overflow,
+            };
+            if end == len {
+                row[0].set(charge, end);
+                break;
+            }
+            // Column j stores j+1 groups; the suffix needs one fewer.
+            let offset = (end - start - 1) * width;
+            let limit = (width - 1).min(len - end);
+            for (best, suffix) in row[1..].iter_mut().zip(&later[offset..offset + limit]) {
+                let candidate = charge.plus(suffix.value());
+                if candidate <= best.value() {
+                    best.set(candidate, end);
+                }
+            }
+        }
+    }
+    Ok(Counts { cuts, len, horizon })
 }

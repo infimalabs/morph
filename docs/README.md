@@ -31,131 +31,60 @@ Before promoting an experiment to the public API, [name the decision and check i
 
 ## How do I revise a budgeted decision in Rust?
 
-Import only `morph`. Use Rust and Cargo 1.97.1 or later and a prepared,
-unpacked [library archive](../README.md#check-a-change) named `morph-0.1.0`
-next to a new project. No registry dependency or source checkout is needed
-to build the caller. This is a source dependency, not a crates.io release
-or an ABI promise. Keep the [Apache-2.0 license](../LICENSE).
+Use the [executable Rust decision guide](rust.md) shipped with the crate. Its budgeted restart recipe carries the exact range, option and commitment; its other recipes show which state to keep and when to withhold an action.
 
-Put this in `Cargo.toml`:
+The [pinned dispatcher comparison](research/recursive/governor-account.md) tests host policies in the checkout, separately from the shipped guide.
 
-```toml
-[package]
-name = "budget-caller"
-version = "0.1.0"
-edition = "2024"
+## How do I decide after a command set changes?
 
-[dependencies]
-morph = { path = "../morph-0.1.0", default-features = false }
+[`morph::machine`](../src/machine.rs) requires `std`, not `experimental`.
+Compile complete finite deterministic tables, using one row per
+underlying state and one column per modeled command. A command either
+succeeds and produces the next row's reading, or refuses without a
+transition. Label the same domain with the same ID only when both tables
+use the same underlying rows in the same order. Bind saved classes and
+command columns to the exact table that issued them.
+
+`migrate`'s separating word refutes interchangeability; it neither
+identifies the actual state nor grants permission to run the word.
+`old.carry(saved, &target, limit)` keeps every compatible opening and
+its current class. `predict(Probe::Command(column))` gives a common
+reading or refusal, or two outcomes that disagree. Equal readings need
+not imply equal successor classes. Only apply an admitted observation
+with `observe`; `retain_openings` filters a verified delayed reply by
+the original row, not the advanced class. Contradiction leaves the
+set unchanged. Missing or stale replies are not observations. Keep
+request identity, source, ordering, host guards and authorization
+outside the model. Distinct refusal reasons are not represented here.
+
+The [session receiver](examples/session.md#can-useful-commands-run-while-repair-is-in-flight)
+keeps its wire and timing rules. The [standalone workflow preflight](../checkout/tests/support/workflow_preflight.rs)
+uses generated flows and the adjacent-phase and final-phase rules from
+[Spice `c25bf71`](https://github.com/infimalabs/spice/blob/c25bf71e88ebf659222fbf8ebaeed2cf8ffb00d6/board/src/phase.rs#L29-L87),
+not the live board or its claim checks. Each workflow table has 13
+readings and class indices, with 13 old or 52 expanded destinations.
+Compilation has two temporary index arrays and at most 13 refinement
+rounds per table. Reopening scans the old class indices at most twice
+and stores two words per compatible opening (three pairs before the
+first issue). Forecast and application visit at most the surviving
+pairs once each; a late opening reply takes one more pass without
+replaying the prefix. If the exact flow and phase are known, use direct
+adjacency and final-phase tests instead; no retained set or compilation
+is needed. The session's direct parity rule is cheaper for its fixed menu.
+
+```sh
+cargo test --locked --offline -p morph --lib machine::
+cargo test --locked --offline -p morph-checkout --features experimental --example session clock_repair
+cargo test --locked --offline -p morph-checkout --test checkout_consumer documented_consumer_builds_from_the_archive -- --ignored
 ```
-
-In `src/lib.rs`, group three ordered jobs into launchable ranges. Each
-item adds one seat to the batch; either range may explicitly wait.
-
-```rust
-#![no_std]
-use morph::menu::{Error, Offer, Table};
-use morph::partition::ordered::{Cut, Span, minimize};
-
-pub type Range = (usize, usize);
-
-pub fn ranges() -> [Range; 2] {
-    let mut scratch = [Cut::default(); 3];
-    let plan = minimize(3, &mut scratch, |start| move |end| {
-        let n = (end - start) as u128;
-        if n <= 2 { Span::Cost(3 + n * n) } else { Span::End }
-    }).unwrap();
-    let mut ranges = plan.ranges();
-    core::array::from_fn(|_| {
-        let r = ranges.next().unwrap();
-        (r.start, r.end)
-    })
-}
-
-pub fn propose(
-    ranges: [Range; 2], live: Option<Range>, ceiling: usize, fresh: bool, tariff: u32,
-) -> Result<[Option<usize>; 2], Error> {
-    let held = live.map_or(0, |(a, b)| b - a);
-    let offer = |i: usize, saving, units: u64| {
-        let (a, b) = ranges[i];
-        // Stale readings and already committed ranges allow no new start.
-        (fresh && live != Some(ranges[i])).then_some(Offer {
-            spend: b - a, saving, transition: units * u64::from(tariff), ..Offer::default()
-        })
-    };
-    let wait = Some(Offer::default());
-    let first = Table::<2, 4>::leaf(0, 0, &[wait, offer(0, 8, 2), offer(0, 5, 0)])?;
-    let second = Table::leaf(1, 0, &[wait, offer(1, 5, 1)])?;
-    Ok(first.join(&second)?.select(ceiling, held, |_| true)?.plan.selected)
-}
-```
-
-In `src/main.rs`, let the first invocation record the selected range
-before lowering its ceiling. Run `cargo run --offline -- start` once in
-a fresh directory, then `cargo run --offline -- resume` there.
-
-```rust
-use budget_caller::{propose, ranges};
-use std::{env, fs, io::Write};
-
-fn main() {
-    let ranges = ranges();
-    if env::args().nth(1).as_deref() == Some("start") {
-        let pick = propose(ranges, None, 2, true, 1).unwrap();
-        let i = pick.iter().position(|&id| id != Some(0)).unwrap();
-        let (a, b) = ranges[i];
-        let mut receipt = fs::File::create_new("commitment").unwrap();
-        writeln!(receipt, "1 {a} {b} {}", pick[i].unwrap()).unwrap();
-        println!("start {pick:?}: {a}..{b}");
-    } else {
-        let receipt = fs::read_to_string("commitment").unwrap();
-        let mut saved = receipt.split_whitespace().map(|n| n.parse::<usize>().unwrap());
-        let stamp = saved.next().unwrap();
-        let live = (saved.next().unwrap(), saved.next().unwrap());
-        let option = saved.next().unwrap(); // stable within this range's menu
-        assert!(ranges.contains(&live));
-        println!("reopened {a}..{b} option {option}", a = live.0, b = live.1);
-        println!("drain {:?}", propose(ranges, Some(live), 1, false, 1));
-        // Restarted at epoch 2. The old reading is stale; the grant is not.
-        let stale = propose(ranges, Some(live), 3, stamp == 2, 1).unwrap();
-        println!("stale {stale:?}");
-        let next = propose(ranges, Some(live), 3, true, 1).unwrap();
-        println!("fresh {next:?}");
-        // Separate quote on an idle account at a new tariff, not a release.
-        let repriced = propose(ranges, None, 2, true, 4).unwrap();
-        println!("repriced {repriced:?}");
-    }
-}
-```
-
-The two-seat start uses option 1. At ceiling one, the live range exceeds
-the ceiling by one; no new grant is made. Restart keeps the exact range
-and option, not just the total committed. Only fresh evidence admits the
-other range.
-At tariff four, option 2 wins in the first menu. It uses the same seats as
-option 1 and disappeared from the table at tariff one: reprice the original
-offers, not the retained rows. With identical prices and eligibility, a
-ceiling change can query the retained table without reconstructing it.
-
-Keep roster order, range and option identities, tariffs, observation
-epochs and commitments in host state. A previous reading is not a permit
-or a release. The sample has one writer and a generated ledger; a real
-host must revalidate and commit before dispatch and attest each release.
-[`minimize`](../src/partition/ordered.rs) needs a scratch slot per item;
-unknown work is not free and a failed cover is not a partial plan.
-[`Table`](../src/menu.rs) needs a row per attainable resource pair at each
-node. Refused joins need disjoint menus or one jointly priced menu, not
-separate permits. Where only a single batch can start, use
-[`menu::single`](../src/menu.rs) or direct code if there is nothing to rank.
-The [pinned dispatcher comparison](research/recursive/governor-account.md)
-is checkout research; its host policies are not in the archive.
 
 ## How do I resume an eligibility search?
 
 Use [`morph::search`](../src/search.rs) when a valid witness suffices but
 inspection can stop before the domain is covered. Keep the ordered view
-and the eligibility rule with the cursor. If either changes, restart or
-revalidate; the same ordinal no longer certifies the same prefix.
+and rule with the cursor. Ordinary inspection refuses a different scope.
+For a new view, either restart or attest the unchanged prefix as described
+below; the same ordinal does not certify the same coverage.
 `First` stops at an unresolved predecessor. `Any` can defer unresolved
 slots and take a later witness; its caller chooses how many gaps to
 retain. If it runs out of slots, the unknown at the cursor has not been
@@ -187,6 +116,82 @@ checkpoint; prefix replay needs its retry boundary but no evidence.
 
 ```sh
 cargo test --locked --offline -p morph --lib search::tests -- --nocapture
+```
+
+### What can I keep when the candidate list changes?
+
+Save the scope, order, `position()` and `deferred()` in its returned
+order. Use `Cursor::restore` in the next process to check the image’s
+shape, not its authenticity or the validity of past rejections. Bind that
+image to the ordered view and eligibility evidence in your own durable
+envelope; do not spend a stale checkpoint or an old witness.
+
+When the host can certify an `UnchangedPrefix`, pass it to
+[`Cursor::transfer`](../src/search.rs). It binds the source, destination
+and search order and keeps at most the already covered prefix. Earlier
+unknowns remain in FIFO recheck order; anything at or beyond the cut is
+unvisited in the new view. Invalid bounds or source leave the old cursor
+untouched. A successful transfer neither probes nor grants permission.
+Check the new scope again when resuming and revalidate before acting.
+
+Certify slot identities, traversal and continuing validity of prior
+rejections. Same length, bytes or candidate IDs alone are not enough:
+actor, rule, time and eligibility evidence can change which candidates
+pass. An authenticated edit boundary can avoid comparing an unchanged
+prefix; the replay instead charges literal row comparisons and refuses
+to reuse coverage across changed authority. If the caller cannot prove
+a prefix, start from zero. `First` still requires every predecessor to
+be ruled out; `Any` may return a later confirmed match, never absence
+while any unresolved slot remains.
+
+The [standalone replay](../checkout/tests/search_transfer.rs) builds
+with only `morph`, default features off. It saves First and Any in one
+process and resumes in another. The save process sends the generated
+images separately to the runner, which retains them and supplies the
+approved bytes to each new process. Exact comparison comes before shape
+and scope checks; no probes run until all images are accepted. Replacing
+a valid Any image by one with the same scope and frontier but different
+gaps, or a valid First image by one with less coverage in the same scope,
+is refused. With the rightful Any images, gap queue `[1, 0]` leaves
+an unresolved candidate while `[0]` returns absence. The rightful
+First images probe different next slots. This trusts the runner’s
+separate channel and publication, not
+the file's name or directory; it is not an authentication protocol.
+
+The generated dispatcher uses the
+[host-ranked offer order](https://github.com/infimalabs/spice/blob/c25bf71e88ebf659222fbf8ebaeed2cf8ffb00d6/board/src/next.rs#L526-L556);
+its generated room scan finds the first owed row of a
+[validated snapshot](https://github.com/infimalabs/spice/blob/c25bf71e88ebf659222fbf8ebaeed2cf8ffb00d6/spice/src/rooms/catch_up.rs#L87-L139).
+Neither simulation replaces ranking, source validation or delivery.
+
+The dispatcher spends six prefix comparisons and two new probes
+after the append, versus eight probes from zero. The room checks all
+four ordering edges in either arm, then spends five prefix comparisons
+and one new probe instead of five probes after a suffix replacement.
+With the same certified cuts, direct repair gives the same answers and
+probe counts. Both arms use `certify` to check authority and ordered rows,
+and `image::save`, `image::open` and `image::decode` to save, compare and
+check the image. The shared envelope moves one approved copy per saved
+scan through the runner; it compares the entire file on success. A
+two-gap text image is 15 bytes, not an ABI. The replay builds the consumer
+once and starts one save and three resume processes, two of which are
+substitution controls. That setup is not charged to either repair arm.
+
+After those shared checks, [`repair_direct`](../checkout/tests/search_transfer/host.rs)
+has seven nonbrace body lines: clamp the frontier, reserve fixed gap
+scratch, track its length, filter in FIFO order, write and count the kept
+gaps, and call checked restore. The transfer arm is one call and needs
+constant extra scratch. Count only nonblank, non-comment, nonbrace lines
+inside the repair body or at its transfer call site; exclude cloning for
+the comparison and subsequent probes. `First` needs no gap storage. In
+`Any`, direct repair checks both saved gaps and rebuilds the retained one;
+transfer checks both and keeps that one in place. When the old frontier
+survives, transfer does not walk the saved gaps. Setup and validation can
+outweigh saved probes when the predicate is cheap; keep a plain scan for
+that case.
+
+```sh
+cargo test --locked --offline -p morph-checkout --test search_transfer -- --nocapture
 ```
 
 ## Who gets the boundary?

@@ -4,6 +4,8 @@
 //! scan. This operation is for inspections that can stop or leave questions
 //! open. It allocates nothing, does not order the domain, and grants no right
 //! to act. Slots are ordinals in the caller's indexable view, not global IDs.
+//! Transfer a paused scan only when the host can attest an unchanged prefix.
+//! A different scope is still stale for ordinary inspection and recheck.
 //!
 //! ```
 //! use morph::search::{Cursor, Order, Pause, Probe, Scope, Step};
@@ -38,6 +40,34 @@ pub enum Order {
     First,
     /// A proven witness suffices even if earlier slots are unresolved.
     Any,
+}
+
+/// Host attestation for carrying coverage across two ordered views.
+///
+/// Each slot below `len` must retain its identity and traversal position,
+/// and prior definitive rejections there must still hold. Unknowns may
+/// resolve. The caller must check this against the same snapshots and
+/// authorities it will use for inspection. Matching scope fields or
+/// lengths alone do not establish it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct UnchangedPrefix {
+    /// The scope whose coverage is being transferred.
+    pub from: Scope,
+    /// The scope in which the retained prefix remains valid.
+    pub to: Scope,
+    /// The search order in which the coverage was established.
+    pub order: Order,
+    /// Exclusive end of the attested prefix, bounded by both view lengths.
+    pub len: usize,
+}
+
+/// Why an unchanged-prefix transfer was refused.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TransferError {
+    /// The attestation names a different source scope or search order.
+    Stale,
+    /// The prefix is longer than one of the named views.
+    OutOfBounds,
 }
 
 /// One requested observation. Only a definitive miss rules out a slot.
@@ -134,6 +164,44 @@ impl<const GAPS: usize> Cursor<GAPS> {
             saved.push(slot);
         }
         Some(saved)
+    }
+
+    /// Keep coverage below `min(self.position(), prefix.len)` in `prefix.to`.
+    /// Discard gaps at or above that boundary; keep earlier gaps in their
+    /// existing recheck order. The cursor's search order does not change.
+    ///
+    /// Checks the source and bounds, not the host's equivalence proof.
+    /// Refusal leaves this cursor unchanged. This never probes or acts:
+    /// pass the current scope to the next inspection and revalidate a
+    /// returned witness before committing. Without a trusted prefix,
+    /// start again with [`Self::new`].
+    ///
+    /// Takes constant scratch and at most one pass over the saved gaps;
+    /// it does not visit the domain or scan empty gap storage.
+    pub fn transfer(&mut self, prefix: UnchangedPrefix) -> Result<(), TransferError> {
+        if self.scope != prefix.from || self.order != prefix.order {
+            return Err(TransferError::Stale);
+        }
+        if prefix.len > prefix.from.len.min(prefix.to.len) {
+            return Err(TransferError::OutOfBounds);
+        }
+        if prefix.len < self.next {
+            // Compact in logical ring order. Each write is at or behind
+            // its read, even when the physical queue wraps.
+            let mut kept = 0;
+            for i in 0..self.count {
+                let slot = self.gaps[self.ring_index(i)];
+                if slot < prefix.len {
+                    let dst = self.ring_index(kept);
+                    self.gaps[dst] = slot;
+                    kept += 1;
+                }
+            }
+            self.next = prefix.len;
+            self.count = kept;
+        }
+        self.scope = prefix.to;
+        Ok(())
     }
 
     /// The next slot outside the prefix. Slots in `deferred` are exceptions

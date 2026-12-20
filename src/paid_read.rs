@@ -1,4 +1,9 @@
 //! Compare stopping now with paying for one prospective reply. No allocation or `std` required.
+//! Use [`prepare_read`] for one channel or [`ReadMenu`] to choose among channels.
+
+mod menu;
+
+pub use menu::{MenuError, ReadChoice, ReadMenu};
 
 /// Risks before and after a prospective reading, excluding its fee.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -167,23 +172,9 @@ pub fn prepare_read<const A: usize, const CAPACITY: usize>(
     joint_loss: &[[u64; A]],
     mass: u64,
 ) -> Result<ReadPlan<CAPACITY>, ReadError> {
-    if joint_loss.is_empty() || mass == 0 || A == 0 {
-        return Err(ReadError::EmptyModel);
-    }
-    let replies = joint_loss.len();
-    if replies > CAPACITY {
-        return Err(ReadError::Storage(replies));
-    }
     let mut actions = [0; CAPACITY];
-    let mut next = actions.iter_mut();
-    let (columns, informed) =
-        losses::<A, true>(joint_loss, |action| *next.next().unwrap() = action)
-            .ok_or(ReadError::Overflow)?;
-    let (stop_action, stop) = columns
-        .into_iter()
-        .enumerate()
-        .min_by_key(|&(_, loss)| loss)
-        .ok_or(ReadError::EmptyModel)?;
+    let (columns, informed) = prepare_actions(joint_loss, mass, &mut actions)?;
+    let (stop_action, stop) = best_stop(columns)?;
     Ok(ReadPlan {
         state: ReadState {
             mass,
@@ -192,8 +183,32 @@ pub fn prepare_read<const A: usize, const CAPACITY: usize>(
             stop_action,
         },
         actions,
-        replies,
+        replies: joint_loss.len(),
     })
+}
+
+fn prepare_actions<const A: usize>(
+    joint_loss: &[[u64; A]],
+    mass: u64,
+    actions: &mut [usize],
+) -> Result<([u64; A], u64), ReadError> {
+    if joint_loss.is_empty() || mass == 0 || A == 0 {
+        return Err(ReadError::EmptyModel);
+    }
+    if joint_loss.len() > actions.len() {
+        return Err(ReadError::Storage(joint_loss.len()));
+    }
+    let mut next = actions.iter_mut();
+    losses::<A, true>(joint_loss, |action| *next.next().unwrap() = action)
+        .ok_or(ReadError::Overflow)
+}
+
+fn best_stop<const A: usize>(columns: [u64; A]) -> Result<(usize, u64), ReadError> {
+    columns
+        .into_iter()
+        .enumerate()
+        .min_by_key(|&(_, loss)| loss)
+        .ok_or(ReadError::EmptyModel)
 }
 
 impl<const CAPACITY: usize> ReadPlan<CAPACITY> {
