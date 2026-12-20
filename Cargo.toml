@@ -49,8 +49,8 @@ experimental = ["std", "experimental-grants"]
 experimental-grants = []
 
 [workspace]
-members = ["checkout", "viz"]
-default-members = [".", "checkout"]
+members = ["checkout", "control", "viz"]
+default-members = [".", "checkout", "control"]
 
 # Light optimization speeds up workspace tests. Keep debug assertions and
 # overflow checks, but omit debug information to reduce build time and size.

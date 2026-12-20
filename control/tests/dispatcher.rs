@@ -1,0 +1,186 @@
+//! Build the pinned consumer's actual dispatch loop, not a model of its worker logic.
+//! Only the deterministic callback harness and the proposed adapter live here.
+
+use std::env;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::Instant;
+
+const PIN: &str = "558b1af6255e423fd98383be15fa2d9896adc1c3";
+const SOURCE: &str = "spice/src/gate_command/prove/single_flight";
+const ADAPTER: &str = r#"
+    fn limit(self, load: Option<f64>, active: usize, pending: usize) -> usize {
+        use morph_control::{Offer, Room, Window, choose};
+        // Load may already include the active roots. Charge at least those roots,
+        // not the sum. This estimates spare capacity, not a permit or a CPU bound.
+        let room = load.filter(|v| v.is_finite() && *v >= 0.0).map_or(Room::Missing, |v| {
+            Room::Fresh(self.cpus.saturating_sub(active.max(v.ceil() as usize)))
+        });
+        let offers: [_; MAX_PARALLEL_ACTIONS] = std::array::from_fn(|i| {
+            let starts = i + 1;
+            Offer { starts, demand: starts, saving: starts as u64, transition: 0 }
+        });
+        let window = Window { ceiling: self.ceiling, active, room, progress: true };
+        choose(window, &offers[..pending.min(offers.len())]).committed
+    }
+"#;
+
+fn run(command: &mut Command) -> String {
+    let output = command.output().expect("launch replay command");
+    assert!(
+        output.status.success(),
+        "{command:?}: {}\n{}",
+        String::from_utf8_lossy(&output.stderr),
+        String::from_utf8_lossy(&output.stdout)
+    );
+    String::from_utf8(output.stdout).unwrap()
+}
+
+fn source(root: &Path, suffix: &str) -> String {
+    run(Command::new("git").arg("-C").arg(root).args([
+        "--no-replace-objects",
+        "show",
+        &format!("{PIN}:{SOURCE}{suffix}"),
+    ]))
+}
+
+struct Scratch(PathBuf);
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        fs::remove_dir_all(&self.0).expect("remove disposable builds");
+    }
+}
+
+fn dispatcher(source: &str, policy: &str) -> String {
+    // Omit OS sampling and upstream test fixtures. Use the same callback to
+    // observe dispatch boundaries in all builds, immediately before recv().
+    let (code, _) = source.split_once("/// One-minute load average").unwrap();
+    let mut code = code
+        .replace(
+            "mut load: impl",
+            "mut boundary: impl FnMut(usize), mut load: impl",
+        )
+        .replace(
+            "let (index, outcome) = completions",
+            "boundary(active); let (index, outcome) = completions",
+        );
+    if policy != "original" {
+        let start = code.find("    /// Current dispatch width").unwrap();
+        let end = start + code[start..].find("\n}").unwrap();
+        let removed = code[start..end].lines().count();
+        let branch = match policy {
+            "serial" => "    fn limit(self, _: Option<f64>) -> usize { self.ceiling.min(1) }",
+            "open" => "    fn limit(self, _: Option<f64>) -> usize { self.ceiling }",
+            "candidate" => ADAPTER,
+            _ => unreachable!(),
+        };
+        code.replace_range(start..end, branch);
+        let constant = code.find("const CPUS_PER_ACTION").unwrap();
+        let stop = code.find("const MAX_PARALLEL_ACTIONS").unwrap();
+        code.replace_range(constant..stop, "");
+        if policy == "candidate" {
+            code = code.replace(
+                "budget.limit(load())",
+                "budget.limit(load(), active, next.as_ref().map_or(0, |(i, _)| total - i))",
+            );
+            println!(
+                "adapter: removed {} lines, added {} including changed call",
+                removed + 2,
+                branch.trim().lines().count() + 1
+            );
+        }
+    }
+    code.push_str(
+        "\npub(super) fn fixture(cpus: usize) -> Budget { Budget { cpus, ..Budget::detect() } }\n",
+    );
+    code
+}
+
+fn harness(parent: &str) -> String {
+    // Take the actual contiguous-wave grouping from the enclosing caller.
+    // The boundary after grouping is where real proof leases would begin.
+    let start = parent.find("while let Some((index, action))").unwrap();
+    let end = parent.find("match run_wave(").unwrap();
+    let mut runner = include_str!("dispatcher/runner.rs").replace(
+        "/* consumer grouping */",
+        &format!("{}groups.push(actions); }}", &parent[start..end]),
+    );
+    runner.push_str("\nmod schedule;\n");
+    runner
+}
+
+fn build(dir: &Path, policy: &str, schedule: String, runner: &str) -> Vec<Vec<usize>> {
+    fs::create_dir(dir).unwrap();
+    let mut manifest = String::from(
+        "[package]\nname='trial'\nversion='0.0.0'\nedition='2024'\npublish=false\n[[bin]]\nname='trial'\npath='main.rs'\n[workspace]\n",
+    );
+    if policy == "candidate" {
+        manifest.push_str(&format!(
+            "[dependencies.morph-control]\npath={:?}\n",
+            env!("CARGO_MANIFEST_DIR")
+        ));
+    }
+    fs::write(dir.join("Cargo.toml"), manifest).unwrap();
+    fs::write(dir.join("schedule.rs"), schedule).unwrap();
+    fs::write(dir.join("main.rs"), runner).unwrap();
+    let started = Instant::now();
+    let messages = run(Command::new(env!("CARGO"))
+        .current_dir(dir)
+        .env("CARGO_TARGET_DIR", dir.join("target"))
+        .args(["build", "--offline", "--message-format=json"]));
+    let artifacts = messages.matches("\"reason\":\"compiler-artifact\"").count();
+    assert_eq!(artifacts, 1 + usize::from(policy == "candidate"));
+    let bin = dir
+        .join("target/debug")
+        .join(format!("trial{}", env::consts::EXE_SUFFIX));
+    println!(
+        "{policy}: {artifacts} artifacts, {} bytes, cold build {:?}",
+        fs::metadata(&bin).unwrap().len(),
+        started.elapsed()
+    );
+    let output = run(Command::new(bin).arg(policy));
+    print!("{output}");
+    output
+        .lines()
+        .map(|line| {
+            line.split_whitespace()
+                .skip(1)
+                .map(|n| n.parse().unwrap())
+                .collect()
+        })
+        .collect()
+}
+
+#[test]
+#[ignore = "requires MORPH_RUNNER_SOURCE with the pinned consumer commit"]
+fn replay_dispatcher() {
+    let root = PathBuf::from(env::var_os("MORPH_RUNNER_SOURCE").expect("set MORPH_RUNNER_SOURCE"));
+    let schedule = source(&root, "/schedule.rs");
+    let runner = harness(&source(&root, ".rs"));
+    let dir = env::temp_dir().join(format!("morph-dispatch-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let scratch = Scratch(dir);
+    println!(
+        "case wait completed peak_roots peak_nested excess_cpu_ticks switches prebuild reads elapsed"
+    );
+    let [old, serial, open, candidate] =
+        ["original", "serial", "open", "candidate"].map(|policy| {
+            build(
+                &scratch.0.join(policy),
+                policy,
+                dispatcher(&schedule, policy),
+                &runner,
+            )
+        });
+    // Same observations in steady and misleading; nested work is revealed only at execution.
+    let [steady, burst, misleading, missing] = [0, 1, 2, 3];
+    let [wait, excess] = [0, 4];
+    assert!(candidate[steady][wait] < old[steady][wait]);
+    assert_eq!(candidate[steady], open[steady]);
+    assert!(candidate[burst][excess] < open[burst][excess]);
+    assert!(candidate[misleading][excess] > old[misleading][excess]);
+    assert_eq!(candidate[missing], serial[missing]);
+    assert!(candidate[missing][wait] > old[missing][wait]);
+}

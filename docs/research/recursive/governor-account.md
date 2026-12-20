@@ -2,6 +2,18 @@
 
 **The governor chooses a reserve, not a clock or a price.** It ranks five bands of pool sizes on past bills. The [surge replay](../../examples/thread-pool.md#follow-a-surge-and-recovery) shows when measuring arrivals helped; [long jobs](#how-close-it-comes) show when sizing the pool once worked better.
 
+**What can start now?** The checkout’s [morph-control](../../../control/src/lib.rs) library chooses among legal starts, without owning a queue or granting a permit. It keeps a hard root limit separate from estimated spare capacity. A caller that must finish a batch can request one profitable start when idle even without a fresh estimate. That does not make the load estimate reliable or bound the work a root can spawn.
+
+For the [dispatcher comparison](../../../control/tests/dispatcher.rs), supply a local Git checkout containing consumer revision `558b1af`:
+
+```sh
+MORPH_RUNNER_SOURCE=/path/to/checkout cargo test --locked --offline -p morph-control --test dispatcher -- --ignored --nocapture
+```
+
+The replay builds the pinned scheduling code in temporary Cargo packages, not the full application. It drives real worker callbacks with a generated clock. Compare four choices at the same hard ceiling: the original, serial, no load governor, and one estimated free CPU per new root. Each root can actually need more. The misleading reading is a reason **not to adopt the replacement** on the strength of the steady case. The report separates waiting, excess demand and width changes; it does not infer elapsed build time from them. An observation of nested demand would be needed to defend a resource guarantee.
+
+All four policies complete the same eleven actions on each generated trace. With the steady reading, the candidate cuts total queue wait from 33 to 17 action-ticks, exactly matching dispatch without a load governor. Keep the reading but raise background demand and the number of children per root: the same choice now incurs 15 excess CPU-ticks against the original’s zero. During a burst, the original and candidate both incur 10, against 16 without a governor. With no reading, the candidate runs serially and waits 33 against 17 for the original. These counts include a two-tick prebuild once, not once per test group. The adapter replaces 11 lines with 15 and adds one compiled crate. The trial removes a decision branch, not yet a maintenance cost.
+
 ## The job
 
 Each tick the governor requests a worker count before it knows future demand. That request is not a receipt. To audit a bill, keep timestamps, prices, requests and actual outcomes.
