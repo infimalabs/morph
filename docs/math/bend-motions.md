@@ -1328,3 +1328,96 @@ $$\frac{dv}{ds}=\tfrac32\,B\left(\tfrac32,b\right)(1-r^2)^{1-b},\qquad b=\tfrac{
 runs to 0 when $d<3$ and to infinity when $d>3$. So it changes by a large factor across one spacing, and the local spacing, a first-order reading of the chart, stops describing a dot's neighbourhood. That shell thins as the count grows: between the two counts the whole-ball figure rises from 0.844 to 0.869 and from 0.848 to 0.871. These are measurements at two counts, not a limit.
 
 Replay `cargo test --release --locked --offline --features experimental --lib -- shadow ball_of_three real_dimension thinner_rim --include-ignored --nocapture`; the 262,144 row is the ignored test.
+
+### Which rank sets the pace from Ball to Shadow?
+
+**An interior rank near 40.42% decides.** For a unit-radius ball and a
+unit trip, impose a limit of $1/129$ on **each** point's integrated squared
+speed. Linear dimension fails; moving that rank at constant radial speed
+succeeds. Both boundary ranks stay still. Keep the centre, direction and
+mass rank fixed and the same ordered shapes, $3\le d\le4$. Multiply bills
+by $R^2$ for chart radius $R$. This is neither `Project` nor a bound on
+instantaneous speed.
+
+The argument below checks the tangent construction from the supplied
+*What sets the worst point’s cost in Morph?*, Appendix B.
+Write $b=(d-1)/2$, $h_b(r)=c_b r^2(1-r^2)^{b-1}$ for the normalized
+radial density, $F_b$ for its integral and $r_b$ for the inverse.
+Increasing $b$ multiplies the density by a decreasing function, shifting
+mass inward. Write $V_b(q)=-\partial_b r_b(q)$ and
+$D(q)=q^{1/3}-r_{3/2}(q)$. Find a stationary displacement $D'(Q)=0$
+by bracketing a sign change of
+$27F_{3/2}(r)^2-h_{3/2}(r)^3$ and taking $Q=F_{3/2}(r)$.
+There is no need to assume this is the largest displacement.
+
+For a selected rank $p$ near $Q$, use elapsed fraction
+$t=(p^{1/3}-r_b(p))/D(p)$. This increases from zero to one. If
+$V_b^2$ lies below its tangent at $p$ for every $b$, then
+
+$$
+E(q)=D(p)\int_1^{3/2}\frac{V_b(q)^2}{V_b(p)}\,db
+\le D(p)^2+2D(p)(q-p)D'(p).
+$$
+
+At $p=Q$ the second term vanishes. The first is the squared chord
+of the witness, a lower bound by Cauchy–Schwarz for **any** clock.
+For the rounded rank the [bounds](../../tests/motions/shadow_bounds.rs)
+keep the residual over $0\le q\le1$. For linear dimension a lower bound
+already exceeds the limit: twice the sum of the squared displacements
+on the two halves. The independent calculation splits the beta integral
+at $r^2$, integrating the binomial series from each end. After the
+constant the terms are negative, with successive magnitude ratios below
+$r^2$ or $1-r^2$ respectively. Square roots suffice for the half and
+final dimensions. Basic operations and square roots round outwards.
+
+**Why the tangent covers even the rim.** Suppress $b$ and write
+$v(r)=V(F(r))=rA(z)$, $z=r^2$. Use
+
+$$
+A=S_0-\sum_{n\ge1}d_nz^n,\quad
+S_{n-1}=\frac{1/n+(2n+3)S_n}{2n+2b+1},\qquad d_n=S_{n-1}-S_n.
+$$
+
+Substituting $1/[2b(n+2)]$ and $1/[2b(n+1)]$ as lower and upper
+bounds for $S_n$ preserves them one step back. The recurrence does not
+amplify errors, so these shrinking bounds define a unique solution.
+Then $0<d_n\le1/(2n^2)$ and $A=(1-z)\sum S_nz^n>0$ inside.
+Substitution gives $(hv)'=h[3S_0+\log(1-r^2)]$. Since $hv$ vanishes at
+both ends, normalization gives $3S_0=\partial_b\log c_b$; integrating
+and differentiating the quantile identity identifies $v$ and gives
+$v''<0$ on the interior.
+
+Set $T=\sum n d_nz^n/A$, $e=v'/A=1-2T$ and
+$L=rh'/h=2-2(b-1)z/(1-z)$. Twice differentiating $V^2$ in rank
+gives the sign of
+
+$$e^2-Le-2\sum n(2n+1)d_nz^n/A.$$
+
+The interval replay covers $1\le b\le3/2$ in 512 slices, keeping
+128 terms and bounding both omitted sums by
+$z^{129}/[258(1-z)]$. It checks $v'(1/\sqrt2)<0$, and at $.88$
+checks $T<2.1$ and $d_1z/A<.9$; both ratios increase with radius.
+Up to $.88$, if $e\ge0$ then $r<1/\sqrt2$ and $L\ge1\ge e$.
+Otherwise $L\le2$ bounds the expression above by
+$4T^2-1-10T+4d_1z/A<0$ (check both ends of $[.5,2.1]$).
+Hence the tangent suffices there.
+
+Both witness radii stay in $[.65,.74]$ throughout. Beyond $.88$ the
+curve decreases. The tangent there is at least
+
+$$\min(v(.65),v(.74))^2+(1-p)\frac{2v(.74)v'(.74)}{3(.74)^2},$$
+
+which the same intervals verify exceeds $v(.88)^2$. Indeed $v$ is
+concave, the rank slope at $p$ is no smaller than at $F(.74)$, and
+$h(.74)\ge3(.74)^2$ by log concavity in $b$ (the normalizing integral
+is log convex by Hölder; check both endpoints).
+
+**Use only when the limit matters.** The [replay](../../tests/motions/shadow_clock.rs)
+adds one radial evaluation at setup and 40 per interior frame, shared by
+all points, versus none to set linear dimension. A saved dimension
+recovers elapsed time with one evaluation; run time backwards to return.
+The proof covers the real law, not rounding inside `shadow`. The replay
+checks the inverted radii against independent brackets at three dimensions,
+then checks clock residuals and finite chord bills on actual placements.
+Those samples are not an all-rank floating-point guarantee.
+Run `cargo test --locked --offline --features experimental --test bend_motions shadow_clock -- --nocapture`.
