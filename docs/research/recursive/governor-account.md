@@ -14,6 +14,71 @@ The replay builds the pinned scheduling code in temporary Cargo packages, not th
 
 All four policies complete the same eleven actions on each generated trace. With the steady reading, the candidate cuts total queue wait from 33 to 17 action-ticks, exactly matching dispatch without a load governor. Keep the reading but raise background demand and the number of children per root: the same choice now incurs 15 excess CPU-ticks against the original’s zero. During a burst, the original and candidate both incur 10, against 16 without a governor. With no reading, the candidate runs serially and waits 33 against 17 for the original. These counts include a two-tick prebuild once, not once per test group. The adapter replaces 11 lines with 15 and adds one compiled crate. The trial removes a decision branch, not yet a maintenance cost.
 
+## When should a vacant lane take another job?
+
+**Keep the resident's wake rule.** In the isolated [worker replay](../../../control/tests/wake.rs),
+the same `choose` operation can price one legal start if the host supplies
+a useful-service bound and a launch price. The pinned resident supplies
+neither. Its vacant lanes, selectable rows and lease heads do not predict
+when an occupied worker will be able to do a particular job. A renewal
+extends possession, not a service estimate. A job deadline is not a lease
+expiry. Without another observation, the two missing-reading cases start
+with the same inputs: one needs no extra worker a second later, the other
+is still waiting at the age limit.
+
+The replay builds the exact `drain_from_selected` fold, resolver, ranking and
+retry code from consumer `558b1af`. A second copy of the fold replaces only
+its ordinary arm. The shared chooser sees one start after the host has
+selected eligible work for a vacant lane. The trial proposes a launch only
+when a declared lower bound on incumbent service gives a net saving over the
+launch charge. Missing or stale readings give a wait, not zero demand. The
+next check is bounded by the selected row's durable READY origin plus the
+existing starvation age, or an earlier known latest start. At that bound,
+progress stops being a price comparison. Repeated scans do not extend it.
+The bound is on reconsidering a still-selectable row with an available lane,
+not on completing work through an outage, refused reservation or occupied
+seat. The shadow clock has whole-second resolution.
+
+The control alternatives are the pinned 3-second settle and 180-second
+starvation branches, immediate ordinary wake, and one 60-second wait from
+READY (shortened by a supplied latest start). All preserve the first member's
+settle, the existing peer-first deadline and urgent handoffs. The host still
+handles ownership, selection, parking, pending operator input, held-claim
+recovery and serialized reservations. Recovery can resume the exact claim
+without buying another seat; it is not an offer. The pinned resolver checks
+the trigger order and retry deadlines. Generated callbacks check changed
+selection, reservation refusal and an unstarted seat's release. They do
+not exercise the live claim transaction, launch a supervisor or write
+journal facts.
+
+The synthetic bill charges eight units per launch, one per idle second,
+one per second when the extra seat overlaps the busy incumbent, and one
+per second from READY to useful work. A refusal or moved selection costs
+one unit; duplicate useful starts must be zero. Startup takes two seconds;
+the test also reports maximum delay and counts useful starts separately.
+For one job and a reliably busy incumbent, immediate and priced wake reach
+useful work after 2 seconds instead of the original's 120. In the short
+gap, the original and priced policies use the existing worker after
+1 second without launching; an immediate wake pays for a new seat and
+reaches useful work after 2. When the service reading is missing and the
+incumbent stays busy, the 60-second rival gets to useful work at 62 against
+182 for the priced policy. On the burst the priced policy saves six total
+seconds of queueing against the original without changing its 45-second
+maximum or launching more workers. These are generated prices and times,
+not host measurements or a recommended setting.
+
+The experiment can remove the two-row gate when independent service is
+known; it does not earn deletion in the pinned host. The finite protection
+and first-seat settle remain host obligations, as do peer and retry
+deadlines. Moving an estimate or a timer into a library is not a saving.
+If a separately justified policy provides only one profitable-or-not
+alternative, direct subtraction has the same result as the shared chooser.
+Keep the replay separate from adoption:
+
+```sh
+MORPH_RUNNER_SOURCE=/path/to/checkout cargo test --locked --offline -p morph-control --test wake -- --ignored --nocapture
+```
+
 ## The job
 
 Each tick the governor requests a worker count before it knows future demand. That request is not a receipt. To audit a bill, keep timestamps, prices, requests and actual outcomes.
