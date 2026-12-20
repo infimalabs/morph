@@ -115,7 +115,7 @@ fn build(dir: &Path, policy: &str, schedule: String, runner: &str) -> Vec<Vec<us
         fs::metadata(&bin).unwrap().len(),
         started.elapsed()
     );
-    let output = run(Command::new(bin).arg(policy));
+    let output = measured(&bin, [std::ffi::OsStr::new(policy)], policy);
     print!("{output}");
     output
         .lines()
@@ -128,8 +128,42 @@ fn build(dir: &Path, policy: &str, schedule: String, runner: &str) -> Vec<Vec<us
         .collect()
 }
 
+fn measured<'a>(
+    bin: &Path,
+    args: impl IntoIterator<Item = &'a std::ffi::OsStr>,
+    label: &str,
+) -> String {
+    let mut timer = Command::new("/usr/bin/time");
+    let output = timer
+        .arg(if cfg!(target_os = "macos") {
+            "-l"
+        } else {
+            "-v"
+        })
+        .arg(bin)
+        .args(args)
+        .env("REPLAY_CARGO", env!("CARGO"))
+        .output()
+        .unwrap();
+    let diagnostics = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        output.status.success(),
+        "{}\n{diagnostics}",
+        String::from_utf8_lossy(&output.stdout),
+    );
+    for line in diagnostics.lines().filter(|line| {
+        line.contains(" user ")
+            || line.contains("User time")
+            || line.contains("System time")
+            || line.contains("resident set size")
+    }) {
+        println!("{label}: {}", line.trim());
+    }
+    String::from_utf8(output.stdout).unwrap()
+}
+
 #[test]
-#[ignore = "requires MORPH_RUNNER_SOURCE with the pinned consumer commit"]
+#[ignore = "requires MORPH_RUNNER_SOURCE with the pinned consumer and system time(1)"]
 fn replay_dispatcher() {
     let root = PathBuf::from(env::var_os("MORPH_RUNNER_SOURCE").expect("set MORPH_RUNNER_SOURCE"));
     let schedule = source(&root, &format!("{SOURCE}/schedule.rs"));
@@ -159,3 +193,6 @@ fn replay_dispatcher() {
     assert_eq!(candidate[missing], serial[missing]);
     assert!(candidate[missing][wait] > old[missing][wait]);
 }
+
+#[path = "dispatcher/ordinary.rs"]
+mod ordinary;
