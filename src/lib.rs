@@ -115,6 +115,7 @@ pub mod partition;
 #[cfg(feature = "std")]
 pub mod polynomial;
 pub mod ring;
+pub mod search;
 pub mod split;
 pub mod turn;
 

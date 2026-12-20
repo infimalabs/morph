@@ -136,6 +136,45 @@ its width calculation, not measurement-to-room mapping, action grouping,
 fences or live reservation. Keep a direct fixed-width rule when the host
 only allows serial execution: there is no width choice to price.
 
+## How do I resume an eligibility search?
+
+Use [`morph::search`](../src/search.rs) when a valid witness suffices but
+inspection can stop before the domain is covered. Keep the ordered view
+and the eligibility rule with the cursor. If either changes, restart or
+revalidate; the same ordinal no longer certifies the same prefix.
+`First` stops at an unresolved predecessor. `Any` can defer unresolved
+slots and take a later witness; its caller chooses how many gaps to
+retain. If it runs out of slots, the unknown at the cursor has not been
+excluded. Recheck after new evidence arrives; only complete rejection
+proves absence. The returned witness is not permission to act on it.
+
+The [phase exchange](../examples/phase_read/fixture.rs) supplies the
+channel-first onset order and transfers the donor's actual count. The
+[Salem tap](../examples/pump_entry/salem/carrier.rs) supplies predictions
+in offer order; the witness carries both predictions to the one extra
+read. Both callers drop their local first-match traversal. The search
+does not plant a deficit without a donor, buy a tap with equal
+predictions, or turn a contradictory reply into a match.
+
+For the [generated sparse scan](../src/search/tests.rs), a witness at
+slot 16 takes 17 inspections with restart at every two-probe boundary.
+Replaying the prefix at those boundaries takes 89. Forgetting the
+position spends 18 and still has no answer. Reusing the same witness
+takes no further probe; changing the rule to reject all slots takes 17,
+and reversing the view puts the witness first. These are predicate-call
+counts, not runtime measurements. Uninterrupted `find` takes the same
+17 without a checkpoint. If every indexed slot is already known
+eligible, direct indexing needs no eligibility probe, even at a billion
+and one slots.
+On the ARM64 replay, the inline cursor without gaps occupies 56 bytes and
+the witness with one ordinal as evidence occupies 40. Those are native
+Rust sizes, not a persisted format. An uninterrupted scan retains no
+checkpoint; prefix replay needs its retry boundary but no evidence.
+
+```sh
+cargo test --locked --offline -p morph --lib search::tests -- --nocapture
+```
+
 ## Who gets the boundary?
 
 - **Assign a unit:** [Partition](proofs/partition.md#address-bijection-locate-rank) includes the left end, not the right. In the [byte example](../README.md#which-record-owns-this-byte), byte 2 belongs to the third record, not the first or the empty second.

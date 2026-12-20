@@ -429,6 +429,8 @@ fn identify_salem_pair(
     candidates: &[State; 2],
     mut read: impl FnMut(&State) -> i128,
 ) -> Option<usize> {
+    use morph::search::{Cursor, Order, Probe, Scope, Step};
+
     let predictions = |row: &State| candidates.each_ref().map(|x| super::dot(row, x));
     let observed = read(current);
     match predictions(current).map(|value| value == observed) {
@@ -437,10 +439,25 @@ fn identify_salem_pair(
         [false, false] => return None,
         [true, true] => {}
     }
-    let (row, [a, b]) = offered.iter().find_map(|&row| {
-        let [a, b] = predictions(row);
-        (a != b).then_some((row, [a, b]))
-    })?;
+    let scope = Scope {
+        view: 0,
+        rule: 0,
+        len: offered.len(),
+    };
+    let witness = match Cursor::<0>::new(scope, Order::First).inspect(scope, scope.len, |slot| {
+        let [a, b] = predictions(offered[slot]);
+        if a != b {
+            Probe::Match([a, b])
+        } else {
+            Probe::NoMatch
+        }
+    }) {
+        Step::Found(witness) => witness,
+        Step::Absent(_) => return None,
+        _ => unreachable!("each offered tap has two known predictions"),
+    };
+    let row = offered[witness.slot];
+    let [a, b] = witness.evidence;
     match read(row) {
         value if value == a => Some(0),
         value if value == b => Some(1),
@@ -594,4 +611,31 @@ fn live_elliptic_and_salem_reads_separate_under_staggered_ticks() {
         "After [12,8] vs [8,12], first differing E8 read is node {first}: {} vs {}",
         forward[first], swapped[first]
     );
+}
+
+#[test]
+fn salem_tap_keeps_supplied_order_and_stops_on_a_current_contradiction() {
+    let a = cartan(RANK);
+    let c = coxeter_element(&a);
+    let back = salem_centered(&a, &c);
+    let current = pull(&back, &c);
+    let ahead = pull(&current, &c);
+    let base = std::array::from_fn(|j| i128::from(j == 8));
+    let other = std::array::from_fn(|j| base[j] + i128::from(j == 0 || j == 5));
+    let pair = [base, other];
+    assert_eq!(super::dot(&current, &base), super::dot(&current, &other));
+    for offered in [[&back, &ahead], [&ahead, &back]] {
+        let mut reads = Vec::new();
+        let found = identify_salem_pair(&current, &offered, &pair, |tap| {
+            reads.push(*tap);
+            super::dot(tap, &other)
+        });
+        assert_eq!(reads, [current, *offered[0]]);
+        assert_eq!(found, Some(1));
+    }
+    let invalid = identify_salem_pair(&current, &[&ahead, &back], &pair, |tap| {
+        assert_eq!(*tap, current);
+        super::dot(tap, &base) + 1
+    });
+    assert_eq!(invalid, None);
 }
