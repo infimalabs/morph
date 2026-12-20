@@ -52,6 +52,25 @@ These are exact synthetic signed residuals, so the zero false-alarm count is a w
 
 Episodes from one seeded generator are **not convincing** as [detection](#detection) rates. A tie in unread cells is a different outcome: it is not a measured bill or evidence that an additional coordinate helps.
 
+## Which targets have no chance?
+
+**Two schedules reach the maximum expected 156 detections, but one can never see an odd static target on either even grid.** If each cell must have a chance to report a one-read pulse, reject that schedule even though the totals tie.
+
+```sh
+cargo run --locked --offline --example plastic_selector -- --onsets
+cargo test --locked --offline --example plastic_selector onsets
+```
+
+The [replay](../../../examples/plastic_selector/onsets.rs) holds each sequence of 128 reads fixed, including the random sequence and trained lattice. For each grid and event it prints hits at the original onset seed, hits after adding one **only** to that seed, and the exact expected hit count for uniform starts. Targets are numbered from zero in channel-major order. The blind list names original targets missed at **every** legal start. The 218 unavailable tails stay at the end and contribute zero; the informed oracle is outside this comparison.
+
+Halton drops from 160 to 134 on the second seed, while the plastic pair moves from 141 to 145. Under uniform starts Halton averages 151 hits and the plastic pair about 148.65. The reversal on a second seed is not a new keep test.
+
+For duration $d$ the possible starts run from 4 through $128-d-5$, inclusive. Each read in a window can catch just one original target: the mapped cell, minus one modulo the cell count after the shift halfway through a moving pulse. Count distinct targets, not visits. Sum across starts and divide by the number of starts. This works because each target has the same start distribution; they need not start together. Each window contributes at most $d$, hence at most $6(1+1+8+8+8)=156$ expected hits across grids. The seeded 160 uses **one particular start per target**, not an average over those windows.
+
+To attain the bound, request mapped cell $-kt$ modulo the cell count at read $t$, for step $k=1$ or $2$. Both controls know the inverse map at each read, including moving cuts, but not the target or its timing. They are not additional competitors. Before reduction the original targets decrease strictly and span at most $2(8-1)+1=15$, less than every held-out cell count. At 15 cells the first and last targets of the shifted step-two window already coincide.
+
+Try step two first, then one, requiring nonzero reach for each static one-read target. Step two visits only even cells on the 32- and 30-cell grids; step one visits all cells even within the legal start range. This screen checks possibility, not a guaranteed hit, a field rate or a change to the original keep test.
+
 ## Can an interrupted scan miss a field tailored to its mounts?
 
 Place the same 64 mounts at the centers of an \(8\times8\) grid on a periodic square of side 64. Change only the order: golden with an independent second angle, six-bit reversal of the dense index, the rank-one passes \(y=3x+r\bmod8\) for successive \(r\), and Halton bases 2 and 3. Quantize angular proposals to mounts and skip duplicate proposals **before** buying a read. The experiment charges captures, not proposal evaluations or travel. Every layout buys exactly 8, 16 or 32 captures at the three predetermined stops. Full sweeps visit the same mounts and tie.
