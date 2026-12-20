@@ -72,6 +72,10 @@ replaying the prefix. If the exact flow and phase are known, use direct
 adjacency and final-phase tests instead; no retained set or compilation
 is needed. The session's direct parity rule is cheaper for its fixed menu.
 
+The [ring election replay](research/recursive/ring/election.md) keeps
+compatible openings whose infinite readings agree but whose roles differ.
+It checks whether another observation could settle the local role.
+
 ```sh
 cargo test --locked --offline -p morph --lib machine::
 cargo test --locked --offline -p morph-checkout --features experimental --example session clock_repair

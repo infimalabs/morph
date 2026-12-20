@@ -58,6 +58,9 @@ mod random_cluster;
 mod recoupling;
 #[path = "research_witnesses/reversible_movie.rs"]
 mod reversible_movie;
+#[cfg(feature = "std")]
+#[path = "research_witnesses/ring_election.rs"]
+mod ring_election;
 #[path = "research_witnesses/spin_edge.rs"]
 mod spin_edge;
 #[path = "research_witnesses/swap_mean.rs"]
