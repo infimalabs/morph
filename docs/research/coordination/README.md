@@ -121,6 +121,45 @@ heads, including claim and lease bytes when present. These are Rust
 boundary counts, not SQLite work or elapsed time. Separate corruption
 and changed-witness checks are outside the journal bill.
 
+### Should a locked proof lookup reread its selected receipt?
+
+No. At [Spice `c25bf71`](https://github.com/infimalabs/spice/blob/c25bf71e88ebf659222fbf8ebaeed2cf8ffb00d6/gate/src/evidence_store.rs#L678-L729),
+the ordinary action-index reader already checks the receipt's digest, schema
+and action binding. Return that checked receipt beside the index so single
+and exact batch lookups can consume it. The ordinary hit goes from two
+receipt opens and validation passes to one; index readers that need only the
+pointer still check the object. An absent index opens no receipt. The
+bounded fingerprint path already returns the pair and gains nothing.
+
+Keep the pair only inside the lookup that checked it. An incomplete
+fingerprint can have the same two hits and middle hole before either a peer
+fills the hole or an earlier receipt is damaged. The next classification
+then reports three present actions or refuses the damaged receipt. Retaining
+the old hit or treating the old hole as final would change those decisions.
+Ordinary publication recovery and lease authority are separate from reuse.
+
+The [disposable comparison](../../../checkout/tests/receipt_lookup.rs)
+injects generated fixtures into the pinned gate tests and runs the pinned
+fallback classifier with generated action authorities. It compares ordered
+reports, receipt identities, pending actions and first errors. The printed
+bill counts file reads and bytes at `fs::read`; validation counts are
+entries into action-index and receipt checks, not successful proofs.
+Fingerprint manifest reads are shown separately. A size or missing-file
+refusal before `fs::read` is not an open. These are not timing measurements.
+In the generated partial case the bounded lookup reads the two 501-byte
+receipts once each in both builds. Later classification reads 2,004 receipt
+bytes originally and 1,002 with the pair. Across those two locks that is
+six receipt opens versus four, not two: the second lock still checks both.
+
+**Host verdict:** use the private paired return. It removes four nonblank
+lookup lines and adds six in the layout including the index-only wrapper,
+with no dependency or new public surface. **Library verdict:** no Morph
+operation. The pair is a host-owned result; sharing it would not remove
+another open or another authority decision.
+
+With `MORPH_RUNNER_SOURCE` and optional `MORPH_RUNNER_VENDOR` as above, run
+`cargo test --locked --offline -p morph-checkout --test receipt_lookup -- --ignored --nocapture`.
+
 ## What the library promises
 
 [Partition](../../proofs/partition.md) states and proves the cut and the address used above. Order validation is linear once. A whole-record prefix or rank lookup is a binary search; a cell's range and the reverse address take constant time. The library neither copies the ends nor allocates result records. A caller building ends from sizes must use checked sums. A streaming scan over an unknown population needs no index.
