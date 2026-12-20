@@ -47,6 +47,89 @@ and include unflagged files in blinded assessment. Price inspection
 time and identify behavior a proposed change must preserve. A different
 queue alone doesn't establish better findings.
 
+## Does moving file allowances pay on later revisions?
+
+**Size transferred; chasing recent growth did not.** Among equal,
+size, growth and sticky grants, the rule picked on early JSON revisions
+was also cheapest on both later samples. On net demand, growth covered 411 more lasting
+bytes than size on Bytes, but moved 315,730 more quota bytes. The small
+gain over size from *permuting* historical weights on Bytes went the
+other way on JSON. Neither history warrants adding a predictor.
+
+The [replay](../../../examples/file_headroom/measured.rs) uses local Git
+histories of [Serde JSON](https://github.com/serde-rs/json/tree/762783414e6c4f8d670c9d87eb04913efb80d3be)
+(MIT or Apache-2.0) and [Tokio Bytes](https://github.com/tokio-rs/bytes/tree/19d1427c971f6b619356966163459e43f797de2f)
+(MIT). To prepare fresh directories and then compare offline:
+
+```sh
+git clone --bare --single-branch --branch v1.0.140 --depth 129 https://github.com/serde-rs/json.git target/replay/json-7627834.git
+git clone --bare --single-branch --branch v1.10.1 --depth 129 https://github.com/tokio-rs/bytes.git target/replay/bytes-19d1427.git
+cargo run --locked --offline --example file_headroom -- target/replay/json-7627834.git target/replay/bytes-19d1427.git
+```
+
+**What was available?** Start with the complete tree 128 first-parent
+steps before each pinned commit. Count regular `.rs` files under `src`,
+`examples` and `tests`, excluding `vendor`, `generated`, `fixtures` and
+`target` components. Keep exact Git renames, not edited moves. Check
+every path and size against `ls-tree` at all 129 snapshots. The opening
+inventories have 70 and 30 files; across snapshots 8,786 and 3,874 entries
+qualify and 2,853 and 1,751 do not. Missing history is an error.
+
+Warm up for 16 transitions. In the next 48 on JSON, pick the cheapest
+simple rule on net demand for the first 40, reserving eight so no
+persistence score uses a later observation. Freeze that choice. Score
+the next 56 on both histories, using the final eight only to finish
+the windows. Keep every transition, including 8 and 7 with no eligible
+edit. Before each change allocate the [usual extra bytes and birth
+reserve](../handbook/hosts.md#should-a-file-earn-room-to-grow-from-its-existing-foundation).
+Use the full extra for 16 scored steps, halve it rounding down for 24,
+then restore it for 16. Recompute the reserve from that amount. Never
+restart the grants at a boundary.
+
+**Who gets the room?** Split by cumulative integer cuts in path-component
+order. Equal uses unit weights. Size, growth and support add one to,
+respectively, current bytes, positive change over four steps, and the
+minimum size now and four and sixteen steps ago (absent means zero).
+Permuted rotates support weights within each directory and binary size
+band. Nested repeats the support rule on group totals at each fork.
+Sticky starts equal, keeps surviving grants, divides any surplus equally
+and cuts proportionally only when necessary. It minimizes movement, not
+shortfall. Pool commits a single pot for existing files. It takes requests
+at admission, not before the edit, and covers as many bytes as possible
+without knowing which will last. Both that pot and the separate birth
+reserve prorate shortages by request size in file identity order.
+
+Gross counts positive increases. Net spreads positive tree growth over
+those increases; a deletion can hide an unrelated birth. Lasting demand
+is the charged increase still above the parent size eight transitions
+**after** the edit, capped at the charge. Credit served bytes to lasting
+first. This scores endpoints, not continuous survival or line identity.
+
+| 56 steps | No demand | Demand | Lasting | Size short: lasting / temporary | Pool short: lasting / temporary |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| JSON net | 33 | 12,756 | 8,799 | 1,660 / 1,940 | 0 / 0 |
+| JSON gross | 32 | 12,767 | 8,810 | 1,660 / 1,940 | 0 / 0 |
+| Bytes net | 26 | 48,850 | 47,491 | 33,156 / 506 | 3,749 / 377 |
+| Bytes gross | 24 | 49,610 | 48,179 | 33,746 / 508 | 3,749 / 377 |
+
+**When is pooling worth asking for?** In sixteenths charge 64 per
+lasting byte short, 16 per temporary byte short, one per absolute byte
+change in each grant (including reserves, births from zero and retirements
+to zero), one per current file and one per historical size lookup.
+Charge $p=16$ per positive centralized file request, including births.
+These are example prices, not measured time. Unused allowances expire:
+even the 593,356 unused byte-steps under size on Bytes net cannot cover
+a request at a different file or time.
+
+At these prices size costs 176,491 and 2,147,603 on net demand.
+Against size the pool saves $137662-30p$ and $1884326-44p$ respectively;
+on gross demand the savings are $137662-31p$ and $1922118-46p$.
+Above each break-even ratio size wins. Changing this price cannot
+reorder the simple rules: all make the same birth requests. Pooling
+removed the entire shortfall only on JSON. It needs coordination the
+other policies avoid. These accepted edits cannot tell us what a real
+limit would have delayed, prevented or improved.
+
 ## What does delaying a notice save?
 
 One delivery counts as one interruption. Its first acknowledgment is

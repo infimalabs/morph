@@ -133,3 +133,24 @@ fn voltage_link_reopens_only_the_addressed_absolute_query() -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn voltage_link_retries_at_the_committed_offset_and_prices_the_next_frame() -> Result<()> {
+    let mut link = Link::default();
+    assert_eq!(link.transfer(0, b"A", 0, 5)?, b"A");
+    // Inject at the receiver: this malformed input is not a timed transmission.
+    let bad = &[0, 1, 0, 0x7d, 0x5e, 0x7d, 0, 0x7e][..];
+    let mut cursor = bad;
+    assert_eq!(link.rx.receive(&mut cursor), Err("bad escape"));
+    assert_eq!(cursor, bad);
+    assert_eq!(link.rx.0[0], b"A");
+
+    assert_eq!(link.transfer(1, &[0x7e], 6, 11)?, [0x7e]);
+    assert_eq!(link.wire, [0, 1, 0, 0x7d, 0x5e, 0x7e]);
+    assert_eq!(link.rx.0[0], [b'A', 0x7e]);
+    let bill = &link.bill;
+    assert_eq!(bill.packets, [1, 1, 0, 0]);
+    assert_eq!((bill.framing, bill.stuffing), (8, 1));
+    assert_eq!((bill.wire, bill.drained, bill.late), (11, 12, 1));
+    Ok(())
+}

@@ -38,7 +38,9 @@ phases. [Classical waves can interfere too](switching-notch.md#what-would-turn-h
 
 - **Which digit?** Compare [four and six levels](#can-four-readers-discard-a-digit-before-choosing-a-basis), then change [when calibration arrives](#can-a-calibration-bit-still-help-after-the-digit-is-gone) or [when the clock ticks](#when-does-a-parity-reduction-need-to-know-the-tick).
 - **Which record?** Extend the [opening example](#how-much-interference-survives-dropping-one-of-two-binary-labels) to more sites. Compare [one raw bit with one parity computed from two reports](#what-does-a-saved-bit-buy-before-or-after-pooling).
+- **Which one-bit summary?** See [when four readers can rule out shared instructions](#which-one-bit-note-preserves-evidence-against-local-explanations).
 - **Where did the order come from?** Start with [one interaction](#can-one-pair-rule-prepare-the-state-at-both-resolutions), [exchange two outputs](#what-can-an-exchange-reveal-about-a-repeated-split), then [recover neighbors without seeing the tree](#can-we-recover-the-split-order-without-seeing-the-tree).
+- **What can neighbors do without names?** [Try to disagree](#can-identical-neighbors-disagree-without-messages), then multiply the answers around the ring.
 - **What can a cut tell us?** Compare [memory costs](#which-emission-order-fits-the-same-coherent-memory), [predict a hidden cut](#can-a-network-predict-the-missing-cut) or [test a smaller rival](#which-separate-meters-rule-out-a-smaller-mixed-state-rival). With two copies, see [when a second setting beats saving every result](../../math/ladder/reader-shares.md#can-exchange-decide-the-same-sum-for-a-mixed-source).
 
 ## Discarding a digit
@@ -722,6 +724,8 @@ All $2^N$ amplitudes are $2^{-N/2}$, not just equal in magnitude.
 This is exactly one independent Bell pair
 $(|00\rangle+|11\rangle)/\sqrt2$ per link $R_j,L_{j+1}$.
 
+For a different preparation on the same two-port layout, [compare a spin-1 chain's half-edge reading with a classical whole-unit lottery](spin-edge.md).
+
 This neighboring-pair form is familiar from
 [Cirac et al., §II.5.1, Eq. (34)](https://arxiv.org/abs/2011.12127)
 on fixed points of matrix product states. Here the split itself gives
@@ -776,6 +780,210 @@ and six bits respectively; regrouping the names into contiguous sides
 gives two in both cases. The [exact replay](../../../tests/research_witnesses/hidden_order.rs)
 checks the full spectra, the directed matches and the dephased rival:
 `cargo test --locked --offline --test research_witnesses hidden_order`.
+
+### Which one-bit note preserves evidence against local explanations?
+
+**Keep a nonlinear bit.** Four readers can rule out shared instructions
+with 16 of the 35 balanced ways to save one bit. Every single parity
+loses that evidence. The difference is which trials the note groups
+together, not how many trials survive. Use all of them.
+
+Start with the [four decoded links](#can-we-recover-the-split-order-without-seeing-the-tree)
+in known order. Each site reversibly changes $(L,R)$ to $(L,L\oplus R)$
+and reads **only** the second bit. A recorder collects all four flags
+$t$ and saves one bit, with no feedback. Only then draw a uniformly
+random even word $x$, independently of everything prepared so far.
+Each site gets just its own setting ($0$ for X, $1$ for Y) and returns
+a sign. One bit of storage still costs four reports, a joint operation
+on the two ports at each site and a live first bit until the setting
+arrives. The scorer also needs the settings and returned signs.
+
+**What a flag fixes.** Since $R_j=L_{j+1}$, the flags are even.
+Reconstruct $p$ starting at $p_1=0$ by $p_{j+1}=p_j\oplus t_j$.
+Of the 16 equal link amplitudes, two remain: $L=p$ and its complement
+$\bar p$. Each flag word has probability $1/8$, leaving
+$(|p\rangle+|\bar p\rangle)/\sqrt2$. For sign $s_j$ the measurement
+row is $(1,s_j(-i)^{x_j})/\sqrt2$. The two contributions have equal
+magnitude and their ratio is
+$\prod_j s_j\,(-1)^{|x|/2+p\cdot x}$, where $|x|$ counts ones.
+They add for eight sign words and cancel for the other eight. Thus
+the product is $g(x)(-1)^{p\cdot x}$ with $g(x)=(-1)^{|x|/2}$;
+every proper subset is uniformly random. Reading both ports first
+gives exactly the same flags but destroys the cross term: now all 16
+sign words are equally likely. At $p=0000$ the product rule is
+[Mermin’s game](https://arxiv.org/abs/quant-ph/0408052).
+
+**What the note fixes.** Each bit value names a cell $C$ of four
+representatives $p$. Write $\chi_u(x)=(-1)^{u\cdot x}$, using the
+eight indices $u$ starting with zero. The conditional product mean is
+$E_C(x)=g(x)\sum_{p\in C}\chi_p(x)/4$. A sign word with product $s$
+has probability $(1+sE_C(x))/16$.
+
+Give a local rival the note and arbitrary shared randomness independent
+of the future setting word. Each site must answer from its own setting
+and those prior instructions. For fixed instructions its two answers
+give a constant sign times a possible flip at Y. Their product is
+therefore $\pm\chi_u$: complementing $u$ makes no difference on even
+settings. Following the [Werner–Wolf correlation test](https://arxiv.org/abs/quant-ph/0102024),
+but averaging **only over the eight promised settings**, put
+
+$$
+ w_u=\tfrac18\sum_{x\ \mathrm{even}} E_C(x)\chi_u(x),\qquad
+ W_C=\sum_u |w_u|.
+$$
+
+The characters are orthogonal: for distinct indices, flipping the first
+setting and one where the indices differ reverses the product. Hence
+mixtures of local tables have $W_C\le1$. Conversely choose each signed
+character with probability $|w_u|$, filling spare mass with a fair
+constant sign. Implement it with local flips and multiply the answers
+by a shared uniform sign word of product $+1$. This makes all eight
+words of each product equiprobable, reproducing the **whole law**.
+For a direct test score every trial by
+$s\sum_u\operatorname{sgn}(w_u)\chi_u(x)$, using the predicted weights
+for its note and zero for a zero weight. Its conditional mean is $W_C$
+in the model and at most one for any local table.
+
+**Which partitions work?** The transform of $g$ is $-1/2$ at zero,
+$+1/2$ at the other three even indices and zero at odd indices (only
+`0000` and `1111` have positive $g$). Multiplying by $\chi_p$ shifts
+the index by $p$. So if $r$ members of $C$ have the parity of $u$,
+$w_u=(r-2[ u\in C ])/8$.
+
+* A 4–0 or 2–2 split by parity gives $W_C=1$. A balanced linear
+  parity of the flags is linear in $p$, so it either fixes its parity
+  or leaves it balanced.
+* A 3–1 split, for example `0000,0011,0101,0001`, gives
+  $W_C=(6+4)/8=5/4$, also for the complement. Choose the omitted
+  even index and included odd index in $4\times4=16$ ways.
+  The all-trials mean is therefore $5/4$ against a local ceiling of one.
+
+Here **nonlinear means quadratic** in the three free bits of $p$.
+In a multilinear polynomial over bits, only the product of all three
+bits is one an odd number of times on the eight inputs. Its coefficient
+must vanish for a balanced bit, which is one four times. Degree alone
+does not decide the test: only 7 of the 19 local partitions are parities.
+
+**Can the same quadratic rule lose the evidence and get it back?**
+Before collecting data, move the four triples in the example cell by
+one [plastic step modulo two](../../math/plastic/counters.md#reading-gain-and-lag-on-a-wrapping-clock)
+$T(a,b,c)=(b,c,a\oplus b)$. Keep the sites and their axes fixed.
+This changes which inputs the recorder groups, not the names of its
+two outputs. The cubic $X^3+X+1$ governs the step; the step itself is
+linear, so the bit remains quadratic.
+
+XOR the four triples in a cell to get $d$. Its parity is odd exactly
+for a 3–1 split. In the example $d=111$; one step gives $110$ and the
+violation disappears. The XOR moves by $T$ too. Four distinct triples
+XOR to zero exactly when they form an affine plane (translate one to
+zero; the other three must be $u,v,u\oplus v$). Those are the parity
+partitions. Every other $d$ visits all seven nonzero triples, four of
+odd parity. So **every** balanced nonlinear note beats the bound in four
+positions and admits a local explanation in three. Merely permuting
+the three coordinates keeps parity fixed. Choose the position before
+the settings: a discarded record cannot be regrouped afterward.
+
+Regrouping a local record made before independent settings only mixes
+local tables; it cannot create a violation. These are model predictions,
+not evidence about hardware, signaling or physical causes. The
+[exact replay](../../../tests/research_witnesses/one_bit_note.rs)
+compares both cells of every partition with direct link amplitudes and
+all 256 deterministic tables:
+`cargo test --locked --offline --test research_witnesses one_bit_note`.
+
+### Can identical neighbors disagree without messages?
+
+**At most five times in eight on average, whether each link supplies
+one fair bit or one Bell pair.** But the choice of how to break a tie
+can change the product of all the answers while leaving every smaller
+group's entire distribution unchanged.
+
+Use the [decoded ring](#can-we-recover-the-split-order-without-seeing-the-tree)
+of $N\ge4$ sites. Give every site the same left/right convention and
+the same one-shot rule for returning a sign. Links are independent;
+private randomness is independent too. No names, messages, common seed,
+discarded trials or feedback. Score the probability that neighbors
+return opposite signs, not the probability of coloring the whole ring.
+[Coiteux-Roy et al.](https://arxiv.org/abs/2608.11720) bound communication
+for **certain three-coloring** of anonymous cycles, a different task.
+
+Blank deterministic sites all agree. With only private coins the best
+disagreement is $1/2$: two independent answers of mean $b$ have product
+mean $b^2$. Now share a fair bit across each link. Give `01` a plus and
+`10` a minus; toss a fresh fair coin on `00` or `11`. Conditional on
+the bit between two neighbors, their means are opposite halves. Their
+product mean is $-1/4$, hence disagreement $(1+1/4)/2=5/8$.
+
+**Why no binary measurement does better.** On two qubit ports let $M$
+be the plus effect minus the minus effect. It is Hermitian with
+$-I\le M\le I$; private coins and local auxiliary states just change the
+effects. A site seeing only one specified port has the other maximally
+mixed. Its effective left and right observables are therefore the two
+partial traces divided by two. Both have mean $b=\operatorname{tr}M/4$;
+write their eigenvalues as $b\pm l$ and $b\pm r$, with $l,r\ge0$.
+
+In the product of those eigenbases let $m_{ij}$ be the diagonal of $M$,
+larger eigenvalues first. Taking row and column averages gives
+$l+r=(m_{00}-m_{11})/2\le1$. Only the common link connects neighbors.
+Their product mean is at least
+$$
+b^2-rl\ \ge\ b^2-(r+l)^2/4\ \ge\ -1/4:
+$$
+the centered parts have operator norms $r,l$ and the single-port means
+on the link are $b$. This bound needs no agreement of phase axes.
+Attaining it needs opposite centered responses on the shared pair;
+aligned decoded bits already suffice. One fair classical bit per link
+is the diagonal case. Equality forces $b=0$, $l=r=1/2$ and opposite
+orderings on the common bit. In the original labels the two unequal
+inputs must therefore give opposite certain signs, and both equal
+inputs have mean zero by the row and column averages. This fixes the
+classical response probabilities up to sign, including randomized rules.
+
+**Withhold the product.** Keep the unequal-input signs. Instead of
+tossing a coin, use $M$ exchanging `00` and `11` on their span:
+measure their normalized sum versus difference. Use the positive Bell
+links above. The following are **means of the product**, not probabilities.
+
+| Sites | Private coin on ties | Coherent exchange | Second link bit on ties |
+| ---: | ---: | ---: | ---: |
+| 4 | $1/8$ | $1/4$ | $1/4$ |
+| 6 | $-1/32$ | $0$ | $0$ |
+
+For the coin rule a run of $k$ selected sites contributes only if its
+$k+1$ incident bits alternate. This has probability $2^{-k}$; the two
+starts cancel for odd $k$, and for $k=2j$ both give sign $(-1)^j$.
+Multiply over runs, which use disjoint links. On the whole ring there
+are two alternating words for even $N$, none for odd: the mean is
+$2^{1-N}(-1)^{N/2}$ for even $N$ and zero otherwise.
+
+In a product of observables, a changed link bit between bra and ket
+requires an exchange at **both** ends. Each exchange changes both ports,
+so it propagates all the way around. An omitted site stops it. Thus all
+proper products agree, which fixes every proper marginal by expanding
+the outcome indicators $(1\pm s_i)/2$ for signs $s_i$. For the full
+product only the two constant link words can exchange, adding
+$2^{1-N}$. A minus phase on one link reverses this extra term; more
+generally link phases $e^{i\theta_i}$ on `11` multiply it by
+$\cos(\sum_i\theta_i)$ for fixed real exchange axes. Phase calibration
+matters even though the neighbor score cannot see it.
+
+**What did the loop rule out?** At the optimal score it rules out the
+one-fair-bit model with private coins, not classical links in general.
+Give each edge a second independent fair sign. On ties return the product
+of the two incident second signs. A nonempty proper set of tie sites
+in a measured product leaves an unpaired sign and averages to zero.
+All sites tying instead gives product one, exactly on the two constant
+words. This reproduces the **whole** calibrated exchange distribution.
+And if disagreement alone matters, order the four equiprobable edge
+labels and compare ranks, tossing a private coin on equality. The
+conditional means at one end are $(-3,-1,1,3)/4$ and opposite at the
+other: disagreement rises to $21/32$. Neither the bound nor the loop
+test is a dimension-free claim, a Bell test or evidence of spatial geometry.
+
+The [integer replay](../../../tests/research_witnesses/anonymous_cycle.rs)
+contracts the link amplitudes against the two local effects, counts
+classical words and checks every product at four and six sites:
+`cargo test --locked --offline --test research_witnesses anonymous_cycle`.
 
 ## Memory and cuts
 

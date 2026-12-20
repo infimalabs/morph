@@ -149,14 +149,30 @@ every reading reverses the absolute answer without changing any relative
 byte.
 
 The link serves one encoded byte per tick, starting behind a two-byte
-background payload of escape and end markers. It uses the budget
-example's [framing](../../../examples/budget/framing.rs), one FIFO frame
-per packet, not competing scheduling policies. Both directions share the
-link. Each frame adds an ID, two offset bytes and a terminator, plus
+background payload of escape and end markers. Both directions use the
+same FIFO link, one frame per packet, not competing scheduling policies. The
+[ordered receiver](../../../examples/support/ordered_receiver.rs) is
+private checkout support shared with [budget serial](budget.md#who-pays-for-escaping-binary-data).
+It advances the input cursor and returns a stream ID and new offset
+only after appending a complete in-order frame. If decode fails
+mid-frame, it restores the old output length and leaves the cursor
+unchanged. This is not authentication. Each frame adds an ID, two offset bytes and a terminator, plus
 stuffing. The generated epoch 126 itself needs escaping. `late` counts
 wire bytes served past each packet's first deadline, `after_return` those
 past tick 200, and `drained` includes idle ticks. A missing verdict means
 no timely evidence, not a negative answer.
+
+The budget sender charges a write and waits for a matching receipt;
+the voltage sender accounts for service ticks and interprets stamped
+packets. Those rules and their independent test oracles stay with each
+sender. Moving the receiver out of `budget` removes the example-to-example
+source dependency with no extra allocation, copying or Cargo target.
+Each example still compiles the module as before. A private checkout
+library could compile it once per build configuration, but would add
+a target and an interface for the example binaries to import; neither
+caller needs that boundary.
+[crop link](../../../examples/refine/crop_series/link.rs) shares only
+byte stuffing: it times whole frames and has no ordered append receipt.
 
 With contrast alone the 60-byte opening beats 69 bytes of moments.
 Keeping a separate 33-byte addressed B packet at the source preserves

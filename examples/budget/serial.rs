@@ -8,7 +8,7 @@ pub(super) mod frame_tune;
 #[path = "reservations.rs"]
 pub(super) mod reservations;
 
-#[path = "framing.rs"]
+#[path = "../support/ordered_receiver.rs"]
 mod framing;
 use framing::{END, ESC, HEADER, Receipt, Receiver, encode, frame_bound};
 

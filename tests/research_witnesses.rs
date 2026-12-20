@@ -1,5 +1,7 @@
 //! Independent calculations used in the research handbook; no archived studies or inputs.
 
+#[path = "research_witnesses/anonymous_cycle.rs"]
+mod anonymous_cycle;
 #[path = "research_witnesses/clock_correction.rs"]
 mod clock_correction;
 #[path = "research_witnesses/closure_phase.rs"]
@@ -8,6 +10,12 @@ mod closure_phase;
 mod coherent_split;
 #[path = "research_witnesses/cyclic_placement.rs"]
 mod cyclic_placement;
+#[path = "research_witnesses/dated_headroom.rs"]
+mod dated_headroom;
+#[path = "research_witnesses/deadline_headroom.rs"]
+mod deadline_headroom;
+#[path = "research_witnesses/detector_routing.rs"]
+mod detector_routing;
 #[path = "research_witnesses/digit_discard.rs"]
 mod digit_discard;
 #[path = "research_witnesses/emission_order.rs"]
@@ -16,24 +24,40 @@ mod emission_order;
 mod hidden_order;
 #[path = "research_witnesses/meter_witness.rs"]
 mod meter_witness;
+#[path = "research_witnesses/one_bit_note.rs"]
+mod one_bit_note;
 #[path = "research_witnesses/ordered_convex.rs"]
 mod ordered_convex;
 #[path = "research_witnesses/ordered_trip.rs"]
 mod ordered_trip;
 #[path = "research_witnesses/pair_consensus.rs"]
 mod pair_consensus;
+#[path = "research_witnesses/paired_tapes.rs"]
+mod paired_tapes;
+#[path = "research_witnesses/paired_trajectory.rs"]
+mod paired_trajectory;
 #[path = "research_witnesses/parity_entropy.rs"]
 mod parity_entropy;
 #[path = "research_witnesses/parity_tick.rs"]
 mod parity_tick;
 #[path = "research_witnesses/planar_trip.rs"]
 mod planar_trip;
+#[path = "research_witnesses/posted_price.rs"]
+mod posted_price;
 #[path = "research_witnesses/probe_tariff.rs"]
 mod probe_tariff;
+#[path = "research_witnesses/pulse_balance.rs"]
+mod pulse_balance;
 #[path = "research_witnesses/recoupling.rs"]
 mod recoupling;
+#[path = "research_witnesses/spin_edge.rs"]
+mod spin_edge;
 #[path = "research_witnesses/swap_mean.rs"]
 mod swap_mean;
+#[path = "research_witnesses/traffic_shift.rs"]
+mod traffic_shift;
+#[path = "research_witnesses/unnamed_marks.rs"]
+mod unnamed_marks;
 
 #[test]
 fn paired_losses_need_a_boundary_valid_at_every_look() {
