@@ -73,6 +73,7 @@
 //! | `clocks` (`std`) | Enumerate points in order. `cover::crystal(8).nth(7)` walks past seven points. `cover::plastic(7, 8)` computes point 7 directly. The lattice separation bound does not carry over to the ball. |
 //! | [`paid_read`] | With joint losses and a fee in common units, compare stopping with buying one reply. A tie stops; a quote cannot grant acquisition rights. No `std` required. |
 //! | [`price`] | Find the first best offer at a unit price or the exact interval supporting one offer. Changing eligibility invalidates the interval. No `std` required. |
+//! | [`menu`] | Choose one entry per independent menu under a shared ceiling. Keep exact spends to revise the ceiling or replace a branch. No `std` required. |
 //! | [`ring`] | Compute with exact golden, plastic and heptagon integers in their power bases. Checked operations refuse intermediate `i128` exhaustion. No `std` required. |
 //! | [`line`](mod@line) | Given exact abscissas and closed ordinate bands, find one line meeting all of them or exclude every line. A support witness is not a motion forecast. No `std` required. |
 //! | `machine` (`std`) | Compile a complete command table into executable classes. Migrate a checkpoint or replay a word that separates two possible starts. |
@@ -114,6 +115,7 @@ pub mod experimental;
 pub mod line;
 #[cfg(feature = "std")]
 pub mod machine;
+pub mod menu;
 pub mod paid_read;
 pub mod partition;
 #[cfg(feature = "std")]

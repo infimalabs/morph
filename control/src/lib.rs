@@ -13,7 +13,6 @@ pub mod interference;
 pub mod nested;
 pub mod partition;
 pub mod permits;
-pub mod plan;
 pub mod retention;
 pub mod retry;
 pub mod wake;
@@ -110,32 +109,35 @@ pub fn choose(window: Window, offers: &[Offer]) -> Decision {
         decision.first = Some(Constraint::Overcommitted);
         return decision;
     }
-    let mut best = 0;
-    for (index, offer) in offers.iter().enumerate() {
+    let eligible = offers.iter().map(|offer| {
         let Some(total) = window.active.checked_add(offer.starts) else {
             decision.first.get_or_insert(Constraint::Overflow);
-            continue;
+            return None;
         };
         if total > window.ceiling {
             decision.first.get_or_insert(Constraint::Ceiling);
-            continue;
+            return None;
         }
         if offer.starts == 0 || offer.saving <= offer.transition {
             decision.first.get_or_insert(Constraint::NoGain);
-            continue;
+            return None;
         }
         if let Some(reason) = window.room.constraint(offer.demand) {
             decision.first.get_or_insert(reason);
             if !(window.progress && window.active == 0 && offer.starts == 1) {
-                continue;
+                return None;
             }
         }
-        let net = offer.saving - offer.transition;
-        if net > best {
-            decision.selected = Some(index);
-            decision.committed = total;
-            best = net;
-        }
+        Some(morph::menu::Offer {
+            spend: offer.starts,
+            demand: offer.demand,
+            saving: offer.saving,
+            transition: offer.transition,
+        })
+    });
+    if let Some((index, winner)) = morph::menu::single(eligible) {
+        decision.selected = Some(index);
+        decision.committed += winner.spend;
     }
     decision
 }

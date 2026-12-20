@@ -1,9 +1,20 @@
-use morph_control::plan::{Error, Plan, Table, shortfall};
-use morph_control::{Offer, Room, Window, choose};
+use morph::menu::{Error, Offer, Pick, Plan, Table, shortfall};
+use morph_control::{Room, Window, choose};
+
+fn select<const N: usize, const K: usize>(
+    table: &Table<N, K>,
+    w: Window,
+) -> Result<Pick<'_, N>, Error> {
+    table.select(w.ceiling, w.active, |o| {
+        o.demand == 0
+            || matches!(w.room, Room::Fresh(room) if o.demand <= room)
+            || w.progress && w.active == 0 && o.spend == 1 && o.saving > o.transition
+    })
+}
 
 const fn batch(starts: usize, demand: usize, saving: u64, transition: u64) -> Offer {
     Offer {
-        starts,
+        spend: starts,
         demand,
         saving,
         transition,
@@ -61,12 +72,12 @@ fn exhaustive(menus: &Menus, window: Window) -> Option<Plan<4>> {
             let mut offer = WAIT;
             for (menu, index) in menus.iter().zip(selected) {
                 let job = menu[index?]?;
-                offer.starts += job.starts;
+                offer.spend += job.spend;
                 offer.demand += job.demand;
                 offer.saving += job.saving;
                 offer.transition += job.transition;
             }
-            (offer.starts + window.active <= window.ceiling && offer.demand <= room)
+            (offer.spend + window.active <= window.ceiling && offer.demand <= room)
                 .then_some(Plan { selected, offer })
         })
         .min_by_key(|p| {
@@ -78,7 +89,7 @@ fn exhaustive(menus: &Menus, window: Window) -> Option<Plan<4>> {
 }
 
 fn check(menus: &Menus, tree: &Waves) {
-    let max = WINDOW.active + MENUS.iter().map(|m| m[1].unwrap().starts).sum::<usize>();
+    let max = WINDOW.active + MENUS.iter().map(|m| m[1].unwrap().spend).sum::<usize>();
     for room in 0..=max {
         let answers: Vec<_> = (0..=max)
             .map(|ceiling| {
@@ -93,11 +104,14 @@ fn check(menus: &Menus, tree: &Waves) {
             })
             .collect();
         for (ceiling, answer) in answers.iter().enumerate() {
-            let got = tree.select(Window {
-                ceiling,
-                room: Room::Fresh(room),
-                ..WINDOW
-            });
+            let got = select(
+                tree,
+                Window {
+                    ceiling,
+                    room: Room::Fresh(room),
+                    ..WINDOW
+                },
+            );
             let Some(expected) = answer else {
                 assert_eq!(
                     got.unwrap_err(),
@@ -133,7 +147,7 @@ fn replacing_one_wave_reuses_only_unaffected_siblings() {
     for tree in [&root, &reversed, &flat] {
         check(&MENUS, tree);
     }
-    let before = root.select(WINDOW).unwrap();
+    let before = select(&root, WINDOW).unwrap();
     assert_eq!(before.plan.selected, [Some(0), Some(0), Some(1), Some(1)]);
     assert_eq!(
         (before.plan.offer.saving, before.plan.offer.transition),
@@ -148,15 +162,16 @@ fn replacing_one_wave_reuses_only_unaffected_siblings() {
     let cd = join(&c, &d, &mut path);
     let updated = join(&ab, &cd, &mut path);
     let mut rebuilt = 0;
+    let [ra, rb, rc, rd] = std::array::from_fn(|i| wave(&changed, i));
     let fresh = join(
-        &join(&a, &b, &mut rebuilt),
-        &join(&c, &d, &mut rebuilt),
+        &join(&ra, &rb, &mut rebuilt),
+        &join(&rc, &rd, &mut rebuilt),
         &mut rebuilt,
     );
     for tree in [&updated, &fresh] {
         check(&changed, tree);
     }
-    let after = updated.select(WINDOW).unwrap();
+    let after = select(&updated, WINDOW).unwrap();
     assert_eq!(after.plan.selected, [Some(1), Some(0), Some(0), Some(1)]);
     let messages = before
         .plan
@@ -170,6 +185,22 @@ fn replacing_one_wave_reuses_only_unaffected_siblings() {
         "table={} bytes; joint candidates initial={full} path={path} rebuilt={rebuilt}; changed owners={messages}",
         size_of::<Waves>()
     );
+    // The previous winner alone overspends on the cut, then misses
+    // profitable work on expansion. Reopening the same table needs no joins.
+    let mut previous = *after.plan;
+    let mut misses = 0;
+    for ceiling in [3, 4, 7, 4] {
+        let window = Window { ceiling, ..WINDOW };
+        let resumed = *select(&updated, window).unwrap().plan;
+        assert_eq!(resumed, *select(&fresh, window).unwrap().plan);
+        assert_eq!(Some(resumed), exhaustive(&changed, window));
+        misses += usize::from(previous != resumed);
+        previous = resumed;
+    }
+    assert_eq!(misses, 4);
+    let restored = join(&ab, &join(&wave(&MENUS, 2), &d, &mut path), &mut path);
+    assert_eq!(select(&restored, WINDOW).unwrap(), before);
+    check(&MENUS, &restored);
 }
 
 #[test]
@@ -182,14 +213,14 @@ fn an_indivisible_wave_can_beat_density_and_equal_division() {
             room: Room::Fresh(free),
             ..WINDOW
         };
-        let best = joint.select(window).unwrap().plan.offer;
+        let best = select(&joint, window).unwrap().plan.offer;
         let mut remaining = free;
         let mut greedy = 0;
         // Whole waves in descending net saving per start, then leaf order.
         for offer in [SINGLE, PAIR, PAIR] {
-            if offer.starts <= remaining {
+            if offer.spend <= remaining {
                 greedy += offer.saving - offer.transition;
-                remaining -= offer.starts;
+                remaining -= offer.spend;
             }
         }
         let mut fixed = 0;
@@ -200,7 +231,13 @@ fn an_indivisible_wave_can_beat_density_and_equal_division() {
                 active: 0,
                 ..window
             };
-            if choose(local, &[offer]).selected.is_some() {
+            let candidate = morph_control::Offer {
+                starts: offer.spend,
+                demand: offer.demand,
+                saving: offer.saving,
+                transition: offer.transition,
+            };
+            if choose(local, &[candidate]).selected.is_some() {
                 fixed += offer.saving - offer.transition;
             }
         }
@@ -215,15 +252,17 @@ fn an_indivisible_wave_can_beat_density_and_equal_division() {
         }
     }
     // A local ceiling is a new constraint, not a change of parentheses.
-    let only_c = c
-        .select(Window {
+    let only_c = select(
+        &c,
+        Window {
             active: 0,
             ceiling: 1,
             ..WINDOW
-        })
-        .unwrap();
+        },
+    )
+    .unwrap();
     assert_eq!(only_c.plan.selected[2], Some(0));
-    assert_eq!(joint.select(WINDOW).unwrap().plan.selected[2], Some(1));
+    assert_eq!(select(&joint, WINDOW).unwrap().plan.selected[2], Some(1));
 }
 
 #[test]
@@ -254,7 +293,7 @@ fn charge_a_shared_compile_once_or_refuse_the_join() {
         ))
     });
     let bundle = Builds::leaf(0, 1, &joint).unwrap();
-    let pick = bundle.select(WINDOW).unwrap();
+    let pick = select(&bundle, WINDOW).unwrap();
     assert_eq!(choices[pick.plan.selected[0].unwrap()], [2, 2]);
     assert_eq!(pick.plan.offer.transition, 3);
     // If the bill is elapsed time instead, concurrent private builds end
@@ -263,8 +302,8 @@ fn charge_a_shared_compile_once_or_refuse_the_join() {
     assert_eq!(elapsed, [2, 3, 3, 3]);
     let tied = Builds::leaf(0, 0, &[private, private]).unwrap();
     let next = Builds::leaf(0, 0, &[None, private]).unwrap();
-    assert_eq!(tied.select(WINDOW).unwrap().plan.selected[0], Some(0));
-    assert_eq!(next.select(WINDOW).unwrap().plan.selected[0], Some(1));
+    assert_eq!(select(&tied, WINDOW).unwrap().plan.selected[0], Some(0));
+    assert_eq!(select(&next, WINDOW).unwrap().plan.selected[0], Some(1));
 }
 
 #[test]
@@ -283,30 +322,41 @@ fn no_pressure_or_storage_shortcut_can_create_capacity() {
     assert_eq!(a.join(&a).unwrap_err(), Error::Overlap);
     assert_eq!(Small::leaf(1, 0, &[None]).unwrap_err(), Error::Empty);
     assert_eq!(Small::leaf(2, 0, &menu).unwrap_err(), Error::UnknownLeaf);
-    assert_eq!(a.select(idle).unwrap().plan.offer, SINGLE);
+    assert_eq!(select(&a, idle).unwrap().plan.offer, SINGLE);
     let both = Waves::leaf(0, 0, &menu)
         .unwrap()
         .join(&Waves::leaf(1, 0, &menu).unwrap())
         .unwrap();
-    assert_eq!(both.select(idle).unwrap().plan.offer, SINGLE);
+    assert_eq!(select(&both, idle).unwrap().plan.offer, SINGLE);
     let must = Small::leaf(1, 0, &[Some(PAIR)]).unwrap();
-    assert_eq!(must.select(idle), Err(Error::NoRoom));
+    assert_eq!(select(&must, idle), Err(Error::Inadmissible));
     let alternatives = [Some(SINGLE), Some(batch(1, 2, 5, 1))];
     let choices = Small::leaf(0, 0, &alternatives).unwrap();
     let narrow = Window {
         room: Room::Fresh(1),
         ..WINDOW
     };
-    assert_eq!(choices.select(narrow).unwrap().plan.offer, SINGLE);
-    assert_eq!(choices.select(WINDOW).unwrap().plan.offer.saving, 5);
+    assert_eq!(select(&choices, narrow).unwrap().plan.offer, SINGLE);
+    assert_eq!(select(&choices, WINDOW).unwrap().plan.offer.saving, 5);
     let huge = Small::leaf(0, 0, &[Some(batch(usize::MAX, 0, 1, 0))]).unwrap();
     assert_eq!(huge.join(&b).unwrap_err(), Error::Overflow);
-    assert_eq!(huge.select(WINDOW).unwrap_err(), Error::Overflow);
+    assert_eq!(select(&huge, WINDOW).unwrap_err(), Error::Overflow);
+    for large in [
+        batch(0, usize::MAX, 0, 0),
+        batch(0, 0, u64::MAX, 0),
+        batch(0, 0, 0, u64::MAX),
+    ] {
+        let overflow = Small::leaf(0, 0, &[Some(large)]).unwrap();
+        assert_eq!(overflow.join(&b).unwrap_err(), Error::Overflow);
+    }
     assert_eq!(
-        must.select(Window {
-            ceiling: 1,
-            ..WINDOW
-        })
+        select(
+            &must,
+            Window {
+                ceiling: 1,
+                ..WINDOW
+            }
+        )
         .unwrap_err(),
         Error::Shortfall(2)
     );
@@ -324,14 +374,14 @@ fn idle_progress_needs_a_gain_even_when_the_start_is_required() {
         let offer = batch(1, 1, saving, 1);
         let required = Table::<1, 1>::leaf(0, 0, &[Some(offer)]).unwrap();
         for room in [Room::Stale, Room::Fresh(0)] {
-            let constrained = required.select(Window { room, ..idle });
+            let constrained = select(&required, Window { room, ..idle });
             if saving > offer.transition {
                 assert_eq!(constrained.unwrap().plan.offer, offer);
             } else {
-                assert_eq!(constrained, Err(Error::NoRoom));
+                assert_eq!(constrained, Err(Error::Inadmissible));
             }
         }
-        assert_eq!(required.select(idle).unwrap().plan.offer, offer);
+        assert_eq!(select(&required, idle).unwrap().plan.offer, offer);
     }
 }
 
@@ -399,13 +449,15 @@ fn reversing_a_partial_transfer_waits_for_the_right_release() {
     let accept = |tickets: &[Option<Ticket>], ceiling| {
         let active = tickets.iter().flatten().count();
         let required = Waves::leaf(0, 0, &[Some(SINGLE)]).unwrap();
-        required
-            .select(Window {
+        select(
+            &required,
+            Window {
                 active,
                 ceiling,
                 ..WINDOW
-            })
-            .map(|p| p.first)
+            },
+        )
+        .map(|p| p.first)
     };
     assert_eq!(accept(&slots, 2), Err(Error::Overcommitted(1)));
     assert!(release(&mut slots, old));

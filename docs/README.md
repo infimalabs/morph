@@ -36,8 +36,8 @@ experimental API comes from the [source checkout](../README.md#full-source-check
 not crates.io or the kernel archive. Pin the revision you tested; there is
 no stable API or ABI promise. Use Rust and Cargo 1.97.1 or later.
 The library uses neither `std` nor an allocator. Keep `control/` and the
-kernel sources from the same checkout. The retry planner uses Morph with
-default features off. This recipe needs no registry dependency, build
+kernel sources from the same checkout. The retry and menu planners use
+Morph with default features off. This recipe needs no registry dependency, build
 script, or checkout lockfile.
 Keep the [Apache-2.0 license](../LICENSE) with distributed copies.
 
@@ -59,7 +59,7 @@ morph = { path = "../morph", default-features = false }
 use morph_control::{Constraint, Offer, Room, Window, choose};
 use morph::partition::ordered::Cut;
 use morph_control::partition::{Estimate, Refusal, partition};
-use morph_control::plan::{Error, Table};
+use morph::menu::{self, Error, Table};
 
 fn admit(window: &mut Window, menu: &[Offer]) -> Option<Constraint> {
     let proposal = choose(*window, menu);
@@ -74,7 +74,6 @@ fn admit(window: &mut Window, menu: &[Offer]) -> Option<Constraint> {
 
 fn main() {
     let mut window = Window { ceiling: 3, active: 1, room: Room::Fresh(1), progress: false };
-    let wait = Offer { starts: 0, demand: 0, saving: 0, transition: 0 };
     let small = Offer { starts: 1, demand: 1, saving: 4, transition: 1 };
     let large = Offer { starts: 2, demand: 2, saving: 9, transition: 1 };
     let menu = [small, large];
@@ -88,11 +87,15 @@ fn main() {
     println!("drain {} {refused:?}", window.active);
 
     type Menus = Table<2, 4>;
-    let left = Menus::leaf(0, 0, &[Some(wait), Some(small)]).unwrap();
-    let right = Menus::leaf(1, 0, &[Some(wait), Some(large)]).unwrap();
+    let wait = Some(menu::Offer::default());
+    let quote = |o: Offer| Some(menu::Offer {
+        spend: o.starts, demand: o.demand, saving: o.saving, transition: o.transition,
+    });
+    let left = Menus::leaf(0, 0, &[wait, quote(small)]).unwrap();
+    let right = Menus::leaf(1, 0, &[wait, quote(large)]).unwrap();
     let joint = left.join(&right).unwrap();
-    let next = Window { ceiling: 2, active: 0, room: Room::Fresh(2), progress: false };
-    println!("join {:?}", joint.select(next).unwrap().plan.selected);
+    let pick = joint.select(2, 0, |o| o.demand <= 2).unwrap();
+    println!("join {:?}", pick.plan.selected);
     assert!(matches!(left.join(&left), Err(Error::Overlap)));
 
     let items = [
@@ -117,7 +120,7 @@ fn main() {
   necessarily a refusal of the selected offer. A concurrent host must
   recheck eligibility and reserve against the live ledger. A new
   limit or observation never releases an existing grant.
-- [`plan::Table`](../control/src/plan.rs): keep leaf IDs, option positions
+- [`menu::Table`](../src/menu.rs): keep leaf IDs, option positions
   and coupling domains stable. Disable an option with `None`, without
   shifting the menu. Join only disjoint, independent menus whose
   charges add. Price overlapping work as one joint menu. Each leaf must

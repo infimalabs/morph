@@ -1,12 +1,53 @@
-//! Spend one window across independent menus. Keep child tables to replace
-//! only the path to the root after a change. No table owns a permit.
+//! Spend a shared allowance across independent menus of whole alternatives.
+//! Keep child tables to replace only the path to the root after a change.
 //!
-//! Use [`crate::choose`] for a single optional batch. Here **every** leaf must
+//! Use [`single`] for a one-shot choice. In a [`Table`] **every** leaf must
 //! choose one enabled entry, even at a loss. Include an explicit zero offer
 //! first when waiting is legal. Index leaves and entries by stable positions;
 //! disable an inadmissible transition with `None` instead of renumbering.
+//! Repricing a menu requires the original offers, not just the retained rows.
+//!
+//! ```
+//! use morph::menu::{Offer, Table};
+//! let pair = Offer { spend: 2, saving: 3, ..Offer::default() };
+//! let one = Offer { spend: 1, saving: 2, ..Offer::default() };
+//! let wait = Some(Offer::default());
+//! let a = Table::<2, 4>::leaf(0, 0, &[wait, Some(pair)]).unwrap();
+//! let b = Table::leaf(1, 0, &[wait, Some(one)]).unwrap();
+//! let both = a.join(&b).unwrap();
+//! assert_eq!(both.select(2, 0, |_| true).unwrap().plan.selected, [Some(1), Some(0)]);
+//! assert_eq!(both.select(1, 0, |_| true).unwrap().plan.selected, [Some(0), Some(1)]);
+//! ```
 
-use crate::{Offer, Window};
+/// Additive resource use and fixed charges. The default is a free entry.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Offer {
+    /// Units drawn from the shared allowance.
+    pub spend: usize,
+    /// Units of a second resource. Set to zero if unused.
+    pub demand: usize,
+    /// Benefit in the caller's common unit.
+    pub saving: u64,
+    /// Cost in the same unit as `saving`.
+    pub transition: u64,
+}
+
+impl Offer {
+    fn net_cost(self) -> i128 {
+        i128::from(self.transition) - i128::from(self.saving)
+    }
+}
+
+/// Minimize transition minus saving among the supplied legal alternatives.
+/// First tie wins. `None` entries retain their positions but cannot win.
+/// Returns the index and bill, or `None` if no entry is enabled. Unlike a
+/// table this consumes a stream once, in constant space, and cannot be requeried.
+pub fn single(menu: impl IntoIterator<Item = Option<Offer>>) -> Option<(usize, Offer)> {
+    menu.into_iter()
+        .enumerate()
+        .filter_map(|(index, entry)| Some((index, entry?)))
+        .min_by_key(|(_, offer)| offer.net_cost())
+}
 
 /// Why no complete decision can be supplied.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,8 +64,8 @@ pub enum Error {
     Overflow,
     /// The live commitments alone exceed the ceiling by this much.
     Overcommitted(usize),
-    /// No plan passes the room test, even without a ceiling.
-    NoRoom,
+    /// No attainable row is admissible even without a ceiling.
+    Inadmissible,
     /// Least extra ceiling needed with this reading and these menus.
     Shortfall(usize),
 }
@@ -40,17 +81,14 @@ pub struct Plan<const N: usize> {
 
 impl<const N: usize> Plan<N> {
     fn key(&self) -> (i128, &[Option<usize>; N]) {
-        (
-            i128::from(self.offer.transition) - i128::from(self.offer.saving),
-            &self.selected,
-        )
+        (self.offer.net_cost(), &self.selected)
     }
 
     fn pair(&self, other: &Self) -> Result<Self, Error> {
         let (a, b) = (self.offer, other.offer);
         Ok(Self {
             offer: Offer {
-                starts: a.starts.checked_add(b.starts).ok_or(Error::Overflow)?,
+                spend: a.spend.checked_add(b.spend).ok_or(Error::Overflow)?,
                 demand: a.demand.checked_add(b.demand).ok_or(Error::Overflow)?,
                 saving: a.saving.checked_add(b.saving).ok_or(Error::Overflow)?,
                 transition: a
@@ -74,7 +112,7 @@ pub struct Pick<'a, const N: usize> {
     pub last: usize,
 }
 
-/// Least net cost for each attainable `(starts, demand)` pair. `N` is the
+/// Least net cost for each attainable `(spend, demand)` pair. `N` is the
 /// global leaf count, `K` the caller's row limit **per retained node**.
 /// The table is inline and uses no allocator. An error never returns a prefix.
 #[derive(Debug)]
@@ -88,12 +126,7 @@ impl<const N: usize, const K: usize> Table<N, K> {
     fn empty(domains: u64) -> Self {
         let blank = Plan {
             selected: [None; N],
-            offer: Offer {
-                starts: 0,
-                demand: 0,
-                saving: 0,
-                transition: 0,
-            },
+            offer: Offer::default(),
         };
         Self {
             rows: [blank; K],
@@ -105,7 +138,7 @@ impl<const N: usize, const K: usize> Table<N, K> {
     fn retain(&mut self, candidate: Plan<N>) -> Result<(), Error> {
         let need = candidate.offer;
         for row in &mut self.rows[..self.len] {
-            if row.offer.starts == need.starts && row.offer.demand == need.demand {
+            if row.offer.spend == need.spend && row.offer.demand == need.demand {
                 if candidate.key() < row.key() {
                     *row = candidate;
                 }
@@ -175,46 +208,52 @@ impl<const N: usize, const K: usize> Table<N, K> {
     }
 
     /// Minimize transition minus saving, breaking ties lexicographically by
-    /// menu indices in leaf order. Apply pressure and idle progress only here,
-    /// not once per child. Count live work once in `window.active`.
-    /// Idle progress bypasses the room estimate only for a profitable single
-    /// start; a required loss still needs room.
+    /// menu indices in leaf order. `reserved` is already spoken for and
+    /// does not appear in any leaf. Pass zero for an already net allowance.
+    ///
+    /// Apply `admit` at the root, independently of the ceiling. It must be
+    /// stable and, at identical `(spend, demand)`, must never reject a better
+    /// or tied row while accepting a worse one: only the best row survives.
+    /// For instance, `|o| o.demand <= room` limits the second resource.
+    /// To require a particular exact spend use `|o| o.spend == target`;
+    /// changing the target, reserved units or predicate invalidates the range.
+    /// A joint optimum does not grant the leaves independent spending rights.
     ///
     /// # Errors
-    /// Reports existing excess, insufficient room, ceiling shortfall or overflow.
-    pub fn select(&self, window: Window) -> Result<Pick<'_, N>, Error> {
-        if window.active > window.ceiling {
-            return Err(Error::Overcommitted(window.active - window.ceiling));
+    /// Reports prior excess, no admissible row, shortfall or overflow.
+    pub fn select(
+        &self,
+        ceiling: usize,
+        reserved: usize,
+        admit: impl Fn(&Offer) -> bool,
+    ) -> Result<Pick<'_, N>, Error> {
+        if reserved > ceiling {
+            return Err(Error::Overcommitted(reserved - ceiling));
         }
-        let eligible = self.plans().iter().filter(|p| {
-            window.room.constraint(p.offer.demand).is_none()
-                || window.progress
-                    && window.active == 0
-                    && p.offer.starts == 1
-                    && p.offer.saving > p.offer.transition
-        });
-        let free = window.ceiling - window.active;
-        let Some(plan) = eligible
+        let rows = self.plans().iter();
+        let free = ceiling - reserved;
+        let Some(plan) = rows
             .clone()
-            .filter(|p| p.offer.starts <= free)
+            .filter(|p| p.offer.spend <= free && admit(&p.offer))
             .min_by_key(|p| p.key())
         else {
-            let least = eligible
-                .map(|p| p.offer.starts)
+            let least = rows
+                .filter(|p| p.offer.spend > free && admit(&p.offer))
+                .map(|p| p.offer.spend)
                 .min()
-                .ok_or(Error::NoRoom)?;
-            window.active.checked_add(least).ok_or(Error::Overflow)?;
+                .ok_or(Error::Inadmissible)?;
+            reserved.checked_add(least).ok_or(Error::Overflow)?;
             return Err(Error::Shortfall(least - free));
         };
-        let next = eligible
-            .filter(|p| p.key() < plan.key())
-            .map(|p| p.offer.starts)
+        let next = rows
+            .filter(|p| p.offer.spend > free && p.key() < plan.key() && admit(&p.offer))
+            .map(|p| p.offer.spend)
             .min();
         Ok(Pick {
             plan,
-            first: window.active + plan.offer.starts,
+            first: reserved + plan.offer.spend,
             last: next
-                .and_then(|n| window.active.checked_add(n))
+                .and_then(|n| reserved.checked_add(n))
                 .map_or(usize::MAX, |n| n - 1),
         })
     }

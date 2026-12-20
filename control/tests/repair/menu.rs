@@ -1,6 +1,6 @@
 //! One generated catalogue. Bits name stable subjects, not ranks. Left and
 //! Right are mutually exclusive edits to one registry, never sweep subjects.
-use morph_control::{Offer, Room, Window, plan::Table};
+use morph::menu::{Offer, Table};
 
 pub type Set = u8;
 pub const A: Set = 1;
@@ -140,7 +140,7 @@ fn menu(state: Snapshot, domain: Set, original: &[Set]) -> Vec<Option<Offer>> {
             };
             let plan = grouped(state.debt & domain, now);
             Some(Offer {
-                starts: now.count_ones() as usize,
+                spend: now.count_ones() as usize,
                 demand: 0,
                 saving: 6 * saved,
                 transition: bill(&plan, original).cost(),
@@ -162,14 +162,7 @@ pub fn propose(state: Snapshot) -> Schedule {
         .unwrap()
         .join(&tables[2])
         .unwrap();
-    let pick = table
-        .select(Window {
-            ceiling: 4,
-            active: state.committed,
-            progress: false,
-            room: Room::Fresh(0),
-        })
-        .unwrap();
+    let pick = table.select(4, state.committed, |o| o.demand == 0).unwrap();
     let now = pick
         .plan
         .selected
