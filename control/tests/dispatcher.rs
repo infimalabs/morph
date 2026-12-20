@@ -133,20 +133,60 @@ fn check_closure(dir: &Path, fixture: &str, imported: bool, features: &[&str]) {
             "{p}",
         ])
         .args(features));
-    let packages: std::collections::BTreeSet<_> = tree
-        .lines()
-        .map(|line| line.split_ascii_whitespace().next().unwrap())
-        .collect();
-    let mut expected = std::collections::BTreeSet::from([fixture]);
-    if imported {
-        expected.extend(["morph", "morph-control"]);
-    }
-    assert_eq!(
-        packages,
-        expected,
-        "dependency closure of {}",
+    assert!(
+        matches_checkout(&tree, dir, fixture, imported),
+        "unexpected dependency closure of {}:\n{tree}",
         dir.display()
     );
+}
+
+fn matches_checkout(tree: &str, dir: &Path, fixture: &str, imported: bool) -> bool {
+    // A local package is uniquely bound by its manifest directory. A
+    // registry name or another version from a different tree cannot stand
+    // in for it. Keep spaces in paths; Cargo may mark repeated edges (*).
+    let fixture_dir = dir.canonicalize().unwrap();
+    let control = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .canonicalize()
+        .unwrap();
+    let mut expected = std::collections::BTreeSet::from([(fixture, fixture_dir.as_path())]);
+    if imported {
+        expected.extend([
+            ("morph", control.parent().unwrap()),
+            ("morph-control", control.as_path()),
+        ]);
+    }
+    let packages: Option<std::collections::BTreeSet<_>> = tree
+        .lines()
+        .map(|line| {
+            let line = line.strip_suffix(" (*)").unwrap_or(line);
+            let (package, path) = line.strip_suffix(')')?.split_once(" (")?;
+            let (name, _) = package.split_once(" v")?;
+            Some((name, Path::new(path)))
+        })
+        .collect();
+    packages.as_ref() == Some(&expected)
+}
+
+#[test]
+fn dispatcher_closure_rejects_substitution_and_duplicate_names() {
+    let control = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .canonicalize()
+        .unwrap();
+    let kernel = control.parent().unwrap();
+    let dir = env::temp_dir().canonicalize().unwrap();
+    let fixture = format!("trial v0.0.0 ({})\n", dir.display());
+    let adapter = format!("{fixture}morph-control v0.1.0 ({})\n", control.display());
+    let imported = format!("{adapter}morph v0.1.0 ({})\n", kernel.display());
+    let foreign = format!("morph v0.1.0 ({}/another checkout)\n", dir.display());
+    assert!(matches_checkout(&fixture, &dir, "trial", false));
+    assert!(matches_checkout(&imported, &dir, "trial", true));
+    for unexpected in [
+        format!("{adapter}{foreign}"),
+        format!("{imported}{foreign}"),
+        format!("{imported}morph v0.2.0\n"),
+    ] {
+        assert!(!matches_checkout(&unexpected, &dir, "trial", true));
+    }
 }
 
 fn build(dir: &Path, policy: &str, schedule: String, runner: &str) -> Vec<Vec<usize>> {
