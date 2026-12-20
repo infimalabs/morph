@@ -47,6 +47,168 @@ and include unflagged files in blinded assessment. Price inspection
 time and identify behavior a proposed change must preserve. A different
 queue alone doesn't establish better findings.
 
+## Will splitting this file save a retry?
+
+**Move the point of contention, not just the module root.** Two
+contributions to separate modules can still append to the same list.
+Conversely two changes far apart in one function can merge cleanly.
+This is a decision about *future edit sites*, not permission to remove
+an existing check.
+
+### What actually changed?
+
+Count regular tracked `.rs` paths at the opening of 64 first-parent
+transitions. Keep the opening cohort above 1,000 lines fixed. Count
+a path once per transition, including additions and deletions in
+the whole population. These are accepted trees, **not** conflicting
+attempts, refused changes or measurements of delay.
+
+| Opening → closing tree | Rust paths | Above 1,000 | Opening large paths touched / touched twice or more | Touches on opening large paths |
+|---|---:|---:|---:|---:|
+| Morph `79b8130d` → `51b79dc` | 1,580 → 1,614 | 23 → 23 | 1 / 1 | 24 |
+| Consumer `d409e4d4` → `558b1af` | 1,825 → 1,848 | 161 → 162 | 68 / 35 | 132 |
+
+| Rust path changes | Added / modified / removed | Registration only | Body signal | Other or unknown |
+|---|---:|---:|---:|---:|
+| Morph | 36 / 100 / 2 | 28 (25) | 102 (70) | 8 (3) |
+| Consumer | 23 / 423 / 0 | 2 (2) | 272 (68) | 172 (50) |
+
+Parentheses count test paths, not test logic inside other files.
+All 24 touches of Morph's large files added one path attribute and
+one module declaration to `tests/research_witnesses.rs` (1,439 → 1,487).
+The consumer's 132 split into 1 registration, 73 body signals and
+58 other. Neither log has an exact rename. At Git's 50% similarity,
+both Morph removals look like edited moves into `examples/support`
+(`ordered_receiver.rs` and `sha512.rs`); the table keeps both ends.
+Do not infer that remaining additions are independent new work.
+
+Replay with each local history at the stated end, `tip`:
+
+```sh
+git ls-tree -r "$tip~64"
+git log --first-parent --diff-merges=first-parent --reverse --format=@%H \
+  --raw --no-abbrev -M100% "$tip~64..$tip"
+git log --first-parent --diff-merges=first-parent --reverse --format=@%H \
+  --patch --diff-algorithm=myers -U0 --no-renames --no-color --no-ext-diff \
+  --no-textconv "$tip~64..$tip" -- '*.rs'
+```
+
+Read blobs by ID with `git cat-file --batch`, count UTF-8 splitlines
+and raw bytes, apply the raw deltas, and compare closing path/blob
+pairs with `git ls-tree -r "$tip"`. On trimmed nonblank added and
+removed hunk lines use these tests in order:
+
+1. All lines match `^(#\\[path = .*\\]|(pub(\\([^)]*\\))? )?mod \\w+;)$`.
+2. Any starts with `let `, `if `, `while `, `for `, `match `, the word
+   `return`, or `assert!(`, `assert_eq!(` or `assert_ne!(`.
+3. Otherwise unknown, including an empty edit. Test paths match
+   `(^|/)tests?/|tests?\\.rs$`. These lexical signals do not parse macros
+   or distinguish tests from helpers.
+
+**Reconcile before judging.** The consumer's `gate/defaults/spice.toml`
+at `558b1af` gives file lines/bytes 1,000/80,000 and routine lines/CCN
+80/20 with 1.5 flex. Both tracked policies select `.rs` and neither
+adds a path-specific limit here. No changed Rust postimage exceeded
+1,500 lines or even 80,000 bytes. Morph added an example and enabled
+three example tests; the consumer added four supplemental reach rules
+and changed selection code. A change in selected work need not be a
+change in any size limit. Morph's configured workspace and the
+consumer's source command are distinct selection paths.
+
+The raw scan matches the line and byte rulers, **not** an admission.
+For a verdict require the selected tree, applicable scope, baseline,
+resolved bound including any ratchet, parser and path-qualified key,
+actor and live ledger (`gate/src/metrics/acquire/bounds.rs` and
+`gate/src/state/bound.rs` at that pin). History alone lacks that join;
+no historical breach count follows.
+
+### Hold out actual merges
+
+Run the [disposable replay](../../../examples/file_headroom/edits.rs)
+with the pinned Morph commit available, `tar`, Git and a prepared
+offline Cargo checkout. No host history is needed for this half.
+
+```sh
+cargo test --locked --offline --example file_headroom edits::parallel_edits -- --ignored --exact --nocapture
+```
+
+Freeze this rule **before** the controlled trials. For two planned
+edit pairs of the same kind, predict a retry for two different inserts
+at one end or edits to one line, none for disjoint paths or separated
+hunks. Pay one per setup path written, one per extra rebuilt unit and
+four per avoided retry as its value, including rereading the winning
+file. Switch only on strict savings, preferring fewer moved declarations
+on ties. These are example prices, not a fit to the histories. Unknown
+future mix gives no basis to force a change.
+
+Withhold `traffic_pairs` and either `anonymous_cycle` or `traffic_shift`.
+Append both from one base, then reverse order from that same base.
+Keep the test target and all external module and body paths. The
+adjacent root moves 33 declarations beside their sources, removing
+the attributes and including the original body. The partitioned
+root includes two lists split before `n` without adding a namespace.
+Use Git's three-way file merge on a shared path. On conflict read the
+winner again and retry the other edit once. Compare the complete test
+list and seven exact test verdicts, not just a nonempty filter.
+
+The second experiment edits two arms of a one-line dispatch and two
+distant operations in a 100-line function. Check every output on
+`0..100`, split each into two helpers and recombine. Under the consumer's
+Rust grammar (`gate/src/metrics/parser/complexity.rs`), 24 cases plus
+default give CCN 26 even when formatted on separate lines. The long
+straight-line body has CCN 1. Formatting changes one kind of interference
+without changing that complexity.
+
+| Two orders from fresh bases | Conflicts / retries | Setup paths from original |
+|---|---:|---:|
+| Original or adjacent, either pair | 2 / 2 | 0 or 3 |
+| Partitioned, different halves | 0 / 0 | 5 |
+| Partitioned, same half | 2 / 2 | 5 |
+| One-line dispatch | 2 / 2 | 0 |
+| Formatted dispatch or helpers | 0 / 0 | 1 |
+| Long body, together or split | 0 / 0 | 0 or 1 |
+
+The two orders test symmetry, not two independent historical arrivals.
+Each retry reread the winner once: 55,241–55,245 bytes originally,
+672–674 beside the modules, 391 within a partition, 361 for the
+dispatch. Moving the list alone thus helps if rereading bytes costs
+enough, despite saving no retries. After the cold build each change
+of layout and each integrated pair dirtied one Cargo unit, never
+the `ratio_record` nonuser. Exclude fixture resets and initial creation
+of the routine target. These counts are not agent reading times,
+nor a guarantee that a conflict-free edit is correct.
+
+**Decision.** Against deleting the size check and leaving the source
+alone, pay setup $S$ only if the number of future *avoidable* collisions
+times the retry price exceeds $S$. With one additional build per layout
+change, partitioning costs six, formatting two. At four per retry two
+cross-half pairs save two net; one saves too little. Two same-half pairs
+save nothing. Splitting on first conflict pays the first retry plus six
+even when the second pair still collides. Formatting on first conflict
+costs four plus two versus eight unchanged or two if done in advance.
+With no further conflict, staying put wins. If the forecast switches
+from cross-half to same-half, the partition loses its entire setup cost.
+
+Under fresh, unclaimed flex the original file and both routines exceed
+a base but not an elastic ceiling. With no committed ratchet they can
+enter claim arbitration, not automatic repair. An inherited latch
+instead holds its owner to base: formatting leaves CCN high and even
+the stripped body exceeds 1,000 lines. The helper layouts put the
+respective routines below both bases, buying no retries on the long one.
+Redirecting a peer is not healing. Do not count a blocked edit as a
+successful zero-cost intervention.
+
+This supports removing **size alone as a reason to order a split**,
+not replacing it with an automatic rewrite or claiming a production win.
+At a separately authorized cutover inventory old path and routine
+keys, historical policy revisions, rename chains, ratchets, owners,
+expiry and sweep coverage. Resolve each outstanding obligation under
+its recorded rule or explicitly retire it with provenance. Missing or
+partial observations cannot discharge it; publish changes only on
+accepted reconciliation. Preserve explicit caller limits and all
+integrity, selection and verification rules. Without independently
+observed repeated costs, prefer no new advisory rule.
+
 ## Does moving file allowances pay on later revisions?
 
 **Size transferred; chasing recent growth did not.** Among equal,
