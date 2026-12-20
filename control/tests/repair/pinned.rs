@@ -16,7 +16,17 @@ fn program() -> String {
     let client = read("board_command/client_sweep");
     let split = read("board_command/client_sweep/split");
     let mut out = include_str!("driver.rs").to_owned();
-    out.push_str("\nmod menu;\n");
+    out.push_str("\nmod menu;\nmod prices;\nmod schedule {\n");
+    let schedule = read("gate_command/prove/single_flight/schedule");
+    out.push_str(
+        schedule
+            .split_once("/// One-minute load average")
+            .unwrap()
+            .0,
+    );
+    out.push_str(
+        "\npub(super) fn fixture(ceiling: usize) -> Budget { Budget { cpus: 6, ceiling } }\n}\n",
+    );
     out.push_str(section(
         &arms,
         "pub struct ArmTiming",
@@ -63,11 +73,12 @@ fn isolated_preview() {
     let scratch = Scratch(dir);
     let dir = &scratch.0;
     fs::write(dir.join("Cargo.toml"), format!(
-        "[package]\nname='trial'\nversion='0.1.0'\nedition='2024'\n[workspace]\n[[bin]]\nname='trial'\npath='main.rs'\n[[test]]\nname='checks'\npath='checks.rs'\n[dependencies.morph-control]\npath={:?}\n",
-        env!("CARGO_MANIFEST_DIR")
+        "[package]\nname='trial'\nversion='0.1.0'\nedition='2024'\n[workspace]\n[[bin]]\nname='trial'\npath='main.rs'\n[[test]]\nname='checks'\npath='checks.rs'\n[dependencies.morph-control]\npath={:?}\n[dependencies.morph]\npath={:?}\n",
+        env!("CARGO_MANIFEST_DIR"), std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap()
     )).unwrap();
     fs::write(dir.join("main.rs"), program()).unwrap();
     fs::write(dir.join("menu.rs"), include_str!("menu.rs")).unwrap();
+    fs::write(dir.join("prices.rs"), include_str!("prices.rs")).unwrap();
     fs::write(
         dir.join("checks.rs"),
         "#[test] fn preview_must_not_run_this() { panic!(\"unexpected test execution\"); }\n",
