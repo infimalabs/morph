@@ -12,6 +12,8 @@ use crate::retry_partition::{Estimate, Refusal, partition};
 use morph::partition::ordered::Cut;
 use std::ops::Range;
 
+#[path = "partition/choices.rs"]
+mod choices;
 #[path = "partition/evidence.rs"]
 mod evidence;
 #[path = "partition/pinned.rs"]

@@ -324,6 +324,54 @@ it already answers the question. The shared solver retains one suffix
 cost, status and end per item. It visits at most $n(n+1)/2$ spans and
 stops at the same deadline barriers as the specialized retry recurrence.
 
+### What if the number of groups is limited?
+
+**Keep the cheapest cuts for each exact group count.** A fee sweep can
+miss the only choice you need. With three items, charge zero for each
+singleton, six for either pair and ten for the whole. Two groups win at
+zero fee under a cap of two. Without the cap, beating or tying both
+neighbors requires a fee at most four and at least six.
+
+[`ordered::by_count`](../../../src/partition/ordered.rs) reads each span
+once per preparation, stopping at the same barriers as `minimize`.
+For a suffix and a remaining count, try each legal first cut and look up
+the suffix with one fewer group. Nothing earlier affects that bill.
+At equal cost take the longest first group. With $n$ items and horizon
+$k \le n$, the table takes $nk$ cut slots and at most $kn(n+1)/2$
+additions. A count costs one lookup; recover one end per group.
+Keep `minimize` for one unconstrained quote: the same reads, less
+arithmetic and only $n$ slots. A known sufficient fixed cut is cheaper still.
+
+With a common fee, every cover at a given count pays the same surcharge.
+Join [independent runs](../../../src/menu.rs) by total count and base
+cost, reserving previously issued groups **once**, outside the menus.
+Keep every count that might fit. Rank the feasible totals by
+[price](../../../src/price.rs), preferring fewer groups on a tie, then
+lexicographically smaller run counts. For example, let two runs cost
+$(9,8,0)$ and $(6,0)$ starting at one group. At fees two and four their
+individual winners stay at three and two. With four free groups the
+joint winner switches from $(3,1)$ to $(1,2)$: the bills change from
+14 versus 15 to 22 versus 21. At fee three the latter owns the tie.
+
+A fee change inside the winning interval needs no new ranking. A changed
+allowance needs a new feasible menu, not new span reads. Rebuild a changed
+run and its ancestor joins from source. Reconsider the decomposition if
+legality crosses a run boundary or a tariff distinguishes plans at the
+same count. Saving the winning ends with the named inputs, commitments,
+ceiling and fee lets the host replay that proposal, not authorize it or
+recover discarded alternatives.
+
+The [local consumers](../../../checkout/tests/partition/choices/replay.rs)
+retry a failed output on the same targets and read generated records from
+bounded blocks. The latter bill counts excess bytes decoded for one lookup
+per record. Each compares every small joint choice with boundary enumeration
+and a fresh solve. The replay reports span visits, joins, rankings, retained
+storage and reconstruction work, not elapsed time or live dispatch savings.
+
+```sh
+cargo test --locked --offline -p morph-checkout --no-default-features --test partition choices:: -- --nocapture
+```
+
 ## Can a merge and a proof planner share the next choice?
 
 **Keep both scans.** A tournament picks the same turn, compaction and
