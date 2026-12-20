@@ -141,6 +141,25 @@ fn page(texts: &[&str], start: usize, budget: Budget, bill: &mut usize) -> Optio
     Some(restored)
 }
 
+fn resized_wire_cutoff() {
+    let texts = ["", "b\n", ""];
+    let mut measurements = 0;
+    let first = page(&texts, 0, budget(INTERACTIVE, 2, 2), &mut measurements).unwrap();
+    assert_eq!((first.2, first.3.bytes), (1, 5));
+    let (start, wider) = reopen(&first, 17, 3).unwrap();
+    let second = page(&texts, start, wider, &mut measurements).unwrap();
+    assert_eq!((second.2, second.3.bytes), (2, 5));
+
+    // Keep the restored identity and row limit; only the next call's byte budget changes.
+    let (start, saved) = reopen(&second, 17, 3).unwrap();
+    let narrowed = budget(INTERACTIVE, saved.limits().rows, 1);
+    let refused = page(&texts, start, narrowed, &mut measurements).unwrap();
+    assert_eq!((refused.2, refused.3.bytes, refused.4), (2, 2, false));
+    let (start, retry) = reopen(&refused, 17, 3).unwrap();
+    assert!(page(&texts, start, retry, &mut measurements).is_none());
+    assert_eq!(measurements, 6);
+}
+
 #[test]
 fn wire_cutoff() {
     let mut count = 0;
@@ -193,4 +212,5 @@ fn wire_cutoff() {
         "bill: wire {count} measurements; admission {} bytes",
         size_of::<Admission<usize>>()
     );
+    resized_wire_cutoff();
 }
