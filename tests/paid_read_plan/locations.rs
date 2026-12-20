@@ -145,6 +145,14 @@ struct Reader {
     menu: Menu,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Request {
+    view: View,
+    channel: usize,
+    attempt: usize,
+}
+
+// One host session per replay. Never reset its sequence while replies can return.
 #[derive(Default, Debug, PartialEq, Eq)]
 struct Bill {
     attempts: usize,
@@ -161,14 +169,14 @@ impl Reader {
         })
     }
 
-    // One host-verified delivery for this exposure. A contradiction is not a timeout.
+    // The host verifies the issuing request before using even a plausible row.
     fn decide(
         &self,
         current: View,
         fees: [Option<u64>; 2],
         budget: u64,
         bill: &mut Bill,
-        ask: impl FnOnce(usize) -> Option<(View, usize, usize)>,
+        ask: impl FnOnce(Request) -> Option<(Request, usize)>,
     ) -> Option<(usize, RankSpan)> {
         if current != self.view {
             return None;
@@ -177,10 +185,15 @@ impl Reader {
         let action = match self.menu.select(fees, budget).unwrap() {
             ReadChoice::Stop(action) => action,
             ReadChoice::Buy { channel, fee, read } => read.act(|| {
-                bill.attempts += 1;
-                bill.fees += fee;
-                let (stamp, source, row) = ask(channel)?;
-                if stamp != current || source != channel {
+                let request = Request {
+                    view: current,
+                    channel,
+                    attempt: bill.attempts.checked_add(1)?,
+                };
+                bill.fees = bill.fees.checked_add(fee)?;
+                bill.attempts = request.attempt;
+                let (stamp, row) = ask(request)?;
+                if stamp != request {
                     return None;
                 }
                 let observed = match (channel, row) {
@@ -233,8 +246,8 @@ fn tape_fetches_the_proven_frame_not_a_guessed_byte() {
     for rank in 2..6 {
         for fees in [LOW, HIGH] {
             let (action, residual) = reader
-                .decide(v, fees, 8, &mut bill, |i| {
-                    Some((v, i, reply(i, rank, false)))
+                .decide(v, fees, 8, &mut bill, |request| {
+                    Some((request, reply(request.channel, rank, false)))
                 })
                 .unwrap();
             let decoded = fetch(action, &mut remaining).unwrap();
@@ -289,7 +302,7 @@ fn retry_uses_a_group_only_when_the_whole_residual_agrees() {
         RIGHT => &targets[1 + view.ends[0] as usize..7],
         _ => &targets[..0],
     };
-    let ask = |i| Some((v, i, reply(i, 3, false)));
+    let ask = |request: Request| Some((request, reply(request.channel, 3, false)));
     let (action, r) = reader.decide(v, LOW, 8, &mut bill, ask).unwrap();
     assert_eq!(r.ranks(), 2..4);
     assert_eq!(retry(v, action), ["b", "c", "d"]);
@@ -299,7 +312,6 @@ fn retry_uses_a_group_only_when_the_whole_residual_agrees() {
     };
     assert_eq!(reader.decide(moved, LOW, 8, &mut bill, ask), None);
     let revised = Reader::new(v.domain, moved).unwrap();
-    let ask = |i| Some((moved, i, reply(i, 3, false)));
     let (action, residual) = revised.decide(moved, LOW, 1, &mut bill, ask).unwrap();
     assert_eq!(residual, r);
     assert_eq!(locate(moved, residual), Err(SpanError::Split { cut: 2 }));

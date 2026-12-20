@@ -168,7 +168,7 @@ fn refusal_does_not_try_a_second_channel() {
         );
     }
     assert_eq!(bill, Bill::default());
-    let late = reader.decide(v, LOW, 8, &mut bill, |i| Some((v, i, LATE)));
+    let late = reader.decide(v, LOW, 8, &mut bill, |request| Some((request, LATE)));
     assert_eq!(late, Some((DEFER, reader.possible)));
     assert_eq!(
         bill,
@@ -187,7 +187,13 @@ fn refusal_does_not_try_a_second_channel() {
         Some((stale, CUT, 0)),
         Some((v, EXACT, 0)),
     ] {
-        assert_eq!(reader.decide(v, LOW, 8, &mut bill, |_| delivery), None);
+        let result = reader.decide(v, LOW, 8, &mut bill, |mut request| {
+            let (view, channel, row) = delivery?;
+            request.view = view;
+            request.channel = channel;
+            Some((request, row))
+        });
+        assert_eq!(result, None);
     }
     assert_eq!(
         bill,
@@ -199,6 +205,45 @@ fn refusal_does_not_try_a_second_channel() {
     let below = narrow(reader.possible, 0..4).unwrap();
     assert_eq!(narrow(below, 4..8), None);
     assert_eq!(narrow(below, 3..4).unwrap().exact(), Some(3));
+}
+
+#[test]
+fn an_old_answer_in_the_same_cell_cannot_authorize_the_next_request() {
+    for unit in [Unit::Byte, Unit::Target] {
+        let v = view(unit);
+        let reader = Reader::new(v.domain, v).unwrap();
+        let mut bill = Bill::default();
+        for (fees, channel) in [(HIGH, EXACT), (LOW, CUT)] {
+            let mut previous = None;
+            let (first, _) = reader
+                .decide(v, fees, 8, &mut bill, |request| {
+                    assert_eq!(request.channel, channel);
+                    previous = Some((request, reply(channel, 2, false)));
+                    previous
+                })
+                .unwrap();
+            assert_eq!(first, LEFT);
+
+            // Rank five, but the source delivers the earlier answer for rank two.
+            let before = (bill.attempts, bill.fees);
+            let stale = reader.decide(v, fees, 8, &mut bill, |request| {
+                assert_eq!(request.channel, channel);
+                previous
+            });
+            assert_eq!(stale, None);
+            assert_eq!(bill.attempts, before.0 + 1);
+            assert_eq!(bill.fees, before.1 + fees[channel].unwrap());
+
+            let (action, residual) = reader
+                .decide(v, fees, 8, &mut bill, |request| {
+                    Some((request, reply(request.channel, 5, false)))
+                })
+                .unwrap();
+            assert_eq!(action, RIGHT);
+            assert_eq!(residual.exact(), (channel == EXACT).then_some(5));
+            assert!(residual.ranks().contains(&5));
+        }
+    }
 }
 
 #[test]
