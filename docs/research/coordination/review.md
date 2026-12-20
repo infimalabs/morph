@@ -209,6 +209,76 @@ accepted reconciliation. Preserve explicit caller limits and all
 integrity, selection and verification rules. Without independently
 observed repeated costs, prefer no new advisory rule.
 
+### When is a prepared edit cheap enough to preview?
+
+**Reuse a measurement only on its exact base and policy.** Valid complete
+LF-terminated UTF-8 blocks without NUL give additive line and byte counts:
+all separators are internal to their blocks, including CRLF. A structured
+composer may subtract and add counts at proven disjoint block addresses.
+Do not apply that rule to arbitrary Git edits. Overlapping edits can conflict;
+identical insertions may merge once, and splitting a newline can change the
+count at the join. A rename, same-size replacement, or changed policy or latch
+does not preserve a quote.
+
+The [historical replay](../../../checkout/tests/preview.rs) reads the four
+local Git objects in chronological order:
+[`0638192`](https://github.com/infimalabs/spice/blob/06381929a990aca641a31bbbb12683140f3ea5a5/windows/src/bin/windows-hosted/main.rs),
+[`170f914`](https://github.com/infimalabs/spice/blob/170f9146fc752ae718d9ffb9c4aaa9627389c929/windows/src/bin/windows-hosted/main.rs),
+[`ac8fbd1`](https://github.com/infimalabs/spice/blob/ac8fbd1dca1bf3b356c7566aa38df0c9e8daf574/windows/src/bin/windows-hosted/main.rs)
+and [`b97c3ef`](https://github.com/infimalabs/spice/blob/b97c3ef422aa9cddc53aa9e28b887b78ab161925/windows/src/bin/windows-hosted/main.rs).
+Each hypothetical order uses the original before/after pair at every step
+and compares the final bytes, not just the counts. The initial clear
+counterfactual uses 1,500 lines and 120,000 bytes. This is not a reconstruction
+of simultaneous readiness, buildability, or historical Gate state.
+All 18 merges were clean, and all six orders ended at exactly the fourth
+blob. Only ACB and CAB crossed: both reached 1,507 lines and 59,230 bytes
+on their second edit. Exact-base forecasts answered five steps, all below
+flex; they could not identify either crossing in advance.
+
+[Gate at `c25bf71`](https://github.com/infimalabs/spice/tree/c25bf71e88ebf659222fbf8ebaeed2cf8ffb00d6/gate)
+checks the actual postimages with its [file parser](https://github.com/infimalabs/spice/blob/c25bf71e88ebf659222fbf8ebaeed2cf8ffb00d6/gate/src/metrics/parser/file.rs)
+and [bound binding](https://github.com/infimalabs/spice/blob/c25bf71e88ebf659222fbf8ebaeed2cf8ffb00d6/gate/src/metrics/state_binding.rs).
+At 1,495 lines with a clear latch and an in-bound committed image, the line
+check is under flex. A prior latch holds it to 1,000. A changed measurement
+inheriting an above-flex committed image is also held to base. Measurements
+at equality, line-only and byte-only crossings, healing and invalid text
+are distinct. Missing authority gives no prediction. No ledger is published.
+
+Freeze the choice rule before the generated workloads: same ordered
+candidates and same file check, reject a known crossing early, compose on
+an unknown, and check anything selected. Count candidate bytes parsed to
+prepare a forecast, an upper bound on bytes compared for identity, total
+bytes passed to Git, bytes parsed after composition, compositions, rebases,
+checks, invalidations and peak forecast storage. Shared fixture construction
+and language/build checks are outside this file-only comparison. These are
+logical counts, not elapsed times or disk reads. If preview requires the
+composition itself, keep that output; at best this is the direct path.
+Buy a forecast only if avoided composition and file-check work outweigh
+these additional reads, comparisons and retained state. One fitting edit
+or a stale base offers no savings.
+The generated congested queue avoids two compositions and checks before
+selecting the same third edit. Those two savings must pay for measuring
+three prepared pairs and checking three base identities, including the
+fitting edit, whose postimage is still checked. With stale evidence, all
+three compositions, rebases and checks remain and preparation is extra.
+Do not make the preview unconditional. Keep direct composition without
+already available measurements or demonstrated savings.
+
+Run the generated cases offline without any local Spice clone:
+
+```sh
+cargo test --locked --offline -p morph-checkout --test preview -- --nocapture
+```
+
+For the opt-in replay, `MORPH_RUNNER_SOURCE` names a read-only Spice Git
+repository that already has all five pins. Cache its Rust dependencies or
+set `MORPH_RUNNER_VENDOR` to its prepared offline vendor directory. Nothing
+is fetched by the replay or stored in Morph except generated test code.
+
+```sh
+cargo test --locked --offline -p morph-checkout --test preview -- --ignored --nocapture
+```
+
 ### Which edit would repay a change of layout?
 
 [`interference::advise`](../../../checkout/tests/support/interference_policy.rs) compares
