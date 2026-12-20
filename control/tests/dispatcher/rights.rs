@@ -1,65 +1,9 @@
 //! Deterministic host-side controls, not a second scheduler for the consumer.
-use morph_control::{Offer, Room, Window, choose};
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct Grant {
-    slot: usize,
-    epoch: u32,
-    request: usize,
-}
-
-#[derive(Clone, Debug)]
-struct Ledger {
-    ceiling: usize,
-    slots: Vec<Option<Grant>>,
-    epoch: u32,
-}
-
-impl Ledger {
-    fn new(ceiling: usize) -> Self {
-        Self {
-            ceiling,
-            slots: vec![None; ceiling],
-            epoch: 0,
-        }
-    }
-
-    fn active(&self) -> usize {
-        self.slots.iter().flatten().count()
-    }
-
-    fn claim(&mut self, request: usize) -> Option<Grant> {
-        if let Some(grant) = self
-            .slots
-            .iter()
-            .flatten()
-            .find(|grant| grant.request == request)
-        {
-            return Some(*grant);
-        }
-        if self.active() >= self.ceiling {
-            return None;
-        }
-        let slot = self.slots.iter().position(Option::is_none)?;
-        self.epoch += 1;
-        let grant = Grant {
-            slot,
-            epoch: self.epoch,
-            request,
-        };
-        self.slots[slot] = Some(grant);
-        Some(grant)
-    }
-
-    fn release(&mut self, grant: Grant) -> bool {
-        let slot = &mut self.slots[grant.slot];
-        if *slot != Some(grant) {
-            return false;
-        }
-        *slot = None;
-        true
-    }
-}
+use morph_control::{
+    Offer, choose,
+    permits::{Admit, Event, Pool, Receipt},
+};
+use std::num::NonZeroU64;
 
 #[derive(Clone, Copy, Debug)]
 enum Policy {
@@ -105,8 +49,9 @@ fn trial(
     policy: Policy,
 ) -> Bill {
     let mut bill = Bill::default();
-    let mut ledger = Ledger::new(ceiling);
-    let mut running: Vec<(usize, usize, Grant)> = Vec::new();
+    let mut pool = Pool::<4>::new(NonZeroU64::MIN, ceiling).unwrap();
+    let mut running: Vec<(usize, usize, Receipt)> = Vec::new();
+    let mut reservation = None;
     let mut started = vec![false; jobs.len()];
     let mut previous = 0;
     for tick in 0..=jobs
@@ -116,11 +61,14 @@ fn trial(
         .unwrap()
         + jobs.iter().map(|job| job.duration).sum::<usize>()
     {
+        if let Some(receipt) = reservation.take() {
+            pool.observe(receipt, Event::ConfirmReturn).unwrap();
+        }
         running.retain(|&(id, end, grant)| {
             if end != tick {
                 return true;
             }
-            assert!(ledger.release(grant));
+            pool.observe(grant, Event::ConfirmReturn).unwrap();
             bill.late += usize::from(end > jobs[id].deadline);
             bill.done.push((id, end));
             false
@@ -136,11 +84,15 @@ fn trial(
             .collect();
         // Only arrived jobs enter the ranking. Duration never enters admission.
         waiting.sort_by_key(|&id| (jobs[id].deadline, jobs[id].arrival, id));
-        let active = ledger.active();
-        let reserve = usize::from(
-            tick == 0 && reserve_at_zero && matches!(policy, Policy::Reserved | Policy::Imported),
-        );
-        let open = ceiling.saturating_sub(active + reserve).min(waiting.len());
+        if tick == 0 && reserve_at_zero && matches!(policy, Policy::Reserved | Policy::Imported) {
+            reservation = Some(
+                pool.accept(pool.next_request(u64::MAX).unwrap(), Admit::Reserve)
+                    .unwrap()
+                    .receipt,
+            );
+        }
+        let usage = pool.usage();
+        let open = usage.free.min(waiting.len());
         let starts = if matches!(policy, Policy::Imported) {
             let offers: Vec<_> = (1..=open)
                 .map(|starts| Offer {
@@ -150,17 +102,7 @@ fn trial(
                     transition: 0,
                 })
                 .collect();
-            choose(
-                Window {
-                    ceiling,
-                    active,
-                    room: Room::Fresh(ceiling - active - reserve),
-                    progress: false,
-                },
-                &offers,
-            )
-            .committed
-                - active
+            choose(usage.window(), &offers).committed - usage.committed()
         } else {
             open
         };
@@ -181,18 +123,23 @@ fn trial(
                     continue;
                 }
             }
-            let grant = ledger.claim(id).unwrap();
+            let grant = pool
+                .accept(pool.next_request(id as u64).unwrap(), Admit::Start)
+                .unwrap()
+                .receipt;
+            pool.observe(grant, Event::Running).unwrap();
             running.push((id, tick + jobs[id].duration, grant));
             bill.wait += tick - jobs[id].arrival;
             started[id] = true;
             admitted += 1;
         }
-        bill.switches += usize::from(ledger.active() != previous);
-        previous = ledger.active();
-        bill.reserved += reserve.min(ceiling - previous) * usize::from(admitted < waiting.len());
+        let active = pool.usage().active;
+        bill.switches += usize::from(active != previous);
+        previous = active;
+        bill.reserved += usage.reserved * usize::from(admitted < waiting.len());
     }
     assert_eq!(bill.done.len(), jobs.len());
-    assert_eq!(ledger.active(), 0);
+    assert_eq!(pool.usage().committed(), 0);
     bill
 }
 
@@ -255,31 +202,4 @@ fn ordinary_rights_held_out_bursts_keep_the_same_legal_starts() {
             );
         }
     }
-}
-
-#[test]
-fn ordinary_rights_restart_and_shrink_need_receipts_not_a_load_read() {
-    let mut live = Ledger::new(2);
-    let pending = live.claim(0).unwrap();
-    let in_flight = live.claim(1).unwrap();
-    assert_eq!(live.claim(0), Some(pending));
-    assert_eq!(live.active(), 2);
-    let mut restarted = live.clone();
-    restarted.ceiling = 1;
-    assert_eq!(restarted.claim(2), None); // A silent owner is still committed.
-    assert_eq!(restarted.claim(1), Some(in_flight)); // Duplicate delivery is not a new right.
-    assert!(restarted.release(in_flight)); // Confirmed failure/drain returns this right.
-    assert!(!restarted.release(in_flight));
-    assert_eq!(restarted.claim(2), None); // A delayed return is not an idle slot.
-    assert!(restarted.release(pending));
-    let next = restarted.claim(2).unwrap();
-    assert_eq!(next.slot, pending.slot);
-    assert!(next.epoch > pending.epoch);
-    assert!(!restarted.release(pending));
-    assert_eq!(restarted.claim(3), None);
-    assert!(restarted.release(next));
-    let again = restarted.claim(3).unwrap();
-    assert!(again.epoch > next.epoch); // The next queued request is not wedged.
-    // Independent observations and equal local ceilings confer no shared rights.
-    assert_eq!(live.active() + Ledger::new(2).ceiling, 4);
 }

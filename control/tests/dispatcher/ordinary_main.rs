@@ -10,6 +10,9 @@ use std::{
 };
 use worker_scheduler::WorkerScheduler;
 
+#[cfg(feature = "import")]
+mod ordinary_pool;
+
 #[derive(Debug, Eq, PartialEq)]
 struct ChangeGateError(usize);
 
@@ -142,21 +145,17 @@ fn phase_work(
 fn assigned_budget() -> CargoBudget {
     #[cfg(feature = "import")]
     {
-        use morph_control::{Room, Window};
-        // Six rights, two fenced to another owner until it drains.
-        // No OS load sample enters the grant.
-        let committed = 2;
-        let proposed = CargoBudget::plan(
-            Window {
-                ceiling: 6,
-                active: committed,
-                room: Room::Fresh(4),
-                progress: false,
-            },
-            4,
-        );
-        assert_eq!(proposed + committed, 6);
-        CargoBudget::from_grant(std::num::NonZeroUsize::new(proposed).unwrap(), 3)
+        use morph_control::permits::{Admit, Pool};
+        use std::num::{NonZeroU64, NonZeroUsize};
+        // A declared six-slot pool, two fenced to another owner until it drains.
+        let mut pool = Pool::<6>::new(NonZeroU64::MIN, 6).unwrap();
+        for id in 0..2 {
+            pool.accept(pool.next_request(id).unwrap(), Admit::Reserve)
+                .unwrap();
+        }
+        let proposed = CargoBudget::plan(pool.usage().window(), 4);
+        assert_eq!(proposed, 4);
+        CargoBudget::from_grant(NonZeroUsize::new(proposed).unwrap(), 3)
     }
     #[cfg(not(feature = "import"))]
     {
@@ -269,6 +268,11 @@ fn main() {
     }
     let mut args = env::args_os().skip(1);
     let phase = args.next().unwrap().into_string().unwrap();
+    #[cfg(feature = "import")]
+    if phase == "pool" {
+        ordinary_pool::compare();
+        return;
+    }
     let path = PathBuf::from(args.next().unwrap());
     let budget = assigned_budget();
     if phase == "order" {

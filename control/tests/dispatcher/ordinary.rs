@@ -115,6 +115,13 @@ fn build(dir: &Path, import: bool, root: &Path) -> PathBuf {
         let pinned = source(root, &format!("{HOST}/{name}.rs"));
         fs::write(dir.join(format!("{name}.rs")), pinned).unwrap();
     }
+    if import {
+        fs::write(
+            dir.join("ordinary_pool.rs"),
+            include_str!("ordinary_pool.rs"),
+        )
+        .unwrap();
+    }
     fs::write(
         dir.join("cargo_budget.rs"),
         budget(&source(root, &format!("{HOST}/cargo_budget.rs")), import),
@@ -195,6 +202,9 @@ fn replay_ordinary_caller() {
     for import in [false, true] {
         let dir = scratch.0.join(if import { "import" } else { "slices" });
         let bin = build(&dir, import, &root);
+        if import {
+            print!("{}", run(Command::new(&bin).arg("pool")));
+        }
         let check = dir.join("check");
         fs::create_dir_all(check.join("src")).unwrap();
         let mut fixture = format!("{FIXTURE_PACKAGE}\n[dependencies]\n");
