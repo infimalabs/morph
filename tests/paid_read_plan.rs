@@ -2,6 +2,9 @@
 
 use morph::paid_read::{ReadPlan, ReadState, prepare_read, price_read};
 
+#[path = "paid_read_plan/locations.rs"]
+mod locations;
+
 const MASS: u64 = 4;
 const ORIGINAL: [[u64; 2]; 3] = [[0, 8], [8, 0], [4, 4]];
 const SWAPPED: [[u64; 2]; 3] = [[8, 0], [0, 8], [4, 4]];
