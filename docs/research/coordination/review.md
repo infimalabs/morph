@@ -209,6 +209,50 @@ accepted reconciliation. Preserve explicit caller limits and all
 integrity, selection and verification rules. Without independently
 observed repeated costs, prefer no new advisory rule.
 
+## Should the next edit carry a repair?
+
+**Keep the file and slow-check preview.** In a [generated comparison](../../../control/tests/repair.rs)
+two repairs in different files can share a build the next edit already
+needs. A third repair in the first file needs a different build. Grouping
+by that reach and reserving one review for a registry split does as well
+as searching all compatible schedules. Both lose when the writers return
+to the same half. A slow check's median says nothing about whether its
+work delays that edit.
+
+Three of four reviews are free now. The next wave clears all remaining
+obligations. Charge two per visit, four per build, two per child, two per
+review, one per reread, one per regrouped fingerprint and two per deferred
+repair. Two competing splits touch the same hunk; either costs four plus
+its review. Additional observations cost one each for reach or priority,
+interference and expected reuse. These are example prices, not seconds.
+Predict three retries avoided by splitting on the first field of a key.
+Then try three pairs of appends from a common base in both orders, changing
+which field distinguishes the writers. Each stale offset costs five plus a
+reread. Compare with deferring everything, file order, highest excess first
+and grouping by reach alone.
+
+At those prices file order costs 48 either way. The joint plan and the
+direct rule (take the profitable split first, then fill by reach) both
+cost 44 when the split saves all three retries and 62 when it saves none.
+So the gain is four, the loss fourteen. Against file order the forecast
+must be right more than $7/9$ of the time on this two-outcome mix. The
+comparison gives no estimate of that probability.
+
+```sh
+cargo test --locked --offline -p morph-control --test repair -- --nocapture
+MORPH_RUNNER_SOURCE=/path/to/checkout cargo test --locked --offline -p morph-control --test repair -- --ignored --nocapture
+```
+
+The second trial builds the consumer's grouping code at `558b1af` twice
+in one disposable executable, with typed rows instead of rendered messages.
+One branch replaces grouping by path with the [joint choice](../../../control/src/plan.rs).
+Both preserve first observations, pending covers and the dedicated child
+for each slow check. Optional work cannot cover debt or grant a peer pass.
+An accepted preview would need to bind commitments and the observation
+window, not just the median. The preview runs no tests. A separate explicit
+measurement request exercises stable Rust's refusal to produce a per-test
+report. Neither branch can publish anything.
+
 ## Does moving file allowances pay on later revisions?
 
 **Size transferred; chasing recent growth did not.** Among equal,
