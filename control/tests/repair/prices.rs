@@ -1,10 +1,8 @@
 //! One shared dial; two independently owned decisions in the scratch caller.
 use super::*;
 use morph::cubic::{CubicStep, Orientation};
-use morph_control::{
-    Offer, Room,
-    preference::{Alternative, Price, select},
-};
+use morph::price::{Alternative, Price, Refusal, select};
+use morph_control::{Offer, Room};
 use std::{num::NonZeroU64, sync::Barrier};
 
 // The host chooses quarter-point resolution, not the price operation.
@@ -24,6 +22,17 @@ fn offer(starts: usize, saving: u64, transition: u64) -> Offer {
         demand: 0,
         saving,
         transition,
+    }
+}
+
+fn eligible(o: Offer, free: usize, room: Room) -> Alternative {
+    if o.starts <= free && (o.demand == 0 || matches!(room, Room::Fresh(n) if n >= o.demand)) {
+        Alternative::Ready {
+            benefit: o.saving,
+            units: o.transition,
+        }
+    } else {
+        Alternative::Disabled
     }
 }
 
@@ -84,11 +93,39 @@ pub(super) fn compare() {
     let menus = [repair, checks];
     let local = |p| {
         menus.map(|menu| {
-            select(&menu.map(Alternative::Ready), p, 2, Room::Fresh(0))
+            select(&menu.map(|o| eligible(o, 2, Room::Fresh(0))), p)
                 .unwrap()
                 .index
         })
     };
+    let low = quote(-2.0);
+    let limited = checks.map(|o| eligible(o, 1, Room::Fresh(0)));
+    assert_eq!(select(&limited, low).unwrap().index, 0);
+    let lost = Offer {
+        demand: 1,
+        ..offer(1, 1, 2)
+    };
+    assert_eq!(
+        select(&[eligible(lost, 0, Room::Fresh(2))], low),
+        Err(Refusal::Empty)
+    );
+    assert_eq!(
+        select(&[eligible(lost, 1, Room::Stale)], low),
+        Err(Refusal::Empty)
+    );
+    assert_eq!(
+        select(&[limited[0], Alternative::Unpriced], low),
+        Err(Refusal::Unpriced(1))
+    );
+    let joint = Offer {
+        demand: 1,
+        ..offer(2, 6, 4)
+    };
+    let wait = offer(0, 0, 0);
+    for rights in [1, 2] {
+        let choices = [wait, joint].map(|o| eligible(o, rights, Room::Fresh(1)));
+        assert_eq!(select(&choices, quote(0.0)).unwrap().index, rights - 1);
+    }
     let fixed_low = local(quote(-2.0));
     for q in [-2.0, 1.0] {
         let price = quote(q);
