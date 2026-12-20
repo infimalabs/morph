@@ -3,6 +3,7 @@ use morph_control::{
     Offer, Room, Window,
     plan::{Error, Table},
 };
+use std::fmt::Write as _;
 use wire::output::{ClippedText, clip};
 
 // The reader, not the planner, chooses the order and the last indispensable
@@ -293,6 +294,15 @@ fn recover(entries: &[Entry], q: &Question, row: &Answer, bill: &mut Bill) -> Op
     Some(())
 }
 
+fn ordered_view<'a>(policy: Policy, questions: impl IntoIterator<Item = &'a Question>) -> String {
+    // Each name identifies one declared question in this replay.
+    let mut view = format!("{policy:?}");
+    for question in questions {
+        write!(view, ":{}", question.name).unwrap();
+    }
+    view
+}
+
 fn ask(entries: &[Entry], questions: &[Question], policy: Policy, request: Request) -> Bill {
     let mut bill = Bill::default();
     let mut index = 0;
@@ -302,7 +312,7 @@ fn ask(entries: &[Entry], questions: &[Question], policy: Policy, request: Reque
     } else {
         policy
     };
-    let stream = format!("{policy:?}:{}:{}", questions[0].name, questions.len());
+    let stream = ordered_view(policy, questions);
     loop {
         let batch = page(&stream, index, questions.len(), budget, |i| {
             answer(entries, &questions[i], policy, budget, &mut bill)
@@ -316,28 +326,59 @@ fn ask(entries: &[Entry], questions: &[Question], policy: Policy, request: Reque
         let charged: usize = received.rows.iter().map(|r| encoded_len(r).unwrap()).sum();
         bill.admission_bytes += charged;
         assert!(charged <= budget.limits().bytes);
-        for row in &received.rows {
+        let end = index + received.rows.len();
+        for (row, question) in received.rows.iter().zip(&questions[index..end]) {
             if policy == Policy::Joint {
                 let complete = |part: &Part| part.view.text.len() >= part.need;
                 assert_eq!(complete(&row.parts[0]), complete(&row.parts[1]));
             }
-            recover(entries, &questions[index], row, &mut bill).unwrap();
-            index += 1;
+            recover(entries, question, row, &mut bill).unwrap();
         }
-        let Some(stop) = received.omission else { break };
+        let Some(stop) = received.omission else {
+            assert_eq!(end, questions.len());
+            break;
+        };
         bill.admission_bytes += stop.next_bytes;
         assert_eq!(stop.shown_bytes, charged);
         let new = stop.continuation.resume(&stream).unwrap();
         assert!(!stop.continuation.export);
         assert!(stop.shown > 0 || new.limits().bytes > budget.limits().bytes);
+        index = stop.continuation.index;
+        assert_eq!(index, end);
         budget = new;
     }
-    assert_eq!(index, questions.len());
     bill
+}
+
+fn check_ordered_continuation() {
+    let [calendar, hold, address] = [&QUESTIONS[2], &QUESTIONS[3], &QUESTIONS[4]];
+    let order = [calendar, hold, address];
+    let view = ordered_view(Policy::Joint, order);
+    let budget = INTERACTIVE
+        .budget(Request {
+            rows: Some(2),
+            ..Request::default()
+        })
+        .unwrap();
+    let first = page(&view, 0, order.len(), budget, |i| order[i].name);
+    assert_eq!(first.rows, ["calendar", "hold"]);
+    let cursor: Cursor = decode(&encode(&first.omission.unwrap().continuation).unwrap()).unwrap();
+    let swapped = ordered_view(Policy::Joint, [calendar, address, hold]);
+    assert!(cursor.resume(&swapped).is_none());
+    let next = page(
+        &view,
+        cursor.index,
+        order.len(),
+        cursor.resume(&view).unwrap(),
+        |i| order[i].name,
+    );
+    assert_eq!(next.rows, ["address"]);
+    assert!(next.omission.is_none());
 }
 
 pub(super) fn compare(entries: &[Entry]) {
     use Policy::*;
+    check_ordered_continuation();
     let default = Request::default();
     let mut bill = Bill::default();
     let mut stale = answer(
