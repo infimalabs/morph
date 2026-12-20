@@ -33,6 +33,8 @@ For two turns versus turn and order, replay [disk and sphere](../../docs/researc
 
 Try `#chart=circle&to=ball&pose=side&bend=0.5&dots=4096`. The equator stays level but can change radius. The minimum assumes fixed matching and placement: centre each chart at its uniform centre, not the sample mean, then map disk, bowl, sphere and ball into the circle’s frame by $(x,y,z)\mapsto(x,-z,y)$. Longitude lies in XY, height along Z.
 
+The viewer keeps the labels. [Letting destinations trade places](#can-changing-partners-shorten-the-trip) can change the minimum, even when both endpoint pictures stay the same.
+
 **One sweep** (`compose=1`) uses the original axes. So does **In stages** (`compose=0`, under **Path → Route details**), which visits intermediate charts. A saved ring turn or shell constraint without a path selects One sweep.
 
 **[Radius test](../README.md#run).** At 0.99 only **One sweep** opens a gap. **In stages** keeps the same eight by breaking ties in arrival order. At 1 even radius zero includes seven outsiders: sixteen arrivals share the pin’s centre. At 0 an outsider beats gold.
@@ -73,6 +75,43 @@ Under **Compare end frames**, choose **No tilt** (`steady=1`). From circle to di
 At a tie no radius works. Otherwise the midpoint tolerates independent range errors **below** half the unrounded gap $o-g$. At equality the marks can meet.
 
 Pin on cube and move to ball. **3D distance change** gives extremes over eight spokes before cuts. Arrows point out for longer and in for shorter. Fixed spokes needn’t fix distances between neighbours.
+
+### Can changing partners shorten the trip?
+
+**Line → circle: yes, only if the destinations are interchangeable.**
+Keep the centred placement and unit clock of **Straight**. For a uniform
+line coordinate $x=2u-1$ and destination horizontal coordinate $h$, the
+mean squared chord is $1/3+1/\pi^2-2E[xh]$. Lab keeps
+$h=\sin(\pi x)/\pi$, so $E[xh]=\int_0^1 x\sin(\pi x)\,dx/\pi=1/\pi^2$
+and the cost is $1/3-1/\pi^2$.
+
+For equal-weight dots sort both ends horizontally. Uncrossing
+$x_1<x_2$ paired with $h_1>h_2$ saves $2(x_2-x_1)(h_1-h_2)$ in the
+sum; equal projections tie. In the continuum, matching quantiles
+maximizes the probability of exceeding **both** of any two thresholds:
+it attains the smaller of the two tail probabilities. Integrating over
+thresholds gives the largest expected product after shifting each variable
+to be nonnegative, which also maximizes $E[xh]$.
+
+The circle's horizontal quantile at $(1+x)/2$ is
+$h=\sin(\pi x/2)/\pi$: take the angle $\pi x/2$ or its reflection
+$\pi-\pi x/2$ equally often. Each branch covers its semicircle uniformly.
+Now $E[xh]=4/\pi^3$, giving $1/3+1/\pi^2-8/\pi^3$. This pairing splits
+the conditional mass between two heights; a finite permutation instead
+uses each available dot once. Save the permutation to retrace it. The
+same cost need not identify the same return path.
+
+**Line → cube and circle → sphere or ball: no.** Each cube target already
+starts at its perpendicular foot on the line. Each spherical or interior
+target starts at its nearest circle point: matching longitude maximizes
+the horizontal dot product, with all longitudes tied on the axis. The
+fixed pairs attain the sum of individual lower bounds. Reversing every
+pair preserves cost and feasibility in either problem. This compares
+pairings, not different clocks, volume constraints or arbitrary clouds.
+
+[Replay](../src/scene/direct.rs): `cargo test --locked --offline -p morph-viz --lib direct::pairing`
+checks every permutation of small deals. On the six line shares
+$0,1/4,3/8,1/2,3/4,1$, only reassignment meets a mean budget of $1/3$.
 
 ### How far can the observer move?
 

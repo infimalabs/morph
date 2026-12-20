@@ -268,6 +268,135 @@ fn straight_tracks_retrace_every_pair_in_one_box() {
     }
 }
 
+#[cfg(test)]
+mod pairing {
+    use super::*;
+
+    type Point = [f64; 3];
+
+    fn squared([x, y, z]: Point, [u, v, w]: Point) -> f64 {
+        (x - u).powi(2) + (y - v).powi(2) + (z - w).powi(2)
+    }
+
+    fn deal<const N: usize>(a: Chart, b: Chart, labels: [Point; N]) -> [[Point; N]; 2] {
+        [0., 1.].map(|t| {
+            let frame = Frame::straight(&a.route(b), t).0;
+            labels.map(|label| frame.place(label).unwrap())
+        })
+    }
+
+    // Check every permutation, including exchanges of coincident dots.
+    fn no_cheaper(a: &[Point], b: &mut [Point], remaining: f64) {
+        let Some((first, rest)) = a.split_first() else {
+            assert!(remaining < 1e-13);
+            return;
+        };
+        for j in 0..b.len() {
+            b.swap(0, j);
+            let cost = squared(*first, b[0]);
+            no_cheaper(rest, &mut b[1..], remaining - cost);
+            b.swap(0, j);
+        }
+    }
+
+    #[test]
+    fn only_anonymous_destinations_fit_the_trip_budget() {
+        let labels = [0., 0.25, 0.375, 0.5, 0.75, 1.].map(|u| [u, 0., 0.]);
+        let [line, circle] = deal(Line, Circle, labels);
+        let [mut back, mut home] = deal(Circle, Line, labels);
+        let fixed = [0, 1, 2, 3, 4, 5];
+        let mut sorted = fixed;
+        sorted.sort_by(|&i, &j| circle[i][0].total_cmp(&circle[j][0]));
+        let cost = |order: [usize; 6]| {
+            order
+                .into_iter()
+                .enumerate()
+                .map(|(i, j)| squared(line[i], circle[j]))
+                .sum::<f64>()
+        };
+        let budget = line.len() as f64 / 3.;
+        assert!(cost(fixed) > budget);
+        let best = cost(sorted);
+        assert!(best < budget);
+        no_cheaper(&line, &mut back, best);
+        no_cheaper(&circle, &mut home, best);
+
+        // Invert the actual assignment, not the order of the original labels.
+        let mut inverse = fixed;
+        for (i, j) in sorted.into_iter().enumerate() {
+            inverse[j] = i;
+        }
+        let at_quarter =
+            |a: Point, b: Point| -> Point { core::array::from_fn(|k| 0.75 * a[k] + 0.25 * b[k]) };
+        let quarter = Frame::straight(&Line.route(Circle), 0.25).0;
+        for (j, i) in inverse.into_iter().enumerate() {
+            let out = at_quarter(line[i], circle[sorted[i]]);
+            assert_eq!(out, at_quarter(home[i], back[j]));
+            if i == 0 {
+                assert_eq!(j, 1);
+                assert_ne!(out, quarter.place(labels[i]).unwrap());
+            }
+        }
+        // The seam and the opposite point tie horizontally but not vertically.
+        sorted.swap(inverse[0], inverse[3]);
+        assert!((cost(sorted) - best).abs() < 1e-14);
+        let i = inverse[0];
+        assert_ne!(
+            at_quarter(line[i], circle[sorted[i]]),
+            at_quarter(home[i], back[0])
+        );
+    }
+
+    #[test]
+    fn midpoint_deal_approaches_both_uniform_costs() {
+        const N: usize = 1024;
+        let labels = core::array::from_fn::<_, N, _>(|i| [(i as f64 + 0.5) / N as f64, 0., 0.]);
+        let [line, mut circle] = deal(Line, Circle, labels);
+        let mean = |targets: &[Point; N]| {
+            line.iter()
+                .zip(targets)
+                .map(|(&a, &b)| squared(a, b))
+                .sum::<f64>()
+                / N as f64
+        };
+        let fixed = 1. / 3. - PI.powi(-2);
+        let anonymous = 1. / 3. + PI.powi(-2) - 8. * PI.powi(-3);
+        assert!((mean(&circle) - fixed).abs() < 1e-5);
+        circle.sort_unstable_by(|a, b| a[0].total_cmp(&b[0]));
+        assert!((mean(&circle) - anonymous).abs() < 1e-5);
+    }
+
+    #[test]
+    fn nearest_starts_already_fit_every_target() {
+        for (a, b) in [(Line, Cube), (Circle, Sphere), (Circle, Ball)] {
+            for shift in 0..6 {
+                let labels = core::array::from_fn::<_, 6, _>(|i| {
+                    let u = ((5 * i + shift) % 6) as f64 / 6.;
+                    [u, i as f64 / 5., ((i + 3) % 6) as f64 / 5.]
+                });
+                let [start, end] = deal(a, b, labels);
+                let [mut back, mut home] = deal(b, a, labels);
+                assert_eq!(back, end);
+                assert_eq!(home, start);
+                let mut cost = 0.;
+                for (i, target) in end.into_iter().enumerate() {
+                    let here = squared(start[i], target);
+                    cost += here;
+                    for source in start {
+                        let gap = squared(source, target) - here;
+                        assert!(gap >= -1e-14);
+                        if a == Circle && (i == 0 || i == 5 || (b == Ball && i == 3)) {
+                            assert!(gap.abs() < 1e-14);
+                        }
+                    }
+                }
+                no_cheaper(&start, &mut back, cost);
+                no_cheaper(&end, &mut home, cost);
+            }
+        }
+    }
+}
+
 #[test]
 fn the_ball_opens_from_the_equator_without_tipping_or_reversing_in_side_view() {
     for t in [0., 0.25, 0.5, 0.75, 1.] {
