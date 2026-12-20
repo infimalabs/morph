@@ -255,6 +255,120 @@ For a uniform input, the two angular ranks assign a cone its fraction of the sol
 
 Replay `cargo test --locked --offline --features experimental --lib bend::shell_cube`. Finite differences of the placed points check the signed volume per unit of shares against 8, including near both ends. The test also checks the fixed center, seam and corner, and that $w=1/8$ reaches half the boundary distance.
 
+## What if the corner sets the clock?
+
+**Keep every shell address and change only the clock.** For Lab’s centered
+**Cube ↔ Ball, One sweep**, uniform corner travel meets a worst-point
+squared-action allowance of 0.60 under **Hold width** and 0.26 under
+**Hold volume** on a unit clock. Uniform Progress fails both allowances.
+The exact floors are $(\sqrt3-1)^2$ and
+$(\sqrt3-(6/\pi)^{1/3})^2$, respectively. Even a different path could
+not beat the corner’s endpoint chord without reassigning that label.
+This does not compare means, acceleration, browser frame times, or
+the translating `ShellCube::at` motion.
+
+Write $a$ for geometric Progress from cube to ball and $t$ for elapsed
+fraction. The [actual placement](../../../../viz/src/scene/direct.rs)
+uses `ShellCube::equal_volume(1-a)` and, for width, divides all coordinates
+by the half-width. Thus with $r=\sqrt{1+2a}$ and
+$Z=2A(a)=\arcsin(a/(1+a))$, the half-width $h$ is either 1 or
+$(a/Z)^{1/3}$, approaching 1 at the cube. The corner moves on a fixed
+diagonal, at distance $c(a)=\sqrt3\,h/r$.
+
+### Why one corner bounds every label
+
+Work in one fixed ordered wedge. Homogeneity multiplies velocities by
+$w^{1/3}$, so take $w=1$. Keep the angular ranks $F,G$ above fixed.
+The tangent formula gives $ax^2=u/(1-u)$ for $u=\sin(FZ)$.
+With $d=1-G^2$ the three coordinates are
+$(P\sqrt{1+du},Q\sqrt{1+du},Q\sqrt{1-d})$, where
+$P=h\sqrt{(1-u)/(1+u)}$ and $Q=h\sqrt{u/(a(1+u))}$.
+In the squared speed, differentiation leaves terms affine in $d$
+except $(P^2+Q^2)u'^2d^2/[4(1+du)]$ (primes take derivatives in
+$a$). That term is convex: the second derivative of $d^2/(1+du)$
+in $d$ is $2/(1+du)^3$. It suffices to check $G=0,1$.
+In these two cases there are $m=1,2$ equal trailing coordinates $Y$,
+and a leading coordinate $X$:
+
+$$X=h\sqrt{\frac{1-u}{1+(m-1)u}},\qquad
+Y=h\sqrt{\frac{u}{a[1+(m-1)u]}}.$$
+
+Put $\lambda=h'/h$ and $D_*=(h/r)(1/r^2-\lambda)$, so
+the corner speed is $\sqrt3 D_*$. In either hold,
+$0\le\lambda\le1/(2r^2)$. For width this is immediate. For volume,
+$3a\lambda=1-aZ'/Z$ and $Z'=1/((1+a)r)$ is decreasing.
+The upper bound follows by inserting
+$Z=2\arctan((r-1)/(r+1))\le 2(r-1)/(r+1)$ in
+$aZ'/Z\ge 1-3a/(2r^2)$: the resulting polynomial inequality is
+$(r-1)(3+r+r^2-r^3)\ge0$ for $1\le r\le\sqrt3$.
+In particular $h'\le\sqrt3 D_*$. At $F=1$, $X=Y=h/\sqrt{1+ma}$.
+For $m=2$ their derivatives are $-D_*$. For $m=1$ the magnitude divided
+by $D_*$ is at most $(r^2/(1+a))^{3/2}/2<1$; subtracting the same
+nonnegative $\lambda$ from the numerator and denominator of the ratio
+of logarithmic speeds only reduces it.
+
+For other $F$, the logarithmic derivative of $Y$ is
+$\lambda-1/(2a)+(Z'/2Z)\,(FZ\cot(FZ))/(1+(m-1)u)$.
+The last factor decreases in $F$ and its limiting value is 1 at zero.
+The derivative is nonpositive there: for volume it is $-\lambda/2$,
+and for width $Z'/Z\le1/a$. Thus its absolute value is bounded by
+the $F=1$ value. Also $Y^2/Y(F=1)^2\le\min(1,2F)$:
+the ratio increases to 1 and
+$u/\sin Z\le FZ/\sin Z\le F\pi/3$, with $1+\sin Z\le3/2$.
+Consequently $Y'^2\le D_*^2\min(1,2F)$.
+
+The leading derivative is $X'=\lambda X-hZ'F B_m(u)$, where
+$B_1=\sqrt{1+u}/2$ and $B_2=1/(1+u)$. Since $X$ decreases and
+$F B_m(u)$ increases with $F$ (for $m=2$, use $F u'\!_{\!F}\le u$),
+$X'$ decreases with $F$. When negative its magnitude is at most
+$D_*$. Otherwise use $X\le h$, $B_m\ge1/2$ and
+$r/(1+a)\ge\sqrt3/2$ to get $X'\le h'(1-\sqrt3 F/2)$.
+Hence in the latter case $(X'^2+mY'^2)/D_*^2$ is bounded by
+$3(1-\sqrt3 F/2)^2+2\min(1,2F)\le3$: on each convex piece it
+suffices to check $F=0,1/2,1$. At seams the coordinates agree under
+the appropriate permutations; the face-center, zero-shell and endpoint
+limits are continuous. This proves the bound on every track, not only
+on deals that happen to include a corner.
+
+### Spend the bound on time or on steps
+
+Let $L=c(0)-c(1)>0$. For every absolutely continuous forward clock,
+the corner’s integrated squared speed is at least $L^2$ by
+Cauchy–Schwarz. Setting $c(a(t))=c(0)-tL$ attains it, and the
+same derivative bound ensures no label pays more. In reverse use
+the same frames in reverse order. At uniform Progress the width
+corner pays exactly $\int_0^1 3/(1+2a)^3\,da=2/3$.
+Independently, split the actual native corner at Progress $1/2$:
+twice the sum of its two squared chord lengths is a lower bound
+that already exceeds each respective allowance. The retimed floors
+are above 0.53 (width) and 0.24 (volume), so those tighter requests
+must be refused.
+
+For a positive world-space step allowance $b$, use
+$N=\lceil L/b\rceil$ equal elapsed intervals. The corner displaces
+exactly $L/N$ in each interval, so fewer intervals fail. Every other
+point’s displacement is at most the integral of its speed over that
+interval, which is at most $L/N$. This is a displacement bound, not
+an inference from the total action; it concerns prescribed frames,
+not the number a browser manages to draw. For represented binary64
+inputs a quotient rounded to an integer can hide a shortfall: compare
+$Nb$ against the represented $L$ with a fused product residual.
+If the true geometric length or measured step cap is uncertain at the
+tie, use an upper bound on $L$ and lower bound on $b$ to certify a count.
+
+The [Lab clock](../../../../viz/src/scene/corner_clock.rs) uses a
+factored direct inverse for width and 49 bracket halvings for volume,
+once per moving frame, before placing any dots. It keeps exact endpoint
+shares and factors the differences near the ends. See
+[Sweep clock controls](../../../../viz/docs/lab.md#what-does-bend-keep).
+`cargo test --locked --offline -p morph-viz --lib corner_clock -- --nocapture`
+checks the inverse against real shell placements, step-count ties and
+seams, and prints the numerical error. It compares mean and largest
+individual chord bills across 256 equal intervals on the same 64
+interior labels, with and without a corner, under uniform Progress,
+corner travel, and the cheap trial $a=t(1+t)/2$. Those finite bills are
+lower approximations to the continuous actions, not the proof.
+
 ## Does the shorter path keep the corners covered?
 
 **Measured at chart scale**, using `ShellCube::at`, not the fixed-volume motion above. The same 2,048 `cover::crystal` dots, 32 equal slider intervals, chart-coordinate units. The shell sweep and the composed depth-read route each gave the following figures in both directions. Travel is mean summed distance between sampled frames, not exact arc length; chord is mean distance between that reading's own endpoints. For coverage, take the worst nearest-dot distance among six cube face centers, twelve edge midpoints, and eight corners respectively. These are probes, not bounds on the largest hole.

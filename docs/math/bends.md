@@ -1290,6 +1290,126 @@ twenty ticks on three legs:
 cargo test --locked --offline --features experimental --test bend_travel a_speed_limit_
 ```
 
+### Which members set the limit for one moving origin?
+
+**At RMS speed 0.65, the untilted Circle → Bowl sweep fits with a free
+final origin, but not if the origin must finish at the material centroid.**
+Keep fixed labels, axes, elapsed times and pair distances in every frame.
+Only subtract a common translation. The limit is the worst label’s RMS
+over time, not a peak speed or an RMS across labels.
+
+**What children must report.** Write each piecewise-linear velocity
+history as one vector $u_i$: store each displacement divided by the
+square root of its interval length on the unit clock. Euclidean squared
+distance is then integrated squared relative speed. The same argument
+uses the $L^2$ inner product for continuous velocity histories. For
+probability weights $w_i$ fixed across time and $m=\sum_i w_i u_i$,
+$$
+\max_i\|u_i-c\|^2 \ \ge\
+\sum_i w_i\|u_i-c\|^2
+= V+\|m-c\|^2,\qquad
+V=\tfrac12\sum_{i,j}w_iw_j\|u_i-u_j\|^2.
+$$
+Thus the weighted variance is a lower bound for every reference. At a
+maximizer of $V$ on the finite weight simplex, moving weight toward
+label $i$ has one-sided derivative $\|u_i-m\|^2-V\le0$. Hence $m$
+attains that bound; positive weights can only be on labels that bind.
+Integrate its velocity from any initial origin. Independently choosing
+the least enclosing ball at each instant need not give that reference.
+
+At fixed weights, a child passes its mass $p_g$, conditional center
+$m_g$ and within-child variance $V_g$. The combined center is
+$m=\sum_g p_gm_g$, and the variance is
+$\sum_g p_g(V_g+\|m_g-m\|^2)$; skip zero-mass children. Two rigid
+children have no internal cost even when drifting apart. Optimizing a
+child first loses information: two copies of each signed unit axis
+and the eight signed permutations of $(3/5,4/5)$ both have mass eight
+under unit material weights, mean zero, covariance $I/2$, and local
+enclosing radius one at zero. Add the same velocity $(2,0)$. Reflection
+lets the new center lie on the first axis. On that axis $(s,0)$, the
+outsider’s squared distance is $(2-s)^2$ and the original farthest
+distance is $1+s^2+2hs$ for $0\le s\le2$, with $h=1$ or $4/5$.
+Their intersection gives radii $3/2$ and $41/28$, on opposite sides
+of $147/100$. The matching lower bound uses the outsider and the
+reflected farthest original(s) whose convex hull contains the center.
+
+**A bounded decision.** At one proposed center, each child nominates
+the original with the greatest lower bound on squared distance. It
+can identify that member as uniquely farthest only when this bound
+exceeds every rival’s upper bound. At zero, $(1,0)$ and $(1,2^{-30})$
+differ by $2^{-60}$ in squared distance. Their bounds overlap, but
+both still fit a squared limit of 1.01. An uncertain candidate can
+guide the search without certifying the identity. The replay moves
+dyadic mass from an active near label toward that candidate. It accepts only
+after checking the upper bound against the limit, refuses only when
+the weights’ variance exceeds it, and otherwise reports the remaining
+interval. Outward arithmetic bounds the stored finite input; a rounded
+tie or an exhausted probe budget may leave the answer unresolved.
+On restart the caller keeps the sparse `(label ID, weight)` pairs and
+the roster binding, not a past verdict. In the changed child it rereads
+those same identities under the new histories; returning to the old
+data reuses the saved weights, but still scans for the upper bound.
+Each round scans all original histories in this replay. Per child it
+sends the center and gets an ID, lower score, whole-child upper bound
+and one certainty flag back. Tracking the largest rival bound needs
+no extra distance evaluations. The parent reads the active originals
+to check the variance. That saves sending all
+histories at once, not the child’s scan. The flat calculation is
+simpler when the parent already has the histories.
+In the nine-history replay, three saved labels take 24 bytes besides
+the roster binding. The changed group takes three probes (nine
+history comparisons); the return takes three, versus eighteen probes
+and 54 history comparisons from a cold start in the same regrouping.
+
+**Which rings bind?** Remove the rigid tip from the
+[opening band](../../viz/src/scene/belt.rs). Set $x=1-v$ (rim $0$,
+pole-bound ring $1$), $a=1/\pi$, $B=\sqrt{2/\pi}$, $\omega=\pi/2$,
+and $b=B\sin(\omega t)$. Relative to the carrier sphere center,
+label heights are $-xb$ and ring radii are
+$\sqrt{a^2\cos^2(\omega t)+B^2(1-x^2)\sin^2(\omega t)}$.
+The uniform skin centroid is $b/2$ below that center. At launch all
+$x$ give the same circle; neither its occupied points nor their
+distances reveal the future depths. The continuation and label’s
+second share supply them.
+
+For a downward origin displacement $D(t)$ from the carrier, the
+vertical bill is $(D'-xb')^2$. Opposite longitudes cancel horizontal
+cross terms, so a horizontal origin velocity only raises the maximum
+over each full ring. Write $s=\sin(\omega t)$, $c=\cos(\omega t)$,
+$y=B^2(1-x^2)$ and $q=a^2c^2+ys^2$. Squared radial speed is
+$g(y)=\omega^2s^2c^2(y-a^2)^2/q$. For interior times,
+$g'(y)=\omega^2c^2(1-a^4/q^2)\le\omega^2c^2$ and $g''\ge0$.
+The term $g'(y)y''$ in the second $x$ derivative is therefore at
+least $-2B^2\omega^2c^2$, canceled by the vertical term. The total
+is convex in $x$: only the rim and pole-bound ring can set the maximum.
+
+About the carrier the pole costs $P=\omega^2(a^2+B^2)/2$ and the rim
+costs $O=\omega^2(B-a)^2/2$ by the [ellipse calculation](#how-much-does-the-whole-turn-save).
+Moving down adds $\|D'\|^2$ to both and subtracts
+$2\langle D',b'\rangle$ from the pole. With $D(0)=0$ and a free end,
+discard the component of $D'$ orthogonal to $b'$; the two quadratics
+cross between their minima at $D=(a/B)b$. Both rings bind there.
+The material centroid instead has $D=b/2$ and the rim binds; about
+the carrier only the pole binds. If the origin must finish at
+$D(1)=B/2$, the rim requires at least $O+B^2/4$ by Cauchy–Schwarz.
+$D=tB/2$ attains that bound and the pole is cheaper because
+$P-O=\omega^2aB<B^2$. This separates two endpoint contracts at
+the **same** choice of limit and clock.
+
+The supplied *What sets the worst point’s cost in Morph?*, §2,
+motivates the comparison. The independent
+[Rust replay](../../viz/src/scene/axis/tests/shared_origin.rs) checks
+the rational obstruction, a saved restart and changed group, and
+17 actual rings at 64 and 256 time steps. The sampled upper
+certificate applies to those straight chords, not to the native
+between-frame curves. The convexity and endpoint argument above
+give the continuous guarantee for this sweep, not for another label
+law, rotation or clock.
+
+```sh
+cargo test --locked --offline -p morph-viz --lib shared_origin -- --nocapture
+```
+
 ### Can the fill protect its innermost layer without fitting a clock?
 
 **Less than 1% above the least mean energy for every feasible ceiling.**

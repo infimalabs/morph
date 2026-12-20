@@ -372,13 +372,20 @@ impl App {
             Field::Pick(pick) if pick == &self.controls.motion.steady => read.tilt_available,
             Field::Text(input) if input == &self.gaps.link => read.gaps,
             Field::Pick(pick) if pick == &self.controls.experiment => params.view == View::Lab,
-            Field::Pick(pick) if pick == &self.controls.motion.hold => {
+            Field::Pick(pick)
+                if pick == &self.controls.motion.hold
+                    || pick == &self.controls.motion.shell_clock =>
+            {
                 params.view == View::Lab
                     && !shadows
                     && !timing
                     && !register
                     && !read.gaps
-                    && params.lab.shell_pair()
+                    && if pick == &self.controls.motion.shell_clock {
+                        CornerClock::available(&params.lab)
+                    } else {
+                        params.lab.shell_pair()
+                    }
             }
             Field::Area(area) => !self.file_samples || area != &self.controls.input.samples,
             Field::Check(input) | Field::Text(input) if self.controls.register.owns(input) => {

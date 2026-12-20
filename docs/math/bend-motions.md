@@ -798,6 +798,80 @@ A geometric **leg** changes the same field of `Form` as another bend and lays ou
 
 `four_bends_are_legs_of_another_bends_motion` checks 21 amounts per leg. At the matching amount its parent gives the same form and all 125 grid placements agree. Starting from the line, the eight independent fields give eight different forms.
 
+## Can a slower finish protect every point?
+
+**Yes for `Cap` and `Close`; no for a `Project` launch.** Give each
+absolutely continuous label path the same allowance for
+$\int_0^T |\dot X|^2\,dt$. Keep the native coordinates, labels, path
+and visit times. Only the clock within a leg
+may change. This is neither a peak speed nor a population average.
+The distinction follows the supplied *What sets the worst point’s cost
+in Morph?* §8. The [Rust caller](../../tests/motions/clock.rs) uses
+`Route::at` for the leg and direction, then changes its local amount.
+
+**Closing a rim.** Write $R=1/\sqrt\pi$, $D=2R$ and $c$ for the cap
+field. At area share $v$ the horizontal radius and height above the
+fixed pole are $D\sqrt{v(1-vc^2)}$ and $Dvc$. Hence
+
+$$
+|\dot X|^2=D^2\frac{v^2\dot c^2}{1-vc^2}
+\le D^2\dot\theta^2,\qquad \theta=\arcsin c.
+$$
+
+The rim $v=1$ attains the bound. A linear amount reaches $c=1$
+with nonzero slope, so the rim pays like $1/(T-t)$ near arrival:
+the integral diverges logarithmically. Each halving of the remaining
+time still costs a nonvanishing amount. Instead advance $\theta$
+uniformly to $\pi/2$, starting at zero for `Cap` or $\pi/4$ for
+`Close`. Return $c=\sin\theta$ for `Cap` and
+$(c-1/\sqrt2)/(1-1/\sqrt2)$ for `Close`. The rim travels an arc of
+length $D\Delta\theta$; Cauchy–Schwarz requires at least
+$(D\Delta\theta)^2/T$. This clock attains it: **$\pi/T$** or
+**$\pi/(4T)$**, respectively. Reverse the local time to retrace it.
+
+From disk or bowl to ball, keep the sphere visit halfway. `Fill` runs
+linearly: differentiating $r^3/R^3=w+(1-w)(1-a)^3$ gives
+$|dr/da|\le R$, with equality at $w=0$. The same label $(v,w)=(1,0)$
+therefore pays both maxima. With total duration $T$ the exact floor is
+$2(\pi+1/\pi)/T$ from disk or $2(\pi/4+1/\pi)/T$ from bowl. Adding
+separate maxima would not in general prove refusal. Resume with the
+original trip, duration and elapsed time, not a fresh clock for the
+remaining distance. The replay compares rounded `f64` costs, not
+certified real intervals. [Lab’s direct cap](../../viz/src/scene/belt.rs)
+also uses an angle, but translates the centre and changes the timing
+when filling simultaneously. Its bill is different.
+
+**Opening new support.** If every path costs at most $B$, every point
+must lie within $\sqrt{B\delta}$ of the starting set after time
+$\delta$, again by Cauchy–Schwarz. Count from the end of any initial
+wait. At arbitrarily small positive times with positive opening:
+
+- `Project` has $d>1$. The [radial law](#can-a-ball-have-a-real-dimension)
+  puts mass $I_{1/4}(3/2,(d-1)/2)>0$ below radius $R/2$. All points
+  started on the sphere of radius $R$.
+- On the [matched fractional skin](bends.md#can-matching-the-tilt-hide-dots-beyond-the-band),
+  remove the common translation and turn. Mass $1-2^{-\varepsilon}>0$
+  has absolute height above $L/2$, with $L\ge 1/\pi$. Every point
+  started on the equator.
+
+For either scale $s=R$ or $1/\pi$, some label must pay more than
+$s^2/(4\delta)$. It need not be the same label twice. Even removing
+endpoint ranks or reassigning labels cannot give a finite uniform
+bound. A finite deal, a tail exemption or a gradually moving boundary
+changes the question. This argument does not exclude `Shadow`, which
+starts with a full ball.
+
+The replay chooses unit duration, allowance 16 and native progress
+$1/1024$. None of 256 midpoint ranks shows a violation by displacement
+at that frame. Double the resolution, checking just the first midpoint
+each time. The replay reports the extra placements, interior rank and
+lower bound for each law. Failing to find one would not certify safety.
+
+```sh
+cargo test --locked --offline --features experimental --test bend_motions clock::
+cargo test --locked --offline -p morph-viz --lib matched_skin -- --nocapture
+```
+
 ## Two rules make the seven motions
 
 **The turn.** Take a point $o$ on a chart, a direction $u$ along the chart and a unit normal $n$. In the plane of $u$ and $n$, written as complex numbers with $o$ at 0, the motor
@@ -1254,3 +1328,96 @@ $$\frac{dv}{ds}=\tfrac32\,B\left(\tfrac32,b\right)(1-r^2)^{1-b},\qquad b=\tfrac{
 runs to 0 when $d<3$ and to infinity when $d>3$. So it changes by a large factor across one spacing, and the local spacing, a first-order reading of the chart, stops describing a dot's neighbourhood. That shell thins as the count grows: between the two counts the whole-ball figure rises from 0.844 to 0.869 and from 0.848 to 0.871. These are measurements at two counts, not a limit.
 
 Replay `cargo test --release --locked --offline --features experimental --lib -- shadow ball_of_three real_dimension thinner_rim --include-ignored --nocapture`; the 262,144 row is the ignored test.
+
+### Which rank sets the pace from Ball to Shadow?
+
+**An interior rank near 40.42% decides.** For a unit-radius ball and a
+unit trip, impose a limit of $1/129$ on **each** point's integrated squared
+speed. Linear dimension fails; moving that rank at constant radial speed
+succeeds. Both boundary ranks stay still. Keep the centre, direction and
+mass rank fixed and the same ordered shapes, $3\le d\le4$. Multiply bills
+by $R^2$ for chart radius $R$. This is neither `Project` nor a bound on
+instantaneous speed.
+
+The argument below checks the tangent construction from the supplied
+*What sets the worst point’s cost in Morph?*, Appendix B.
+Write $b=(d-1)/2$, $h_b(r)=c_b r^2(1-r^2)^{b-1}$ for the normalized
+radial density, $F_b$ for its integral and $r_b$ for the inverse.
+Increasing $b$ multiplies the density by a decreasing function, shifting
+mass inward. Write $V_b(q)=-\partial_b r_b(q)$ and
+$D(q)=q^{1/3}-r_{3/2}(q)$. Find a stationary displacement $D'(Q)=0$
+by bracketing a sign change of
+$27F_{3/2}(r)^2-h_{3/2}(r)^3$ and taking $Q=F_{3/2}(r)$.
+There is no need to assume this is the largest displacement.
+
+For a selected rank $p$ near $Q$, use elapsed fraction
+$t=(p^{1/3}-r_b(p))/D(p)$. This increases from zero to one. If
+$V_b^2$ lies below its tangent at $p$ for every $b$, then
+
+$$
+E(q)=D(p)\int_1^{3/2}\frac{V_b(q)^2}{V_b(p)}\,db
+\le D(p)^2+2D(p)(q-p)D'(p).
+$$
+
+At $p=Q$ the second term vanishes. The first is the squared chord
+of the witness, a lower bound by Cauchy–Schwarz for **any** clock.
+For the rounded rank the [bounds](../../tests/motions/shadow_bounds.rs)
+keep the residual over $0\le q\le1$. For linear dimension a lower bound
+already exceeds the limit: twice the sum of the squared displacements
+on the two halves. The independent calculation splits the beta integral
+at $r^2$, integrating the binomial series from each end. After the
+constant the terms are negative, with successive magnitude ratios below
+$r^2$ or $1-r^2$ respectively. Square roots suffice for the half and
+final dimensions. Basic operations and square roots round outwards.
+
+**Why the tangent covers even the rim.** Suppress $b$ and write
+$v(r)=V(F(r))=rA(z)$, $z=r^2$. Use
+
+$$
+A=S_0-\sum_{n\ge1}d_nz^n,\quad
+S_{n-1}=\frac{1/n+(2n+3)S_n}{2n+2b+1},\qquad d_n=S_{n-1}-S_n.
+$$
+
+Substituting $1/[2b(n+2)]$ and $1/[2b(n+1)]$ as lower and upper
+bounds for $S_n$ preserves them one step back. The recurrence does not
+amplify errors, so these shrinking bounds define a unique solution.
+Then $0<d_n\le1/(2n^2)$ and $A=(1-z)\sum S_nz^n>0$ inside.
+Substitution gives $(hv)'=h[3S_0+\log(1-r^2)]$. Since $hv$ vanishes at
+both ends, normalization gives $3S_0=\partial_b\log c_b$; integrating
+and differentiating the quantile identity identifies $v$ and gives
+$v''<0$ on the interior.
+
+Set $T=\sum n d_nz^n/A$, $e=v'/A=1-2T$ and
+$L=rh'/h=2-2(b-1)z/(1-z)$. Twice differentiating $V^2$ in rank
+gives the sign of
+
+$$e^2-Le-2\sum n(2n+1)d_nz^n/A.$$
+
+The interval replay covers $1\le b\le3/2$ in 512 slices, keeping
+128 terms and bounding both omitted sums by
+$z^{129}/[258(1-z)]$. It checks $v'(1/\sqrt2)<0$, and at $.88$
+checks $T<2.1$ and $d_1z/A<.9$; both ratios increase with radius.
+Up to $.88$, if $e\ge0$ then $r<1/\sqrt2$ and $L\ge1\ge e$.
+Otherwise $L\le2$ bounds the expression above by
+$4T^2-1-10T+4d_1z/A<0$ (check both ends of $[.5,2.1]$).
+Hence the tangent suffices there.
+
+Both witness radii stay in $[.65,.74]$ throughout. Beyond $.88$ the
+curve decreases. The tangent there is at least
+
+$$\min(v(.65),v(.74))^2+(1-p)\frac{2v(.74)v'(.74)}{3(.74)^2},$$
+
+which the same intervals verify exceeds $v(.88)^2$. Indeed $v$ is
+concave, the rank slope at $p$ is no smaller than at $F(.74)$, and
+$h(.74)\ge3(.74)^2$ by log concavity in $b$ (the normalizing integral
+is log convex by Hölder; check both endpoints).
+
+**Use only when the limit matters.** The [replay](../../tests/motions/shadow_clock.rs)
+adds one radial evaluation at setup and 40 per interior frame, shared by
+all points, versus none to set linear dimension. A saved dimension
+recovers elapsed time with one evaluation; run time backwards to return.
+The proof covers the real law, not rounding inside `shadow`. The replay
+checks the inverted radii against independent brackets at three dimensions,
+then checks clock residuals and finite chord bills on actual placements.
+Those samples are not an all-rank floating-point guarantee.
+Run `cargo test --locked --offline --features experimental --test bend_motions shadow_clock -- --nocapture`.

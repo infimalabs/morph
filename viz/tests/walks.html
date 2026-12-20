@@ -153,6 +153,46 @@ try {
   const reopened = await open(circle);
   check(reopened.points === 128 && reopened.bend === edited.bend
     && String(reopened.sample) === String(edited.sample), 'Shared a different timed route');
+  const sweep = 'chart=cube&to=ball&compose=1&dots=128&bend=0.25';
+  const clock = field('shell-clock');
+  const sameCloud = (a, b) => a.points === b.points
+    && a.sample.every((p, i) => Math.abs(p - b.sample[i]) < 1e-6);
+  for (const hold of ['width', 'volume']) {
+    const held = `${sweep}&hold=${hold}`;
+    const before = await open(held);
+    check(clock.value === 'progress' && field('corner-out').textContent === 'Elapsed fraction 0.250',
+      'Changed the default clock');
+    set('shell-clock', 'corner');
+    await next();
+    const selected = win.morph.state();
+    const saved = win.location.hash;
+    check(sameCloud(selected, before) && bend.value === '0.25'
+      && field('corner-out').textContent.startsWith('Elapsed fraction ')
+      && selected.bend === '0.25', 'Clock switch changed the frame or redefined Progress');
+    check(saved.includes('shell-clock=corner') && saved.includes('bend=0.25'), 'Link lost clock or frame');
+    set('chart', 'circle');
+    await next();
+    check(clock.getClientRects().length === 0 && !win.location.hash.includes('shell-clock='), 'Clock leaked to another route');
+    set('chart', 'cube');
+    await next();
+    check(clock.value === 'corner' && sameCloud(win.morph.state(), before), 'Lost the clock on return');
+    check(sameCloud(await open(saved + '&pose=front'), before), 'Restored a different frame');
+
+    const time = 'pace=6&direction=1&elapsed_ms=500';
+    const linear = await open(`chart=cube&to=ball&compose=1&dots=128&hold=${hold}&${time}`);
+    check(linear.bend === '→ 0.50' && field('corner-out').textContent === 'Elapsed fraction 0.500',
+      'Uniform progress no longer samples geometric time');
+    const timed = `compose=1&dots=128&hold=${hold}&shell-clock=corner&${time}`;
+    const forward = await open(`chart=cube&to=ball&${timed}`);
+    check(Number(forward.bend.slice(2)) < 0.45 && field('corner-out').textContent === 'Elapsed fraction 0.500',
+      'Did not consume the elapsed corner share');
+    const reverse = await open(`chart=ball&to=cube&${timed}`);
+    check(sameCloud(forward, reverse), 'Opposite elapsed half did not retrace the shell');
+    set('shell-clock', 'progress');
+    await next();
+    check(sameCloud(reverse, win.morph.state()) && field('elapsed_ms').value === '0',
+      'Switching clocks jumped from a sampled frame');
+  }
   for (const [to, name] of [['disk', 'Low energy'], ['ball', 'Constant angular speed']]) {
     await open(`chart=circle&to=${to}&compose=1&dots=128&pace=6&direction=-1&elapsed_ms=500`);
     check(field('steady').value === 'auto' && field('turn-note').textContent.includes(`Auto uses ${name}`), 'Wrong Auto turn');

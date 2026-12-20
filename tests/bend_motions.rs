@@ -9,6 +9,8 @@
 mod ball_cells;
 #[path = "motions/cells.rs"]
 mod cells;
+#[path = "motions/clock.rs"]
+mod clock;
 #[path = "motions/geometry.rs"]
 mod geometry;
 #[path = "motions/middle.rs"]
@@ -21,6 +23,8 @@ mod polar_holes;
 mod radial_order;
 #[path = "motions/rigid.rs"]
 mod rigid;
+#[path = "motions/shadow_clock.rs"]
+mod shadow_clock;
 #[path = "motions/spin.rs"]
 mod spin;
 

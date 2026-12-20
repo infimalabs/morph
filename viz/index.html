@@ -57,6 +57,8 @@ body[data-paint=spin] #material { height: 4lh; }
 textarea { height: 3.2em; resize: vertical; font: 12px/1.4 ui-monospace, Menlo, monospace; }
 input[type=file] { width: 100%; font: inherit; }
 output { min-width: 64px; text-align: right; font-variant-numeric: tabular-nums; }
+.shell-clock { grid-template-columns: 70px minmax(0, 1fr); row-gap: 4px; }
+.shell-clock output { grid-column: 2; text-align: left; }
 pre { margin: 10px 0 0; white-space: pre-wrap; font: 12px/1.5 ui-monospace, Menlo, monospace; color: #aeb7c2; }
 small { display: block; margin-top: 8px; color: #6e7781; }
 .about { margin: 0 0 6px; padding: 8px 10px; border-left: 3px solid #58a6ff; border-radius: 0 6px 6px 0; background: rgba(88, 166, 255, 0.08); }
@@ -161,7 +163,8 @@ body:not([data-to=fixed-disk]) .fixed-disk,
 body[data-view=lab][data-to=fixed-disk] :is(.pace, .lab.steps, .lab.to, label:has(#warp, #transport), .lead.lab:not(.fixed-disk), #source-note .clocks),
 body[data-to=mirrors] .lab.chart,
 body:not([data-to=route]) :is(#material, #neighborhood),
-body:not([data-shell=yes]) label:has(#hold),
+body:not([data-shell=yes]) label:has(#hold, #shell-clock),
+label:has(#shell-clock) #corner-out:empty,
 body[data-to=mirrors] .camera:has(#compose),
 label:has(#steady:disabled),
 body[data-to=cantor] .lab.chart,
@@ -970,6 +973,13 @@ body:has(#pin-step:disabled) #pin-report .in-flight { display: none; }
   </select><span></span></label>
   <label class="lab sample-only">Elapsed (ms) <input id="elapsed_ms" type="text" inputmode="numeric" value="0" spellcheck="false"><span></span></label>
   <label class="lab to" title="Fraction of the chosen path, not distance or time. Arrows step 1%; hold Shift for 10%."><span class="live-only">Progress</span><span class="sample-only">Start Progress</span> <input id="bend" type="range" min="0" max="1" step="any" value="0" data-key="0.01" data-snap="0.5"><output id="bend-out"></output></label>
+  <label class="lab to shell-clock" title="Retimes Rate without changing the Progress slider">Sweep clock
+    <select id="shell-clock">
+      <option value="progress" selected>Uniform progress</option>
+      <option value="corner">Uniform corner travel</option>
+    </select>
+    <output id="corner-out" for="shell-clock bend"></output>
+  </label>
   <div class="lab to camera">
     <label title="Choose what the path preserves">Path
       <select id="compose">
@@ -997,6 +1007,7 @@ body:has(#pin-step:disabled) #pin-report .in-flight { display: none; }
       <p><b>Progress</b> starts at the <b>From</b> chart at 0 and reaches <b>To</b> at 1. It is not distance or elapsed time. Pin a dot before two meet: moving Progress back follows its arrival, not the shared position.</p>
       <p><b>Straight</b> moves each label at constant velocity between its centred endpoints. The rings share an axis. Dots can meet and intermediate shapes can shrink.</p>
       <p><b>One sweep</b> uses the geometry of the chosen pair. Disk to sphere holds area; cube to ball holds volume or axis width, not both. Under <b>Path → Route details</b>, <b>In stages</b> visits intermediate charts. Both use the original chart axes.</p>
+      <p><b>Uniform corner travel</b> retimes Rate only on the cube–ball One sweep. Elapsed fraction follows the selected clock; Progress keeps identifying the shape.</p>
       <p>Tilt needs <b>One sweep</b> between circle or cylinder and disk, bowl, sphere or ball, either way.</p>
       <p><b>Auto</b> chooses <b>Low energy</b> between circle and disk, bowl or sphere. With a cylinder or filled ball, it chooses <b>Constant angular speed</b>. Select Low energy there to use numerical integration.</p>
       <p><b>Compare turn timing</b> keeps both end orientations fixed. From circle to disk, pause halfway: Low energy has turned farther than Constant angular speed.</p>
