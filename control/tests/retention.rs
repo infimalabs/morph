@@ -1,62 +1,9 @@
 //! Generated capture and build directories only; no proof or cache authority.
 
-#[path = "retention/policy.rs"]
-mod policy;
+#[path = "retention/choices.rs"]
+mod choices;
 #[cfg(unix)]
 mod support;
-
-use policy::{Item, exhaustive, priced};
-
-#[test]
-fn retention_choices_match_complete_subsets() {
-    let mut items = [
-        Item {
-            bytes: 5,
-            saved: Some(14),
-            movement: 2,
-            protected: false,
-            domains: 0,
-        },
-        Item {
-            bytes: 3,
-            saved: Some(9),
-            movement: 1,
-            protected: false,
-            domains: 0,
-        },
-        Item {
-            bytes: 4,
-            saved: Some(5),
-            movement: 1,
-            protected: false,
-            domains: 0,
-        },
-        Item {
-            bytes: 2,
-            saved: None,
-            movement: 1,
-            protected: false,
-            domains: 0,
-        },
-    ];
-    for reversed in [false, true] {
-        if reversed {
-            items.reverse();
-        }
-        for cap in 0..=17 {
-            assert_eq!(
-                priced(&items, cap, 2).ok().map(|p| p.keep),
-                exhaustive(&items, cap, 2)
-            );
-        }
-    }
-    items[0].domains = 1;
-    items[1].domains = 1;
-    assert_eq!(
-        priced(&items, 17, 2),
-        Err(morph_control::plan::Error::Overlap)
-    );
-}
 
 #[cfg(unix)]
 mod disposable {
@@ -119,6 +66,11 @@ mod disposable {
             .replace("#[cfg(test)]\nmod tests;\n", "");
         source.push_str("\npub(super) fn remove_refilled(path: &Path) -> io::Result<()> { remove_if_empty(path) }\n");
         if ranked {
+            // Expose only the pinned adapter's observed timestamp to its trial.
+            source = source.replace(
+                "    last_use: SystemTime,",
+                "    pub(super) last_use: SystemTime,",
+            );
             let old = piece(&source, "    let mut order =", "    let mut emptied");
             // The actual lock, age check and removal stay below this hook. A
             // stale plan refuses rather than spilling into an unpriced unit.

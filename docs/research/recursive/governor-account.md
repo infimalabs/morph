@@ -278,14 +278,14 @@ identical publication refreshes its age, and the complete current file is
 protected even when empty or larger than the allowance. Hard expiry and
 empty predecessor cleanup are separate from the preference. Actual reread
 bytes price optional retention; observed reread order determines the
-recency rival. Neither sees the held-out reads. An unobserved entry is not
-given a zero price. Publication still succeeds when protected bytes alone
-exceed the allowance. The replay reports the shortfall separately from a
-full choice table: five bytes under a four-byte allowance leave one byte
-unfunded. With an empty current capture and zero allowance, the unobserved
-five-byte predecessor still needs all five. The workload
-prints logical retained and removed bytes, the full temporary peak, and
-misses. These are not filesystem release receipts.
+recency rival. Neither sees the held-out reads. An unobserved entry stays.
+Publication still succeeds when protected bytes alone exceed the allowance
+or search exhausts its budget. An 82-entry inventory fits in one planner
+scan with no scratch and no search; tighten the allowance by one byte
+beyond what fits and a zero-work refusal leaves every file untouched.
+Retry with a larger work budget to remove only the lower-priced predecessor.
+The replay prints logical retained and removed bytes, temporary peak,
+removal count and misses. These are not filesystem release receipts.
 
 For [pinned build units][build-reclaimer], the lease, cooldown, recent-use
 check, lock acquisition and removal still run on generated profiles. An actual small
@@ -293,22 +293,28 @@ Rust rebuild supplies the earlier service sample; the later request
 counts rebuilds caused by each policy. The price-based choice avoids one
 rebuild that oldest-first incurs in this fixture. It also pays for
 inventory and revalidation. It refuses a changed inventory before
-deletion, checks chosen units again under their locks, and does not plan
-around missing or shared releases. A hard-linked object and a nested
-profile/cache are refusal controls, not two independently available
-chunks. The separate after-walk measures accounted allocated bytes, not
-unique physical extents: removing one name or a copy-on-write file need
-not free the counted bytes. No credit for reuse or free space is issued.
+deletion and checks each victim again under its locks. A hard-linked object
+and a nested profile/cache are refusal controls, not independent releases.
+In the 80-profile replay, the first removal succeeds and the second is
+refused under its locks. A new pass after cooldown measures the changed
+inventory and plans again rather than reusing the old victim list. The
+separate after-walk counts accounted allocation, not unique physical
+extents: removing a file may release less space or none at all.
 
-The shared table receives stable keep/drop choices for independent entries
-and a separate protected byte floor. Complete subset enumeration checks
-the result over multiple allowances. The replay prints table rows and
-the inline footprint per node, not peak memory of all live joins. The
-Unix build replay also reports inventory/pass times and actual recovery
-time, which are observations, not stable speed targets. Replacing an
-ordering could remove its preference only with a measured pricing input
-and independent ownership; it does not remove the age, byte, lock or
-cooldown obligations. No change to a live capture store or build cache:
+[`prepare`](../../../control/src/retention.rs) validates the inventory and
+checks the mandatory floor before searching. Its exact all-fit answer
+needs neither a preference comparison nor caller scratch. Otherwise,
+entries from the same independent accounting must already be in stable
+identity order. The search maximizes the avoided loss plus movement charge
+and keeps the earlier entry at the first differing exact tie. Complete
+subset enumeration checks small inputs; the search can still be
+exponential. Cap its work and supply scratch for searchable entries and
+output flags for the inventory. No partial victim list is returned on
+refusal. The replay prints scan count, scratch and charged branch/copy
+work separately from host inventory and rebuild observations. The host
+chooses identities, eligibility, prices and accounting; it still owns
+age, ownership, locking, cooldown and confirmation of release. No change
+to a live capture store or build cache:
 
 ```sh
 cargo test --locked --offline -p morph-control --test retention
