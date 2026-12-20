@@ -2,8 +2,7 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 
-// The binary follows the reader's instructions; the library checks that
-// the same dependency closure supports a no_std caller.
+// The binary follows the reader's instructions; the library uses Morph alone.
 #[allow(dead_code)]
 mod support;
 use support::{Scratch, run};
@@ -60,6 +59,22 @@ fn documented_consumer_builds_offline_against_the_same_checkout() {
         project.join("src/lib.rs"),
         r#"#![no_std]
 use morph::partition::{Partition, ordered::{Cut, Span, minimize}};
+use morph::menu::{Offer, Table, single};
+
+#[test]
+fn independent_menus_and_a_single_stream() {
+    let wait = Some(Offer::default());
+    let a = Offer { spend: 2, saving: 3, ..Offer::default() };
+    let b = Offer { spend: 1, saving: 2, ..Offer::default() };
+    let left = [wait, None, Some(a)];
+    let right = [wait, Some(b)];
+    let joint = Table::<2, 4>::leaf(0, 0, &left).unwrap()
+        .join(&Table::leaf(1, 0, &right).unwrap()).unwrap();
+    let pick = joint.select(2, 0, |_| true).unwrap();
+    assert_eq!((pick.plan.selected, pick.first, pick.last), ([Some(2), Some(0)], 2, 2));
+    assert_eq!(single(left), Some((2, a)));
+    assert_eq!(single([None, Some(b), Some(b)]), Some((1, b)));
+}
 
 #[test]
 fn replay_after_restart() {
@@ -109,5 +124,10 @@ fn replay_after_restart() {
         "morph",
     ]));
     assert!(!features.contains("morph feature \"std\""));
+    // Compile the independent library consumer with no adapter dependency.
+    fs::write(project.join("Cargo.toml"), format!(
+        "[workspace]\n[package]\nname='direct'\nversion='0.1.0'\nedition='2024'\n[dependencies]\nmorph={{path={kernel:?},default-features=false}}\n"
+    )).unwrap();
+    run(cargo().args(["generate-lockfile", "--offline"]));
     run(cargo().args(["test", "--offline", "--locked", "--quiet", "--lib"]));
 }

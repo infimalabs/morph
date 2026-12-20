@@ -286,7 +286,7 @@ MORPH_RUNNER_SOURCE=/path/to/checkout cargo test --locked --offline -p morph-con
 
 The second trial builds the consumer's grouping code at `558b1af` twice
 in one disposable executable, with typed rows instead of rendered messages.
-One branch replaces grouping by path with the [joint choice](../../../control/src/plan.rs).
+One branch replaces grouping by path with the [joint choice](../../../src/menu.rs).
 Both preserve first observations, pending covers and the dedicated child
 for each slow check. Optional work cannot cover debt or grant a peer pass.
 An accepted preview would need to bind commitments and the observation

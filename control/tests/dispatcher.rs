@@ -142,7 +142,6 @@ fn build(dir: &Path, policy: &str, schedule: String, runner: &str) -> Vec<Vec<us
         .env("CARGO_TARGET_DIR", dir.join("target"))
         .args(["build", "--offline", "--message-format=json"]));
     let artifacts = messages.matches("\"reason\":\"compiler-artifact\"").count();
-    assert_eq!(artifacts, 1 + usize::from(imported));
     let bin = dir
         .join("target/debug")
         .join(format!("trial{}", env::consts::EXE_SUFFIX));

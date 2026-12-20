@@ -37,12 +37,12 @@ single worth two. Ranking by saving per slot starts the single first
 and strands a slot. Neither a [posted price](../recursive/posted-price.md)
 nor rounding shares at more levels solves this example.
 
-For one optional wave use [`choose`](../../../control/src/lib.rs). For
-several independent waves use [`Table`](../../../control/src/plan.rs).
+For one stream of admissible offers use [`single`](../../../src/menu.rs).
+For several independent waves use [`Table`](../../../src/menu.rs).
 Offer only legal transitions. Give waiting the first menu position
 and zero charges where permitted; mark an ineligible position `None`.
 A required minimum belongs in every enabled alternative, not also in
-the active count. Put outstanding starts in `active` until released.
+the reserved count. Count outstanding starts as reserved until released.
 Preserve leaf and option positions across changes.
 
 For each attainable pair of additional starts and demand, retain
@@ -56,7 +56,7 @@ wins with the same outside leaves. Induction therefore gives the flat
 answer under any regrouping that preserves the legal product and
 additive bills. Apply the room test at the root. The idle exception
 admits one profitable start; a required loss still needs room.
-The winner first fits at active plus its starts. Its last ceiling is one
+The winner first fits at reserved plus its spend. Its last ceiling is one
 below the first total admitting a preferred row, or the largest
 representable ceiling. This interval assumes an unchanged reading,
 eligibility, commitments and prices. It is not an interval of load.
@@ -70,7 +70,10 @@ four units of spare load the optional pair goes to C on the stable tie.
 Giving C its own ceiling of one rules that out: it changes the problem.
 When C becomes ineligible, A replaces it. This changes two owners'
 instructions; authorization to start A does not follow from a change
-in C's menu.
+in C's menu. With C still disabled, changing the ceiling from four
+to three, four, seven and back to four changes the winner every time.
+The retained table answers without a join. Reinstating C restores the
+original tie, not the replacement winner.
 
 | Extra slots and spare load after floors | Best optional net | Greedy by density | Equal division, first leaves get remainder |
 |---|---:|---:|---:|
@@ -113,7 +116,7 @@ eligibility tomorrow, so retain the source menus outside the table.
 **A plan is not a set of permissions.** At each aligned stage, add
 live spend to the sum over groups of their largest still-exercisable
 additional spend, including temporary overlap. The positive excess
-over capacity is [`shortfall`](../../../control/src/plan.rs).
+over capacity is [`shortfall`](../../../src/menu.rs).
 This is exact for independent groups choosing one profile each:
 at any offending stage each can pick its maximizing profile there.
 Two opposite staggers can both fit while their union allows a

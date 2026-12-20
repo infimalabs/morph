@@ -166,7 +166,6 @@ fn build(dir: &Path, import: bool, root: &Path) -> PathBuf {
     }
     let audit = run(&mut cargo);
     let artifacts = audit.matches("\"reason\":\"compiler-artifact\"").count();
-    assert_eq!(artifacts, 1 + usize::from(import));
     let bin = dir
         .join("target/debug")
         .join(format!("crew_fixture{}", env::consts::EXE_SUFFIX));

@@ -73,6 +73,7 @@
 //! | `clocks` (`std`) | Enumerate points in order. `cover::crystal(8).nth(7)` walks past seven points. `cover::plastic(7, 8)` computes point 7 directly. The lattice separation bound does not carry over to the ball. |
 //! | [`paid_read`] | With joint losses and a fee in common units, compare stopping with buying one reply. A tie stops; a quote cannot grant acquisition rights. No `std` required. |
 //! | [`price`] | Find the first best offer at a unit price or the exact interval supporting one offer. Changing eligibility invalidates the interval. No `std` required. |
+//! | [`menu`] | Choose one entry per independent menu under a shared ceiling. Keep exact spends to revise the ceiling or replace a branch. No `std` required. |
 //! | [`ring`] | Compute with exact golden, plastic and heptagon integers in their power bases. Checked operations refuse intermediate `i128` exhaustion. No `std` required. |
 //! | [`line`](mod@line) | Given exact abscissas and closed ordinate bands, find one line meeting all of them or exclude every line. A support witness is not a motion forecast. No `std` required. |
 //! | [`determinant_in_place`] | Signed determinant of a square integer matrix. On success a row swap negates it and dependent rows give `Some(0)`. Non-square input or `i128` overflow gives `None`, even if the determinant would fit. The rows serve as scratch. |
@@ -111,6 +112,7 @@ pub use determinant::determinant_in_place;
 #[allow(missing_docs)]
 pub mod experimental;
 pub mod line;
+pub mod menu;
 pub mod paid_read;
 pub mod partition;
 #[cfg(feature = "std")]
