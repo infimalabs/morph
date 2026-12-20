@@ -19,6 +19,15 @@ const WINDOW: Window = Window {
     progress: false,
 };
 
+#[test]
+fn a_fixed_price_table_is_not_the_menu_for_another_price() {
+    let offers = [batch(1, 1, 5, 4), batch(1, 1, 2, 0), batch(1, 1, 1, 3)];
+    let fixed = Table::<1, 1>::leaf(0, 0, &offers.map(Some)).unwrap();
+    assert_eq!(fixed.plans()[0].selected, [Some(1)]);
+    // A single common price cannot authorize two independent starts.
+    assert_eq!(shortfall([1], [0], &[&[[0], [1]], &[[0], [1]]]), Ok([1]));
+}
+
 // Independent check waves. Dispatching a wave now saves its jobs one wait
 // tick at their declared weights, at one point per group started. The last
 // group has a required start in addition to the already live check.

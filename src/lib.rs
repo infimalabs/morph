@@ -72,6 +72,7 @@
 //! | [`cover`] | Fetch point `i` directly with [`cover::golden`] (two shares) or [`cover::plastic`] (three). Adding points can change the last share, the slot midpoint. With `std`, `cover::rests` enumerates points from distinct real roots. |
 //! | `clocks` (`std`) | Enumerate points in order. `cover::crystal(8).nth(7)` walks past seven points. `cover::plastic(7, 8)` computes point 7 directly. The lattice separation bound does not carry over to the ball. |
 //! | [`paid_read`] | With joint losses and a fee in common units, compare stopping with buying one reply. A tie stops; a quote cannot grant acquisition rights. No `std` required. |
+//! | [`price`] | Find the first best offer at a unit price or the exact interval supporting one offer. Changing eligibility invalidates the interval. No `std` required. |
 //! | [`ring`] | Compute with exact golden, plastic and heptagon integers in their power bases. Checked operations refuse intermediate `i128` exhaustion. No `std` required. |
 //! | [`line`](mod@line) | Given exact abscissas and closed ordinate bands, find one line meeting all of them or exclude every line. A support witness is not a motion forecast. No `std` required. |
 //! | [`determinant_in_place`] | Signed determinant of a square integer matrix. On success a row swap negates it and dependent rows give `Some(0)`. Non-square input or `i128` overflow gives `None`, even if the determinant would fit. The rows serve as scratch. |
@@ -114,6 +115,7 @@ pub mod paid_read;
 pub mod partition;
 #[cfg(feature = "std")]
 pub mod polynomial;
+pub mod price;
 pub mod ring;
 pub mod split;
 pub mod turn;

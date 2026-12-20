@@ -1,4 +1,5 @@
 use morph::cubic::{CubicStep, Orientation};
+use morph::price::{self, Alternative};
 use std::cmp::Ordering;
 
 #[derive(Clone, Copy, Debug, Eq)]
@@ -36,23 +37,30 @@ fn totals([a, b]: Menus<'_>, [i, j]: Choice) -> Offer {
     (a[i].0 + b[j].0, a[i].1 + b[j].1)
 }
 
-// Solve each pairwise inequality directly. None as an upper endpoint means infinity.
+// Intersect the two local closed supports, not just their first winners.
 fn support(menus: Menus<'_>, chosen: Choice) -> Option<(Price, Option<Price>)> {
     let (mut lo, mut hi) = (Price(0, 1), None::<Price>);
     for (menu, index) in menus.into_iter().zip(chosen) {
-        let (size, value) = menu[index];
-        for &(other_size, other_value) in menu {
-            let ds = size - other_size;
-            let dv = value - other_value;
-            match ds.cmp(&0) {
-                Ordering::Less => lo = lo.max(Price(-dv, -ds)),
-                Ordering::Greater => {
-                    let cap = Price(dv, ds);
-                    hi = Some(hi.map_or(cap, |h| h.min(cap)));
-                }
-                Ordering::Equal if dv < 0 => return None,
-                Ordering::Equal => (),
-            }
+        let mut lines = [Alternative::Disabled; 3];
+        for (i, &(size, value)) in menu.iter().enumerate() {
+            lines[i] = Alternative::Ready {
+                benefit: value.try_into().unwrap(),
+                units: size.try_into().unwrap(),
+            };
+        }
+        let range = price::support(&lines[..menu.len()], index).unwrap()?;
+        let crossing = |edge: price::Edge| {
+            Price(
+                edge.price.points.try_into().unwrap(),
+                edge.price.units.get().try_into().unwrap(),
+            )
+        };
+        if let Some(edge) = range.lower {
+            lo = lo.max(crossing(edge));
+        }
+        if let Some(edge) = range.upper {
+            let cap = crossing(edge);
+            hi = Some(hi.map_or(cap, |h| h.min(cap)));
         }
     }
     hi.is_none_or(|h| lo <= h).then_some((lo, hi))

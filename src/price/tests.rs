@@ -1,12 +1,11 @@
-use morph_control::{
-    Offer, Room,
-    plan::{Table, shortfall},
-    preference::{
-        Alternative::{self, Disabled, Ready, Unpriced},
-        Edge, Price, Refusal, select,
-    },
+use super::{
+    Alternative::{self, Disabled, Ready, Unpriced},
+    Edge, Price, Refusal, Support, select, support,
 };
-use std::num::NonZeroU64;
+use core::num::NonZeroU64;
+use std::{vec, vec::Vec};
+
+mod replay;
 
 fn price(points: u64, units: u64) -> Price {
     Price {
@@ -15,17 +14,12 @@ fn price(points: u64, units: u64) -> Price {
     }
 }
 
-fn action(saving: u64, transition: u64) -> Alternative {
-    Ready(Offer {
-        saving,
-        transition,
-        starts: 1,
-        demand: 1,
-    })
+fn action(benefit: u64, units: u64) -> Alternative {
+    Ready { benefit, units }
 }
 
-fn pick(menu: &[Alternative], quote: Price) -> morph_control::preference::Pick {
-    select(menu, quote, 1, Room::Fresh(1)).unwrap()
+fn pick(menu: &[Alternative], quote: Price) -> Support {
+    select(menu, quote).unwrap()
 }
 
 // Small integer lines: independently evaluate every tie and one interior
@@ -65,26 +59,29 @@ fn every_crossing_and_both_neighbors() {
                     .unwrap()
             })
             .collect();
-        for (j, &p) in probes.iter().enumerate() {
-            let answer = pick(&menu, p);
-            assert_eq!(answer.index, winners[j]);
-            for (k, &q) in probes.iter().enumerate() {
-                let inside = answer
-                    .lower
-                    .is_none_or(|e| q > e.price || q == e.price && e.owner == answer.index)
-                    && answer
-                        .upper
-                        .is_none_or(|e| q < e.price || q == e.price && e.owner == answer.index);
-                assert_eq!(inside, winners[k] == answer.index);
+        for i in 0..3 {
+            let range = support(&menu, i).unwrap();
+            let mut seen = false;
+            for (j, &p) in probes.iter().enumerate() {
+                let scores = lines.map(|(b, s)| (b * p.units.get()) as i64 - (s * p.points) as i64);
+                let tied = scores[i] == scores[winners[j]];
+                let unique = tied && scores.iter().filter(|&&v| v == scores[i]).count() == 1;
+                seen |= tied;
+                assert_eq!(range.is_some_and(|r| r.contains(p)), tied);
+                assert_eq!(range.is_some_and(|r| r.strict(p)), unique);
+                assert_eq!(range.is_some_and(|r| r.wins(p)), winners[j] == i);
+                if i == winners[j] {
+                    assert_eq!(Some(pick(&menu, p)), range);
+                }
             }
-            for (edge, lower) in [(answer.lower, true), (answer.upper, false)] {
+            assert_eq!(range.is_some(), seen);
+            let Some(range) = range else { continue };
+            for (edge, lower) in [(range.lower, true), (range.upper, false)] {
                 if let Some(edge) = edge {
                     let k = probes.binary_search(&edge.price).unwrap();
                     assert_eq!(edge.owner, winners[k]);
-                    assert_eq!(
-                        edge.beyond,
-                        winners[if lower { k.saturating_sub(1) } else { k + 1 }]
-                    );
+                    let neighbor = if lower { k.checked_sub(1) } else { Some(k + 1) };
+                    assert_eq!(edge.beyond, neighbor.map(|j| winners[j]));
                 }
             }
         }
@@ -97,21 +94,11 @@ fn restart_reopens_the_source_not_the_pruned_winner() {
     let edge = Edge {
         price: price(3, 4),
         owner: 0,
-        beyond: 1,
+        beyond: Some(1),
     };
     assert_eq!(pick(&menu, price(1, 2)).upper, Some(edge));
     assert_eq!(pick(&menu, price(3, 4)).index, 0);
     assert_eq!(pick(&menu, price(1, 1)).index, 1);
-    let fixed = Table::<1, 1>::leaf(
-        0,
-        0,
-        &menu.map(|a| match a {
-            Ready(o) => Some(o),
-            _ => None,
-        }),
-    )
-    .unwrap();
-    assert_eq!(fixed.plans()[0].selected, [Some(1)]);
     // Three smaller disruption units, hence a third the price per unit.
     let converted = [action(5, 12), action(2, 0), action(1, 9)];
     for n in 0..=8 {
@@ -138,47 +125,37 @@ fn restart_reopens_the_source_not_the_pruned_winner() {
 fn no_hidden_wait_or_independent_rebuild_credit() {
     let lost = action(1, 2);
     let p = price(1, 1);
-    let wait = Ready(Offer {
-        starts: 0,
-        demand: 0,
-        saving: 0,
-        transition: 0,
-    });
+    let wait = action(0, 0);
     assert_eq!(pick(&[lost], p).index, 0);
     assert_eq!(pick(&[wait, lost], p).index, 0);
-    assert_eq!(select(&[lost], p, 0, Room::Fresh(2)), Err(Refusal::Empty));
-    assert_eq!(select(&[lost], p, 1, Room::Stale), Err(Refusal::Empty));
+    assert_eq!(select(&[], p), Err(Refusal::Empty));
+    assert_eq!(select(&[Disabled], p), Err(Refusal::Empty));
+    assert_eq!(support(&[Disabled], 0), Ok(None));
+    assert_eq!(support(&[wait], 1), Err(Refusal::OutOfRange));
+    assert_eq!(select(&[wait, Unpriced], p), Err(Refusal::Unpriced(1)));
     assert_eq!(
-        select(&[wait, Unpriced], p, 1, Room::Fresh(1)),
-        Err(Refusal::Unpriced(1))
+        support(&[wait, action(2, 0), Unpriced], 0),
+        Err(Refusal::Unpriced(2))
     );
     assert_eq!(
-        select(
-            &[wait, action(1, u64::MAX)],
-            price(u64::MAX, 1),
-            1,
-            Room::Fresh(1)
-        ),
+        select(&[wait, action(1, u64::MAX)], price(u64::MAX, 1)),
         Err(Refusal::Overflow(1))
     );
     let separate = [wait, action(3, 4)];
     assert_eq!(pick(&separate, p).index, 0);
     // A single shared rebuild pays for both changes, but requires two rights.
-    let joint = Ready(Offer {
-        starts: 2,
-        demand: 1,
-        saving: 6,
-        transition: 4,
-    });
-    assert_eq!(pick(&[wait, joint], p).index, 0);
-    assert_eq!(
-        select(&[wait, joint], p, 2, Room::Fresh(1)).unwrap().index,
-        1
-    );
-    assert_eq!(shortfall([1], [0], &[&[[0], [1]], &[[0], [1]]]), Ok([1]));
-    println!(
-        "source bytes {} result bytes {} scratch 0, two scans",
-        std::mem::size_of_val(&separate),
-        std::mem::size_of::<morph_control::preference::Pick>()
-    );
+    let joint = action(6, 4);
+    assert_eq!(pick(&[wait, Disabled], p).index, 0);
+    assert_eq!(pick(&[wait, joint], p).index, 1);
+}
+
+#[test]
+fn full_width_crossings_do_not_round_to_one() {
+    let m = u64::MAX;
+    let menu = [action(m, m - 1), action(0, 0)];
+    let range = pick(&menu, price(1, 1));
+    assert_eq!(range.upper.unwrap().price, price(m, m - 1));
+    assert!(range.strict(price(1, 1)));
+    assert!(!range.contains(price(m - 1, m - 2)));
+    assert_eq!(select(&menu, price(1, m)), Err(Refusal::Overflow(0)));
 }
