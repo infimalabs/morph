@@ -52,6 +52,8 @@ mod pulse_balance;
 mod random_cluster;
 #[path = "research_witnesses/recoupling.rs"]
 mod recoupling;
+#[path = "research_witnesses/reversible_movie.rs"]
+mod reversible_movie;
 #[path = "research_witnesses/spin_edge.rs"]
 mod spin_edge;
 #[path = "research_witnesses/swap_mean.rs"]
