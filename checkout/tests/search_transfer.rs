@@ -1,4 +1,8 @@
-use std::{fs, process::Command};
+use std::{
+    fs,
+    io::Write as _,
+    process::{Command, Stdio},
+};
 
 #[allow(dead_code)]
 mod support;
@@ -46,9 +50,37 @@ fn standalone_paused_scans_cross_a_process_boundary() {
             morph.display()
         )
     );
-    run(cargo().args(["run", "--offline", "--locked", "--quiet", "--", "save"]));
-    print!(
-        "{}",
-        run(cargo().args(["run", "--offline", "--locked", "--quiet", "--", "resume"]))
-    );
+    let authority = run(cargo().args(["run", "--offline", "--locked", "--quiet", "--", "save"]));
+    let resume = || {
+        let mut child = cargo()
+            .args(["run", "--offline", "--locked", "--quiet", "--", "resume"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(authority.as_bytes())
+            .unwrap();
+        child.wait_with_output().unwrap()
+    };
+    for (name, same_scope) in [
+        ("any-gap", "any-other-gap"),
+        ("ordered-offer", "ordered-offer-shorter"),
+    ] {
+        let path = dir.join(name);
+        let original = fs::read(&path).unwrap();
+        fs::copy(dir.join(same_scope), &path).unwrap();
+        let refused = resume();
+        assert_eq!(refused.status.code(), Some(2), "{name}: {refused:?}");
+        assert_eq!(refused.stderr, b"UnapprovedImage\n");
+        assert!(refused.stdout.is_empty());
+        fs::write(path, original).unwrap();
+    }
+    let resumed = resume();
+    assert!(resumed.status.success(), "{resumed:?}");
+    print!("{}", String::from_utf8(resumed.stdout).unwrap());
 }

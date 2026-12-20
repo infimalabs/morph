@@ -66,6 +66,7 @@ struct Offer {
     state: u8,
 }
 const DISPATCH: &str = "ordered-offer";
+const SHORTER: &str = "ordered-offer-shorter";
 const COVERED: usize = 6;
 
 fn offers() -> [Offer; COVERED + 2] {
@@ -133,6 +134,11 @@ pub fn save() {
         Pause::Unknown,
     );
     image::save(DISPATCH, a, Order::First, &first);
+    let shorter = paused(
+        Cursor::<0>::new(a, Order::First).inspect(a, COVERED - 1, |i| dispatch(offers[i], false)),
+        Pause::Budget,
+    );
+    image::save(SHORTER, a, Order::First, &shorter);
     let rows = sources();
     let a = scope(3, rows.len());
     assert!(valid_sources(&rows));
@@ -146,15 +152,58 @@ pub fn save() {
     image::save(ROOM, a, Order::First, &first);
 }
 
-pub fn resume() {
-    resume_dispatch();
-    resume_room();
+pub fn open(dispatch: &str, shorter: &str, room: &str) -> Result<[Cursor<0>; 3], image::Refusal> {
+    let a = scope(1, offers().len());
+    let r = scope(3, sources().len());
+    Ok([
+        image::open(DISPATCH, dispatch, a, Order::First)?,
+        image::open(SHORTER, shorter, a, Order::First)?,
+        image::open(ROOM, room, r, Order::First)?,
+    ])
 }
 
-fn resume_dispatch() {
-    let before = offers();
+pub fn resume(dispatch: Cursor<0>, shorter: Cursor<0>, room: Cursor<0>) {
+    resume_dispatch(dispatch, shorter);
+    resume_room(room);
+}
+
+pub fn repair_direct<const N: usize>(saved: &Cursor<N>, proof: UnchangedPrefix) -> Cursor<N> {
+    let at = saved.position().min(proof.len);
+    let mut gaps = [0; N];
+    let mut count = 0;
+    for gap in saved.deferred().filter(|&gap| gap < at) {
+        gaps[count] = gap;
+        count += 1;
+    }
+    Cursor::restore(proof.to, proof.order, at, &gaps[..count]).unwrap()
+}
+
+fn verify_first_coverage(saved: &Cursor<0>, shorter: Cursor<0>, before: &[Offer]) {
     let a = scope(1, before.len());
-    let saved = image::open::<0>(DISPATCH, a, Order::First);
+    let earlier = paused(
+        shorter.inspect(a, 1, |i| {
+            assert_eq!(i, COVERED - 1);
+            dispatch(before[i], false)
+        }),
+        Pause::Budget,
+    );
+    assert_eq!(&earlier, saved);
+    assert_eq!(
+        &paused(
+            saved.clone().inspect(a, 1, |i| {
+                assert_eq!(i, COVERED);
+                dispatch(before[i], false)
+            }),
+            Pause::Unknown,
+        ),
+        saved
+    );
+}
+
+fn resume_dispatch(saved: Cursor<0>, shorter: Cursor<0>) {
+    let before = offers();
+    verify_first_coverage(&saved, shorter, &before);
+    let a = scope(1, before.len());
     let mut after = before.to_vec();
     after.push(Offer { id: 40, state: 2 });
     let b = scope(2, after.len());
@@ -182,7 +231,11 @@ fn resume_dispatch() {
     };
     let eligible = |row: &Offer| matches!(dispatch(*row, true), Probe::Match(_));
     let direct = after.iter().position(eligible).unwrap();
-    let suffix = after[proof.len..].iter().position(eligible).unwrap();
+    let repaired = repair_direct(&saved, proof);
+    let suffix = after[repaired.position()..]
+        .iter()
+        .position(eligible)
+        .unwrap();
     let restarted = after[direct];
     let mut unchanged = 0;
     let continued = saved.clone().inspect(a, a.len, |i| {
@@ -252,14 +305,13 @@ fn resume_dispatch() {
     );
 }
 
-fn resume_room() {
+fn resume_room(mut cursor: Cursor<0>) {
     let before = sources();
     let a = scope(3, before.len());
     let mut after = before[..5].to_vec();
     after[4].author = 0;
     assert!(valid_sources(&after));
     let b = scope(4, after.len());
-    let mut cursor = image::open::<0>(ROOM, a, Order::First);
     let (proof, checks) = certify(
         (a, &before, AUTHORITY),
         (b, &after, AUTHORITY),
@@ -267,6 +319,7 @@ fn resume_room() {
         cursor.position(),
     )
     .unwrap();
+    let repaired = repair_direct(&cursor, proof);
     cursor.transfer(proof).unwrap();
     let mut seen = 0;
     let Step::Found(witness) = cursor.inspect(b, 1, |i| {
@@ -288,7 +341,7 @@ fn resume_room() {
         (witness.scope, witness.slot, witness.evidence),
         (b, direct, after[direct].seq)
     );
-    let suffix = after[proof.len..]
+    let suffix = after[repaired.position()..]
         .iter()
         .position(|s| owed(*s, AUTHORITY.actor))
         .unwrap();
