@@ -74,7 +74,7 @@ fn package(root: &Path, name: &str, indices: std::ops::Range<usize>) -> PackageI
 
 fn main() {
     let root = std::env::current_dir().unwrap();
-    let n = std::env::args().nth(1).unwrap().parse::<usize>().unwrap();
+    let n = REPLAY_TARGETS;
     let inventory = Inventory {
         packages: vec![package(&root, "a", 0..n), package(&root, "b", n..n + 1)],
     };
@@ -82,6 +82,10 @@ fn main() {
     let groups = partition_with_target_limit(&inventory, limit);
     validate_partition_with_target_limit(&inventory, &groups, limit).unwrap();
     assert!(validate_partition_with_target_limit(&inventory, &groups[1..], limit).is_err());
+    if let Some(executable) = std::env::args_os().nth(1) {
+        run_children(&root, &inventory, &groups, Path::new(&executable));
+        return;
+    }
     let mut ids = groups.iter().map(identity).collect::<Vec<_>>();
     ids.sort();
     for id in ids {

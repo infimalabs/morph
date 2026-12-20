@@ -5,7 +5,7 @@
 use core::ops::Range;
 
 /// One required item. Missing duration is not a zero-cost observation.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Estimate {
     /// Expected serial execution time in the caller's ticks.
     pub ticks: Option<u32>,

@@ -4,6 +4,8 @@
 use morph_control::partition::{Cut, Estimate, Refusal, partition};
 use std::ops::Range;
 
+#[path = "partition/evidence.rs"]
+mod evidence;
 #[path = "partition/pinned.rs"]
 mod pinned;
 #[path = "partition/replay.rs"]

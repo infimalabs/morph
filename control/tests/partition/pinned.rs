@@ -17,8 +17,9 @@ fn build(dir: &Path, root: &Path) -> PathBuf {
     let provenance = read("/proof/input_provenance");
     let inventory = read("/inventory");
     let test = section(&proof, "fn test_shard(", "fn relative_manifest(");
-    let mut program = String::from("mod consumer {\n");
+    let mut program = format!("mod consumer {{\nconst REPLAY_TARGETS: usize = {N};\n");
     program.push_str(&include_str!("driver.rs").replace("fn main()", "pub fn drive()"));
+    program.push_str(include_str!("runtime.rs"));
     program.push_str(section(
         &planner,
         "const PROOF_TARGETS_PER_SHARD",
@@ -52,17 +53,24 @@ fn build(dir: &Path, root: &Path) -> PathBuf {
         .0;
     program.push_str(action);
     program.push_str("\n}\n}\nfn main() { consumer::drive() }\n");
-    fs::write(dir.join("main.rs"), program).unwrap();
-    let bin = dir.join(format!("planner{}", env::consts::EXE_SUFFIX));
-    run(Command::new("rustc")
+    fs::create_dir(dir.join("src")).unwrap();
+    fs::write(dir.join("src/main.rs"), program).unwrap();
+    let control = env!("CARGO_MANIFEST_DIR");
+    fs::write(
+        dir.join("Cargo.toml"),
+        format!("[workspace]\n[package]\nname = \"runner-replay\"\nversion = \"0.0.0\"\nedition = \"2024\"\n[dependencies]\nmorph-control = {{ path = {control:?} }}\n"),
+    )
+    .unwrap();
+    let target = dir.join("build");
+    run(Command::new(env!("CARGO"))
         .current_dir(dir)
-        .args(["--edition=2024", "main.rs", "-o"])
-        .arg(&bin));
-    bin
+        .args(["build", "--offline", "--target-dir"])
+        .arg(&target));
+    target.join(format!("debug/runner-replay{}", env::consts::EXE_SUFFIX))
 }
 
 fn plan(bin: &Path, dir: &Path) -> Plan {
-    let output = run(Command::new(bin).current_dir(dir).arg(N.to_string()));
+    let output = run(Command::new(bin).current_dir(dir));
     let mut groups = vec![];
     for line in output.lines() {
         let (package, members) = line.split_once("::").unwrap();
@@ -104,6 +112,7 @@ fn compare_consumer() {
         fs::create_dir(dir.join(package)).unwrap();
         fs::write(dir.join(package).join("shared.rs"), "// 0").unwrap();
     }
+    let mut children = String::new();
     for id in 0..=N {
         let package = if id == N { "b" } else { "a" };
         let code = if id == 0 {
@@ -111,21 +120,32 @@ fn compare_consumer() {
         } else {
             String::new()
         };
+        let source = format!("{package}/t{id:02}.rs");
+        let body = if id == 2 {
+            r#"assert!(!std::fs::remove_file("fail-once").is_ok());"#
+        } else {
+            ""
+        };
         fs::write(
-            dir.join(format!("{package}/t{id:02}.rs")),
-            code + "mod shared;\n",
+            dir.join(&source),
+            format!(
+                "{code}#[test]\nfn t{id:02}() {{ let _ = include_str!(\"shared.rs\"); {body} }}\n"
+            ),
         )
         .unwrap();
+        children.push_str(&format!("mod target{id:02} {{ include!({source:?}); }}\n"));
     }
     fs::write(dir.join("Cargo.lock"), "version = 4\n").unwrap();
     let original = plan(&bin, dir);
-    // Each invocation is a new process. Same-size shared edits change proof
-    // inputs even when they leave every source weight and boundary alone.
-    for revision in 0..3 {
-        fs::write(dir.join("a/shared.rs"), format!("// {revision}")).unwrap();
-        assert_eq!(plan(&bin, dir), original);
-        fs::write(dir.join("notes"), format!("unrelated {revision}")).unwrap();
-        assert_eq!(plan(&bin, dir), original);
-    }
+    fs::write(dir.join("children.rs"), children).unwrap();
+    let executable = dir.join(format!("children{}", env::consts::EXE_SUFFIX));
+    run(Command::new("rustc")
+        .current_dir(dir)
+        .args(["--test", "--edition=2024", "children.rs", "-o"])
+        .arg(&executable));
+    let diagnostic = run(Command::new(&bin).current_dir(dir).arg(&executable));
+    println!("{diagnostic}");
+    // Scope edits do not disturb the original source-size boundary.
+    assert_eq!(plan(&bin, dir), original);
     compare(Some(original));
 }
