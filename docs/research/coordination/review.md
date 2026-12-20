@@ -391,6 +391,58 @@ those guarantees.
 cargo test --locked --offline -p morph-checkout --test edit_queue -- --nocapture
 ```
 
+### What makes a release recommendation complete?
+
+**Two messages are not necessarily two approvals.** A recipient can
+recommend only after every required, independently identified check has a
+final clear report for the current scope. A current final negative can veto
+early. If purportedly final reports conflict, the evidence is inconsistent;
+wait rather than choosing the latest. Without a trusted coverage boundary,
+silence cannot distinguish a missing report from a smaller roster.
+
+**What must survive.** For a fixed roster of $n$ irrevocable positive
+checks, every subset can occur out of order. Take two different subsets
+$A,B$ and exchange them if necessary so that some $i$ belongs to $A$ but
+not $B$. Deliver precisely the complement of $A$ to both recipients.
+The one that had $A$ can recommend; the other still lacks $i$. Thus
+$2^n$ distinguishable states require at least $n$ bits and a set of seen
+members attains the bound. If the sender instead guarantees an ordered
+prefix, an $n+1$-position cursor names the next missing check. A trusted
+end marker can suffice for completion alone under that stronger promise.
+None of these counts includes roster identity, revisions, the check
+result, contradictory evidence, or a fence.
+
+**Use after a change.** A generated report binds its check, independent
+origin, dependency, exact base and path, ordered edits and proposed
+bytes, prerequisites, rules, latch, debt and review epoch. A current
+revision of the dependency roster can certify an unchanged check while
+adding or replacing another; keep only the reports it certifies. If
+the proposal changes, including to a same-size sibling, its old reports
+do not move with it. A resumed recipient starts from the host's current
+approved image. Publication separately requires exclusive current
+authority, the exact current scope and prerequisites, and independent
+composition and admission. A fence or byte count alone proves no approval.
+The replay assumes trusted origin metadata and atomic host operations; it
+does not supply authentication, a durable store, or atomic release.
+
+The [replay](../../../checkout/tests/release/main.rs) compares every small
+message prefix with all compatible final assignments, then attempts writes
+through restart and scope changes. At equal deadlines and evidence
+availability, direct checking reacquires each available result on
+request. Retention issues only missing checks and charges verification,
+the current dependency revision, retained scope bytes and restart
+separately. Over the generated runs, direct versus retained performs
+five versus two checks on repeated requests, two versus two on a quiet
+request, three versus three after expiry, and five versus four after a
+selective revision. The quiet and expired cases save no check and incur
+retained state or recovery work. Both arms still compose and admit the
+selected edit. These are logical work and storage bills, not elapsed
+times or prices for a live network.
+
+```sh
+cargo test --locked --offline -p morph-checkout --test release -- --nocapture
+```
+
 ### Which edit would repay a change of layout?
 
 [`interference::advise`](../../../checkout/tests/support/interference_policy.rs) compares
