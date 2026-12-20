@@ -304,6 +304,29 @@ fn no_pressure_or_storage_shortcut_can_create_capacity() {
 }
 
 #[test]
+fn idle_progress_needs_a_gain_even_when_the_start_is_required() {
+    let idle = Window {
+        ceiling: 1,
+        active: 0,
+        progress: true,
+        room: Room::Fresh(1),
+    };
+    for saving in 0..=2 {
+        let offer = batch(1, 1, saving, 1);
+        let required = Table::<1, 1>::leaf(0, 0, &[Some(offer)]).unwrap();
+        for room in [Room::Stale, Room::Fresh(0)] {
+            let constrained = required.select(Window { room, ..idle });
+            if saving > offer.transition {
+                assert_eq!(constrained.unwrap().plan.offer, offer);
+            } else {
+                assert_eq!(constrained, Err(Error::NoRoom));
+            }
+        }
+        assert_eq!(required.select(idle).unwrap().plan.offer, offer);
+    }
+}
+
+#[test]
 fn two_safe_schedules_need_not_offer_independent_choice() {
     // Two live four-block builds briefly need two more blocks during a copy.
     let early = [2, 0];
