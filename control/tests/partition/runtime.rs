@@ -1,4 +1,5 @@
-use morph_control::partition::{Cut, Estimate, partition};
+use morph::partition::ordered::Cut;
+use morph_control::partition::{Estimate, partition};
 use morph_control::retry::{Error as EvidenceError, Evidence, Outcome as ChildOutcome, Target};
 use std::process::{Command, Stdio};
 use std::time::Instant;

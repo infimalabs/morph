@@ -1,7 +1,8 @@
 //! The selected set is an input, never a quota. Each compatible run gets a
 //! plan before execution. The clock and receipts here are independent controls.
 
-use morph_control::partition::{Cut, Estimate, Refusal, partition};
+use morph::partition::ordered::Cut;
+use morph_control::partition::{Estimate, Refusal, partition};
 use std::ops::Range;
 
 #[path = "partition/evidence.rs"]

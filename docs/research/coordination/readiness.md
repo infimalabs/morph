@@ -111,6 +111,15 @@ If $U$ is itself an interval, its containing component pays at least $H(U)$, so 
 
 Run `cargo test --locked --offline --test research_witnesses deadline_windows`. The [three-date witness](../../../tests/research_witnesses/deadline_windows.rs) uses six saved bytes versus one date-mask byte per old job (at most three), before common capacity and record framing. It forms interval slacks by scanning the fixture jobs, and checks grouped limits and mixed batches against direct assignment search, including the next admission after refusal, overlapping spans, no slots and the old window with a hole.
 
+The query uses Morph's [cost-only ordered cover](../../../src/partition/ordered.rs).
+It reads each of the $k(k+1)/2$ span charges once, as the specialized
+recurrence did, without storing boundaries. Charges still use the
+original date endpoints: selecting Monday and Wednesday does not make
+the two dates consecutive on the calendar. The general scratch uses
+one wide cost and status per selected date instead of $k+1$ byte
+costs in the small specialized replay. Direct assignment keeps the
+old job windows instead; it handles old windows with holes as well.
+
 ## What can be issued without scheduling authority?
 
 The [dry-run adapter](../../../examples/readiness_advisory.rs) applies the [HOST.ADV.M/G projection and version checks](../../proofs/advisory.md). It displays one valid receipt two ticks after observation and refuses missing, stale, superseded and disabled readings. It has no interface for starting or moving a worker.

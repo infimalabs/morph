@@ -271,14 +271,15 @@ saves 72 ticks on retry for three ticks of extra dispatch. Edit a
 shared file instead and every group in that package needs a new receipt,
 however small. A second package across a serial boundary keeps its receipt.
 
-[Partition](../../../control/src/partition.rs) chooses the cheapest
-contiguous groups in canonical order, pricing the completed prefix
-that would repeat on each observed retry. A test can spend the last
-tick, but the next test needs time left to start even if its estimate
-is zero. This is a serial bill, not parallel elapsed time. A changed
-input or a missing duration leaves the host's existing plan in place.
-Freeze the boundaries before dispatch; local clock readings are
-neither proof inputs nor agreement between workers.
+The [retry adapter](../../../control/src/partition.rs) prices each
+extension in constant work, and Morph's
+[ordered cover](../../../src/partition/ordered.rs) chooses the cheapest
+contiguous groups. A test can spend the last tick, but the next test
+needs time left to start even if its estimate is zero. The deadline
+ends all longer spans from that start. This is a serial bill, not
+parallel elapsed time. A changed input or missing duration leaves the
+host's existing plan in place. Freeze the boundaries before dispatch;
+local clock readings are neither proof inputs nor worker agreement.
 
 ```sh
 cargo test --locked --offline -p morph-control --test partition
@@ -303,6 +304,16 @@ stop repeats. Singletons beat the cut in the alternating control, and the whole
 run beats the cut when only the late stop repeats. **Keep the existing
 rule** absent a repeatable gain over the direct cut and sufficient
 observations on the exact inputs.
+
+On a fixed input, the ordered cover returns the bill and replayable
+ranges. Saving only the winning ends is enough to replay, not to
+change the price. The [price reversal](../../../src/partition/ordered_checks.rs)
+reuses scratch and compares each quote with a fresh solve. Keeping the
+outlier separate wins at the lower price; one group wins at the higher
+price. Direct grouping reads only its chosen spans and is cheaper when
+it already answers the question. The shared solver retains one suffix
+cost, status and end per item. It visits at most $n(n+1)/2$ spans and
+stops at the same deadline barriers as the specialized retry recurrence.
 
 ## What should stay when evidence storage is full?
 

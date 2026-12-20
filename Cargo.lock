@@ -64,6 +64,9 @@ dependencies = [
 [[package]]
 name = "morph-control"
 version = "0.1.0"
+dependencies = [
+ "morph",
+]
 
 [[package]]
 name = "morph-viz"

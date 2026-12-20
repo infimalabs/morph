@@ -58,7 +58,7 @@ fn build(dir: &Path, root: &Path) -> PathBuf {
     let control = env!("CARGO_MANIFEST_DIR");
     fs::write(
         dir.join("Cargo.toml"),
-        format!("[workspace]\n[package]\nname = \"runner-replay\"\nversion = \"0.0.0\"\nedition = \"2024\"\n[dependencies]\nmorph-control = {{ path = {control:?} }}\n"),
+        format!("[workspace]\n[package]\nname = \"runner-replay\"\nversion = \"0.0.0\"\nedition = \"2024\"\n[dependencies]\nmorph-control = {{ path = {control:?} }}\nmorph = {{ path = {:?}, default-features = false }}\n", Path::new(control).parent().unwrap()),
     )
     .unwrap();
     let target = dir.join("build");
