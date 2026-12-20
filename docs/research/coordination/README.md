@@ -121,6 +121,86 @@ heads, including claim and lease bytes when present. These are Rust
 boundary counts, not SQLite work or elapsed time. Separate corruption
 and changed-witness checks are outside the journal bill.
 
+### Which work can wait until the next page?
+
+Validate the whole source window, but prepare text only from the requested
+key through the first withheld record. The [context reader](https://github.com/infimalabs/spice/blob/c25bf71e88ebf659222fbf8ebaeed2cf8ffb00d6/spice/src/session_command/context.rs#L63-L94)
+can defer redaction and clipping, **not** validation of complete UTF-8
+records. Appending to the shorter side can move `before-4` in the merged
+order without changing which record it names. Resume by side and distance,
+not the previous row number. The [history reader](https://github.com/infimalabs/spice/blob/c25bf71e88ebf659222fbf8ebaeed2cf8ffb00d6/spice/src/room_command.rs#L291-L344)
+can defer resolving later sources after a byte stop. It already limits
+the rows fetched. A citation unavailable on one read may resolve on the next.
+
+Prefer lazy projection for both readers. A full page with nothing withheld
+still needs every transformation. The [paired trial](../../../checkout/tests/projection.rs)
+compares public replies and exports from generated tapes and rooms, counts
+the transformations and encoded lengths, and changes the budget on the
+same measurements. The storage count covers the occupied slots of the
+intermediate keyed row vector, not nested allocations, the validated input
+or the output. The counts are not elapsed times. With an offline
+Cargo cache for the pinned Spice binary and `MORPH_RUNNER_SOURCE` as above:
+
+```sh
+cargo test --locked --offline -p morph-checkout --test projection -- --include-ignored --nocapture
+```
+
+After an append, the four-row context page starting at `before-4` needs
+five redactions instead of 35. Both paths make four tape reads and check
+the same complete records. A room page fitting one of twelve contributions
+resolves two citations instead of twelve, including the one needed to price
+the first omission. These are citation checks, not twelve separate file
+opens. Neither change saves an encoding: admission already stops measuring
+at the first refusal.
+
+For one pass, keep the existing admission rule. For repeated cuts in a
+fixed view, Morph needs only the measured cumulative ends, not the private
+text. A direct scan of the same widths buys no more readings either. The
+index pays one checked sum and one retained word per measurement, then
+answers a new byte limit by binary search. If all known records fit but
+more exist, even a row stop needs another measurement to quote the next
+size. Neither method authorizes reuse across a change of order, visibility
+or clipping. Widths alone cannot reproduce a page.
+
+### Should a locked proof lookup reread its selected receipt?
+
+No. At [Spice `c25bf71`](https://github.com/infimalabs/spice/blob/c25bf71e88ebf659222fbf8ebaeed2cf8ffb00d6/gate/src/evidence_store.rs#L678-L729),
+the ordinary action-index reader already checks the receipt's digest, schema
+and action binding. Return that checked receipt beside the index so single
+and exact batch lookups can consume it. The ordinary hit goes from two
+receipt opens and validation passes to one; index readers that need only the
+pointer still check the object. An absent index opens no receipt. The
+bounded fingerprint path already returns the pair and gains nothing.
+
+Keep the pair only inside the lookup that checked it. An incomplete
+fingerprint can have the same two hits and middle hole before either a peer
+fills the hole or an earlier receipt is damaged. The next classification
+then reports three present actions or refuses the damaged receipt. Retaining
+the old hit or treating the old hole as final would change those decisions.
+Ordinary publication recovery and lease authority are separate from reuse.
+
+The [disposable comparison](../../../checkout/tests/receipt_lookup.rs)
+injects generated fixtures into the pinned gate tests and runs the pinned
+fallback classifier with generated action authorities. It compares ordered
+reports, receipt identities, pending actions and first errors. The printed
+bill counts file reads and bytes at `fs::read`; validation counts are
+entries into action-index and receipt checks, not successful proofs.
+Fingerprint manifest reads are shown separately. A size or missing-file
+refusal before `fs::read` is not an open. These are not timing measurements.
+In the generated partial case the bounded lookup reads the two 501-byte
+receipts once each in both builds. Later classification reads 2,004 receipt
+bytes originally and 1,002 with the pair. Across those two locks that is
+six receipt opens versus four, not two: the second lock still checks both.
+
+**Host verdict:** use the private paired return. It removes four nonblank
+lookup lines and adds six in the layout including the index-only wrapper,
+with no dependency or new public surface. **Library verdict:** no Morph
+operation. The pair is a host-owned result; sharing it would not remove
+another open or another authority decision.
+
+With `MORPH_RUNNER_SOURCE` and optional `MORPH_RUNNER_VENDOR` as above, run
+`cargo test --locked --offline -p morph-checkout --test receipt_lookup -- --ignored --nocapture`.
+
 ## What the library promises
 
 [Partition](../../proofs/partition.md) states and proves the cut and the address used above. Order validation is linear once. A whole-record prefix or rank lookup is a binary search; a cell's range and the reverse address take constant time. The library neither copies the ends nor allocates result records. A caller building ends from sizes must use checked sums. A streaming scan over an unknown population needs no index.
@@ -140,3 +220,52 @@ In `1001100011`, the fourth one is at position 8, so cell 3 ends at $8-3=5$. The
 This is unary gap coding and rank/select, not new mathematics. For widely spaced endpoints, **Elias–Fano** packs the low $\ell$ bits of each end separately and uses the separator trick only on `e_i >> ℓ`. [Elias (1974)](https://doi.org/10.1145/321812.321820), [Vigna's description and worked example with duplicate 8](https://vigna.di.unimi.it/ftp/papers/QuasiSuccinctIndices.pdf), and [the Rust `sux` implementation](https://docs.rs/sux/0.15.4/sux/dict/elias_fano/index.html) cover the representation, access and prior art. Morph's `Partition::rank` maps a cell and offset to a global unit; it is **not** bitvector rank, which counts marked bits in a prefix.
 
 **Decision:** a payload bound is not a faster lookup, a smaller whole application, or an original structure. Keep the borrowed endpoints in the kernel. If a caller retains enough immutable views for memory or cache misses to dominate, first measure an existing Elias–Fano implementation including its directories, rebuilds, payload IDs and lookup latency. No new codec or generic storage interface without that measurement.
+
+### Which room sources can wait for the next page?
+
+**Skip a suffix only when the sources permit it.** A room inbox delivers
+in [journal order](https://github.com/infimalabs/spice/blob/c25bf71e88ebf659222fbf8ebaeed2cf8ffb00d6/spice/src/rooms/catch_up.rs#L78-L143)
+but [reads citations by room](https://github.com/infimalabs/spice/blob/c25bf71e88ebf659222fbf8ebaeed2cf8ffb00d6/spice/src/room_command/unread.rs#L156-L211).
+First validate **all** metadata, including routes and repeated positions
+after the item ceiling. The first selection finds up to 16 owed items.
+Their rendered lengths start at zero, a lower bound, not a measurement.
+
+As each length arrives, stop considering ranks beyond the first prefix
+known to exceed 4,096 bytes. Nonnegative lengths can only move this cut
+earlier. Still read earlier holes in the original room order. At widths
+above half a page and rooms B, B, A, A, A, reading A first proves a stop
+at item four. Reading B moves it to three, then two. The first item always
+goes through, even alone above budget. The final selector still decides
+which skipped positions the delivery passes. Only accounting the delivery
+line advances the cursor; neither retry nor another snapshot inherits
+measured lengths.
+
+The [Rust replay](../../../checkout/tests/inbox.rs) starts just after
+gathering, with generated room rows and Git citations. It compares the
+pinned reader, a direct journal walk with a reader per touched room, and
+the room-order bound. Require the same text, structured result, errors,
+delivery and next page. Require fewer projections and blob bytes on a
+byte-limited drain, without new speculative reads or extra opens or renders.
+Read each page twice before accounting, through the final empty page.
+
+For 16 one-per-page posts from one room, eager projection takes
+$2(16+15+\cdots+1)=272$ reads of a 1,000-byte blob. Both alternatives
+need $2(15\cdot2+1)=62$, including the first refused post. With small
+posts at the item ceiling neither saves a read. Interleaving can cost the
+bound extra reads: four rather than two on the first B, B, A, A page.
+The replay reports Git opens, logical blob bytes, publication renders
+(pricing and display), rows submitted to each selector and scanned in
+the surrounding passes, rank comparisons, prefix probes and peak retained
+items separately. These are not disk traffic or timing measurements.
+
+On immutable inputs, prefer the direct walk if keeping several readers
+is cheap. The bound keeps one reader at a time and two extra machine words
+over existing candidate storage. If availability can change during a read,
+even preserving relative order can change the answer: remove the repository
+just before projection four, and the first B citation changes from unreadable
+to available when an A read is omitted. Keep the original path without a
+freshness guarantee. No new Morph operation: rebuilding cumulative ends
+after each out-of-order measurement buys no reusable index here.
+
+With `MORPH_RUNNER_SOURCE` and optional `MORPH_RUNNER_VENDOR` as above,
+run `cargo test --locked --offline -p morph-checkout --test inbox -- --include-ignored --nocapture`.
