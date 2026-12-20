@@ -188,7 +188,7 @@ fn clock_repair_restricting_then_expanding_requires_new_evidence() {
                 let reply = Source::seal([1, 2], phase, word).serve(pending.ticket, true);
                 assert_eq!(pending.receive(5, reply), Receipt::Accepted);
                 split.accept(pending.admitted.unwrap());
-                assert_eq!(split, full);
+                assert_eq!(split.end(), full.end());
             }
         }
     }

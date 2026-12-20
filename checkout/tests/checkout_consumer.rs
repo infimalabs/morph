@@ -192,6 +192,23 @@ fn machine_recipe(scratch: &Scratch, archive: &Path, section: &str) {
         run(caller_cargo(&project).args(["run", "--locked", "--offline", "--quiet"])),
         "preflight refused from old class; verified row admits it\n"
     );
+
+    fs::create_dir(project.join("tests")).unwrap();
+    fs::write(
+        project.join("tests/workflow_preflight.rs"),
+        include_str!("support/workflow_preflight.rs"),
+    )
+    .unwrap();
+    print!(
+        "{}",
+        run(caller_cargo(&project).args([
+            "test",
+            "--locked",
+            "--offline",
+            "--test",
+            "workflow_preflight"
+        ]))
+    );
 }
 
 fn section<'a>(guide: &'a str, heading: &str) -> &'a str {

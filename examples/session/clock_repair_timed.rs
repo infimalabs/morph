@@ -57,7 +57,7 @@ impl Report {
 
 // Local restart state, not a new wire frame. It carries the original
 // ticket and both progress cursors; the independent ledgers stay at the host.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug)]
 struct Saved {
     clock: Position,
     pending: Option<Pending>,
@@ -122,7 +122,7 @@ impl Saved {
         let command = case.commands[index];
         let expanded = case.handover.is_some();
         if (matches!(arm, Arm::Hold) && (expanded || !case.schedule.is_empty()))
-            || (matches!(arm, Arm::Wait) && matches!(self.clock, Position::Waiting(_)))
+            || (matches!(arm, Arm::Wait) && matches!(self.clock, Position::Waiting { .. }))
         {
             return Outcome::Refused;
         }

@@ -22,6 +22,9 @@
 
 use std::{collections::HashSet, vec::Vec};
 
+mod candidates;
+pub use candidates::{Candidates, Observation, Prediction, Probe};
+
 /// Invalid evidence or insufficient space, never evidence of a split.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Error {
@@ -33,7 +36,9 @@ pub enum Error {
     UnknownCommand,
     /// State identities or row counts differ.
     DomainMismatch,
-    /// Allocation failed or the caller's pair budget ran out.
+    /// A verified observation matches none of the remaining openings.
+    Contradiction,
+    /// Allocation failed or a caller's candidate or pair bound ran out.
     Workspace,
 }
 
@@ -144,16 +149,17 @@ impl<L, const C: usize> Machine<L, C> {
     /// Scan at most `n` rows. On disagreement, search at most `pair_limit`
     /// distinct pairs of target classes. Each is visited once, so `n²` suffices;
     /// expected work O(n + (D+1) pairs), extra space O(pairs) including the word.
+    ///
+    /// On a split, [`Self::carry`] keeps every compatible opening, not just
+    /// the two rows named by the diagnostic word.
+    ///
     pub fn migrate<T: Eq, const D: usize>(
         &self,
         saved: usize,
         target: &Machine<T, D>,
         pair_limit: usize,
     ) -> Result<Migration, Error> {
-        if self.domain != target.domain || self.rows.len() != target.rows.len() {
-            return Err(Error::DomainMismatch);
-        }
-        self.read(saved)?;
+        self.check_source(saved, target)?;
         let class = target.classes[saved];
         for (i, &old) in self.classes.iter().enumerate().skip(saved + 1) {
             if old == saved && target.classes[i] != class {
@@ -163,6 +169,17 @@ impl<L, const C: usize> Machine<L, C> {
             }
         }
         Ok(Migration::Ready(class))
+    }
+
+    fn check_source<T, const D: usize>(
+        &self,
+        saved: usize,
+        target: &Machine<T, D>,
+    ) -> Result<(), Error> {
+        if self.domain != target.domain || self.rows.len() != target.rows.len() {
+            return Err(Error::DomainMismatch);
+        }
+        self.read(saved).map(|_| ())
     }
 }
 
@@ -220,3 +237,6 @@ impl<L: Eq, const C: usize> Machine<L, C> {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod candidate_tests;

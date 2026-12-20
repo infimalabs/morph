@@ -885,14 +885,16 @@ Each table keeps 32 labels, 64 optional destinations and 32 class indices.
 Compilation uses two more arrays of 32 indices and at most 32 refinement
 rounds. A direct parity implementation skips that preparation and needs
 only the known bits and the parity of the number of committed `B`s here.
-The general calculation instead scans at most 32 rows per migration,
-searches at most 32² pairs for a distinguishing word on a split, then
-groups compatible starts by the promised reply. Until repair it advances
-two possible classes at P or four at Q per successful issue; afterwards
-one. A reply selects the already advanced class in one lookup. Replaying
-from a corrected opening would need the committed word and one more
-transition per issued command. Forgetting the prefix cannot distinguish
-zero from one `B` when applying the same opening reply. These are work
+The general calculation uses `Machine::carry`: at most two scans of 32
+class indices, not a pair search for a diagnostic word. It keeps two
+words per compatible opening (two at P or four at Q). A predicted
+success and its application each visit those candidates; a refusal
+or disagreement is not issued. A validated repair scans the opening
+rows once and selects the already advanced class. After repair or
+without a split only one class is needed. Replaying from a corrected
+opening would need the committed word and one more transition per
+issued command. Forgetting the prefix cannot distinguish zero from one
+`B` when applying the same opening reply. These are work
 and storage counts, separate from wire costs and the issue ticks below.
 Use the direct rule for this fixed clock; the tables let the same caller
 check a new command without assuming the old label still works.
