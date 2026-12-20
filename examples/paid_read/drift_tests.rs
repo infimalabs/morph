@@ -5,13 +5,13 @@ const FRAMES: usize = 3 * PHASE;
 
 fn replay(schedule: Schedule, drift: bool) -> Host {
     let mut host = Host::new(schedule);
-    finish(&mut host, &quote(), FRAMES, drift);
+    finish(&mut host, &quote().at_fee(FEE).unwrap(), FRAMES, drift);
     host
 }
 
 #[test]
 fn delayed_alarm_pays_on_reflection_but_not_steady_exposures() {
-    let p = train(&quote());
+    let p = train(&quote().at_fee(FEE).unwrap());
     assert_eq!(p, 8);
     for drift in [false, true] {
         let keep = replay(Schedule::Keep, drift);
@@ -44,7 +44,8 @@ fn delayed_alarm_pays_on_reflection_but_not_steady_exposures() {
 #[test]
 fn an_early_duplicate_or_pilot_cannot_settle_an_action() {
     let mut host = Host::new(Schedule::Respond(8));
-    let price = quote();
+    let plan = quote();
+    let price = plan.at_fee(FEE).unwrap();
     for now in 0..PHASE + 2 {
         deliver(&mut host, now, true);
         frame(&mut host, &price, true);
@@ -78,7 +79,8 @@ fn an_early_duplicate_or_pilot_cannot_settle_an_action() {
 fn restart_preserves_fractional_requests_and_the_separate_instrument_cap() {
     let schedule = Schedule::Respond(8);
     let uninterrupted = replay(schedule, true);
-    let price = quote();
+    let plan = quote();
+    let price = plan.at_fee(FEE).unwrap();
     let mut host = Host::new(schedule);
     for now in 0..FRAMES {
         deliver(&mut host, now, true);
