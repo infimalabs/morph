@@ -49,18 +49,26 @@ impl Checkpoint {
     }
 }
 
-fn main() {
-    let args: Vec<_> = std::env::args().skip(1).collect();
+fn main() -> std::process::ExitCode {
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
     match args.as_slice() {
         [] => {
             settled();
             replay::run(true);
         }
-        [name, generation] => {
-            replay::serve(name, generation.parse().unwrap());
+        [name, generation, approved] => {
+            if let Err(error) = replay::serve(
+                name.to_str().unwrap(),
+                generation.to_str().unwrap().parse().unwrap(),
+                std::path::Path::new(approved),
+            ) {
+                eprintln!("checkpoint refused: {error:?}");
+                return std::process::ExitCode::FAILURE;
+            }
         }
-        _ => panic!("expected no arguments or CALLER GENERATION for a replay child"),
+        _ => panic!("expected no arguments or CALLER GENERATION APPROVED_IMAGE"),
     }
+    std::process::ExitCode::SUCCESS
 }
 
 fn settled() {

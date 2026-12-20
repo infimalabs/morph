@@ -94,6 +94,7 @@ pub(super) enum Refusal {
     Format,
     Binding,
     Generation,
+    UnapprovedImage,
     Shape,
 }
 
@@ -309,11 +310,15 @@ impl Store {
 
     pub fn commit(&self, bytes: &[u8]) -> io::Result<()> {
         self.stage(bytes)?;
-        fs::rename(self.0.join("pending"), self.0.join("current"))
+        fs::rename(self.0.join("pending"), self.current())
+    }
+
+    pub fn current(&self) -> PathBuf {
+        self.0.join("current")
     }
 
     pub fn read(&self) -> io::Result<Vec<u8>> {
-        fs::read(self.0.join("current"))
+        fs::read(self.current())
     }
 }
 
