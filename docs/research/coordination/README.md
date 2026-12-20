@@ -17,7 +17,7 @@ In the [three-title recipe](../../proofs/recipes.md#corerecipenavigate--read-a-b
 
 ### Can a small answer keep the counterexample?
 
-**Keep the ordinary default.** At a chosen 768-byte record budget the joint choice sent 2,542 bytes instead of 2,998 for fixed excerpts across three held-out questions. But it sent one qualification by reference. Reading the original cost 24,091 more source bytes. At 1,024 bytes both methods delivered all the evidence in three pages instead of four for uniform clipping. With ordinary limits the joint choice saved just 28 bytes over fixed excerpts and priced 3,594 extra bytes of JSON. No price for that work or the extra visit is assumed.
+**Keep the ordinary default.** At a chosen 768-byte record budget the joint choice sent fewer bytes than fixed excerpts across three held-out questions, but sent one qualification by reference. Reading the original cost 24,091 more source bytes. At 1,024 bytes both methods delivered all the evidence in three pages instead of four for uniform clipping. With ordinary limits the joint choice saved just 28 bytes over fixed excerpts and priced 3,594 extra bytes of JSON. No price for that work or the extra visit is assumed.
 
 In the [page replay](../../../control/tests/page.rs) the reader names three passages in order: the decision, its qualification and a way to check it. Each has a required prefix and optional context. The reader knows the passages, not whether an arbitrary extract is a good summary. Missing evidence is marked by offset, required length and withheld bytes. Do not act on an incomplete answer until the original has been checked.
 
