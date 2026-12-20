@@ -209,6 +209,82 @@ accepted reconciliation. Preserve explicit caller limits and all
 integrity, selection and verification rules. Without independently
 observed repeated costs, prefer no new advisory rule.
 
+### Can a prepared edit wait without making the same failed attempt?
+
+**An admissible next edit is not an admissible schedule.** With headroom
+of one line and ten bytes, the deltas `(1, 10)`, `(1, -20)`, `(-1, 20)`
+allow the first edit but leave neither of the others admissible. Starting
+with the second and then taking the third allows all three. A bounded
+scan that cannot yet name a next edit does not prove the job infeasible.
+Do not lend headroom from an uncommitted reduction.
+
+The [generated queue](../../../checkout/tests/edit_queue/main.rs)
+replays §8 of *What Morph can carry through a change* (20 December 2026)
+without its historical sources or simulation code. Independent generated
+sections start and end at LF boundaries; each patch owns one stable
+section with an exact before and after image. Their lengths add. A second
+calculation composes whole files and measures literal newlines and bytes
+before comparing every attempted action, ready queue and committed file.
+All six priorities use 1,486 initial lines, deltas `13, -12, 8`, hard
+ceiling 1,500, and (in the temporary run) advisory target 1,486 on ticks 1–3.
+Preparation costs a tick; only one prepared edit may integrate per tick.
+
+| Policy | Elapsed ticks, steady / temporary | Size checks, steady / temporary | Failed checks in each run | Probes, steady / temporary | Exposure, steady / temporary |
+|---|---:|---:|---:|---:|---:|
+| FIFO | 20 / 20 | 20 / 20 | 2 | 0 / 0 | 84 / 240 |
+| First predicted fit | 18 / 18 | 18 / 18 | 0 | 20 / 20 | 70 / 198 |
+| Trim first | 18 / 18 | 18 / 18 | 0 | 20 / 18 | 70 / 150 |
+| Reserve positive lines | 18 / 30 | 18 / 18 | 0 | 28 / 42 | 0 / 49 |
+
+Across six runs each method prepares 18 edits. Trim first also reads
+36 signs in the temporary run. The pulse has two switches per run; the
+replay counts changes seen before completion. Reserve has 12 ticks
+with no attempted integration during the temporary run, zero steady.
+Exposure charges positive **outstanding** work above target per tick.
+Reserve refuses a new positive preparation above target, but never
+revokes prior work: a tighter target can still expose old commitments.
+If positive exposure is prohibited from the start, the steady reserve
+run meets that constraint and look-ahead does not. A hard limit that
+tightens below outstanding commitments needs a separate transition;
+none of these policies erases the obligations.
+
+Setup takes three generated section pairs and their size differences.
+After setup the direct scan and
+[`Cursor`](../../../src/search.rs) see identical rows, retain the same
+rejected prefix with its reasons, and spend the same probes. A direct
+scan needs no cursor construction; use it for this complete cheap
+domain. Keep the reference to show what information would be needed
+to use the bounded search. Ignoring setup, first-fit buys two avoided
+failed checks for twenty probes in the steady run. At equal unit prices
+for both kinds of check, its probe must cost strictly less than one
+tenth of a failed check for the check-work saving alone. This is a file
+size comparison, not a measured full Gate, wall time, build or deployment.
+
+No ready action, pause on a probe allowance, and an exhausted scan with
+retained reasons are different. After the `+13` edit and withdrawal of
+`-12`, the `+8` edit waits for seven lines of committed relief or a new
+authoritative limit. A blocked scan is not retried unchanged. A preference
+can reorder preparation or advisory reads, but only fresh host permission,
+prerequisites, unchanged input and both hard limits can admit a write.
+
+The restart controls keep a separately approved logical queue image and
+an independent commit record. A fresh holder checks the image, base,
+path, owner, permission epoch and latch; it checks an outstanding edit
+against the host's before/after receipt before retiring the pending ID.
+The partially read preview saves one probe relative to rebuilding the
+scan; the other two cuts save none. Count one image comparison and one
+new fence on each successful restore, plus the receipt check if the
+base advanced. The in-memory reference ledger models trusted current
+checkpoint publication and fenced exclusive writes, not a disk codec
+or a solution to atomic publication. The host must bind exact revisions
+and candidate evidence, publish the image and commit record durably,
+and ensure old holders cannot act. Equal file size supplies none of
+those guarantees.
+
+```sh
+cargo test --locked --offline -p morph-checkout --test edit_queue -- --nocapture
+```
+
 ### Which edit would repay a change of layout?
 
 [`interference::advise`](../../../checkout/tests/support/interference_policy.rs) compares
