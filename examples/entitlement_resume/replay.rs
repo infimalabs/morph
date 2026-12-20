@@ -2,7 +2,8 @@ use super::{accounting::*, image::*};
 use morph::credit::{ReservationError as Error, TicketParts};
 use std::{
     io::{Read, Write},
-    process::{Command, Stdio},
+    path::Path,
+    process::{Command, Output, Stdio},
     time::Instant,
 };
 
@@ -48,10 +49,74 @@ pub(super) fn run(process: bool) {
         run_host(CHECKS, checks, reverse, process, dispatch_wave);
         run_host(TENANTS, tenants, reverse, process, deliver_service);
     }
+    reject_fork(checks[..2].try_into().unwrap(), process);
     if process {
         measure(CHECKS, checks);
         measure(TENANTS, tenants);
     }
+}
+
+fn reject_fork(offers: [Terms<2>; 2], process: bool) {
+    let generation = 1;
+    let checkpoint = |offers: [Terms<2>; 2]| {
+        let mut live = Live::new(CHECKS.account);
+        let receipts = offers.map(|offer| live.apply(Event::Start(offer)).unwrap().unwrap());
+        (Image::from(&live).encode(CHECKS, generation), receipts)
+    };
+    let (approved, receipts) = checkpoint(offers);
+    let (fork, other) = checkpoint([offers[1], offers[0]]);
+    assert_eq!(receipts, other);
+    assert_ne!(approved, fork);
+    let events = [Event::Bill(receipts[0], 0), Event::Start(offers[1])];
+    let direct = |bytes: &[u8], cancelled, next| {
+        // Both genuinely issued histories pass shape and accept the receipt.
+        let restored = checked(bytes, CHECKS, generation).unwrap();
+        assert_eq!(restored.owed, [-4, 4]);
+        assert_eq!(restored.book.header().next, 2);
+        assert!(
+            receipts
+                .iter()
+                .all(|&parts| restored.book.ticket(parts).is_ok())
+        );
+        let mut ledger = decode(bytes, CHECKS, generation).unwrap().direct();
+        let mut transcript = Vec::new();
+        let bill = ledger.apply(events[0]);
+        assert_eq!((bill, ledger.owed), (Ok(None), cancelled));
+        report(&mut transcript, bill, &ledger.owed, ledger.header.next);
+        let pick = ledger.apply(events[1]);
+        assert_eq!(pick.unwrap().unwrap().recipient, next);
+        report(&mut transcript, pick, &ledger.owed, ledger.header.next);
+        transcript
+    };
+    let expected = direct(&approved, [-3, 3], 1);
+    assert_ne!(direct(&fork, [-1, 1], 0), expected);
+    let store = Store::new().unwrap();
+    store.commit(&approved).unwrap();
+    let rejected = request(&fork, &events);
+    let accepted = request(&approved, &events);
+    if process {
+        let output = child_process(CHECKS.name, generation, &store, &rejected);
+        assert_eq!(output.status.code(), Some(1));
+        assert!(output.stdout.is_empty());
+        assert_eq!(output.stderr, b"checkpoint refused: UnapprovedImage\n");
+        let output = child_process(CHECKS.name, generation, &store, &accepted);
+        assert!(output.status.success());
+        assert_eq!(output.stdout, expected);
+    } else {
+        let approved = store.read().unwrap();
+        assert_eq!(
+            resume(CHECKS, generation, &approved, &rejected),
+            Err(Refusal::UnapprovedImage)
+        );
+        assert_eq!(
+            resume(CHECKS, generation, &approved, &accepted),
+            Ok(expected)
+        );
+    }
+    assert_eq!(store.read().unwrap(), approved);
+    println!(
+        "same-generation fork refused; approved cancellation leaves [-3, 3], next recipient 1 (fork: 0)"
+    );
 }
 
 struct Proof<const M: usize> {
@@ -158,7 +223,7 @@ fn run_host<const M: usize>(
         Err(Refusal::Format)
     ));
     assert_eq!(store.read().unwrap(), initial);
-    verify_recovery(binding, 1, &store.read().unwrap(), &proof, process);
+    verify_recovery(binding, 1, &store, &proof, process);
     store.commit(&empty).unwrap();
     assert!(checked(&initial, binding, 1).is_ok());
     assert!(matches!(
@@ -174,7 +239,7 @@ fn run_host<const M: usize>(
     proof.bill(a, 0, Err(Error::Ticket));
     proof.bill(reuse, offers[3].reserve + 1, Ok(None));
     proof.bill(reuse, 1, Err(Error::Ticket));
-    verify_recovery(binding, 2, &store.read().unwrap(), &proof, process);
+    verify_recovery(binding, 2, &store, &proof, process);
     println!(
         "{} reverse={reverse}: two pending, then empty restart; images {} / {} bytes; final {:?}",
         binding.name,
@@ -206,22 +271,30 @@ fn check_bad_images<const M: usize>(binding: Binding<M>, mut image: Image<M>, or
 fn verify_recovery<const M: usize>(
     binding: Binding<M>,
     generation: u64,
-    bytes: &[u8],
+    store: &Store,
     proof: &Proof<M>,
     process: bool,
 ) {
-    let request = request(bytes, &proof.events);
+    let bytes = store.read().unwrap();
+    let request = request(&bytes, &proof.events);
     let resumed = if process {
-        child_process(binding.name, generation, &request)
+        let output = child_process(binding.name, generation, store, &request);
+        assert!(
+            output.status.success(),
+            "child fixture {}: {}",
+            binding.name,
+            String::from_utf8_lossy(&output.stderr)
+        );
+        output.stdout
     } else {
-        resume(binding, generation, &request)
+        resume(binding, generation, &bytes, &request).unwrap()
     };
     assert_eq!(
         resumed, proof.report,
         "{} generation {generation}",
         binding.name
     );
-    let image = decode(bytes, binding, generation).unwrap();
+    let image = decode(&bytes, binding, generation).unwrap();
     let mut direct = image.direct();
     let mut expected = Vec::new();
     for &event in &proof.events {
@@ -250,43 +323,52 @@ fn verify_recovery<const M: usize>(
     }
 }
 
-fn resume<const M: usize>(binding: Binding<M>, generation: u64, input: &[u8]) -> Vec<u8> {
+fn resume<const M: usize>(
+    binding: Binding<M>,
+    generation: u64,
+    approved: &[u8],
+    input: &[u8],
+) -> Result<Vec<u8>, Refusal> {
     let mut input = Reader(input);
-    let mut live = checked(input.frame().unwrap(), binding, generation).unwrap();
+    let candidate = input.frame()?;
+    if candidate != approved {
+        return Err(Refusal::UnapprovedImage);
+    }
+    let mut live = checked(candidate, binding, generation)?;
     let mut result = Vec::new();
     while !input.0.is_empty() {
-        let answer = live.apply(input.event().unwrap());
+        let answer = live.apply(input.event()?);
         report(&mut result, answer, &live.owed, live.book.header().next);
     }
-    result
+    Ok(result)
 }
 
-fn child_process(name: &str, generation: u64, input: &[u8]) -> Vec<u8> {
+fn child_process(name: &str, generation: u64, store: &Store, input: &[u8]) -> Output {
     let mut child = Command::new(std::env::current_exe().unwrap())
         .args([name, &generation.to_string()])
+        .arg(store.current())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
         .spawn()
         .unwrap();
     child.stdin.take().unwrap().write_all(input).unwrap();
-    let result = child.wait_with_output().unwrap();
-    assert!(
-        result.status.success(),
-        "child fixture {name} exited {}",
-        result.status
-    );
-    result.stdout
+    child.wait_with_output().unwrap()
 }
 
-pub(super) fn serve(name: &str, generation: u64) {
+pub(super) fn serve(name: &str, generation: u64, approved: &Path) -> Result<(), Refusal> {
+    // A trusted launch names the current committed file, independently of
+    // the candidate image and receipts on stdin.
+    let approved = std::fs::read(approved).unwrap();
     let mut input = Vec::new();
     std::io::stdin().read_to_end(&mut input).unwrap();
     let result = match name {
-        "checks" => resume(CHECKS, generation, &input),
-        "tenants" => resume(TENANTS, generation, &input),
+        "checks" => resume(CHECKS, generation, &approved, &input),
+        "tenants" => resume(TENANTS, generation, &approved, &input),
         _ => panic!("unknown generated caller"),
     };
-    std::io::stdout().write_all(&result).unwrap();
+    std::io::stdout().write_all(&result?).unwrap();
+    Ok(())
 }
 
 fn time<T>(rounds: u32, mut f: impl FnMut() -> T) -> f64 {

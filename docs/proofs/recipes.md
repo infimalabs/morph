@@ -74,9 +74,12 @@ again before either prior bill. Both settlement orders pass. The replay
 compares every suffix reply, balance and next
 sequence to an uninterrupted book, a direct bounded ledger and an
 issue-order sum recomputed from effective costs. A partial staging write
-does not replace the approved image in the disposable file store. The
-store models a single publisher and a trusted generation; it does not
-model power loss, receipt authentication or a production fence.
+does not replace the approved image. The trusted launch names that
+exact committed file independently of the candidate and receipts.
+The two width-order histories pass shape under the same generation,
+but the child refuses the unapproved image before any bill or grant.
+This is a single-publisher fixture, not receipt authentication, a
+production fence, or a power-loss guarantee.
 
 The generated cases report image and width-scratch bytes, setup, snapshot,
 restart, issue and correction separately. A direct bounded ledger can
