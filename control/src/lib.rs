@@ -12,6 +12,7 @@ pub mod nested;
 pub mod partition;
 pub mod permits;
 pub mod plan;
+pub mod preference;
 pub mod retention;
 pub mod wake;
 

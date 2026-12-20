@@ -49,3 +49,18 @@ Each policy maximizes its current score among permitted actions, counting one ei
 The price-alone choice drops both indivisible options at the cut on either station menu; permissions buy back the single but never the supported-by-no-price pair. In the diminishing case permissions buy back the two lost benefit points, but the preannounced split already achieves the same benefit with fewer messages. At these costs neither set of stations changes the recommendation: use direct allocation for the pair, and static shares for this matched diminishing case. A different cap or menu can break the share result. This comparison starts with known menus and does not price their discovery; it does not claim a practical broadcast protocol for private values.
 
 **Replay:** `cargo test --locked --offline --test research_witnesses posted_price -- --nocapture`. The [tests](../../../tests/research_witnesses/posted_price.rs) independently enumerate local-score maxima at crossings and between them, compare interval endpoints and unit conversion, and replay the cap changes. The [common scale controller](common-dial.md) acts on quantities instead of offers; the [worker-count comparison](soaked.md#what-still-changes-service) likewise distinguishes settings only through the whole choices they change.
+
+## When does a new price change a decision?
+
+**Price disruption separately from permission to act.** At the same demand, a benefit of 5 with 4 units of disruption beats a benefit of 2 with no disruption below a price of 3/4. At equality the earlier offer wins. A table retaining only the winner at price 1 has already discarded the first offer. Reopen the original menu when the price leaves the winning interval, and whenever eligibility changes.
+
+[`preference::select`](../../../control/src/preference.rs) takes a complete feasible menu with a remaining hard allowance and a room reading. Include waiting explicitly if legal. First find the winner by exact scaled scores. Then intersect its price bounds against every rival, keeping the earliest identity on equality and the steepest change just beyond a shared crossing. The winner may own a single point. Two scans require constant extra space; the caller keeps the original offers. A missing quote or arithmetic refusal is not a partial ranking.
+
+The [isolated replay](../../../control/tests/repair/prices.rs) uses the same forward cubic dial and quarter-point rounding as above. Moving from charge +2 to −2 changes the price from 3/2 to 1/2. Regrouping two file repairs saves two review units for two units of disruption; the slow arm stays separate. Two equal one-tick checks can save one waiting tick for one extra concurrent worker. Thus the same signal **reduces** repair children from three to two and **increases** simultaneous checks from one to two. These conversions and the separate rights are supplied by the host. The runner still owns every permit.
+
+Starting at the high setting, count the next decision only. In eighths, one bulletin costs one, direct assignment costs one per changed identity, and each switch costs two in addition to the priced disruption. At the lower setting the net gains are 7 for the bulletin, 6 for direct assignment and 8 for a preset low choice. Moving instead to +1 changes neither action: keeping both costs nothing and beats the bulletin. The host can drop per-menu crossover logic, not its unit conversions, conflict checks or rights ledger. Direct comparison is enough if the caller needs only the current answer.
+
+```sh
+cargo test --locked --offline -p morph-control --test preference -- --nocapture
+MORPH_RUNNER_SOURCE=/path/to/checkout cargo test --locked --offline -p morph-control --test repair -- --ignored --nocapture
+```

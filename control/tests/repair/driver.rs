@@ -222,6 +222,7 @@ fn timings() -> [ArmTiming; 3] {
 }
 
 fn main() {
+    prices::compare();
     let (ledger, outstanding, pending) = catalogue();
     let arms = timings();
     let state = Snapshot {
