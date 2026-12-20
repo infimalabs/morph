@@ -341,4 +341,4 @@ Run `cargo test --locked --offline --test research_witnesses random_cluster`.
 The [exact replay](../../../tests/research_witnesses/random_cluster.rs)
 counts legal filling pairs and passing test masks directly, then
 checks those counts against components, independently enumerated
-simple paths and vertex cuts, and the frozen independent rival.
+simple paths and edge cuts, and the frozen independent rival.
