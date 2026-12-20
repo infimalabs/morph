@@ -84,6 +84,7 @@ pub(super) struct Motion {
     /// Change the rigid turn of the rings without moving the camera.
     pub(super) steady: HtmlSelectElement,
     pub(super) hold: HtmlSelectElement,
+    pub(super) shell_clock: HtmlSelectElement,
     /// The bends' progress, on `[0, 1]`.
     pub(super) bend: HtmlInputElement,
     /// Ticked for each of the lab's amounts the Rate walks: Bend, Warp,
@@ -101,6 +102,7 @@ impl Motion {
         Ok(Self {
             steady: element("steady")?.dyn_into()?,
             hold: element("hold")?.dyn_into()?,
+            shell_clock: element("shell-clock")?.dyn_into()?,
             bend: element("bend")?.dyn_into()?,
             walks: [
                 element("walk-bend")?.dyn_into()?,
@@ -246,7 +248,7 @@ impl Controls {
     }
 
     /// The controls whose input changes the geometry.
-    pub(super) fn targets(&self) -> [EventTarget; 60] {
+    pub(super) fn targets(&self) -> [EventTarget; 61] {
         [
             self.view.clone().into(),
             self.experiment.clone().into(),
@@ -290,6 +292,7 @@ impl Controls {
             self.path.compose.clone().into(),
             self.via.clone().into(),
             self.motion.hold.clone().into(),
+            self.motion.shell_clock.clone().into(),
             self.motion.direction.clone().into(),
             self.motion.elapsed_ms.clone().into(),
             self.display.mix.clone().into(),
@@ -330,13 +333,24 @@ impl Controls {
             "register" | "gaps" | "tree" | "shadows" | "timing"
         );
         let mut params = View::parse(&view).map(|view| self.params(view));
-        let (path_error, sample, alignment) = match &mut params {
+        let (path_error, sample, alignment, corner) = match &mut params {
             Some(p) if !study && p.view == View::Lab => {
                 let path_error = self.read_path(&mut p.lab);
-                let sample = self.read_sample(&mut p.lab);
-                (path_error, sample, crate::scene::axis::alignment(&p.lab))
+                let clock = if self.motion.shell_clock.value() == "corner" && path_error.is_none() {
+                    CornerClock::for_lab(&p.lab)
+                } else {
+                    None
+                };
+                let sample = self.read_sample(&mut p.lab, clock);
+                let corner = clock.and_then(|c| c.elapsed(p.lab.share).map(|s| (c, s)));
+                (
+                    path_error,
+                    sample,
+                    crate::scene::axis::alignment(&p.lab),
+                    corner,
+                )
             }
-            _ => (None, None, Err("")),
+            _ => (None, None, Err(""), None),
         };
         let (steady, turn_price, turn_note) = self.read_turn(alignment);
         Read {
@@ -347,6 +361,7 @@ impl Controls {
             steady,
             params,
             sample,
+            corner,
             gaps,
             tree,
             shadows: shadows.then(|| self.shadows.read()),
@@ -394,7 +409,11 @@ impl Controls {
         }
     }
 
-    fn read_sample(&self, lab: &mut Lab) -> Option<Result<link::Sample, &'static str>> {
+    fn read_sample(
+        &self,
+        lab: &mut Lab,
+        corner: Option<CornerClock>,
+    ) -> Option<Result<link::Sample, &'static str>> {
         let direction = self.motion.direction.value();
         (!direction.is_empty()).then(|| {
             link::Sample::apply(
@@ -403,6 +422,7 @@ impl Controls {
                 &self.motion.elapsed_ms.value(),
                 &direction,
                 &self.motion.pace.value(),
+                corner,
             )
         })
     }

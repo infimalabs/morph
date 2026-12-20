@@ -521,6 +521,17 @@ impl App {
             None => format!("{:.2}", params.lab.share),
         };
         self.output.bend_out.show(&progress);
+        let read = self.read();
+        let elapsed = (params.view == View::Lab
+            && CornerClock::available(&params.lab)
+            && !matches!(&read.sample, Some(Err(_))))
+        .then(|| {
+            let elapsed = read.corner.map_or(params.lab.share, |(_, elapsed)| elapsed);
+            format!("Elapsed fraction {elapsed:.3}")
+        });
+        self.output
+            .corner_out
+            .show(elapsed.as_deref().unwrap_or(""));
         self.output.count_out.show(&params.count.to_string());
         self.output.turns_out.show(&params.turns.to_string());
         for (out, value) in [
@@ -655,9 +666,9 @@ impl App {
     /// frame moves on from the value a slider shows, so a value the user
     /// set is where it continues; only the travel not yet shown and, while
     /// they move, the lab's directions are kept between frames, and walks
-    /// that start head forward. Each share moves at a constant rate, so
-    /// under transport ln g^t = t ln g does too. The scene rebuilds at each
-    /// value.
+    /// that start head forward. The active clock advances at a constant
+    /// rate, so under transport ln g^t = t ln g does too. The scene
+    /// rebuilds at each value.
     fn play(&mut self, now: f64) -> bool {
         let last = self.clock.replace(now);
         let stop = if self.summarized { self.read().pace } else { 0 };
@@ -667,8 +678,10 @@ impl App {
             return false;
         };
         let elapsed = last.map_or(0.0, |last| (now - last).min(LATE));
+        let corner = self.read().corner;
         for walk in walks {
-            let shown = walk.shown;
+            let clock = if walk.slot == 0 { corner } else { None };
+            let shown = clock.map_or(walk.shown, |(_, elapsed)| elapsed);
             // In units from the end the walk is leaving; a value a rounding
             // away from a whole unit is that unit.
             let mut at = shown / walk.size;
@@ -690,7 +703,8 @@ impl App {
             }
             let value = at * walk.size;
             if value != shown {
-                walk.slider.set_value_as_number(value);
+                let progress = clock.map_or(value, |(clock, _)| clock.progress(value).unwrap());
+                walk.slider.set_value_as_number(progress);
                 self.stale = true;
             }
         }

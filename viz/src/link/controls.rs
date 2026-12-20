@@ -1,6 +1,7 @@
 use super::{DOTS, pairs, setting};
 use crate::camera::Pose;
 use crate::pace::{FULL, Pace};
+use crate::scene::corner_clock::CornerClock;
 use crate::scene::detector::Detector;
 use crate::scene::{
     Bends, Chart, Lab, PALETTE, Paint, Params, Refusal, Source, View, parse_steps, parse_total,
@@ -28,6 +29,7 @@ impl Sample {
         elapsed: &str,
         direction: &str,
         pace: &str,
+        corner: Option<CornerClock>,
     ) -> Result<Self, &'static str> {
         let elapsed_ms = elapsed
             .parse::<u32>()
@@ -47,9 +49,19 @@ impl Sample {
         }
         let selector = turn_selector(mode)?;
         let stages = lab.parts().0;
-        let (progress, rate) = Pace::at(stop).map_or((lab.share, 0.), |pace| {
-            pace.sample(lab.share, stages, direction, elapsed_ms)
-        });
+        let start = lab.share;
+        let (progress, rate) = if let Some(pace) = Pace::at(stop) {
+            let at = corner.map_or(start, |clock| clock.elapsed(start).unwrap());
+            let (next, rate) = pace.sample(at, stages, direction, elapsed_ms);
+            let progress = if next == at {
+                start
+            } else {
+                corner.map_or(next, |clock| clock.progress(next).unwrap())
+            };
+            (progress, rate)
+        } else {
+            (start, 0.)
+        };
         lab.share = progress;
         Ok(Self {
             elapsed_ms,
@@ -92,6 +104,7 @@ pub(crate) fn lab_field(id: &str) -> bool {
             | "compose"
             | "via"
             | "hold"
+            | "shell-clock"
             | "bend"
             | "warp"
             | "steps"
@@ -132,7 +145,14 @@ pub(super) fn open<'a>(
     let count = fields.count()?;
     let mut lab = fields.geometry()?;
     let selector = fields.route(&mut lab, count)?;
-    let sample = fields.sample(&mut lab, selector, browser)?;
+    let corner = match fields.get("shell-clock") {
+        None | Some("progress") => None,
+        Some("corner") => Some(
+            CornerClock::for_lab(&lab).ok_or("Corner travel requires a direct cube–ball sweep")?,
+        ),
+        _ => return Err("shell-clock: expected progress or corner".into()),
+    };
+    let sample = fields.sample(&mut lab, selector, browser, corner)?;
     let detector = fields.detector(&lab)?;
     Ok((fields.params(lab, count)?, detector, sample))
 }
@@ -274,6 +294,7 @@ impl LabFields<'_, '_> {
         lab: &mut Lab,
         selector: &str,
         browser: bool,
+        corner: Option<CornerClock>,
     ) -> Result<Option<Sample>, String> {
         let elapsed = self.get("elapsed_ms");
         let direction = self.get("direction");
@@ -285,6 +306,7 @@ impl LabFields<'_, '_> {
                 elapsed.unwrap_or_default(),
                 direction.unwrap_or_default(),
                 pace.unwrap_or_default(),
+                corner,
             )?))
         } else {
             Ok(None)
@@ -366,6 +388,9 @@ mod tests {
             "hold=width",
             "chart=cube&to=ball&hold=area",
             "chart=ball&to=cube&hold=width&compose=0",
+            "chart=cube&to=ball&compose=1&shell-clock=bad",
+            "chart=cube&to=ball&compose=0&shell-clock=corner",
+            "chart=cube&to=ball&compose=1&source=plastic-disk&shell-clock=corner",
             "bend=2",
             "pose=no",
             "detector=depth",

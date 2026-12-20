@@ -44,6 +44,7 @@ use crate::knife::{Knife, cross_section};
 use crate::link;
 use crate::pace::Pace;
 use crate::scene::Status;
+use crate::scene::corner_clock::CornerClock;
 use crate::scene::{
     Bends, Chart, Hue, LIMIT, Lab, Paid, Paint, Params, Refusal, Replay, RowForm, Rows, STRIDE,
     Scene, Settings, Side, Source, View, clear, parse_chart, parse_laws, parse_rows, parse_samples,
@@ -167,6 +168,8 @@ struct Read {
     register: Option<crate::scene::register::Study>,
     timing: Option<crate::scene::timing::Settings>,
     sample: Option<Result<link::Sample, &'static str>>,
+    /// Active centered shell clock and its travel fraction at the drawn frame.
+    corner: Option<(CornerClock, f64)>,
     /// The View list's value as written.
     view: String,
     feed: String,
@@ -238,6 +241,7 @@ struct Readouts {
     transport_out: Readout,
     warp_out: Readout,
     bend_out: Readout,
+    corner_out: Readout,
     miss_out: Readout,
     alarm_out: Readout,
     fee_out: Readout,
@@ -259,6 +263,7 @@ impl Readouts {
             transport_out: readout("transport-out")?,
             warp_out: readout("warp-out")?,
             bend_out: readout("bend-out")?,
+            corner_out: readout("corner-out")?,
             miss_out: readout("miss-out")?,
             alarm_out: readout("alarm-out")?,
             fee_out: readout("fee-out")?,
