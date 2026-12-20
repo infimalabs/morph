@@ -57,6 +57,33 @@ are a specific case: they do not justify a common transaction or snapshot API.
 | Refit, split and clock selection | **Check target coverage and cost before switching.** On the [third measured walk](../examples/README.md#check-transfer-on-measured-marker-motion), local/world selection gives 17.215 mm filled error to constant velocity's 3.495 mm. A [sound stride](representations.md#constructing-a-new-clock-is-not-recharting-the-old-one) preserves modes, not forecasts for skipped ticks. |
 | Ordered Cartan laws and higher-rank identifications | **Reuse the opt-in law for the specified ordered diagram; keep the proved maps and counterexamples.** A [nested Gram form](ladder/growth.md#does-the-nested-gram-form-carry-the-same-clock) does not make the inclusion commute with the new lap. Adding a tip can send an old state outside the embedded space. A signed determinant measures top-grade action, not path history. The [representation index](representations.md) separates a coordinate change from a new product, port or tick. An identification needs a map that carries both the update and the relevant readings on the declared domain. |
 
+### Should the exact examples share a compiled library?
+
+**Keep [the shared source](../../examples/support/exact.rs).** A private library compiles the arithmetic once for the regular example builds and runs its two unit fixtures once instead of five times. But an arithmetic edit also rebuilt `aligned_splits`, which never uses it, and the normal builds of `harmonic_read` and `unity_clock`, which use it only in tests.
+
+| Same six examples, dev profile with `experimental` | Shared source | Private checkout library |
+|---|---:|---:|
+| Clean build: compiled Cargo units, including common dependencies | 8 | 9 |
+| Arithmetic-only edit | 3 | 7 |
+| Edit `harmonic_read` only | 1 | 1 |
+| Edit nonuser `aligned_splits` only | 1 | 1 |
+| Exact unit fixture executions with all five callers' test harnesses | 10 | 2 |
+
+The three regular arithmetic users are `frame_rulers`, `pump_entry` and `stream_closure`. Source sharing puts the module in five test harnesses; the private layout links the library and runs its fixtures in one separate test binary. These are compilation counts, not counts of all machine code: generic instantiations can still be needed by callers. Saving eight tiny fixture runs does not justify invalidating three additional binaries. No elapsed-time saving is claimed.
+
+**Replay in two disposable copies.** In the second copy add `[lib]` to `checkout/Cargo.toml`, with `name = "checkout_exact"` and `path = "../examples/support/exact.rs"`. At the five `support/exact.rs` imports replace the `#[path]` and `mod exact;` with `use checkout_exact as exact;`, retaining existing `pub` and `#[cfg(test)]`. In each copy start from a fresh target directory:
+
+```sh
+cargo build --locked --offline -p morph-checkout --features experimental \
+  --example frame_rulers --example harmonic_read --example pump_entry \
+  --example stream_closure --example unity_clock --example aligned_splits \
+  --message-format=json
+```
+
+Count `compiler-artifact` rows with `fresh: false`. Repeat the command after appending a comment to `examples/support/exact.rs`, then after one to `examples/harmonic_read.rs`, then to `examples/aligned_splits.rs`. Build test harnesses with the same example flags (`cargo test --no-run`; add `--lib` in the private layout) and count runs of `cancellation_at_word_limits` and `overflow_is_not_a_valid_fraction`. The six bounded example outputs matched (`--split-clock` for rulers, `--mirror` for pump, no arguments for the others). `stream_closure` also built and passed with `--no-default-features` in both layouts: 56 caller tests in both, plus two arithmetic tests in the source layout. `cargo package --locked --offline -p morph --list --allow-dirty` listed the same files; neither checkout layout was in the kernel archive.
+
+Source sharing costs one path import per caller and repeated test compilation. A library adds a cross-crate interface and a separate test target to maintain. An optional unpublished dependency could stay out of builds when disabled, but its feature belongs to the package, not a single example. In a mixed build it still reaches nonusers; requiring it would also change the caller commands, or keeping both paths would add a second configuration to check. None is needed here. Keep the bounded operators (including comparison) separate from checked pole and word-exhaustion results. The replay changes neither arithmetic nor the callers' independent checks.
+
 ### Which law is actually being used?
 
 Start with the state, its step, and what the instrument sees. A polynomial can [annihilate a step or just its readout](identities/clocks.md#read-a-reciprocal-station-at-the-same-charge). A finite prefix can fit several continuations, and a known ratio in the fixture need not govern the algorithm. To adapt, keep the prediction until fresh evidence rejects it, or compare a proposed change against the same observations, grants and losses. A blackout, a new frame and a failed forecast are different failures.
