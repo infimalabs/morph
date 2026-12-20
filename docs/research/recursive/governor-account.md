@@ -14,6 +14,29 @@ The replay builds the pinned scheduling code in temporary Cargo packages, not th
 
 All four policies complete the same eleven actions on each generated trace. With the steady reading, the candidate cuts total queue wait from 33 to 17 action-ticks, exactly matching dispatch without a load governor. Keep the reading but raise background demand and the number of children per root: the same choice now incurs 15 excess CPU-ticks against the original’s zero. During a burst, the original and candidate both incur 10, against 16 without a governor. With no reading, the candidate runs serially and waits 33 against 17 for the original. These counts include a two-tick prebuild once, not once per test group. The adapter replaces 11 lines with 15 and adds one compiled crate. The trial removes a decision branch, not yet a maintenance cost.
 
+## When can a card stop measuring wider layouts?
+
+**Keep the existing height trigger; do not import the selector for this decision.** A card can stop without missing a later height or shape record once the measured row count reaches the three-row floor and the measured shape penalty reaches zero. The records can come from different widths. Before both floors are reached, a plateau does not show that the next width is useless. The direct check and the imported selector buy the same reads.
+
+Two generated height sequences read 320 pixels at each of the first two widths. Neither sets a new record on the second read. One stays at 320 pixels; the other falls to 170 at the third width. The floor test pays for all five widths on the first card, where reading only the base wins, and three on the second, where all five would recover the same choices. At 220 pixels the old trigger reads only the base and misses a later height record. None of these decisions assumes that text height decreases with width. When there is no proof, the trial purchases another reading rather than predicting its value.
+
+The trial uses the [actual consumer plane at `558b1af`](https://github.com/infimalabs/spice/blob/558b1af6255e423fd98383be15fa2d9896adc1c3/app/src/browser/watchband/mosaic_view.rs), not a second renderer. The host still supplies the legal widths, batches the DOM reads, remeasures a latched span if needed, and decides whether seeing a possible improvement is worth one read. The full-width sweep is a separate, paid control and supplies an oracle only after the choices. The [jitter contract](https://github.com/infimalabs/spice/blob/558b1af6255e423fd98383be15fa2d9896adc1c3/docs/loops.md#the-jitter-contract) governs visible motion, not the number of internal layout passes.
+
+In the six-card Chromium replay, the old trigger bought 18 reads at first paint, never widened bought 6, and the full sweep, direct rule and imported rule each bought 30. The old trigger produced the same visible wide placement as the full sweep. Never widening made the long card taller and narrower (height/width 2.781 rather than 0.757). Shrinking the host took 12 reads for every rule; returning to the previous width needed none. The browser reported 8 layout passes at first paint for the original, full sweep, direct and imported rules, and 4 without widening. These are fixture observations, not timing guarantees. A rerender, live label change, receipt change and opening or closing the action drawer changed neither committed positions nor probe counts. The narrow plane owned its own overflow, and return restored the wide positions.
+
+Removing the 230-pixel trigger requires a shared gate for the next width and admission of strict records from the reads already purchased. The trial keeps the height list and one frontier length to separate normal probes from a mandatory latched-span read. The imported path adds one compiled crate and translates the floor predicate to a one-read offer; the direct path needs only the predicate. The builder reports both debug Wasm sizes and build times; the latter depend on the build order and cache.
+
+Run the [fixture builder](../../../control/tests/mosaic.rs) with a local consumer Git checkout containing the pin, populated offline Cargo dependencies for both projects, `wasm32-unknown-unknown`, Trunk, and `wasm-bindgen` CLI 0.2.126. The builder creates a new disposable directory and never writes the source checkout.
+
+```sh
+scratch=$(mktemp -d)
+MORPH_RUNNER_SOURCE=/path/to/consumer MORPH_MOSAIC_OUTPUT="$scratch/replay" \
+  cargo test --locked --offline -p morph-control --test mosaic -- --ignored --nocapture
+python3 -m http.server 8000 --bind 127.0.0.1 --directory "$scratch/replay/imported"
+```
+
+Run the [browser checks](../../../control/tests/mosaic/browser.mjs) in an owned Chromium tab at a viewport of at least 1800 × 750. Import the default function as `exercise`, then call `exercise(tab, "http://127.0.0.1:8000/")` for measured calls, browser layout events, placements and card aspect ratios for each policy. The fixture supplies its own messages and controls and uses no resident connection.
+
 ## The job
 
 Each tick the governor requests a worker count before it knows future demand. That request is not a receipt. To audit a bill, keep timestamps, prices, requests and actual outcomes.
