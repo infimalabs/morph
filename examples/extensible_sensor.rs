@@ -1,6 +1,6 @@
 //! Append detail to an existing position alarm. Integer codes, half-open intervals.
 use morph::cubic::{CubicStep, Orientation};
-use morph::partition::Partition;
+use morph::partition::{Partition, RankSpan};
 use morph::split::{Weights, shares};
 use std::ops::Range;
 
@@ -67,9 +67,20 @@ struct Chart<'a> {
 
 impl Chart<'_> {
     fn encode(&self, x: u64) -> Option<[u8; 3]> {
-        let (h, local) = self.home.locate(x)?;
-        let (band, offset) = self.detail[h].locate(local)?;
-        Some([h as u8, band as u8, offset as u8])
+        self.prefix(RankSpan::new(N, x..x.checked_add(1)?)?, 3)
+    }
+
+    fn prefix(&self, span: RankSpan, depth: u8) -> Option<[u8; 3]> {
+        let (h, local) = span.locate(self.home).ok()?;
+        let mut data = [h as u8, 0, 0];
+        if depth >= 2 {
+            let (band, offsets) = local.locate(self.detail[h]).ok()?;
+            data[1] = band as u8;
+            if depth == 3 {
+                data[2] = offsets.exact()? as u8;
+            }
+        }
+        Some(data)
     }
 
     // Possible original positions, not a point estimate. None means malformed input.
@@ -77,24 +88,17 @@ impl Chart<'_> {
         let (&h, rest) = fields.split_first()?;
         let area = self.home.range(h.into())?;
         let bands = self.detail[h as usize];
-        match rest {
-            [] => Some(area),
-            &[b] => {
-                let r = bands.range(b.into())?;
-                Some(area.start + r.start..area.start + r.end)
-            }
-            &[b, d] => {
-                let local = bands.rank((b.into(), d.into()))?;
-                let x = self.home.rank((h.into(), local))?;
-                Some(x..x + 1)
-            }
-            _ => None,
-        }
+        let local = match rest {
+            [] => return Some(area),
+            &[b] => RankSpan::new(bands.total(), bands.range(b.into())?)?,
+            &[b, d] => bands.point((b.into(), d.into()))?,
+            _ => return None,
+        };
+        Some(local.lift(self.home, h.into())?.ranks())
     }
 
     fn reframe(&self, fields: &[u8], target: &Self) -> Option<[u8; 3]> {
-        let r = self.support(fields)?;
-        (r.end == r.start + 1).then(|| target.encode(r.start).unwrap())
+        target.prefix(RankSpan::new(N, self.support(fields)?)?, 3)
     }
 }
 

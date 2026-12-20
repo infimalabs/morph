@@ -225,8 +225,9 @@ UTF-8 sequence in a ten-byte fixture that also contains NUL and `ff`.
 file. Both layouts keep empty chunks and use different boundaries.
 
 A chunk-local cursor pins the stream's SHA-256 and the source layout
-revision. It uses `Partition::rank` on that manifest, then
-`Partition::locate` on the new manifest. EOF is a separate cursor case,
+revision. `Partition::point` recovers the rank on that manifest;
+`RankSpan::locate` finds the new chunk and exact offset before opening
+payload files. EOF is a separate cursor case,
 not an offset inside the final chunk. A stale revision or a lost source
 manifest cannot recover a local byte address. The manifest must be the
 trusted record for that revision; the fixture does not authenticate

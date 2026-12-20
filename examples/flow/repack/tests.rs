@@ -109,10 +109,12 @@ fn repack_needs_the_source_revision_but_absolute_needs_only_the_stream() {
     let f = Fixture::new(GENERATED);
     let (native, flat) = f.cursors(Next::Byte(0, 1), 1);
     let another_revision = f.new.join(MANIFEST);
-    let error = local(&another_revision, &f.new, &native, &mut Bill::default())
+    let mut bill = Bill::default();
+    let error = local(&another_revision, &f.new, &native, &mut bill)
         .err()
         .unwrap();
     assert!(error.to_string().contains("index revision"));
+    assert_eq!(bill.opens, 0);
     fs::remove_file(&f.manifest).unwrap();
     let error = local(&f.manifest, &f.new, &native, &mut Bill::default())
         .err()
@@ -127,10 +129,12 @@ fn repack_refuses_equal_length_rewrites_and_nonerasing_cursor_errors() {
     let f = Fixture::new(GENERATED);
     let invalid_address = Next::Byte(1, 0); // old empty chunk
     let (native, flat) = f.cursors(invalid_address, GENERATED.len() as u64 + 1);
-    let error = local(&f.manifest, &f.new, &native, &mut Bill::default())
+    let mut bill = Bill::default();
+    let error = local(&f.manifest, &f.new, &native, &mut bill)
         .err()
         .unwrap();
     assert!(error.to_string().contains("not a source byte"));
+    assert_eq!(bill.opens, 0);
     assert!(absolute(&f.new, &flat, &mut Bill::default()).is_err());
 
     let (native, flat) = f.cursors(Next::End, GENERATED.len() as u64);
@@ -150,4 +154,22 @@ fn repack_refuses_equal_length_rewrites_and_nonerasing_cursor_errors() {
     assert!(local(&f.manifest, &revised, &native, &mut bill).is_err());
     assert!(absolute(&revised, &flat, &mut bill).is_err());
     assert_eq!(bill.opens, 0);
+}
+
+#[test]
+fn repack_rejects_a_different_extent_even_for_eof_before_payload_access() {
+    let f = Fixture::new(GENERATED);
+    let target = f.new.join(MANIFEST);
+    let mut bill = Bill::default();
+    let mut manifest = Manifest::read(&target, &mut bill).unwrap();
+    *manifest.ends.last_mut().unwrap() += 1;
+    manifest.write(&target).unwrap();
+    for old in [Next::Byte(0, 0), Next::End] {
+        let (native, _) = f.cursors(old, 0);
+        let error = local(&f.manifest, &f.new, &native, &mut bill)
+            .err()
+            .unwrap();
+        assert_eq!(error.to_string(), "stream length changed");
+        assert_eq!(bill.opens, 0);
+    }
 }

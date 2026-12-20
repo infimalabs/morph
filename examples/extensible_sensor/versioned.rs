@@ -1,5 +1,5 @@
 //! LOCAL.ADDRESS.M / LOCAL.ADDRESS.G. Wire-byte accounting, not allocator size.
-use super::{BANDS, Chart, Ends, HOME, N, Request, WINDOW};
+use super::{BANDS, Chart, Ends, HOME, N, RankSpan, Request, WINDOW};
 use std::ops::Range;
 
 // Revisions 0 and 1 retain their original integer ends.
@@ -254,14 +254,7 @@ fn derive(
     }
     let chart = charts.get(usize::from(target))?;
     let span = open(source, tag, entitlement, false, charts, m)?;
-    let mut data = chart.encode(span.start)?;
-    let n = usize::from(depth);
-    // Each target prefix describes a contiguous interval. Agreement at both
-    // included endpoints is necessary and sufficient for the whole interval.
-    if span.end - span.start > 1 && data[..n] != chart.encode(span.end - 1)?[..n] {
-        return None;
-    }
-    data[n..].fill(0);
+    let data = chart.prefix(RankSpan::new(N, span)?, depth)?;
     Some(Row {
         header: [tag[0], target, depth],
         data,
@@ -368,4 +361,54 @@ pub(super) fn run(golden: Chart<'_>, plastic: Chart<'_>) {
     trial(true, &charts);
     let [unity, caller] = charts;
     named_views(&[unity, caller, golden, plastic]);
+}
+
+#[test]
+fn published_prefix_requires_agreement_over_every_retained_code() {
+    // Freeze the source first. A later target can move either cut.
+    let old = Ends::new(2048, [[0.5; BANDS / 2]; 2]);
+    let tick = 1;
+    let record = row(tick, UNITY, 3, 150, false, &[old.view()]);
+    // Each half divides exactly into 16 equal bands in these held-out layouts.
+    for trip in [2048, 2000, 2096, 2048] {
+        let changed = Ends::new(trip, [[0.5; BANDS / 2]; 2]);
+        let charts = [old.view(), changed.view()];
+        let mut meter = Meter::default();
+        for depth in 1..=3 {
+            for entitled in depth..=3 {
+                let mut expected = match entitled {
+                    1 => 0..2048,
+                    2 => 128..256,
+                    _ => 150..151,
+                };
+                let before = meter.read;
+                let reply = derive(
+                    record,
+                    [tick, UNITY],
+                    entitled,
+                    CALLER,
+                    depth,
+                    &charts,
+                    &mut meter,
+                );
+                let n = usize::from(depth);
+                let literal = |x: u64| {
+                    let (half, rank, width) = if x < trip {
+                        (0, x, trip / 16)
+                    } else {
+                        (1, x - trip, (N - trip) / 16)
+                    };
+                    [half, (rank / width) as u8, (rank % width) as u8]
+                };
+                let first = literal(expected.start);
+                let agreed = expected.all(|x| literal(x)[..n] == first[..n]);
+                assert_eq!(reply.is_some(), agreed);
+                if let Some(answer) = reply {
+                    assert_eq!(&answer.data[..n], &first[..n]);
+                    assert!(answer.data[n..].iter().all(|&b| b == 0));
+                }
+                assert_eq!(meter.read[1] - before[1], usize::from(entitled));
+            }
+        }
+    }
 }
