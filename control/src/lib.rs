@@ -16,6 +16,7 @@ pub mod permits;
 pub mod plan;
 pub mod preference;
 pub mod retention;
+pub mod retry;
 pub mod wake;
 
 /// Estimated room for **additional** demand, after accounting for running work.
