@@ -53,9 +53,9 @@ pub(crate) const MOTION: Manifest = Manifest {
     source: Source::Motion,
 };
 
-pub(super) const SEATTLE_MONTHS: [&str; 4] = ["01", "04", "07", "10"];
+pub(crate) const SEATTLE_MONTHS: [&str; 4] = ["01", "04", "07", "10"];
 
-pub(super) const MOTION_URL: &str = "https://ndownloader.figshare.com/files/43079680";
+pub(crate) const MOTION_URL: &str = "https://ndownloader.figshare.com/files/43079680";
 
 pub(crate) const RENNES: Manifest = Manifest {
     name: "rennes",

@@ -3,10 +3,12 @@ use cache::manifest::{BACK, FORWARD, OCCUPANCY, TRAIN, Text};
 use morph::paid_read::price_read;
 use std::{array, path::Path, process::ExitCode};
 
+#[path = "support/corpus/acquire.rs"]
+mod acquire;
 #[path = "occupancy/audit.rs"]
 mod audit;
 #[path = "support/corpus.rs"]
-#[allow(dead_code)] // This consumer only needs the occupancy manifest and sync path.
+#[allow(dead_code)] // This consumer only needs the occupancy manifest and text reader.
 mod cache;
 #[path = "occupancy/partition.rs"]
 mod partition;
@@ -360,7 +362,7 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     }
     let dir = if fetch {
-        match cache::sync(Path::new(&root), OCCUPANCY) {
+        match acquire::sync(Path::new(&root), OCCUPANCY) {
             Ok(dir) => dir,
             Err(e) => {
                 eprintln!("{e}");

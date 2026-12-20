@@ -1,6 +1,8 @@
 //! Replay causal replacement of missing CMU ARCTIC speech.
+#[path = "../support/corpus/acquire.rs"]
+mod acquire;
 #[path = "../support/corpus.rs"]
-#[allow(dead_code)] // This consumer only needs the Arctic manifest and sync path.
+#[allow(dead_code)] // This consumer only needs the Arctic manifest and digest.
 mod cache;
 mod corpus;
 #[path = "../support/mt19937.rs"]
@@ -194,7 +196,7 @@ fn replay(
 
 fn main() -> ExitCode {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
-    replay(&args, ARCTIC, cache::sync, io::stdout().lock())
+    replay(&args, ARCTIC, acquire::sync, io::stdout().lock())
 }
 
 #[cfg(test)]

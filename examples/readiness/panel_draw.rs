@@ -1,7 +1,7 @@
 //! Synthetic offers and the common scorer's block selection.
 #[path = "panel_draw/random.rs"]
 mod random;
-#[path = "panel_draw/sha512.rs"]
+#[path = "../support/sha512.rs"]
 mod sha512;
 use random::Random;
 
