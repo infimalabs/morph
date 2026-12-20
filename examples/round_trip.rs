@@ -5,7 +5,7 @@ mod machine;
 #[cfg(test)]
 #[path = "round_trip/reversal.rs"]
 mod reversal;
-#[cfg(all(test, feature = "experimental"))]
+#[cfg(test)]
 #[path = "round_trip/transducer.rs"]
 mod transducer;
 

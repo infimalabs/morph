@@ -68,7 +68,8 @@ fn clock_repair_in_flight_resumes_odd_prefix_and_keeps_closed_slots() {
         let clock = receiver.clock;
         assert_eq!(receiver.issue(1, case, arm), Outcome::Refused);
         assert_eq!(receiver.clock, clock);
-        assert_eq!((receiver.odd_b, receiver.next), (true, 1));
+        assert_eq!(receiver.next, 1);
+        assert_eq!(receiver.clock.end(), None);
         receiver
     };
     let mut resumed = saved;
@@ -90,7 +91,7 @@ fn clock_repair_in_flight_resumes_odd_prefix_and_keeps_closed_slots() {
         ]
     );
     assert_eq!(report.bill.wire_bytes(), 43);
-    assert_eq!(resumed.clock, literal(case).end.unwrap());
+    assert_eq!(resumed.clock.end(), literal(case).end);
     assert_eq!(report, play(case, arm));
 
     // Resetting the checkpoint identity is not a retry of its old request.

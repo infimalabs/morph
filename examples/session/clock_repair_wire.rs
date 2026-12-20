@@ -1,5 +1,5 @@
 //! Exact in-process frames; timestamps and fault injection belong to the tape.
-use super::{Clock, Phase};
+use super::{Clock, Phase, menu::Position};
 
 pub(super) type Stamp = [u8; 2]; // generation, checkpoint
 
@@ -54,7 +54,10 @@ pub(super) fn checkpoint(
     [epoch, id, tag * 2 + u8::from(phase == Phase::Q), value]
 }
 
-pub(super) fn open([epoch, id, header, value]: [u8; 4]) -> Option<(Stamp, Clock, bool)> {
+pub(super) fn open(
+    [epoch, id, header, value]: [u8; 4],
+    expanded: bool,
+) -> Option<(Stamp, Phase, Position)> {
     let phase = if header & 1 == 0 { Phase::P } else { Phase::Q };
     let old_limit = 1 << (RESIDUE_BITS + u8::from(phase == Phase::P));
     let (parities, complete) = match header / 2 {
@@ -66,14 +69,15 @@ pub(super) fn open([epoch, id, header, value]: [u8; 4]) -> Option<(Stamp, Clock,
         ),
         _ => return None,
     };
+    let label = Clock {
+        phase,
+        x: value & RESIDUE_MASK,
+        parities,
+    };
     Some((
         [epoch, id],
-        Clock {
-            phase,
-            x: value & RESIDUE_MASK,
-            parities,
-        },
-        complete,
+        phase,
+        Position::open(label, complete, expanded)?,
     ))
 }
 

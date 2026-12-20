@@ -543,6 +543,7 @@ path = "../examples/roster_cut.rs"
 name = "round_trip"
 path = "../examples/round_trip.rs"
 required-features = ["std"]
+test = true
 
 [[example]]
 name = "salem_exchange"

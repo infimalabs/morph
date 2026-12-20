@@ -75,6 +75,7 @@
 //! | [`price`] | Find the first best offer at a unit price or the exact interval supporting one offer. Changing eligibility invalidates the interval. No `std` required. |
 //! | [`ring`] | Compute with exact golden, plastic and heptagon integers in their power bases. Checked operations refuse intermediate `i128` exhaustion. No `std` required. |
 //! | [`line`](mod@line) | Given exact abscissas and closed ordinate bands, find one line meeting all of them or exclude every line. A support witness is not a motion forecast. No `std` required. |
+//! | `machine` (`std`) | Compile a complete command table into executable classes. Migrate a checkpoint or replay a word that separates two possible starts. |
 //! | [`determinant_in_place`] | Signed determinant of a square integer matrix. On success a row swap negates it and dependent rows give `Some(0)`. Non-square input or `i128` overflow gives `None`, even if the determinant would fit. The rows serve as scratch. |
 //! | `polynomial` (`std`) | Divide, invert and compose integer polynomials. `cadence` finds the first return to a nonzero scalar multiple within a step limit. `alias` reports root images that merge when sampling every `k` steps, or loss of multiplicity at zero. |
 //!
@@ -111,6 +112,8 @@ pub use determinant::determinant_in_place;
 #[allow(missing_docs)]
 pub mod experimental;
 pub mod line;
+#[cfg(feature = "std")]
+pub mod machine;
 pub mod paid_read;
 pub mod partition;
 #[cfg(feature = "std")]

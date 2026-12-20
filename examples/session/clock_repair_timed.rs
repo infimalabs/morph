@@ -1,5 +1,5 @@
 //! A sealed opening repair can arrive after some legal issues have run.
-use super::{Bill, Case, Clock, Command, Pending, Phase, Policy, Source, deliver, literal, wire};
+use super::{Bill, Case, Pending, Phase, Policy, Source, deliver, literal, menu::Position, wire};
 use std::error::Error;
 
 pub(super) const GENERATED: &str = "\
@@ -59,10 +59,7 @@ impl Report {
 // ticket and both progress cursors; the independent ledgers stay at the host.
 #[derive(Debug, PartialEq, Eq)]
 struct Saved {
-    clock: Clock,
-    opening_y_known: bool,
-    complete: bool,
-    odd_b: bool,
+    clock: Position,
     pending: Option<Pending>,
     next: usize,
     slot: usize,
@@ -72,7 +69,7 @@ struct Saved {
 impl Saved {
     fn start(case: &Case, arm: Arm, source: &Source, report: &mut Report) -> Self {
         let frame = wire::checkpoint(case.stamp, case.phase, case.word, arm.checkpoint().format());
-        let (stamp, clock, complete) = wire::open(frame).unwrap();
+        let (stamp, phase, clock) = wire::open(frame, case.handover.is_some()).unwrap();
         report.bill.checkpoint = frame.len();
         if matches!(arm, Arm::Moving | Arm::Wait)
             && (case.handover.is_some() || case.schedule.is_empty())
@@ -81,7 +78,7 @@ impl Saved {
         }
         let pending = if matches!(arm, Arm::Moving | Arm::Wait) {
             case.handover.map(|request| {
-                let ticket = wire::ticket(stamp, request, clock.phase);
+                let ticket = wire::ticket(stamp, request, phase);
                 report.bill.request = ticket.len();
                 Pending {
                     ticket,
@@ -94,9 +91,6 @@ impl Saved {
         };
         Self {
             clock,
-            opening_y_known: clock.phase == Phase::P,
-            complete,
-            odd_b: false,
             pending,
             next: 0,
             slot: 0,
@@ -114,14 +108,7 @@ impl Saved {
         deliver(&unseen[..count], source, pending, &mut report.bill);
         self.delivery += count;
         if let Some(bits) = pending.admitted.filter(|_| !had_repair) {
-            // Before repair, unknown z was represented by zero in the
-            // projected clock. Transport the opening bits through committed Bs.
-            self.clock.parities |= bits;
-            if self.odd_b {
-                self.clock.parities ^= (self.clock.parities & wire::Z) >> 1;
-            }
-            self.complete = true;
-            self.odd_b = false;
+            self.clock.accept(bits);
         }
     }
 
@@ -134,19 +121,16 @@ impl Saved {
         }
         let command = case.commands[index];
         let expanded = case.handover.is_some();
-        let known_y = self.complete || (self.opening_y_known && !self.odd_b);
         if (matches!(arm, Arm::Hold) && (expanded || !case.schedule.is_empty()))
-            || (matches!(arm, Arm::Wait) && expanded && !self.complete)
-            || (command == Command::A && !known_y)
-            || !self.clock.tick(command, expanded)
+            || (matches!(arm, Arm::Wait) && matches!(self.clock, Position::Waiting(_)))
         {
             return Outcome::Refused;
         }
-        if command == Command::B && !self.complete {
-            self.odd_b = !self.odd_b;
-        }
+        let Some((phase, x)) = self.clock.issue(command, expanded) else {
+            return Outcome::Refused;
+        };
         self.next += 1;
-        Outcome::Issued(self.clock.phase, self.clock.x)
+        Outcome::Issued(phase, x)
     }
 
     fn advance(
@@ -180,9 +164,7 @@ fn play(case: &Case, arm: Arm) -> Report {
     if case.schedule.is_empty() {
         let trace = &mut report.bill.trace;
         trace.held = case.commands.get(state.next).copied();
-        if state.complete || case.handover.is_none() {
-            trace.end = Some(state.clock.label(case.handover.is_some()));
-        }
+        trace.end = state.clock.end();
     }
     report
 }
