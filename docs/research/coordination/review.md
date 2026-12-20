@@ -209,6 +209,47 @@ accepted reconciliation. Preserve explicit caller limits and all
 integrity, selection and verification rules. Without independently
 observed repeated costs, prefer no new advisory rule.
 
+### Which edit would repay a change of layout?
+
+[`interference::advise`](../../../control/src/interference.rs) compares
+the same ordered pair on legal layouts. Bind each arm to its transformed
+tree and both edits to one ancestor and site generation. Save the arm and
+its ordered outcomes together. A retry needs a previous content overlap;
+a publish race needs a new baseline, not a charge for editing the file.
+Keep scope refusals, failed admission and incomplete measurements out of
+the price comparison. They cannot discharge an inherited obligation.
+
+For each layout measure the retry count, bytes read again and all dirty
+compiler units, including nonusers. If the measured cost falls by $d>0$
+per pair, the first strict saving after setup $S$ comes at
+$\lfloor S/d\rfloor+1$ pairs. This projects the *same* traffic, not a
+frequency learned from successful commits. Changing the byte price can
+justify a move even when every collision remains.
+
+Can the caller afford to ask which list the next edits will hit?
+The disposable caller gives both lists of measured bills (stay or split)
+to [`morph::paid_read`](../../../src/paid_read.rs). Assume equal chances
+of two cross-list pairs or two same-list pairs. Charge four per retry,
+one per setup path or dirty unit, nothing per byte and one for the reply.
+A perfect answer is worth buying. When half the replies in each case
+arrive too late, the saving just covers the price: skip the measurement.
+The caller supplies those chances and the deadline, not the Git log.
+
+In both landing orders the generated registration split costs six
+instead of ten for cross-list traffic, fourteen instead of ten for
+same-list traffic. Formatting the short dispatch costs four instead of
+ten. Dividing the long disjoint body costs four instead of two. These
+are projected bills at the example prices, not measured elapsed times.
+
+Run the [paired trial](../../../control/tests/interference.rs) with
+`MORPH_RUNNER_SOURCE` pointing to a local consumer repository containing
+`558b1af`. It compiles that revision's merge and footprint checks in a
+disposable project. The admission check is a local build, not publication.
+
+```sh
+cargo test --locked --offline -p morph-control --test interference -- --ignored --nocapture
+```
+
 ## Should the next edit carry a repair?
 
 **Keep the file and slow-check preview.** In a [generated comparison](../../../control/tests/repair.rs)
