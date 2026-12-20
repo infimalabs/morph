@@ -401,6 +401,54 @@ disposable project. The admission check is a local build, not publication.
 cargo test --locked --offline -p morph-checkout --test interference -- --ignored --nocapture
 ```
 
+### When is the next review check worth buying?
+
+Two pending edits can touch the same block or different blocks. In the
+[generated ordered batch](../../../checkout/tests/review_reads/main.rs),
+the two targets are independent fair bits. Preparing for the wrong
+arrangement costs eight; waiting costs four. Either target alone leaves
+the same risk. At one per target, a legal two-read policy buys the second
+only after the first and prepares for the observed pair. It pays two,
+versus four for stopping or the best single read and five for composing
+the ordered postimage up front. If half the second replies arrive past the
+deadline, its fee is still due and the resulting loss is four on those
+branches. Buying both then ties stopping; stop. An already verified first
+target and an already verified second target leave the same risk but
+require different next checks. A duplicate reply is not another target.
+
+The scorer sees one fixed set of legal preparation choices at a time.
+The caller removes forbidden choices before building loss columns and
+enumerates only offered questions under the same purse, order and
+deadline. The independent control enumerates whole two-stage policies
+and runs each on the declared outcomes. Neither can score a missing
+mandatory clearance as a risk worth taking. The batch still binds each
+approval to its own proposal and checks the common prerequisite against
+both. A veto, a missing report or an equal-size payload substitution
+leaves the file unchanged. A direct preview keeps the bytes it already
+composed; the other arms compose only the selected route.
+
+A restart after payment keeps the accepted scope, attempt and debit,
+not permission to accept an arbitrary row. An obsolete attempt, changed
+base or roster, or an expired reply cannot finish it. Expiring a paid
+attempt follows the modeled timeout row without a second purchase.
+Restoring a saved view never extends the review's deadline.
+The fixture supplies a current accepted image, monotone review identity
+and authoritative time; this is not a durable transport or write protocol.
+
+The replay counts loss cells, choice comparisons, legal trees and their
+realized branches separately from fees, losses, compositions and binding
+checks. At the posted prices the adaptive rule saves three units against
+direct composition before that work is priced: use it only if the extra
+work costs strictly less. The plain ordered read makes the same purchases
+with fewer model evaluations in that regime. At a direct composition
+price of one, the chooser and direct rule both compose once and return
+the same bytes; the direct rule does less decision work. The prices are
+declared, not estimates of actual review or merge costs.
+
+```sh
+cargo test --locked --offline -p morph-checkout --test review_reads -- --nocapture
+```
+
 ## Should the next edit carry a repair?
 
 **Keep the file and slow-check preview.** In a [generated comparison](../../../checkout/tests/repair.rs)
