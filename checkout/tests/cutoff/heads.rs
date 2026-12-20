@@ -259,6 +259,46 @@ fn pages(
     }
 }
 
+fn resized_journal_cutoff(path: &Path, kind: Read, keys: &[String], widths: &[usize]) {
+    let [first, second, last] = widths else {
+        panic!("expected three ordered bundles");
+    };
+    let heads = if kind == Read::Task { 3 } else { 1 };
+    let mut after = None;
+    for (i, bytes) in [*first, first + second, *last].into_iter().enumerate() {
+        if i == 2 {
+            let bytes = (*last).min(first + second) - 1;
+            let narrow = FactReadBudget::new(1, bytes).unwrap();
+            let error = page(path, kind, after.as_deref(), narrow).err().unwrap();
+            assert!(error.contains(&format!(
+                "{:?} has {last} body bytes, exceeding this call's {bytes}-byte decoded budget",
+                keys[i]
+            )));
+            let t = drain();
+            assert_eq!(t.keys, keys[i..i + 1]);
+            assert_eq!(t.measured, keys[i..i + 1]);
+            assert!(t.decoded.is_empty() && t.charged.is_empty());
+        }
+
+        let next = page(
+            path,
+            kind,
+            after.as_deref(),
+            FactReadBudget::new(1, bytes).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(next.keys, keys[i..i + 1]);
+        assert_eq!(next.cursor, Some(seq(2)));
+        assert_eq!(next.continuation.as_ref(), (i < 2).then_some(&keys[i]));
+        let t = drain();
+        assert_eq!(t.keys, keys[i..(i + 2).min(keys.len())]);
+        assert_eq!(t.measured, keys[i..i + 1]);
+        assert!(t.decoded.iter().eq(std::iter::repeat_n(&keys[i], heads)));
+        assert_eq!(t.charged, widths[i..i + 1]);
+        after = next.continuation;
+    }
+}
+
 fn corrupt(path: &Path, kind: Read, keys: &[String]) {
     let task = kind == Read::Task;
     let (table, field, path_in_body) = if task {
@@ -328,6 +368,8 @@ fn journal_cutoff() {
         }
     }
     println!("bill: journal {bill:?}");
+    resized_journal_cutoff(&path, Read::Task, &tasks, &task_widths);
+    resized_journal_cutoff(&path, Read::Trust, &trust, &trust_widths);
     let unknown = digest("f");
     assert!(
         JournalReader::open(&path)
