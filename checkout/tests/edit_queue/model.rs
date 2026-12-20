@@ -20,7 +20,7 @@ impl Size {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Patch {
     pub before: String,
     pub after: String,
@@ -168,9 +168,11 @@ pub struct Stamp {
     pub done: u8,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Debug, Eq, PartialEq)]
 pub struct Receipt {
     pub id: usize,
+    pub removed: String,
+    pub needs: u8,
     pub before: Stamp,
     pub after: Stamp,
 }
@@ -240,12 +242,14 @@ impl Host {
         let size = self.file.measured(Some((id, patch)));
         self.fits(size)?;
         let before = self.stamp;
-        self.file.0[id].clone_from(&patch.after);
+        let removed = std::mem::replace(&mut self.file.0[id], patch.after.clone());
         self.size = size;
         self.stamp.base += 1;
         self.stamp.done |= 1 << id;
         self.receipt = Some(Receipt {
             id,
+            removed,
+            needs: patch.needs,
             before,
             after: self.stamp,
         });
