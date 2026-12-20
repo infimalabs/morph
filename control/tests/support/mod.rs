@@ -4,7 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const PIN: &str = "558b1af6255e423fd98383be15fa2d9896adc1c3";
+pub(super) const PIN: &str = "558b1af6255e423fd98383be15fa2d9896adc1c3";
 
 pub fn run(command: &mut Command) -> String {
     let output = command.output().expect("launch replay command");
