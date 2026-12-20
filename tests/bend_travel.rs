@@ -11,6 +11,8 @@ mod band_floor;
 mod geometry;
 #[path = "travel/labelled_turn.rs"]
 mod labelled_turn;
+#[path = "travel/rebound.rs"]
+mod rebound;
 #[path = "travel/rim_pace.rs"]
 mod rim_pace;
 #[path = "travel/solids.rs"]

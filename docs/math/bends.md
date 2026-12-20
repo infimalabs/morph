@@ -494,6 +494,77 @@ exceeds one, so the middle bound is strict. The same infimum remains:
 using tangents to radius $1<a<2$ gives length
 $2\sqrt{4-a^2}+a(\pi-2\arccos(a/2))\to L$ as $a\downarrow1$.
 
+### Can the group shrink and rebound without aiming for a shape?
+
+**Yes.** Release six equal masses from rest. Join neighbors in a cycle
+by unit springs of zero rest length, with no fixed support. Each site
+uses just two displacements:
+$$
+\ddot x_j=(x_{j-1}-x_j)+(x_{j+1}-x_j).
+$$
+The wiring, inertia, units of time and initial arrangement are inputs.
+No one measures a radius to decide when to turn around.
+
+Start with a regular hexagon of radius one in the plane and add height
+$(-1)^j$ at site $j$. The planar neighbors sum to the planar position;
+the two neighboring heights sum to minus twice the height. Thus the
+planar coordinates acquire a factor $\cos t$, the heights $\cos 2t$.
+A flat start would stay flat. Without coupling the initial rest lasts
+forever. Using the same right side as **velocity** instead gives the
+decaying factors $e^{-t},e^{-4t}$, with no rebound.
+
+Let $I$ be mean squared distance to the centroid. Put $u=\cos 2t$:
+$$
+I=\cos^2 t+\cos^2 2t=(u+1/4)^2+7/16.
+$$
+The first minimum is at $t_*=\frac12\arccos(-1/4)$, before any
+collision: the projected hexagon has distinct vertices until $\pi/2$.
+The minimum is strict, so the opposite trends on either side persist
+under sufficiently small changes of the start by continuous dependence
+of this linear system. Yet the squared gap between sites 0 and 2 is
+$3\cos^2 t$. From $t_*$ to $\pi/3$ it drops from $9/8$ to $3/4$ while
+$I$ rises to $1/2$. A chosen minimum gap of one now **fails**. These
+two sites meet at $\pi/2$. Check their range, not just the rebound.
+
+**What has to survive a restart?** For $n$ equal masses write $K$ for
+mean squared velocity relative to the centroid and $E$ for mean squared
+edge length. Pair forces cancel, so the centroid drifts uniformly.
+For positions or velocities the centered mean square equals the sum
+of squared pair differences over unordered pairs divided by $n^2$.
+Differentiating $I$ twice gives
+$$
+I''=2(K-E):
+$$
+each edge contributes minus its squared length when its endpoint forces
+are dotted with the centered positions and added. Likewise the power
+of the two forces cancels the derivative of half that squared length,
+so $(K+E)/2$ stays constant.
+
+At $t_*$ the edge mean is $\cos^2 t_*+4\cos^2 2t_*=5/8$ and $K+E=5$.
+Keep velocities and $I''=15/2$; erase them and $I''=-5/4$. Every
+position and $I'=0$ agree. The first case expands and the second
+contracts. Neither result requires an endpoint or implies that a
+particular motion minimizes cost.
+
+On a frozen snapshot with known size and reliable oriented forwarding,
+send each velocity in common axes and one outgoing squared length once
+around the ring. After $n-1$ hops each recipient can subtract the
+squared mean velocity from the mean squared speed and compare with $E$.
+One missing velocity matters if total momentum is not known. Starting
+from the stopped state, give just the unseen site velocity $4(-y,x,0)$
+in the original centered axes. It leaves $I'=0$, but its squared speed
+is six and $K=5/6$, making $I''=5/12$. This is an alternative restart,
+not a kick needed to start the original motion.
+
+The [local replay](../../tests/travel/rebound.rs) checks the formulas
+with decreasing time steps, a perturbed vertex, moving origins and
+rotated axes. The finite steps check the examples, not all starting
+arrangements.
+
+```sh
+cargo test --locked --offline --features experimental --test bend_travel rebound
+```
+
 ### How fast can a band open without shrinking below a floor?
 
 **A limit of 0.652 allows the centered, aligned Circle → Sphere band
