@@ -494,6 +494,100 @@ exceeds one, so the middle bound is strict. The same infimum remains:
 using tangents to radius $1<a<2$ gives length
 $2\sqrt{4-a^2}+a(\pi-2\arccos(a/2))\to L$ as $a\downarrow1$.
 
+### How fast can a band open without shrinking below a floor?
+
+**A limit of 0.652 allows the centered, aligned Circle → Sphere band
+to shrink and open in one unit of time, but not if the enclosing
+radius must stay at least its starting value.** This is a bound on each
+label, not on RMS speed. Keep the [Lab sweep's endpoint radii](#can-matching-the-tilt-hide-dots-beyond-the-band),
+$a=1/\pi$ and $R=1/\sqrt\pi$, fixed longitude and signed area rank
+$q\in[-1,1]$. Change neither pose nor center. The supplied *What Morph
+can carry through a change* (§5) proposes the unrestricted chord of
+the band edge; a radius floor uses the same obstacle argument as the
+[label exchange above](#what-if-only-the-size-of-the-cloud-is-fixed).
+
+Write the positive outer edge as $(x,z)$ in the nonnegative
+quadrant, launching at $(a,0)$ and ending at $(0,R)$. The
+enclosing radius is $L=\operatorname{hypot}(x,z)$ and a rank has
+parallel radius $r_q=\operatorname{hypot}(x,z\sqrt{1-q^2})$ and
+height $qz$. At positive opening the area element on the sphere is
+$L\,d\phi\,d(qz)$, so the shares still give uniform area, totaling
+$4\pi Lz$. At fixed longitude the displacement norm between any two
+frames is at most the edge displacement: the difference of the two
+norms defining $r_q$ is at most the norm of the difference of their
+arguments, and adding the squared height difference restores the
+missing factor $q^2$ of the squared $z$ difference. The two rim ranks
+$q=\pm1$ attain equality. Even if they are excluded, taking
+$|q|\uparrow1$ in every two-frame inequality gives the same edge speed
+limit. A finite sample does not establish that limit.
+
+Let the caller require $0\le b\le a$ for the radius floor. A floor above
+$a$ fails at launch. The edge chord has clearance
+$b_* = aR/\operatorname{hypot}(a,R)$. For $b\le b_*$, including grazing,
+the chord attains the endpoint lower bound on length. Above $b_*$,
+set $\alpha=\arccos(b/a)$ and $\beta=\pi/2-\arccos(b/R)$, so
+$\alpha<\beta$. Take the tangent from $(a,0)$ to angle $\alpha$,
+the radius-$b$ arc to $\beta$, then the tangent to $(0,R)$. Its length is
+
+$$D_b=\sqrt{a^2-b^2}+b(\beta-\alpha)+\sqrt{R^2-b^2}.$$
+
+Any admissible path crosses those rays in order at least once.
+From the start to the first $\alpha$ crossing, the perpendicular
+distance to its ray is $\sqrt{a^2-b^2}$, attained at radius $b$.
+The same argument from the $\beta$ ray to the finish costs
+$\sqrt{R^2-b^2}$. Between crossings $|d(x,z)|\ge b\,|d\theta|$;
+backtracking cannot reduce the angular variation below $\beta-\alpha$.
+This proves the lower bound without assuming a monotone opening.
+At $b=a$ the first tangent has length zero: the arc starts at launch
+and the final tangent moves out. The optimum has nondecreasing radius
+then, but for every $b<a$ it first shrinks: equality in the chord
+bound fixes the segment, and equality above grazing forces passage
+through the tangent contacts. Its minimum radius is $\max(b,b_*)$.
+
+For unit duration the least possible peak is the path length. A
+speed budget below it cannot cover the length; constant distance per
+unit time attains equality, with matching one-sided velocity at both
+tangencies. Reverse the distance clock to return with the same bound.
+The fixed centered sweep is instead a quarter ellipse. Even its best
+clock for peak speed must pay the ellipse length, strictly longer than
+the path outside the radius-$a$ disk. The unchanged sweep reaches peak
+$R\pi/2$ and has mean action about 0.170.
+
+Protection is not mean optimization. Along the free edge chord put
+$v=(a(1-t),Rt\sqrt{1-q^2})$, so $r_q=|v|$. The terms discarded by moving
+only the norm of $v$ rather than the whole vector integrate to
+$(aR\sqrt{1-q^2})\pi/2$: the angle turns by $\pi/2$ and
+$v\times\dot v$ is constant. Including height, then averaging over
+uniform $q$, gives chord mean action $a^2+R^2-\pi^2 aR/8$.
+This corrects the supplied investigation's estimate of 0.35909 for
+that path; it is still higher than the original sweep.
+
+The replay integrates squared displacements over 1,024 time intervals
+and 1,024 fixed midpoint latitudes in a hemisphere:
+
+| Shape and clock | Smallest radius | Peak speed | Mean action |
+|---|---:|---:|---:|
+| Edge chord at constant speed | 0.277231 | 0.647789 | 0.198074 |
+| Floor $(a+b_*)/2$ at constant edge speed | 0.297770 | 0.649703 | 0.183439 |
+| Floor $a$ at constant edge speed | 0.318310 | 0.656632 | 0.173306 |
+| Original ellipse, unchanged clock | 0.318310 | 0.886227 | 0.169677 |
+
+Retiming the same ellipse can lower its peak to about 0.706631.
+The table's sampled actions and ellipse length are numerical estimates.
+
+The [native caller](../../tests/travel/band_floor.rs) prepares at most
+two tangent lengths and two angles, stores a fixed-size record and
+evaluates each frame with one segment interpolation or one sine/cosine
+pair, then one square root and one hypotenuse per rank. It needs neither
+a path table nor per-label state. It sets aside a narrow floating-point
+tie region instead of claiming an exact threshold comparison; its
+polygon brackets and sample refinements are independent numerical
+checks, not directed-rounding certificates.
+
+```sh
+cargo test --locked --offline --features experimental --test bend_travel band_floor -- --nocapture
+```
+
 **Can four safe frames hide a violation?** Move $\pm e_x$ to $\pm e_y$
 in one second. Require distance at least $3/2$ and point speed at most
 $3/2$. At $t=0,1/4,3/4,1$ the chord and the unit circle both clear the
