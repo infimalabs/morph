@@ -121,6 +121,47 @@ heads, including claim and lease bytes when present. These are Rust
 boundary counts, not SQLite work or elapsed time. Separate corruption
 and changed-witness checks are outside the journal bill.
 
+### Which work can wait until the next page?
+
+Validate the whole source window, but prepare text only from the requested
+key through the first withheld record. The [context reader](https://github.com/infimalabs/spice/blob/c25bf71e88ebf659222fbf8ebaeed2cf8ffb00d6/spice/src/session_command/context.rs#L63-L94)
+can defer redaction and clipping, **not** validation of complete UTF-8
+records. Appending to the shorter side can move `before-4` in the merged
+order without changing which record it names. Resume by side and distance,
+not the previous row number. The [history reader](https://github.com/infimalabs/spice/blob/c25bf71e88ebf659222fbf8ebaeed2cf8ffb00d6/spice/src/room_command.rs#L291-L344)
+can defer resolving later sources after a byte stop. It already limits
+the rows fetched. A citation unavailable on one read may resolve on the next.
+
+Prefer lazy projection for both readers. A full page with nothing withheld
+still needs every transformation. The [paired trial](../../../checkout/tests/projection.rs)
+compares public replies and exports from generated tapes and rooms, counts
+the transformations and encoded lengths, and changes the budget on the
+same measurements. The storage count covers the occupied slots of the
+intermediate keyed row vector, not nested allocations, the validated input
+or the output. The counts are not elapsed times. With an offline
+Cargo cache for the pinned Spice binary and `MORPH_RUNNER_SOURCE` as above:
+
+```sh
+cargo test --locked --offline -p morph-checkout --test projection -- --include-ignored --nocapture
+```
+
+After an append, the four-row context page starting at `before-4` needs
+five redactions instead of 35. Both paths make four tape reads and check
+the same complete records. A room page fitting one of twelve contributions
+resolves two citations instead of twelve, including the one needed to price
+the first omission. These are citation checks, not twelve separate file
+opens. Neither change saves an encoding: admission already stops measuring
+at the first refusal.
+
+For one pass, keep the existing admission rule. For repeated cuts in a
+fixed view, Morph needs only the measured cumulative ends, not the private
+text. A direct scan of the same widths buys no more readings either. The
+index pays one checked sum and one retained word per measurement, then
+answers a new byte limit by binary search. If all known records fit but
+more exist, even a row stop needs another measurement to quote the next
+size. Neither method authorizes reuse across a change of order, visibility
+or clipping. Widths alone cannot reproduce a page.
+
 ## What the library promises
 
 [Partition](../../proofs/partition.md) states and proves the cut and the address used above. Order validation is linear once. A whole-record prefix or rank lookup is a binary search; a cell's range and the reverse address take constant time. The library neither copies the ends nor allocates result records. A caller building ends from sizes must use checked sums. A streaming scan over an unknown population needs no index.
