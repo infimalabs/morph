@@ -1,6 +1,8 @@
 use super::*;
 use std::vec::Vec;
 
+mod transfer;
+
 fn scope(len: usize) -> Scope {
     Scope {
         view: 11,

@@ -82,8 +82,9 @@ cargo test --locked --offline -p morph-checkout --test checkout_consumer documen
 
 Use [`morph::search`](../src/search.rs) when a valid witness suffices but
 inspection can stop before the domain is covered. Keep the ordered view
-and the eligibility rule with the cursor. If either changes, restart or
-revalidate; the same ordinal no longer certifies the same prefix.
+and rule with the cursor. Ordinary inspection refuses a different scope.
+For a new view, either restart or attest the unchanged prefix as described
+below; the same ordinal does not certify the same coverage.
 `First` stops at an unresolved predecessor. `Any` can defer unresolved
 slots and take a later witness; its caller chooses how many gaps to
 retain. If it runs out of slots, the unknown at the cursor has not been
@@ -115,6 +116,59 @@ checkpoint; prefix replay needs its retry boundary but no evidence.
 
 ```sh
 cargo test --locked --offline -p morph --lib search::tests -- --nocapture
+```
+
+### What can I keep when the candidate list changes?
+
+Save the scope, order, `position()` and `deferred()` in its returned
+order. Use `Cursor::restore` in the next process to check the image’s
+shape, not its authenticity or the validity of past rejections. Bind that
+image to the ordered view and eligibility evidence in your own durable
+envelope; do not spend a stale checkpoint or an old witness.
+
+When the host can certify an `UnchangedPrefix`, pass it to
+[`Cursor::transfer`](../src/search.rs). It binds the source, destination
+and search order and keeps at most the already covered prefix. Earlier
+unknowns remain in FIFO recheck order; anything at or beyond the cut is
+unvisited in the new view. Invalid bounds or source leave the old cursor
+untouched. A successful transfer neither probes nor grants permission.
+Check the new scope again when resuming and revalidate before acting.
+
+Certify slot identities, traversal and continuing validity of prior
+rejections. Same length, bytes or candidate IDs alone are not enough:
+actor, rule, time and eligibility evidence can change which candidates
+pass. An authenticated edit boundary can avoid comparing an unchanged
+prefix; the replay instead charges literal row comparisons and refuses
+to reuse coverage across changed authority. If the caller cannot prove
+a prefix, start from zero. `First` still requires every predecessor to
+be ruled out; `Any` may return a later confirmed match, never absence
+while any unresolved slot remains.
+
+The [standalone replay](../checkout/tests/search_transfer.rs) builds
+with only `morph`, default features off. It saves First and Any in one
+process and resumes in another. Its generated dispatcher uses the
+[host-ranked offer order](https://github.com/infimalabs/spice/blob/c25bf71e88ebf659222fbf8ebaeed2cf8ffb00d6/board/src/next.rs#L526-L556);
+its generated room scan finds the first owed row of a
+[validated snapshot](https://github.com/infimalabs/spice/blob/c25bf71e88ebf659222fbf8ebaeed2cf8ffb00d6/spice/src/rooms/catch_up.rs#L87-L139).
+Neither simulation replaces ranking, source validation or delivery.
+
+The dispatcher spends six prefix comparisons and two new probes
+after the append, versus eight probes from zero. The room checks all
+four ordering edges in either arm, then spends five prefix comparisons
+and one new probe instead of five probes after a suffix replacement.
+With these same cuts, direct continuation spends the same probes.
+The library replaces the caller’s minimum, stable gap filter and
+shape rebuild with one transfer call; it does not remove prefix
+certification. `First` needs no gap storage. `Any` saves one ordinal
+per pending gap; the replay’s two-gap text image is 15 bytes, not an
+ABI. Transfer uses constant scratch, visits at most the saved gaps,
+and visits none when the old frontier survives. The replay builds the
+consumer once and uses two process starts. Setup and validation can
+outweigh saved probes when the predicate is cheap; keep a plain scan
+for that case.
+
+```sh
+cargo test --locked --offline -p morph-checkout --test search_transfer -- --nocapture
 ```
 
 ## Who gets the boundary?
