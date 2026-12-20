@@ -976,6 +976,79 @@ observable, not a faster implementation.
 cargo test --locked --offline -p morph-viz --lib matched_skin -- --nocapture
 ```
 
+### What can two readers recover after going idle?
+
+**Keep one bit per independent comparison, plus evidence that the same
+assignments continue.** Suppose each reader pins one of two immutable
+versions. The next request asks whether two readers can share a copy;
+all other reuse conditions hold. While idle neither reports a version.
+If A differs from B and B differs from C, then A and C can share, even
+if nobody recorded *which* version. Let C silently switch while idle.
+The same names and empty replies now lead to the opposite answer.
+Without a guarantee covering the gap, compare again or withhold.
+
+Write a difference as one and equality as zero. Add along a path modulo
+two: interior choices cancel. A cycle with odd sum contradicts the
+record; reject it rather than choosing a path. Conversely, give one
+root per component an arbitrary bit and propagate along a spanning
+tree. Every remaining edge checks a cycle. This is the binary case of
+[recovering relative orientations](golden/icosian.md#how-many-relative-taps-do-several-centers-need).
+Flipping a whole component preserves every observation but changes
+every comparison across its boundary.
+
+Thus $n$ unconstrained choices in $c$ components (including isolates)
+leave $2^c$ assignments per consistent record. On fixed topology there
+are $2^{n-c}$ distinct sets of settled answers: a difference on a tree
+edge is itself a distinguishing query. Saving each nonroot's difference
+from its root attains the $n-c$ bit lower bound. This excludes the
+ordered identities, continuing assignment guarantee and component map.
+The replay uses four names, a generation, four root indices and one
+byte holding at most three answer bits. Restoring scans the slots once;
+each lookup compares two roots and, if equal, two bits.
+
+Contract the known components. At one read per permitted comparison,
+a named pair needs a shortest path between its components. Without
+such a path the component flip still works. All pairs need $c-1$
+bridges forming a tree, impossible if the permitted graph is disconnected.
+These bounds hold even adaptively: the edges actually bought must
+connect the requested endpoints. In the example a saved record answers
+A–C without a new read. Starting cold just for A–C, read it directly
+once rather than buy both links and maintain the record. If only A–B
+and B–C are offered, a one-read budget cannot settle it.
+
+**On the opening band**, compare hemispheres rather than versions.
+Given the [unsigned heights](#can-matching-the-tilt-hide-dots-beyond-the-band)
+$h,k$ and longitude separation $\phi$, the parallel radii are
+$a=\sqrt{L^2-h^2}$ and $b=\sqrt{L^2-k^2}$. The squared range is
+
+$$
+(a-b)^2+4ab\sin^2(\phi/2)+
+\begin{cases}(h-k)^2 & \text{same side},\\
+(h+k)^2 & \text{opposite sides}.\end{cases}
+$$
+
+No common pose or choice of north enters. With exact predictors and
+absolute error at most $e$ on the **squared** range, the two reply
+intervals overlap exactly when $4hk\le 2e$. At equality their shared
+midpoint cannot decide. At zero height even exact ranges cannot
+distinguish the alternatives; a finer chart of the circle cannot help.
+
+For example, choose one longitude and two absolute ranks $|2v-1|=1/2$.
+At progress $1/16$ the possible squared gaps are zero and
+$\sin^2(\pi/32)/\pi$. They straddle a chosen minimum of $0.001$
+but admit the same midpoint report at $e=0.002$. A comparison kept
+from the closing sweep decides immediately **if the labels and sides
+persist**. Otherwise wait: at progress $1/4$ the intervals separate.
+This is not a measurement of screen pixels.
+
+The [native replay](../../viz/src/scene/axis/tests/matched_skin/collapse.rs)
+checks every partial comparison table on four readers against all
+assignments, then compares the predictions with placements in both directions.
+
+```sh
+cargo test --locked --offline -p morph-viz --lib matched_skin::collapse
+```
+
 ### How much does changing the band buy beyond changing the clock?
 
 **Retiming alone buys about 93% of the available saving, but the best
