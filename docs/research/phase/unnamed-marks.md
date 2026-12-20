@@ -120,6 +120,79 @@ all assignments on the four wirings using literal local tests. The
 finite replay checks the examples; the sign-change argument covers the
 stated family. No geometry or physical emergence is inferred.
 
+## When does a repair bill measure distance?
+
+**The square costs two; the joined tree costs zero.** Start from any
+legal filling and change ports $1$ and $3$ by opposite nonzero amounts
+modulo three. Keep the naming of the marks fixed between readings. The
+only new report is the smallest number of internal wires whose final
+marks differ, or “impossible.” Leaf changes are prescribed and free.
+The two networks still tie on every passive boundary reading.
+
+**On a bipartite interior, test compatibility first.** Write $s_v=\pm1$
+for the two sides, and let $a,b$ be the attachments of the edited leaves.
+The changes $\delta_a,\delta_b$ must satisfy
+$s_a\delta_a+s_b\delta_b=0$: opposite changes on the same side, equal
+changes across sides. Subtract the opening equations from the closing
+ones. Multiplying each vertex equation by $s_v$ cancels every changed
+wire when summed within any connected component of changed wires,
+including isolated vertices. For distinct $a,b$, the nonzero leaf
+changes must therefore lie in the same component. That component
+contains an $a$–$b$ path, so the bill is at least their graph distance.
+
+To attain the bound, add $-\delta_a$ to the first wire of a shortest
+path and alternate its sign along the path. At each intermediate
+vertex the changes cancel. The last wire cancels $\delta_b$ exactly
+when the compatibility check passes. This repairs any opening; no
+ordering of edits or legal intermediate state is required. If both
+leaves attach to one vertex, opposite changes already cancel there
+and the bill is zero. Equal nonzero changes there are impossible in a
+bipartite interior. A global renaming $x\mapsto\pm x+c$ multiplies both
+changes by the same sign and leaves the set of changed wires unchanged.
+
+**The whole bill table need not reveal the wiring.** Cut one edge of
+$K_{3,3}$ and one edge of the cube, leaving a port at each cut endpoint.
+The remaining graphs have six and eight vertices, respectively, but
+both give just the three equally likely words with the two marks
+equal. In both graphs the attachments are on opposite sides and now
+three wires apart: there is a four-cycle through the removed edge,
+and a shorter route after removing it is impossible. Both bills are
+three for equal nonzero changes and infeasible for unequal changes.
+Knowing every allowed two-port minimum and the full passive law still
+cannot separate these interiors.
+
+**An odd cycle can absorb an edit without sending it to the other
+port.** The unsigned wire matrix is the all-negative case of
+[signed incidence](https://people.math.binghamton.edu/zaslav/Tpapers/mts.pdf)
+(Zaslavsky, §IV, Theorem IV.1). In a changed component with just one
+edited leaf, the same cancellation argument rules out a bipartite
+support. A triangle can absorb a leaf change $\delta$ at one corner:
+add $\delta$ to its two incident wires and $-\delta$ to the third.
+At the corner the total change is $3\delta=0$, and at the other two
+vertices the wire changes cancel. This costs three on the triangle;
+a smaller changed component there would be bipartite.
+
+Join two triangles by a five-wire path, with one fixed leaf at each
+intermediate vertex. Put the edited port on each triangle one edge
+away from the path endpoint; put a fixed leaf at each remaining
+corner. The edited ports attach seven wires apart. Equal nonzero leaf
+changes can be repaired along that seven-wire route, but repairing
+each triangle separately costs only six. Any support joining the
+attachments costs at least seven. A support keeping them apart needs
+an odd cycle in each of their components, hence at least six. The same
+six-wire minimum holds for any longer connecting path and either
+choice of nonzero changes. The bill counts all changed wires, not
+how far anything moved: the minimizing repair need not even connect
+the edited ports.
+
+Run `cargo test --locked --offline --test research_witnesses unnamed_marks`.
+The [replay](../../../tests/research_witnesses/unnamed_marks.rs)
+minimizes over literal legal closing fillings, counting unequal wires
+against each opening on the small bipartite examples. It also checks
+the two-port boundary tables, the one-edit triangle and the two edits
+on the seven-wire separation. These are finite controls; conservation
+and the explicit repairs give the family claims.
+
 ## Can one comparison reveal routes and bottlenecks?
 
 **At a fixed test rate, the changed-boundary pass probability divided by
