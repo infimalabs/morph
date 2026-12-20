@@ -239,6 +239,82 @@ For example, \((3,4)/5\) and \((3j,4j)/5\) both read \((24/25,-7/25)\). Turn **o
 
 By contrast, fixed **left** multipliers \((ap,bq)\) give \((a w\bar b,h)\) for every pair of units: the hidden common right turn cancels between the centers. This uses the controller's specified left operations, not a new orientation measurement. The [exact Hamilton-product replay](../../../src/experimental/icosian/hopf.rs) `hopf_predicting_prescribed_center_turns` compares both orders, the two signs, and the poles. No physical actuation is inferred.
 
+### How much orientation must survive for the next turn?
+
+**Keep the image of the requested axis, not a whole representative.**
+For a fixed menu of right turns, let $c=a\bar b$ as above. In a
+chart whose nonzero denominator has unit direction $g$, the unknown
+factor in the next tap is $g c\bar g$. Its real part is already known.
+Two equal-tap states agree on every command exactly when their
+conjugations agree on the span of the menu's imaginary parts: the
+nonzero left and right factors in the cross term cancel. A real menu
+needs no orientation. One nonreal direction needs its **directed**
+image; rotations about that direction still agree. Two nonparallel
+images determine the rotation, since they also determine their cross
+product. The common sign $g\mapsto-g$ remains invisible to every such
+turn.
+
+For a known binary query at save time, store one answer bit where the
+answer is separated from its threshold. For a late query, compare the
+four starts $(3u,4u)/5$, $u=1,i,j,k$, with one shared initial tap.
+Right-turn only the first center by $i$ or $j$, then ask the sign in the
+corresponding component. In that order the two answers are
+$(+,+),(+,-),(-,+),(-,-)$. A collision between any two saved states
+would give a wrong answer to at least one permitted query. With no
+repeat reading, two bits are therefore necessary and sufficient for
+these two signs on this family, not for arbitrary orientations or exact
+forecasts.
+
+**Carry the frame through a change of chart.** Use the larger-magnitude
+denominator. In the $q$ chart, write $(p,q)=(r,1)q$ with
+$r=w/(1-h)$; in the $p$ chart use $(p,q)=(1,s)p$ with
+$s=\bar w/(1+h)$. If a tracked direction has image $v$ and a new
+denominator is the old one multiplied on the left by $k\ne0$, update
+$v$ to $kvk^{-1}$. This covers recharting and a real two-center mixing:
+apply the mix to the two chart coefficients to obtain $k$ at the new
+denominator. For a right turn $d$ of the denominator, instead look up
+the transported image of $d t\bar d$ for the tracked body direction $t$.
+If it leaves the tracked span, a known current step can still lose a
+future prediction. For example a common right $(1+k)/\sqrt2$ preserves
+the tap but changes which body direction must have been saved to
+predict a following $i$ turn. At either pole every independent right
+turn is invisible; an equivariant mix can leave the pole, after which
+orientation matters again. Bind saved directions to continuing
+identity and command history; a matching tap after restart cannot
+vouch for that binding.
+
+**Pay for the decision margin.** For two equal taps the tagged reading
+$(\cos\alpha\,H(P),\sin\alpha\,P)$ separates the full representatives
+by $|\sin\alpha|\|P-P'\|$. Error balls of radius $e$ are disjoint only
+when the separation exceeds $2e$; touching does not distinguish.
+This tagged reading may distinguish even a sign that none of the
+proposed turns needs. The prediction has a different scale: the
+same separation in the transported relative turn gives a cross-term
+gap multiplied by $2|p||q|$. With a fixed error bound on the predicted
+component, withhold a sign at or within that bound. In the replay an
+axis reversal at shares from $(3,4)$ separates signs at error $1/8$;
+the same reversal at $(1,64)$ does not, although a reading at error
+$1/64$ suffices. A large tagged separation is no clearance for a
+small next-turn margin. No blend adds a physical dimension.
+
+The [native replay](../../../src/experimental/icosian/hopf/transport.rs)
+steps both charts and checks every reading against the full pair.
+Its [cost control](../../../src/experimental/icosian/hopf/transport/noise.rs)
+uses a fixed `/5` representative with eight signed byte numerators,
+packed sign bits occupying one byte, and common binding charged equally
+where used. At the chosen modeled prices of two per legally obtainable
+fresh sign read and one per retained byte, one fresh query costs two
+versus three to prepare and keep its answer. For three queries selected
+from two known axes after restart it costs six to reread, five to
+prepare and keep both signs, and at least eight to keep the full
+representative. A fresh read here is a separately available
+next-component measurement, not permission to run an irreversible
+turn to find out. The prices, finite family and error bound are inputs,
+not a performance claim. An unresolved read or a broken binding is
+not a cheap answer.
+
+Replay `cargo test --locked --offline --features experimental --lib hopf_transport`.
+
 ## Can a relative history tell which side turns?
 
 **Four consecutive signed taps predict the rest, but even the entire history cannot tell left from right.** Assume each center repeats its own unknown fixed unit turn, both acting on the same side. Away from the poles, right turns give
