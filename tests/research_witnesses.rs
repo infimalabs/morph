@@ -48,6 +48,8 @@ mod posted_price;
 mod probe_tariff;
 #[path = "research_witnesses/pulse_balance.rs"]
 mod pulse_balance;
+#[path = "research_witnesses/random_cluster.rs"]
+mod random_cluster;
 #[path = "research_witnesses/recoupling.rs"]
 mod recoupling;
 #[path = "research_witnesses/spin_edge.rs"]
