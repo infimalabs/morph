@@ -26,9 +26,11 @@ package across a serial boundary keeps its result.
 
 For each compatible run, [partition](../../../control/src/partition.rs)
 tries each possible first group that fits the execution clock, adding the
-cheapest remaining suffix. A stop in that group loses the completed prefix
-since the last receipt. Price that prefix once per observed retry on
-unchanged inputs, plus each group’s dispatch charge. Targets keep their
+cheapest remaining suffix. A test can spend the last tick, but the next
+test needs time left to start even if its estimate is zero. A stop in
+that group loses the completed prefix since the last receipt. Price that
+prefix once per observed retry on unchanged inputs, plus each group’s
+dispatch charge. Targets keep their
 order. This minimizes the stated serial bill, not parallel elapsed time.
 No duration estimate means no proposal. Freeze the chosen boundaries before
 dispatch: two workers must not each replan from their own clocks.
