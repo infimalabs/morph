@@ -1,4 +1,5 @@
 //! Counts are complete source minutes. A test-only overlay changes counts or delivery, never time resolution.
+use morph::search::{Cursor, Order, Probe, Scope, Step as SearchStep};
 use morph::turn;
 use std::path::Path;
 
@@ -133,13 +134,30 @@ impl Frame {
         }
         // Removing a non-existent event is not a planted deficit. Choose the first eligible
         // donor in a predeclared search, or leave a genuinely unchanged block.
-        if matches!(kind, Lull | Exchange)
-            && let Some((c, t)) = (0..C).map(|k| (ch + k) % C).find_map(|c| {
-                (onset..n.min(onset + 8))
-                    .find(|&t| values[t][c] > 0)
-                    .map(|t| (c, t))
-            })
-        {
+        let donor = if matches!(kind, Lull | Exchange) {
+            let width = n.saturating_sub(onset).min(8);
+            let scope = Scope {
+                view: 0,
+                rule: 0,
+                len: C * width,
+            };
+            match Cursor::<0>::new(scope, Order::First).inspect(scope, scope.len, |slot| {
+                let c = (ch + slot / width) % C;
+                let t = onset + slot % width;
+                if values[t][c] > 0 {
+                    Probe::Match((c, t))
+                } else {
+                    Probe::NoMatch
+                }
+            }) {
+                SearchStep::Found(witness) => Some(witness.evidence),
+                SearchStep::Absent(_) => None,
+                _ => unreachable!("the frame supplies every donor observation"),
+            }
+        } else {
+            None
+        };
+        if let Some((c, t)) = donor {
             ch = c;
             onset = t;
         }
@@ -152,8 +170,10 @@ impl Frame {
                     changed[t][ch] = tape.addition
                 }
                 Tail if t >= onset => changed[t][ch] = tape.addition,
-                Lull if dt.is_some_and(|d| d < 6) => changed[t][ch] = -values[t][ch],
-                Exchange if dt == Some(0) => {
+                Lull if donor.is_some() && dt.is_some_and(|d| d < 6) => {
+                    changed[t][ch] = -values[t][ch]
+                }
+                Exchange if donor.is_some() && dt == Some(0) => {
                     let move_count = values[t][ch].min(tape.addition);
                     changed[t][ch] = -move_count;
                     changed[t][(ch + 1) % C] = move_count;
@@ -184,4 +204,33 @@ impl Frame {
             _ => Some(t),
         }
     }
+}
+
+#[test]
+fn exchange_keeps_channel_priority_and_an_empty_block_unchanged() {
+    let mut tape = Tape {
+        name: "donor control",
+        rows: vec![[0; C]; N],
+        fit: 0,
+        train: 0,
+        pilot: 0,
+        addition: 5,
+    };
+    for kind in [Exchange, Lull] {
+        let blank = Frame::new(&tape, 0, 0, kind, N);
+        assert_eq!(blank.changed, [[0; C]; N]);
+        assert_eq!(blank.values, [[0; C]; N]);
+    }
+    tape.rows[6][1] = 4;
+    tape.rows[8][0] = 3;
+    tape.rows[9][0] = 2;
+    let exchange = Frame::new(&tape, 0, 0, Exchange, N);
+    assert_eq!(exchange.onset, 8);
+    assert_eq!(exchange.values[6], tape.rows[6]);
+    assert_eq!(exchange.values[8], [0, 3, 0, 0]);
+    assert_eq!(exchange.values[9], tape.rows[9]);
+    let lull = Frame::new(&tape, 0, 0, Lull, N);
+    assert_eq!(lull.values[6], tape.rows[6]);
+    assert_eq!(lull.changed[8], [-3, 0, 0, 0]);
+    assert_eq!(lull.changed[9], [-2, 0, 0, 0]);
 }

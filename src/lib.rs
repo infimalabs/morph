@@ -117,6 +117,7 @@ pub mod partition;
 pub mod polynomial;
 pub mod price;
 pub mod ring;
+pub mod search;
 pub mod split;
 pub mod turn;
 
