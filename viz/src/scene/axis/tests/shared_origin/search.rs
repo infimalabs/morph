@@ -52,7 +52,7 @@ fn enclosed<const D: usize>(a: &Point<D>, b: &Point<D>) -> Span {
 pub(super) struct Bill {
     pub probes: usize,
     pub distances: usize,
-    pub witnesses: usize,
+    pub witnesses: usize, // Probes that established a unique farthest ID.
     pub active_reads: usize,
 }
 
@@ -97,23 +97,16 @@ pub(super) fn decide<const D: usize>(
                 *c += mass(units) * x;
             }
         }
-        // Each child proposes an original farthest ID and its lower score
-        // plus an upper enclosure for the entire child. Overlapping scores
-        // need not resolve the farthest identity to certify the limit.
+        // Any candidate can guide the search. Only the whole-child upper
+        // bound can certify a fit, even when the farthest ID is known.
         let (mut far, mut upper) = ((0, f64::NEG_INFINITY), 0_f64);
         for group in owners.iter().filter(|g| !g.is_empty()) {
             bill.probes += 1;
-            let mut winner = (0, f64::NEG_INFINITY);
-            let mut child_upper: f64 = 0.;
-            for &id in group {
-                bill.distances += 1;
-                let bound = enclosed(&labels[id], &center);
-                choose_far(&mut winner, id, bound.0);
-                child_upper = child_upper.max(bound.1);
-            }
-            bill.witnesses += 1;
-            choose_far(&mut far, winner.0, winner.1);
-            upper = upper.max(child_upper);
+            let child = probe(labels, group, &center);
+            bill.distances += group.len();
+            bill.witnesses += usize::from(child.certified);
+            choose_far(&mut far, child.candidate.0, child.candidate.1);
+            upper = upper.max(child.upper);
         }
         high = high.min(upper);
         if upper <= limit2 {
@@ -145,9 +138,39 @@ pub(super) fn decide<const D: usize>(
     }
 }
 
-fn choose_far(winner: &mut (usize, f64), id: usize, score: f64) {
+struct Report {
+    candidate: (usize, f64), // Original ID and lower score.
+    certified: bool,
+    upper: f64,
+}
+
+fn probe<const D: usize>(labels: &[Point<D>], group: &[usize], center: &Point<D>) -> Report {
+    let mut candidate = (0, f64::NEG_INFINITY);
+    let mut upper = f64::NEG_INFINITY;
+    let mut rival = f64::NEG_INFINITY;
+    for &id in group {
+        let bound = enclosed(&labels[id], center);
+        if choose_far(&mut candidate, id, bound.0) {
+            // All earlier labels now compete with the new candidate.
+            rival = upper;
+        } else {
+            rival = rival.max(bound.1);
+        }
+        upper = upper.max(bound.1);
+    }
+    Report {
+        candidate,
+        certified: candidate.1 > rival,
+        upper,
+    }
+}
+
+fn choose_far(winner: &mut (usize, f64), id: usize, score: f64) -> bool {
     if score > winner.1 || (score == winner.1 && id < winner.0) {
         *winner = (id, score);
+        true
+    } else {
+        false
     }
 }
 
@@ -205,4 +228,27 @@ fn advance<const D: usize>(
         weights.push((to, moved));
     }
     true
+}
+
+#[test]
+fn a_speed_limit_can_be_clear_when_the_farthest_id_is_not() {
+    let center = [0., 0.];
+    for order in [vec![1, 2], vec![2, 1]] {
+        let separated = [center, [1., 0.], [1., 0.5]];
+        let known = probe(&separated, &order, &center);
+        assert!(known.certified && known.candidate.0 == 2);
+
+        // Label 2 is farther by 2^-60 in squared distance, less than
+        // one ulp at 1. The smaller ID wins only the search tie.
+        let close = [center, [1., 0.], [1., 2_f64.powi(-30)]];
+        let uncertain = probe(&close, &order, &center);
+        assert!(!uncertain.certified);
+        assert!(uncertain.upper > 1.);
+        let result = decide(&close, &[vec![0], order], None, 1.01, 1);
+        assert!(
+            matches!(result.verdict, Decision::Fits(c, u) if c == center && u > 1. && u <= 1.01)
+        );
+        assert_eq!(result.bill.witnesses, 1); // Only the singleton.
+        assert_eq!(result.bill.distances, close.len());
+    }
 }

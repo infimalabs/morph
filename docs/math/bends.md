@@ -1333,10 +1333,14 @@ Their intersection gives radii $3/2$ and $41/28$, on opposite sides
 of $147/100$. The matching lower bound uses the outsider and the
 reflected farthest original(s) whose convex hull contains the center.
 
-**A bounded decision.** Query each child for its farthest original
-and an upper bound at the same proposed center; a child cannot
-substitute its center or optimize its own weights. The replay moves
-dyadic mass from an active near label toward a far one. It accepts only
+**A bounded decision.** At one proposed center, each child nominates
+the original with the greatest lower bound on squared distance. It
+can identify that member as uniquely farthest only when this bound
+exceeds every rival’s upper bound. At zero, $(1,0)$ and $(1,2^{-30})$
+differ by $2^{-60}$ in squared distance. Their bounds overlap, but
+both still fit a squared limit of 1.01. An uncertain candidate can
+guide the search without certifying the identity. The replay moves
+dyadic mass from an active near label toward that candidate. It accepts only
 after checking the upper bound against the limit, refuses only when
 the weights’ variance exceeds it, and otherwise reports the remaining
 interval. Outward arithmetic bounds the stored finite input; a rounded
@@ -1346,8 +1350,10 @@ the roster binding, not a past verdict. In the changed child it rereads
 those same identities under the new histories; returning to the old
 data reuses the saved weights, but still scans for the upper bound.
 Each round scans all original histories in this replay. Per child it
-sends the center and gets an ID, score and bound back; the parent reads
-the active originals to check the variance. That saves sending all
+sends the center and gets an ID, lower score, whole-child upper bound
+and one certainty flag back. Tracking the largest rival bound needs
+no extra distance evaluations. The parent reads the active originals
+to check the variance. That saves sending all
 histories at once, not the child’s scan. The flat calculation is
 simpler when the parent already has the histories.
 In the nine-history replay, three saved labels take 24 bytes besides
