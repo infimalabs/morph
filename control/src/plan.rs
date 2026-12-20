@@ -177,6 +177,8 @@ impl<const N: usize, const K: usize> Table<N, K> {
     /// Minimize transition minus saving, breaking ties lexicographically by
     /// menu indices in leaf order. Apply pressure and idle progress only here,
     /// not once per child. Count live work once in `window.active`.
+    /// Idle progress bypasses the room estimate only for a profitable single
+    /// start; a required loss still needs room.
     ///
     /// # Errors
     /// Reports existing excess, insufficient room, ceiling shortfall or overflow.
@@ -186,7 +188,10 @@ impl<const N: usize, const K: usize> Table<N, K> {
         }
         let eligible = self.plans().iter().filter(|p| {
             window.room.constraint(p.offer.demand).is_none()
-                || window.progress && window.active == 0 && p.offer.starts == 1
+                || window.progress
+                    && window.active == 0
+                    && p.offer.starts == 1
+                    && p.offer.saving > p.offer.transition
         });
         let free = window.ceiling - window.active;
         let Some(plan) = eligible

@@ -54,7 +54,8 @@ positions **in leaf order**. A better row at the same total improves
 every independent completion; substituting a tied earlier vector also
 wins with the same outside leaves. Induction therefore gives the flat
 answer under any regrouping that preserves the legal product and
-additive bills. Apply the room test and idle exception once at the root.
+additive bills. Apply the room test at the root. The idle exception
+admits one profitable start; a required loss still needs room.
 The winner first fits at active plus its starts. Its last ceiling is one
 below the first total admitting a preferred row, or the largest
 representable ceiling. This interval assumes an unchanged reading,
