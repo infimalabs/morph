@@ -208,6 +208,64 @@ package whole costs one tick less than chasing the previous stop.
 **Keep the existing policy** until independent callers can reproduce an
 admitted plan and actual retries repay the change.
 
+## What should stay when evidence storage is full?
+
+**Keep the existing defaults.** The [retention replay](../../../control/tests/retention.rs)
+compares complete output captures before studying build units. At one
+9-byte allowance, the priced choice and largest-first eviction serve both
+held-out rereads of the hot capture; oldest-first serves neither. At
+11 bytes the priced choice still keeps the hot capture. Reverse the
+held-out requests at that same allowance without changing the training
+reads: oldest-first serves both, the priced choice neither. Raise that
+allowance to 13 bytes and the priced choice serves both again. If everything
+fits after hard cleanup, keep it all. A rerun cannot recover the exact
+bytes of an earlier command; a missing capture is an unavailable result,
+not an estimate of the cost of running the command again.
+
+The replay extracts the [pinned capture publisher][capture-publisher] and
+inventory. It replaces the oldest-first loop only in the disposable
+variant. The directory lock still covers publication and pruning; an
+identical publication refreshes its age, and the complete current file is
+protected even when empty or larger than the allowance. Hard expiry and
+empty predecessor cleanup are separate from the preference. Actual reread
+bytes price optional retention; observed reread order determines the
+recency rival. Neither sees the held-out reads. An unobserved entry is not
+given a zero price. On mandatory excess, the
+price-based variant refuses optional choices it cannot fund. The workload
+prints logical retained and removed bytes, the full temporary peak, and
+misses. These are not filesystem release receipts.
+
+For [pinned build units][build-reclaimer], the lease, cooldown, recent-use
+check, lock acquisition and removal still run on generated profiles. An actual small
+Rust rebuild supplies the earlier service sample; the later request
+counts rebuilds caused by each policy. The price-based choice avoids one
+rebuild that oldest-first incurs in this fixture. It also pays for
+inventory and revalidation. It refuses a changed inventory before
+deletion, checks chosen units again under their locks, and does not plan
+around missing or shared releases. A hard-linked object and a nested
+profile/cache are refusal controls, not two independently available
+chunks. The separate after-walk measures accounted allocated bytes, not
+unique physical extents: removing one name or a copy-on-write file need
+not free the counted bytes. No credit for reuse or free space is issued.
+
+The shared table receives stable keep/drop choices for independent entries
+and a separate protected byte floor. Complete subset enumeration checks
+the result over multiple allowances. The replay prints table rows and
+the inline footprint per node, not peak memory of all live joins. The
+Unix build replay also reports inventory/pass times and actual recovery
+time, which are observations, not stable speed targets. Replacing an
+ordering could remove its preference only with a measured pricing input
+and independent ownership; it does not remove the age, byte, lock or
+cooldown obligations. No change to a live capture store or build cache:
+
+```sh
+cargo test --locked --offline -p morph-control --test retention
+MORPH_RUNNER_SOURCE=/path/to/checkout cargo test --locked --offline -p morph-control --test retention -- --ignored --nocapture
+```
+
+[capture-publisher]: https://github.com/infimalabs/spice/blob/558b1af6255e423fd98383be15fa2d9896adc1c3/spice/src/gate_command/output.rs#L515-L589
+[build-reclaimer]: https://github.com/infimalabs/spice/blob/558b1af6255e423fd98383be15fa2d9896adc1c3/spice/src/cargo_output.rs#L220-L444
+
 ## The job
 
 Each tick the governor requests a worker count before it knows future demand. That request is not a receipt. To audit a bill, keep timestamps, prices, requests and actual outcomes.
