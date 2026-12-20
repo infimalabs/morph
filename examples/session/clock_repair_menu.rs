@@ -1,6 +1,6 @@
 //! The domain is the parity clock, not the referee's raw three residues.
 use super::{Clock, Command, Phase, wire};
-use morph::machine::{Machine, Migration};
+use morph::machine::{Candidates, Machine, Observation, Prediction, Probe};
 use std::sync::LazyLock;
 
 type Reading = (Phase, u8);
@@ -49,11 +49,14 @@ pub(super) fn menu(expanded: bool) -> &'static Menu {
     &MENUS[usize::from(expanded)]
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Debug)]
 pub(super) enum Position {
     Ready(usize),
     // Keep a target class per possible *opening* reply until one is admitted.
-    Waiting([Option<usize>; PARITIES]),
+    Waiting {
+        openings: Candidates<'static, Reading, 2>,
+        fields: u8,
+    },
 }
 
 impl Position {
@@ -65,64 +68,53 @@ impl Position {
             old.read(saved).ok()?;
             return Some(Self::Ready(saved));
         }
-        match old
-            .migrate(saved, target, STATES * STATES)
-            .expect("fixed clock domain")
-        {
-            Migration::Ready(class) => Some(Self::Ready(class)),
-            Migration::Split { .. } => {
-                let fields = wire::missing(label.phase);
-                let mut options = [None; PARITIES];
-                for (i, &class) in old.classes().iter().enumerate() {
-                    if class == saved {
-                        let bits = Clock::label(i).parities & fields;
-                        let slot = &mut options[usize::from(bits)];
-                        let next = target.classes()[i];
-                        if slot.replace(next).is_some_and(|other| other != next) {
-                            return None; // the promised fields would not suffice
-                        }
-                    }
-                }
-                Some(Self::Waiting(options))
-            }
+        let openings = old.carry(saved, target, PARITIES).ok()?;
+        if let Some(class) = openings.unique_class() {
+            return Some(Self::Ready(class));
         }
+        Some(Self::Waiting {
+            openings,
+            fields: wire::missing(label.phase),
+        })
     }
 
-    pub(super) fn end(self) -> Option<Clock> {
+    pub(super) fn end(&self) -> Option<Clock> {
         match self {
-            Self::Ready(class) => Some(Clock::label(class)),
-            Self::Waiting(_) => None,
+            Self::Ready(class) => Some(Clock::label(*class)),
+            Self::Waiting { .. } => None,
         }
     }
 
     pub(super) fn accept(&mut self, bits: u8) {
-        let Self::Waiting(options) = self else {
+        let Self::Waiting { openings, fields } = self else {
             unreachable!()
         };
-        *self = Self::Ready(options[usize::from(bits)].expect("validated opening fields"));
+        let fields = *fields;
+        openings
+            .retain_openings(|i| Clock::label(i).parities & fields == bits)
+            .expect("validated opening fields");
+        *self = Self::Ready(openings.unique_class().expect("complete repair"));
     }
 
-    // Speculate on a copy. Commit only when every compatible opening permits
-    // the issue and agrees on its reading. A refusal consumes no transition.
+    // Issue only a common success. In this deterministic replay the host
+    // commits that result synchronously; an external reply would be admitted
+    // separately before updating the set.
     pub(super) fn issue(&mut self, command: Command, expanded: bool) -> Option<Reading> {
-        let table = menu(expanded);
-        let step = |class: &mut usize| {
-            *class = table.step(*class, command as usize).unwrap()?;
-            Some(*table.read(*class).unwrap())
-        };
         match self {
-            Self::Ready(class) => step(class),
-            Self::Waiting(options) => {
-                let mut proposed = *options;
-                let mut classes = proposed.iter_mut().flatten();
-                let reading = step(classes.next()?)?;
-                for class in classes {
-                    if step(class)? != reading {
-                        return None;
-                    }
-                }
-                *options = proposed;
-                Some(reading)
+            Self::Ready(class) => {
+                let table = menu(expanded);
+                *class = table.step(*class, command as usize).unwrap()?;
+                Some(*table.read(*class).unwrap())
+            }
+            Self::Waiting { openings, .. } => {
+                let probe = Probe::Command(command as usize);
+                let Prediction::Common(Observation::Read(reading)) =
+                    openings.predict(probe).unwrap()
+                else {
+                    return None;
+                };
+                openings.observe(probe, Observation::Read(reading)).unwrap();
+                Some(*reading)
             }
         }
     }

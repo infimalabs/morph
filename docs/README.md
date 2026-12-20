@@ -150,6 +150,49 @@ separate permits. Where only a single batch can start, use
 The [pinned dispatcher comparison](research/recursive/governor-account.md)
 is checkout research; its host policies are not in the archive.
 
+## How do I decide after a command set changes?
+
+[`morph::machine`](../src/machine.rs) requires `std`, not `experimental`.
+Compile complete finite deterministic tables, using one row per
+underlying state and one column per modeled command. A command either
+succeeds and produces the next row's reading, or refuses without a
+transition. Label the same domain with the same ID only when both tables
+use the same underlying rows in the same order. Bind saved classes and
+command columns to the exact table that issued them.
+
+`migrate`'s separating word refutes interchangeability; it neither
+identifies the actual state nor grants permission to run the word.
+`old.carry(saved, &target, limit)` keeps every compatible opening and
+its current class. `predict(Probe::Command(column))` gives a common
+reading or refusal, or two outcomes that disagree. Equal readings need
+not imply equal successor classes. Only apply an admitted observation
+with `observe`; `retain_openings` filters a verified delayed reply by
+the original row, not the advanced class. Contradiction leaves the
+set unchanged. Missing or stale replies are not observations. Keep
+request identity, source, ordering, host guards and authorization
+outside the model. Distinct refusal reasons are not represented here.
+
+The [session receiver](examples/session.md#can-useful-commands-run-while-repair-is-in-flight)
+keeps its wire and timing rules. The [standalone workflow preflight](../checkout/tests/support/workflow_preflight.rs)
+uses generated flows and the adjacent-phase and final-phase rules from
+[Spice `c25bf71`](https://github.com/infimalabs/spice/blob/c25bf71e88ebf659222fbf8ebaeed2cf8ffb00d6/board/src/phase.rs#L29-L87),
+not the live board or its claim checks. Each workflow table has 13
+readings and class indices, with 13 old or 52 expanded destinations.
+Compilation has two temporary index arrays and at most 13 refinement
+rounds per table. Reopening scans the old class indices at most twice
+and stores two words per compatible opening (three pairs before the
+first issue). Forecast and application visit at most the surviving
+pairs once each; a late opening reply takes one more pass without
+replaying the prefix. If the exact flow and phase are known, use direct
+adjacency and final-phase tests instead; no retained set or compilation
+is needed. The session's direct parity rule is cheaper for its fixed menu.
+
+```sh
+cargo test --locked --offline -p morph --lib machine::
+cargo test --locked --offline -p morph-checkout --features experimental --example session clock_repair
+cargo test --locked --offline -p morph-checkout --test checkout_consumer documented_consumer_builds_from_the_archive -- --ignored
+```
+
 ## How do I resume an eligibility search?
 
 Use [`morph::search`](../src/search.rs) when a valid witness suffices but

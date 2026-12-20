@@ -65,9 +65,7 @@ fn clock_repair_in_flight_resumes_odd_prefix_and_keeps_closed_slots() {
             receiver.pending.as_ref().unwrap().ticket,
             [11, 93, 3, wire::Z]
         );
-        let clock = receiver.clock;
         assert_eq!(receiver.issue(1, case, arm), Outcome::Refused);
-        assert_eq!(receiver.clock, clock);
         assert_eq!(receiver.next, 1);
         assert_eq!(receiver.clock.end(), None);
         receiver

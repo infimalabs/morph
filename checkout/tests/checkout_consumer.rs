@@ -1,4 +1,5 @@
 use std::fs;
+use std::path::Path;
 use std::process::Command;
 
 #[allow(dead_code)]
@@ -88,6 +89,26 @@ fn direct(
         }
     }
     best.1.map(Some)
+}
+
+fn workflow_preflight(project: &Path, mut cargo: Command) {
+    fs::write(
+        project.join("tests/workflow_preflight.rs"),
+        include_str!("support/workflow_preflight.rs"),
+    )
+    .unwrap();
+    print!(
+        "{}",
+        run(cargo.args([
+            "test",
+            "--offline",
+            "--locked",
+            "--features",
+            "morph/std",
+            "--test",
+            "workflow_preflight",
+        ]))
+    );
 }
 
 #[test]
@@ -201,4 +222,6 @@ fn documented_consumer_builds_from_the_archive() {
         )
     );
     assert_eq!(fs::read_to_string(commitment).unwrap(), saved);
+
+    workflow_preflight(&project, cargo());
 }
