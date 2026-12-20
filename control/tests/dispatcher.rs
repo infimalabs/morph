@@ -7,7 +7,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Instant;
 
-const PIN: &str = "558b1af6255e423fd98383be15fa2d9896adc1c3";
+mod support;
+use support::{Scratch, run, source};
+
 const SOURCE: &str = "spice/src/gate_command/prove/single_flight";
 const ADAPTER: &str = r#"
     fn limit(self, load: Option<f64>, active: usize, pending: usize) -> usize {
@@ -25,33 +27,6 @@ const ADAPTER: &str = r#"
         choose(window, &offers[..pending.min(offers.len())]).committed
     }
 "#;
-
-fn run(command: &mut Command) -> String {
-    let output = command.output().expect("launch replay command");
-    assert!(
-        output.status.success(),
-        "{command:?}: {}\n{}",
-        String::from_utf8_lossy(&output.stderr),
-        String::from_utf8_lossy(&output.stdout)
-    );
-    String::from_utf8(output.stdout).unwrap()
-}
-
-fn source(root: &Path, suffix: &str) -> String {
-    run(Command::new("git").arg("-C").arg(root).args([
-        "--no-replace-objects",
-        "show",
-        &format!("{PIN}:{SOURCE}{suffix}"),
-    ]))
-}
-
-struct Scratch(PathBuf);
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).expect("remove disposable builds");
-    }
-}
 
 fn dispatcher(source: &str, policy: &str) -> String {
     // Omit OS sampling and upstream test fixtures. Use the same callback to
@@ -157,8 +132,8 @@ fn build(dir: &Path, policy: &str, schedule: String, runner: &str) -> Vec<Vec<us
 #[ignore = "requires MORPH_RUNNER_SOURCE with the pinned consumer commit"]
 fn replay_dispatcher() {
     let root = PathBuf::from(env::var_os("MORPH_RUNNER_SOURCE").expect("set MORPH_RUNNER_SOURCE"));
-    let schedule = source(&root, "/schedule.rs");
-    let runner = harness(&source(&root, ".rs"));
+    let schedule = source(&root, &format!("{SOURCE}/schedule.rs"));
+    let runner = harness(&source(&root, &format!("{SOURCE}.rs")));
     let dir = env::temp_dir().join(format!("morph-dispatch-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
     let scratch = Scratch(dir);
