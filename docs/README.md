@@ -29,118 +29,126 @@ Follow the operation, not its feature flag. A proof applies under its stated hyp
 
 Before promoting an experiment to the public API, [name the decision and check its edge cases](math/README.md#what-should-move-into-the-normal-library-surface). Keep it a composition if existing calls already answer the question.
 
-## How do I use the control library?
+## How do I revise a budgeted decision in Rust?
 
-Use `morph-control` to propose a next start, not to grant a permit. This
-experimental API comes from the [source checkout](../README.md#full-source-checkout),
-not crates.io or the kernel archive. Pin the revision you tested; there is
-no stable API or ABI promise. Use Rust and Cargo 1.97.1 or later.
-The library uses neither `std` nor an allocator. Keep `control/` and the
-kernel sources from the same checkout. The retry and menu planners use
-Morph with default features off. This recipe needs no registry dependency, build
-script, or checkout lockfile.
-Keep the [Apache-2.0 license](../LICENSE) with distributed copies.
+Import only `morph`. Use Rust and Cargo 1.97.1 or later and a prepared,
+unpacked [library archive](../README.md#check-a-change) named `morph-0.1.0`
+next to a new project. No registry dependency or source checkout is needed
+to build the caller. This is a source dependency, not a crates.io release
+or an ABI promise. Keep the [Apache-2.0 license](../LICENSE).
 
-In a new project next to the `morph` checkout, put this in `Cargo.toml`
-and the next block in `src/main.rs`. Run `cargo run --offline` there.
+Put this in `Cargo.toml`:
 
 ```toml
 [package]
-name = "control-caller"
+name = "budget-caller"
 version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-morph-control = { path = "../morph/control" }
-morph = { path = "../morph", default-features = false }
+morph = { path = "../morph-0.1.0", default-features = false }
 ```
+
+In `src/lib.rs`, group three ordered jobs into launchable ranges. Each
+item adds one seat to the batch; either range may explicitly wait.
 
 ```rust
-use morph_control::{Constraint, Offer, Room, Window, choose};
-use morph::partition::ordered::Cut;
-use morph_control::partition::{Estimate, Refusal, partition};
-use morph::menu::{self, Error, Table};
+#![no_std]
+use morph::menu::{Error, Offer, Table};
+use morph::partition::ordered::{Cut, Span, minimize};
 
-fn admit(window: &mut Window, menu: &[Offer]) -> Option<Constraint> {
-    let proposal = choose(*window, menu);
-    if let Some(index) = proposal.selected {
-        // This caller owns the ledger and admits synchronously.
-        let total = window.active.checked_add(menu[index].starts).unwrap();
-        assert!(total <= window.ceiling);
-        window.active = total;
-    }
-    proposal.first
+pub type Range = (usize, usize);
+
+pub fn ranges() -> [Range; 2] {
+    let mut scratch = [Cut::default(); 3];
+    let plan = minimize(3, &mut scratch, |start| move |end| {
+        let n = (end - start) as u128;
+        if n <= 2 { Span::Cost(3 + n * n) } else { Span::End }
+    }).unwrap();
+    let mut ranges = plan.ranges();
+    core::array::from_fn(|_| {
+        let r = ranges.next().unwrap();
+        (r.start, r.end)
+    })
 }
 
-fn main() {
-    let mut window = Window { ceiling: 3, active: 1, room: Room::Fresh(1), progress: false };
-    let small = Offer { starts: 1, demand: 1, saving: 4, transition: 1 };
-    let large = Offer { starts: 2, demand: 2, saving: 9, transition: 1 };
-    let menu = [small, large];
-    let first = admit(&mut window, &menu);
-    println!("start {} {first:?}", window.active);
-    window.room = Room::Stale;
-    let next = admit(&mut window, &menu);
-    println!("stale {} {next:?}", window.active);
-    window.ceiling = 1;
-    let refused = admit(&mut window, &menu);
-    println!("drain {} {refused:?}", window.active);
-
-    type Menus = Table<2, 4>;
-    let wait = Some(menu::Offer::default());
-    let quote = |o: Offer| Some(menu::Offer {
-        spend: o.starts, demand: o.demand, saving: o.saving, transition: o.transition,
-    });
-    let left = Menus::leaf(0, 0, &[wait, quote(small)]).unwrap();
-    let right = Menus::leaf(1, 0, &[wait, quote(large)]).unwrap();
-    let joint = left.join(&right).unwrap();
-    let pick = joint.select(2, 0, |o| o.demand <= 2).unwrap();
-    println!("join {:?}", pick.plan.selected);
-    assert!(matches!(left.join(&left), Err(Error::Overlap)));
-
-    let items = [
-        Estimate { ticks: Some(2), retries: 0 },
-        Estimate { ticks: Some(2), retries: 3 },
-    ];
-    let mut scratch = [Cut::default(); 2];
-    assert!(matches!(partition(&items, 4, 5, &mut scratch[..1]), Err(Refusal::Storage)));
-    let mut cuts = partition(&items, 4, 5, &mut scratch).unwrap();
-    println!("cuts {:?}", [cuts.next(), cuts.next()]);
-    assert_eq!(cuts.next(), None);
+pub fn propose(
+    ranges: [Range; 2], live: Option<Range>, ceiling: usize, fresh: bool, tariff: u32,
+) -> Result<[Option<usize>; 2], Error> {
+    let held = live.map_or(0, |(a, b)| b - a);
+    let offer = |i: usize, saving, units: u64| {
+        let (a, b) = ranges[i];
+        // Stale readings and already committed ranges allow no new start.
+        (fresh && live != Some(ranges[i])).then_some(Offer {
+            spend: b - a, saving, transition: units * u64::from(tariff), ..Offer::default()
+        })
+    };
+    let wait = Some(Offer::default());
+    let first = Table::<2, 4>::leaf(0, 0, &[wait, offer(0, 8, 2), offer(0, 5, 0)])?;
+    let second = Table::leaf(1, 0, &[wait, offer(1, 5, 1)])?;
+    Ok(first.join(&second)?.select(ceiling, held, |_| true)?.plan.selected)
 }
 ```
 
-- [`choose`](../control/src/lib.rs): `room` observes **additional** load;
-  missing, stale and measured zero are distinct. Only explicit idle
-  progress can override the room test for one profitable start.
-  `ceiling` is hard permission; `active` counts existing commitments
-  including reservations. The example starts one job (net saving 3),
-  starts none on stale evidence, and keeps both commitments when the
-  ceiling falls to one. `first` names a constraint encountered, not
-  necessarily a refusal of the selected offer. A concurrent host must
-  recheck eligibility and reserve against the live ledger. A new
-  limit or observation never releases an existing grant.
-- [`menu::Table`](../src/menu.rs): keep leaf IDs, option positions
-  and coupling domains stable. Disable an option with `None`, without
-  shifting the menu. Join only disjoint, independent menus whose
-  charges add. Price overlapping work as one joint menu. Each leaf must
-  choose; include an explicit wait if legal. Only the larger start fits
-  at the best net saving here. A room change just reselects at the root;
-  eligibility changes rebuild the affected path. On `TableFull`, supply
-  more rows per node or price a smaller legal problem, not a partial plan.
-- [`partition`](../control/src/partition.rs): the host owns canonical order,
-  item identity, proof compatibility and actual deadlines. Charge the
-  dispatch tariff and repeated prefix work in the same ticks over the same
-  window. One group costs 4 plus 6 in the example; two groups cost 8.
-  On `Storage`, provide one reusable scratch slot per item. Missing
-  duration is not zero; on unknown or oversize, get evidence or use a
-  legal host fallback, not a partial cut list.
+In `src/main.rs`, let the first invocation record the selected range
+before lowering its ceiling. Run `cargo run --offline -- start` once in
+a fresh directory, then `cargo run --offline -- resume` there.
 
-The [pinned dispatcher replay](research/recursive/governor-account.md)
-uses the same dependency in a disposable consumer. The import can replace
-its width calculation, not measurement-to-room mapping, action grouping,
-fences or live reservation. Keep a direct fixed-width rule when the host
-only allows serial execution: there is no width choice to price.
+```rust
+use budget_caller::{propose, ranges};
+use std::{env, fs, io::Write};
+
+fn main() {
+    let ranges = ranges();
+    if env::args().nth(1).as_deref() == Some("start") {
+        let pick = propose(ranges, None, 2, true, 1).unwrap();
+        let i = pick.iter().position(|&id| id != Some(0)).unwrap();
+        let (a, b) = ranges[i];
+        let mut receipt = fs::File::create_new("commitment").unwrap();
+        writeln!(receipt, "1 {a} {b} {}", pick[i].unwrap()).unwrap();
+        println!("start {pick:?}: {a}..{b}");
+    } else {
+        let receipt = fs::read_to_string("commitment").unwrap();
+        let mut saved = receipt.split_whitespace().map(|n| n.parse::<usize>().unwrap());
+        let stamp = saved.next().unwrap();
+        let live = (saved.next().unwrap(), saved.next().unwrap());
+        let option = saved.next().unwrap(); // stable within this range's menu
+        assert!(ranges.contains(&live));
+        println!("reopened {a}..{b} option {option}", a = live.0, b = live.1);
+        println!("drain {:?}", propose(ranges, Some(live), 1, false, 1));
+        // Restarted at epoch 2. The old reading is stale; the grant is not.
+        let stale = propose(ranges, Some(live), 3, stamp == 2, 1).unwrap();
+        println!("stale {stale:?}");
+        let next = propose(ranges, Some(live), 3, true, 1).unwrap();
+        println!("fresh {next:?}");
+        // Separate quote on an idle account at a new tariff, not a release.
+        let repriced = propose(ranges, None, 2, true, 4).unwrap();
+        println!("repriced {repriced:?}");
+    }
+}
+```
+
+The two-seat start uses option 1. At ceiling one, the live range exceeds
+the ceiling by one; no new grant is made. Restart keeps the exact range
+and option, not just the total committed. Only fresh evidence admits the
+other range.
+At tariff four, option 2 wins in the first menu. It uses the same seats as
+option 1 and disappeared from the table at tariff one: reprice the original
+offers, not the retained rows. With identical prices and eligibility, a
+ceiling change can query the retained table without reconstructing it.
+
+Keep roster order, range and option identities, tariffs, observation
+epochs and commitments in host state. A previous reading is not a permit
+or a release. The sample has one writer and a generated ledger; a real
+host must revalidate and commit before dispatch and attest each release.
+[`minimize`](../src/partition/ordered.rs) needs a scratch slot per item;
+unknown work is not free and a failed cover is not a partial plan.
+[`Table`](../src/menu.rs) needs a row per attainable resource pair at each
+node. Refused joins need disjoint menus or one jointly priced menu, not
+separate permits. Where only a single batch can start, use
+[`menu::single`](../src/menu.rs) or direct code if there is nothing to rank.
+The [pinned dispatcher comparison](research/recursive/governor-account.md)
+is checkout research; its host policies are not in the archive.
 
 ## How do I resume an eligibility search?
 

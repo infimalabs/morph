@@ -19,20 +19,20 @@ In the [three-title recipe](../../proofs/recipes.md#corerecipenavigate--read-a-b
 
 **Keep the ordinary default.** At a chosen 768-byte record budget the joint choice sent fewer bytes than fixed excerpts across three held-out questions, but sent one qualification by reference. Reading the original cost 24,091 more source bytes. At 1,024 bytes both methods delivered all the evidence in three pages instead of four for uniform clipping. With ordinary limits the joint choice saved just 28 bytes over fixed excerpts and priced 3,594 extra bytes of JSON. No price for that work or the extra visit is assumed.
 
-In the [page replay](../../../control/tests/page.rs) the reader names three passages in order: the decision, its qualification and a way to check it. Each has a required prefix and optional context. The reader knows the passages, not whether an arbitrary extract is a good summary. Missing evidence is marked by offset, required length and withheld bytes. Do not act on an incomplete answer until the original has been checked.
+In the [page replay](../../../checkout/tests/page.rs) the reader names three passages in order: the decision, its qualification and a way to check it. Each has a required prefix and optional context. The reader knows the passages, not whether an arbitrary extract is a good summary. Missing evidence is marked by offset, required length and withheld bytes. Do not act on an incomplete answer until the original has been checked.
 
-The [choice](../../../control/tests/page/questions.rs) compares a uniform clip, the longest ordered prefix of protected passages that fits with references for the rest, fixed protected excerpts, and a joint choice. Only the last pairs the decision with its qualification: show both complete or refer to both. Independently choose a replay. Maximize the number of complete passages, then minimize encoded bytes. One more complete passage is worth one byte more than the whole ceiling. Charge the actual JSON fields, including escaping and omitted lengths; a complete field can be cheaper than a cut with a notice. The [same spending operation](../handbook/capacity.md) combines those two menus. This plans one record against a fresh page, not against its remaining tail. A subsequent record that does not fit closes the page even if a thinner version could squeeze in.
+The [choice](../../../checkout/tests/page/questions.rs) compares a uniform clip, the longest ordered prefix of protected passages that fits with references for the rest, fixed protected excerpts, and a joint choice. Only the last pairs the decision with its qualification: show both complete or refer to both. Independently choose a replay. Maximize the number of complete passages, then minimize encoded bytes. One more complete passage is worth one byte more than the whole ceiling. Charge the actual JSON fields, including escaping and omitted lengths; a complete field can be cheaper than a cut with a notice. The [same spending operation](../handbook/capacity.md) combines those two menus. This plans one record against a fresh page, not against its remaining tail. A subsequent record that does not fit closes the page even if a thinner version could squeeze in.
 
-The [reader](../../../control/tests/page/reader.rs) pages all 2,029 tracked paths at `51b79dc` as source addresses by role, not as a second copy of the content. It reads bodies only for the declared questions. A continuation names the snapshot, ordered view including policy, first withheld index and limits. The host charges encoded rows; the reader also counts the surrounding reply, including the variable-length continuation. Explicit text requests always control. Reopen the same snapshot rather than applying the offset to a newer text. If even the handles do not fit, widen or use named export within its ceiling. No reference substitutes for a missing object.
+The [reader](../../../checkout/tests/page/reader.rs) pages all 2,029 tracked paths at `51b79dc` as source addresses by role, not as a second copy of the content. It reads bodies only for the declared questions. A continuation names the snapshot, ordered view including policy, first withheld index and limits. The host charges encoded rows; the reader also counts the surrounding reply, including the variable-length continuation. Explicit text requests always control. Reopen the same snapshot rather than applying the offset to a newer text. If even the handles do not fit, widen or use named export within its ceiling. No reference substitutes for a missing object.
 
-Prepare the read-only consumer at `558b1af` with dependencies cached. Set `MORPH_RUNNER_SOURCE` to its repository and, for an isolated dependency store, `MORPH_RUNNER_VENDOR` to the vendor directory for its lockfile. Run `cargo test --locked --offline -p morph-control --test page -- --ignored --nocapture`. The disposable build uses its `wire/src/output.rs` contract and atomic export. Compare restart and posted price first; reserve calendar holes, hold lengths and byte addresses for the unchanged rules. The bill counts whole blobs read on construction (including refused rows), another visit per incomplete answer, encoded page bytes, measurement work and storage separately. Independent audit reads, Git internals and compilation are outside the bill. Fewer visible bytes alone do not justify a new default.
+Prepare the read-only consumer at `558b1af` with dependencies cached. Set `MORPH_RUNNER_SOURCE` to its repository and, for an isolated dependency store, `MORPH_RUNNER_VENDOR` to the vendor directory for its lockfile. Run `cargo test --locked --offline -p morph-checkout --test page -- --ignored --nocapture`. The disposable build uses its `wire/src/output.rs` contract and atomic export. Compare restart and posted price first; reserve calendar holes, hold lengths and byte addresses for the unchanged rules. The bill counts whole blobs read on construction (including refused rows), another visit per incomplete answer, encoded page bytes, measurement work and storage separately. Independent audit reads, Git internals and compilation are outside the bill. Fewer visible bytes alone do not justify a new default.
 
 ### When is another page cheaper than reopening a source?
 
 **Price the missing source, not the missing passage.** At 768 bytes the
 earlier joint rule sends 2,564 reply bytes across the three held-out
 questions but reopens a 24,091-byte blob for the missing qualification.
-The [priced replay](../../../control/tests/page/questions.rs) sends 2,986
+The [priced replay](../../../checkout/tests/page/questions.rs) sends 2,986
 reply bytes and no reopen, using one offered wider continuation. Its
 422 extra wire bytes avoid one visit and one whole read. These policies
 take three pages each. At equal page prices any avoided source bill above
@@ -40,7 +40,7 @@ take three pages each. At equal page prices any avoided source bill above
 excerpts take the same three pages and five construction reads, send
 3,020 bytes with no reopen, and avoid the 6,228 pricing bytes.
 
-The [library choice](../../../control/src/evidence.rs) scans host-encoded
+The [replay's selector](../../../checkout/tests/support/evidence_policy.rs) scans host-encoded
 alternatives, including their omission fields, without building a table.
 The host couples the claim and qualification and supplies a visit identity
 for each source that must still be read. One visit may supply several
@@ -51,7 +51,7 @@ limit. The replay fixes prices at one per source byte, 32 per source visit
 and 256 for an advertised wider request in the triple comparison. These
 are chosen charges; actual wire and pricing bytes are counted separately.
 
-The [two-source replay](../../../control/tests/page/forms.rs) refuses a
+The [two-source replay](../../../checkout/tests/page/forms.rs) refuses a
 150-byte row at 149 bytes and checks the exact continuation before
 admitting the full row. It charges the 321-byte refusal to the wider
 form and compares it to direct visits. When the bodies contain only the
