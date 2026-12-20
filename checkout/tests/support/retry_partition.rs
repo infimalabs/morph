@@ -43,29 +43,32 @@ pub fn partition<'a>(
     limit: u32,
     scratch: &'a mut [Cut],
 ) -> Result<impl Iterator<Item = Range<usize>> + use<'a>, Refusal> {
-    let plan = minimize(items.len(), scratch, |_| {
-        let mut elapsed = 0_u32;
-        let mut charge = u128::from(price);
-        move |end| {
-            let item = items[end - 1];
-            let Some(ticks) = item.ticks else {
-                return Span::Unknown;
-            };
-            if elapsed == limit || ticks > limit - elapsed {
-                return Span::End;
-            }
-            // The prefix fits in u32. Even across an addressable slice of
-            // Estimates, the u64 dispatch and u32 × u32 retry bills fit in u128.
-            charge += u128::from(elapsed) * u128::from(item.retries);
-            elapsed += ticks;
-            Span::Cost(charge)
-        }
-    })
-    .map_err(|error| match error {
-        Error::Storage => Refusal::Storage,
-        _ => invalid_item(items, limit),
-    })?;
+    let plan = minimize(items.len(), scratch, |_| extend(items, price, limit)).map_err(
+        |error| match error {
+            Error::Storage => Refusal::Storage,
+            _ => invalid_item(items, limit),
+        },
+    )?;
     Ok(plan.ranges())
+}
+
+pub fn extend(items: &[Estimate], price: u64, limit: u32) -> impl FnMut(usize) -> Span + '_ {
+    let mut elapsed = 0_u32;
+    let mut charge = u128::from(price);
+    move |end| {
+        let item = items[end - 1];
+        let Some(ticks) = item.ticks else {
+            return Span::Unknown;
+        };
+        if elapsed == limit || ticks > limit - elapsed {
+            return Span::End;
+        }
+        // The prefix fits in u32. Even across an addressable slice of
+        // Estimates, the u64 dispatch and u32 × u32 retry bills fit in u128.
+        charge += u128::from(elapsed) * u128::from(item.retries);
+        elapsed += ticks;
+        Span::Cost(charge)
+    }
 }
 
 fn invalid_item(items: &[Estimate], limit: u32) -> Refusal {
