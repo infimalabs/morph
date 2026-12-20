@@ -890,6 +890,119 @@ observable, not a faster implementation.
 cargo test --locked --offline -p morph-viz --lib matched_skin -- --nocapture
 ```
 
+### How much does changing the band buy beyond changing the clock?
+
+**Retiming alone buys about 93% of the available saving, but the best
+mean is not a speed guarantee.** For Circle → Sphere in unit time,
+subtract the centroid and hold the axes fixed. Keep longitude and area
+rank, with uniform independent shares. Price the integral of population
+mean squared speed. The [native replay](../../viz/src/scene/axis/tests/matched_skin/least_band.rs)
+compares four different freedoms:
+
+| Allowed motion | Action (approximately) |
+| --- | ---: |
+| Free individual chords | 0.13754 |
+| Any uniform spherical band | 0.14255 |
+| Lab’s bands in order, best timing | 0.14438 |
+| Lab’s original One sweep timing | 0.16968 |
+
+The chord costs $C=a^2+R^2-\pi aR/2$ since the mean final parallel
+radius is $\pi R/4$. The [original sweep](#how-much-does-the-whole-turn-save)
+costs $\pi^2 C/8$. Its best timing costs the square of its integrated
+RMS speed, by constant speed in the space of labelled clouds. The
+fraction above divides the saving from timing by the saving from freeing
+both controls, **not** by the saving from moving individuals independently.
+
+**Free radius and opening.** Follow the supplied *What Morph can carry
+through a change* §5. Allow absolutely continuous radius $L>0$ and
+opening $0\le k\le1$ from $(a,0)$ to $(R,1)$ with finite mean action.
+At signed rank $q=2v-1$ use height $Lkq$ and parallel radius
+$L\sqrt{1-k^2q^2}$. Equal height increments give equal areas.
+The [belt metric](#can-matching-the-tilt-hide-dots-beyond-the-band)
+gives the squared line element
+
+$$dL^2+L^2 g(k)\,dk^2,\qquad
+g(k)=\int_0^1\frac{q^2\,dq}{1-k^2q^2}
+=\frac{\operatorname{atanh}k-k}{k^3},\quad g(0)=1/3.$$
+
+Use angle $\psi(k)=\int_0^k\sqrt g\,ds$ and $B=\psi(1)$.
+Since $g(k)\le1/[3(1-k^2)]$, $B\le\pi/(2\sqrt3)<\pi$.
+This is a plane sector. The straight segment
+$Z(t)=(1-t)a+tR e^{iB}$ misses zero and its angle increases
+($L^2\,d\arg Z/dt=aR\sin B$). Thus $L=|Z|$ and
+$k=\psi^{-1}(\arg Z)$ attain the squared chord lower bound
+$a^2+R^2-2aR\cos B$. This chord is in the auxiliary plane, not in
+the picture. At half time the area $4\pi L^2k$ is about **1.58**
+instead of **2.30**. For paths touching closure the angular integral
+is understood by truncating the metric and taking the increasing limit;
+finite action bounds the angular length since $L$ stays away from zero.
+
+**If the quarter turn is required**, allow an absolutely continuous
+unwrapped tilt $\alpha$ about the same fixed transverse axis. Longitude
+averaging cancels the mixed term and adds $L^2j\,d\alpha^2$, where
+$j=1/2+k^2/6$. This cancellation need not hold for a particular finite
+deal. For $0<p<1/\sqrt2$ the differential
+
+$$\sqrt{g(1-p^2/j)}\,dk+p\,d\alpha$$
+
+has unit dual norm for the angular metric. Its integral depends only
+on endpoints, so bounds angular length even with backtracking. Equality
+holds going forward with $d\alpha/dk=p\sqrt{g/[j(j-p^2)]}$. Choose $p$
+so the integral of this slope is $\pi/2$: it increases strictly from
+zero to infinity (the limiting integrand grows as $1/k$ at zero).
+Now use angular distance $\int_0^k\sqrt{gj/(j-p^2)}\,ds$ in place of
+$\psi$. Its final value is less than $\pi$ even by opening first and
+turning last, which costs at most $\pi/(2\sqrt3)+(\pi/2)\sqrt{2/3}$
+in angular length. For any competitor scale its accumulated angular
+length down to this minimum final angle, keeping its radius history.
+That cannot increase action and puts it in the same sector, proving the
+chord bound again.
+
+Here $p\approx0.640$, the angle is about $1.36$ and the radius initially
+**decreases** ($R\cos B_p<a$, with $B_p$ the new angle). Adding the same
+linear centroid motion, $(R-a)^2$, gives about **0.4051** against
+**0.4860** for the original sweep with Auto tilt. Neither a radius floor
+nor a screen-space objective was imposed.
+
+**What the mean misses.** For either optimum, at $\delta=1-k$ small,
+angular length remaining and time remaining are both of order
+$\delta\sqrt{\log(1/\delta)}$. The polar parallel radius is of order
+$\sqrt\delta$ with derivative in $\delta$ of order $1/\sqrt\delta$
+(the radius derivative contributes only $O(\sqrt{\delta\log(1/\delta)})$).
+Its action therefore dominates a positive multiple of
+$\int_0 d\delta/(\delta\sqrt{\log(1/\delta)})$, which diverges.
+A meridian along the tilt axis keeps this component through the turn.
+The mean permits these zero-mass exceptions. This is **not** a failure
+of the shipped sine sweep.
+
+For $N\ge2$ midpoint latitudes replace the integral in $g$ by their
+average $g_N$ and recompute the aligned chord with angle $B_N$.
+The same sector bound follows since the midpoint average of $q^2$
+is at most $1/3$. At arrival the radial and transverse speeds in the
+sector are $R-a\cos B_N$ and $a\sin B_N$. The outer rank
+$q_*=1-1/N$ therefore arrives with squared speed
+
+$$(R-a\cos B_N)^2+
+(a\sin B_N)^2\frac{q_*^2}{(1-q_*^2)g_N(1)}.$$
+
+Partial fractions of $1/(1-q^2)$ give
+$g_N(1)=\sum_{i=0}^{N-1}1/(2i+1)-1$. The sector bound also dominates
+the angular integrands, so $B_N\to B$ while outer arrival speed grows
+as $\sqrt{N/\log N}$. An example **arrival** limit of one admits
+64 dots (about 0.85) but not 256 (about 1.41). Passing at arrival
+does not certify the whole trip.
+
+```sh
+cargo test --locked --offline -p morph-viz --lib least_band -- --nocapture
+```
+
+The replay brackets the turn parameter by bisection on midpoint
+quadrature, clustering cells at closure. It checks action and recovered
+interior controls under refinement from 1,024 to 4,096 cells (change
+below $10^{-6}$), and steps actual placements on a separate time and
+latitude grid. The four integrated comparisons agree within $0.0002$
+on the finer grid. These are numerical checks, not interval certificates.
+
 ### How fast must a quarter turn get?
 
 **A limit of three quarters of Even’s peak rules out both Even and Low, but not the turn below.** Compare [Lab’s quarter-turn sweep](../../viz/docs/lab.md#what-does-bend-keep) (`compose=1`) between a circle and a disk, bowl or sphere, not the default straight path. Price the root-mean-square (RMS) speed due to rotation alone, not the fastest dot or total motion. Keep the shape clock, centroid path and both end frames.

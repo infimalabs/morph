@@ -302,3 +302,5 @@ fn matched_skin_prices_shape_without_charging_rigid_motion() {
     assert!(fine[1] > fine[0] + 0.08);
     println!("centered shape action: {coarse:.6?} → {fine:.6?}; quadrature {integral:.6?}");
 }
+
+mod least_band;
