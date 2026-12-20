@@ -118,6 +118,7 @@
 | Input | R. W. Hamming (1950). [Error Detecting and Error Correcting Codes](https://doi.org/10.1002/j.1538-7305.1950.tb00463.x). Bell System Technical Journal 29, §3. | [relay-checks](../math/ladder/relay-checks.md) |
 | Check | D. P. Hardin, T. Michaels, E. B. Saff (2016). [A Comparison of Popular Point Configurations on S²](https://arxiv.org/abs/1607.04590). arXiv, equations (7)–(8), Propositions 2 and 5. | [closest-pairs](../research/phase/closest-pairs.md) |
 | Input | Kevin G. Hare, Tomáš Vávra (2023). [Self-similar sets and self-similar measures in the $p$-adics](https://arxiv.org/abs/2307.07375). arXiv. | [algebra-atlas](../research/cameras/algebra-atlas.md) |
+| Check | Peter Harremoës (2009). [Joint Range of Rényi Entropies](https://arxiv.org/abs/0904.2477). Kybernetika 45(6), 901–911, §3. | [overlap-population](../research/cameras/overlap-population.md) |
 | Check | Ahmad B. Hassanat (2026). [The Riemann Proof Atlas](https://arxiv.org/html/2612.08225). §§4.1–4.4, 5.2 and 8. | [atlas/core](../atlas/core.md) |
 | Input | A. Hatcher (2022). [Topology of Numbers](https://pi.math.cornell.edu/~hatcher/TN/TNbook.pdf). AMS, author copy. | [shell-growth](../research/phase/shell/growth.md) |
 | Input | Alan Haynes, Jens Marklof (2017). [Higher dimensional Steinhaus and Slater problems via homogeneous dynamics](https://arxiv.org/abs/1707.04094). arXiv. | [turn](../proofs/turn.md) |
