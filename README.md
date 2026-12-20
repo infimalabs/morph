@@ -71,6 +71,8 @@ What if the missing information was never recorded? Two routes are equally likel
 
 For more worked examples and their limits, open the [Atlas](docs/atlas/README.md). Its cards ship with the crate.
 
+The [Rust decision guide](docs/rust.md) runs all eight Spice-facing decisions against the unpacked library, without the research checkout.
+
 ## Full source checkout
 
 The library archive includes the [Atlas cards](docs/atlas/README.md) for offline reading. The toolbox, some proof pages, the viewer, examples, integration tests, and benchmark need the [Morph source repository](https://github.com/infimalabs/morph). For the matching source, check out the commit recorded as `git.sha1` in the unpacked archive’s `.cargo_vcs_info.json`.
@@ -79,7 +81,6 @@ Run `cargo fetch --locked` once at the checkout root. Run the commands below fro
 
 - [Run the viewer](https://github.com/infimalabs/morph/blob/HEAD/viz/README.md) to compare a picture with its numbers.
 - [Find a proof or experiment](https://github.com/infimalabs/morph/blob/HEAD/docs/README.md) by the question it answers. See [recording sources and terms](https://github.com/infimalabs/morph/blob/HEAD/docs/README.md#replay-recordings) for the replay data.
-- [Revise a budgeted decision in Rust](https://github.com/infimalabs/morph/blob/HEAD/docs/README.md#how-do-i-revise-a-budgeted-decision-in-rust) from a standalone project using only the Morph archive.
 
 The [tour](https://github.com/infimalabs/morph/blob/HEAD/docs/examples/README.md) runs Markdown recipes through `/bin/sh` and checks quoted results. Use `cargo run --locked --offline --release --example tour -- --list` to list them without running them. For a priced forecast and the case where it loses, start with the [three-minute notice replay](https://github.com/infimalabs/morph/blob/HEAD/docs/examples/README.md#when-is-a-forecast-worth-sending).
 
