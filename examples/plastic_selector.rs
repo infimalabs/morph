@@ -7,6 +7,8 @@ mod interrupted;
 
 #[path = "plastic_selector/movement.rs"]
 mod movement;
+#[path = "plastic_selector/onsets.rs"]
+mod onsets;
 #[path = "plastic_selector/packets.rs"]
 mod packets;
 
@@ -338,6 +340,15 @@ impl Fixture {
             Self::Censored => 2,
         }
     }
+
+    fn starts(self) -> std::ops::Range<usize> {
+        let last = READS - self.duration();
+        if self == Self::Censored {
+            last..last + 1
+        } else {
+            4..last - 4
+        }
+    }
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -353,12 +364,13 @@ struct Answer {
     at: usize,
 }
 
-fn onset(grid: Grid, fixture: Fixture, target: usize) -> usize {
+fn onset(seed: u64, grid: Grid, fixture: Fixture, target: usize) -> usize {
+    let starts = fixture.starts();
     if fixture == Fixture::Censored {
-        return READS - fixture.duration();
+        return starts.start;
     }
-    let room = READS - fixture.duration() - 8;
-    4 + splitmix(SEED ^ ((grid.cells() * 31 + target * 7 + fixture.index()) as u64)) as usize % room
+    let key = grid.cells() * 31 + target * 7 + fixture.index();
+    starts.start + splitmix(seed ^ key as u64) as usize % starts.len()
 }
 
 fn active_cell(fixture: Fixture, target: usize, cells: usize, at: usize, start: usize) -> usize {
@@ -382,20 +394,19 @@ fn decode(trace: &[Observation; READS]) -> Option<Answer> {
 }
 
 fn episode(
-    selector: Selector,
     grid: Grid,
     fixture: Fixture,
     target: usize,
-    lattice: usize,
+    start: usize,
+    read: impl Fn(usize, Option<usize>) -> usize,
 ) -> ([Observation; READS], Option<Answer>, bool) {
-    let start = onset(grid, fixture, target);
     let end = start + fixture.duration();
     let mut trace = [Observation::default(); READS];
     for (at, observation) in trace.iter_mut().enumerate() {
         let active = (start..end).contains(&at);
         let truth_cell = active_cell(fixture, target, grid.cells(), at, start);
         let oracle_cell = active.then_some(truth_cell);
-        let cell = grid.map(positions(selector, at, grid, lattice, oracle_cell), at);
+        let cell = read(at, oracle_cell);
         let residual = if active && cell == truth_cell {
             if fixture == Fixture::Censored {
                 None
@@ -428,18 +439,11 @@ struct Detection {
 }
 
 impl Detection {
-    fn record(
-        &mut self,
-        fixture: Fixture,
-        target: usize,
-        grid: Grid,
-        answer: Option<Answer>,
-        correct: bool,
-    ) {
+    fn record(&mut self, start: usize, answer: Option<Answer>, correct: bool) {
         self.eligible += 1;
         self.reads += READS;
         if correct {
-            let delay = answer.unwrap().at - onset(grid, fixture, target);
+            let delay = answer.unwrap().at - start;
             self.hits += 1;
             self.delay_sum += delay;
             self.worst_delay = self.worst_delay.max(delay);
@@ -503,18 +507,23 @@ fn packet_command(args: &[String]) -> std::io::Result<()> {
 }
 
 fn main() {
-    if std::env::args().nth(1).as_deref() == Some("--packets") {
+    let mode = std::env::args_os().nth(1);
+    if mode.as_deref() == Some(std::ffi::OsStr::new("--packets")) {
         if let Err(error) = packet_command(&std::env::args().skip(2).collect::<Vec<_>>()) {
             eprintln!("unknown: {error}");
             std::process::exit(1);
         }
         return;
     }
-    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--drifting")) {
+    if mode.as_deref() == Some(std::ffi::OsStr::new("--drifting")) {
         movement::run();
         return;
     }
     let lattice = tune_lattice();
+    if mode.as_deref() == Some(std::ffi::OsStr::new("--onsets")) {
+        onsets::run(lattice);
+        return;
+    }
     println!(
         "Two-coordinate selector trial. Seed 0x{SEED:016x}; {READS} one-scalar reads per episode."
     );
@@ -584,13 +593,16 @@ fn detect_held_out(lattice: usize) -> ([Detection; 9], [[Detection; 6]; 9]) {
             for target in 0..grid.cells() {
                 let mut traces = [[Observation::default(); READS]; 9];
                 let mut answers = [None; 9];
+                let start = onset(SEED, grid, fixture, target);
                 for selector in Selector::ALL {
                     let (trace, answer, correct) =
-                        episode(selector, grid, fixture, target, lattice);
+                        episode(grid, fixture, target, start, |at, oracle_cell| {
+                            grid.map(positions(selector, at, grid, lattice, oracle_cell), at)
+                        });
                     traces[selector.index()] = trace;
                     answers[selector.index()] = answer;
                     let score = &mut families[selector.index()][fixture.index()];
-                    score.record(fixture, target, grid, answer, correct);
+                    score.record(start, answer, correct);
                 }
                 for left in 0..Selector::ALL.len() {
                     for right in left + 1..Selector::ALL.len() {
