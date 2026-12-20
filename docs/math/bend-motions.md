@@ -798,6 +798,80 @@ A geometric **leg** changes the same field of `Form` as another bend and lays ou
 
 `four_bends_are_legs_of_another_bends_motion` checks 21 amounts per leg. At the matching amount its parent gives the same form and all 125 grid placements agree. Starting from the line, the eight independent fields give eight different forms.
 
+## Can a slower finish protect every point?
+
+**Yes for `Cap` and `Close`; no for a `Project` launch.** Give each
+absolutely continuous label path the same allowance for
+$\int_0^T |\dot X|^2\,dt$. Keep the native coordinates, labels, path
+and visit times. Only the clock within a leg
+may change. This is neither a peak speed nor a population average.
+The distinction follows the supplied *What sets the worst point’s cost
+in Morph?* §8. The [Rust caller](../../tests/motions/clock.rs) uses
+`Route::at` for the leg and direction, then changes its local amount.
+
+**Closing a rim.** Write $R=1/\sqrt\pi$, $D=2R$ and $c$ for the cap
+field. At area share $v$ the horizontal radius and height above the
+fixed pole are $D\sqrt{v(1-vc^2)}$ and $Dvc$. Hence
+
+$$
+|\dot X|^2=D^2\frac{v^2\dot c^2}{1-vc^2}
+\le D^2\dot\theta^2,\qquad \theta=\arcsin c.
+$$
+
+The rim $v=1$ attains the bound. A linear amount reaches $c=1$
+with nonzero slope, so the rim pays like $1/(T-t)$ near arrival:
+the integral diverges logarithmically. Each halving of the remaining
+time still costs a nonvanishing amount. Instead advance $\theta$
+uniformly to $\pi/2$, starting at zero for `Cap` or $\pi/4$ for
+`Close`. Return $c=\sin\theta$ for `Cap` and
+$(c-1/\sqrt2)/(1-1/\sqrt2)$ for `Close`. The rim travels an arc of
+length $D\Delta\theta$; Cauchy–Schwarz requires at least
+$(D\Delta\theta)^2/T$. This clock attains it: **$\pi/T$** or
+**$\pi/(4T)$**, respectively. Reverse the local time to retrace it.
+
+From disk or bowl to ball, keep the sphere visit halfway. `Fill` runs
+linearly: differentiating $r^3/R^3=w+(1-w)(1-a)^3$ gives
+$|dr/da|\le R$, with equality at $w=0$. The same label $(v,w)=(1,0)$
+therefore pays both maxima. With total duration $T$ the exact floor is
+$2(\pi+1/\pi)/T$ from disk or $2(\pi/4+1/\pi)/T$ from bowl. Adding
+separate maxima would not in general prove refusal. Resume with the
+original trip, duration and elapsed time, not a fresh clock for the
+remaining distance. The replay compares rounded `f64` costs, not
+certified real intervals. [Lab’s direct cap](../../viz/src/scene/belt.rs)
+also uses an angle, but translates the centre and changes the timing
+when filling simultaneously. Its bill is different.
+
+**Opening new support.** If every path costs at most $B$, every point
+must lie within $\sqrt{B\delta}$ of the starting set after time
+$\delta$, again by Cauchy–Schwarz. Count from the end of any initial
+wait. At arbitrarily small positive times with positive opening:
+
+- `Project` has $d>1$. The [radial law](#can-a-ball-have-a-real-dimension)
+  puts mass $I_{1/4}(3/2,(d-1)/2)>0$ below radius $R/2$. All points
+  started on the sphere of radius $R$.
+- On the [matched fractional skin](bends.md#can-matching-the-tilt-hide-dots-beyond-the-band),
+  remove the common translation and turn. Mass $1-2^{-\varepsilon}>0$
+  has absolute height above $L/2$, with $L\ge 1/\pi$. Every point
+  started on the equator.
+
+For either scale $s=R$ or $1/\pi$, some label must pay more than
+$s^2/(4\delta)$. It need not be the same label twice. Even removing
+endpoint ranks or reassigning labels cannot give a finite uniform
+bound. A finite deal, a tail exemption or a gradually moving boundary
+changes the question. This argument does not exclude `Shadow`, which
+starts with a full ball.
+
+The replay chooses unit duration, allowance 16 and native progress
+$1/1024$. None of 256 midpoint ranks shows a violation by displacement
+at that frame. Double the resolution, checking just the first midpoint
+each time. The replay reports the extra placements, interior rank and
+lower bound for each law. Failing to find one would not certify safety.
+
+```sh
+cargo test --locked --offline --features experimental --test bend_motions clock::
+cargo test --locked --offline -p morph-viz --lib matched_skin -- --nocapture
+```
+
 ## Two rules make the seven motions
 
 **The turn.** Take a point $o$ on a chart, a direction $u$ along the chart and a unit normal $n$. In the plane of $u$ and $n$, written as complex numbers with $o$ at 0, the motor
