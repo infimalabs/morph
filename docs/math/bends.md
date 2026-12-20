@@ -808,6 +808,92 @@ the layers during the bend; its endpoints no longer supply this cost.
 Replay [the placed tracks](../../viz/src/scene/axis.rs) with
 `cargo test --locked --offline -p morph-viz --lib whole_turn`.
 
+### Can the circle open faster without rushing the last parallel?
+
+**Keep the frames. Give each angle at least the time its polar edge
+needs, and split the remaining freedom by population RMS speed.**
+Simply equalizing RMS speed gives the limiting pole **infinite** integrated
+squared speed. That failure belongs to the new clock, not to Lab.
+
+*What Morph can carry through a change* (§5, supplied investigation,
+20 December 2026) suggests trying the RMS clock before changing the band.
+Here we add a limit $V$ for **every** rank. Take Lab’s Circle to Sphere
+[One sweep](../../viz/src/scene/belt.rs), subtract its moving center and
+undo its tilt. Keep longitude and area share fixed; average over independent
+uniform shares. Time lasts one unit. With $a=1/\pi$, $R=1/\sqrt\pi$,
+geometric progress $p=2\theta/\pi$ and $q=2v-1$, set
+
+$$x=a\cos\theta,\quad z=R\sin\theta,\qquad
+(r,h)=(\|(x,z\sqrt{1-q^2})\|,zq).$$
+
+Taking the norm cannot increase speed. Thus the two ranks $q=\pm1$
+moving on quarter ellipses attain the speed envelope per radian
+$P=\sqrt{a^2\sin^2\theta+R^2\cos^2\theta}$. The minimum possible peak
+is their arc length $S=\int_0^{\pi/2} P\,d\theta$, not their chord.
+At $V=S$ use constant polar speed; below it refuse. Lab’s original
+linear progress peaks at $\pi R/2$ at launch.
+
+Write $L=\|(x,z)\|$, $k=z/L$. In a meridian the latitude is
+$\arcsin(kq)$, so size and latitude contribute orthogonally. With
+primes denoting angle derivatives, population RMS speed per radian is
+
+$$M^2=L'^2+L^2k'^2\int_0^1\frac{q^2\,dq}{1-k^2q^2},\qquad
+k'=Ra^2\cos\theta/L^3.$$
+
+For $V>S$ choose elapsed time density
+$$w=dt/d\theta=\max(P/V,cM),\qquad \int_0^{\pi/2} w\,d\theta=1.$$
+The integral starts below one and increases strictly once the second
+term wins on a set of positive length. It grows without bound. At each
+angle this choice minimizes $M^2/w+w/c^2$ above the floor. Integrating
+proves least mean action $\int M^2/w$ among monotone clocks: waiting
+or other time spent at zero progress speed cannot help, since then the
+moving density integrates to less than one. Equivalently, multiply the
+pointwise inequality by the forward angular speed and integrate in
+time, including stops. This is the continuous version of the
+[straight-leg rule](#can-one-clock-keep-every-dot-under-a-speed-limit).
+
+Without a ceiling take $w=M/\int M$, costing $(\int M)^2$. At remaining
+angle $u=\pi/2-\theta$ we have $1-k$ of order $u^2$. The integral in
+$M^2$ equals $(\operatorname{atanh}k-k)/k^3$ and grows logarithmically.
+Hence $M$ is of order $u\sqrt{\log(1/u)}$ while $P$ tends to $a$.
+The polar cost $\int P^2/w$ diverges like
+$\int_0 du/(u\sqrt{\log(1/u)})$. A midpoint deal omits both poles.
+
+**Does a lookup table keep that promise?** On equal progress cells of
+width $\Delta p$ use linear interpolation between elapsed times. The
+needed duration is at least $\Delta p\,(\pi/2)P_{\rm left}/V$ because
+$P$ decreases. Even **exact** polar arc times miss that floor between
+knots at equality. The [native replay](../../viz/src/scene/axis/tests/matched_skin/clock.rs)
+bounds the left speed $\sqrt{1+(\pi-1)\cos^2\theta}/2$ from above
+using the alternating cosine series through degree twelve with outward
+rounding. It pairs this bound with a midpoint RMS estimate, both scaled
+by cell width, in [`leg_durations`](../../src/experimental/bend/pace.rs).
+It checks the stored time differences against the bounds and withholds
+the table if unresolved. This protects the real interpolant, not pixel
+motion or finite differences of rounded placements.
+
+The native replay finds $S\approx0.706631$. With the example limit
+$V=0.8$, quadrature gives these mean actions:
+
+| Timing on the same frames | Mean action | Fits the limit? |
+| --- | ---: | --- |
+| Original | 0.169679 | No, peak about 0.886 |
+| Constant polar speed | 0.155229 | Yes |
+| Constant population RMS speed | 0.144381 | No, unbounded peak |
+| Least action under the limit | 0.151905 | Yes |
+
+At 1,024 cells the table costs about 0.151910, also found by stepping
+actual aligned Lab points. Maximum sampled progress error against finer
+quadrature with scalar bisection is below 0.00009, not a uniform error
+bound. Building $N$
+cells takes $N$ rate pairs, one index sort and linear scratch. Keep
+$N$ doubles (8 KiB at 1,024 cells). Each frame needs one binary search
+and interpolation, not one per point. A saved $p$ gives elapsed time
+by direct indexing; subtract from one for reverse playback. Lab itself
+keeps its clock.
+
+`cargo test --locked --offline -p morph-viz --lib matched_skin::clock -- --nocapture`
+
 ### Can matching the tilt hide dots beyond the band?
 
 **Yes. Count dots beyond the belt’s latitude cutoff in the centered, unturned frame.**
