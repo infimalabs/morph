@@ -27,7 +27,7 @@ pub enum Refusal {
     Storage,
     /// An item has no estimate.
     Unknown(usize),
-    /// Even an item alone would exceed the execution budget.
+    /// Even alone, this item could not start and finish within the deadline.
     Oversize(usize),
 }
 
@@ -36,6 +36,8 @@ pub enum Refusal {
 /// `price` is ticks per group **summed over the observation window**. A failed
 /// item's own cost and its extra dispatch are independent of the boundaries.
 /// Each group's predicted execution must fit `limit`, excluding dispatch.
+/// A final item can spend the last tick, but even a zero-tick item needs
+/// positive time remaining when it starts.
 /// The model assumes a restart can reuse every earlier completed group. It
 /// does not price a source edit as a retry with unchanged inputs.
 ///
@@ -54,7 +56,7 @@ pub fn partition<'a>(
         let mut best = None;
         for (index, item) in items.iter().enumerate().skip(start) {
             let ticks = item.ticks.ok_or(Refusal::Unknown(index))?;
-            if ticks > limit - elapsed {
+            if elapsed == limit || ticks > limit - elapsed {
                 break;
             }
             // Per item: at most a u64 dispatch and a u32 × u32 retry bill.

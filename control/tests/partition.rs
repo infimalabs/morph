@@ -19,7 +19,10 @@ fn bill(items: &[Estimate], plan: &[Range<usize>], price: u64, limit: u32) -> Op
         assert_eq!(group.start, next);
         assert!(!group.is_empty());
         next = group.end;
-        let mut left = limit;
+        // With nonnegative durations the last start is the latest. Reserve
+        // one tick of headroom for it if it has zero measured duration.
+        let trailing_zero = items[group.end - 1].ticks? == 0;
+        let mut left = limit.checked_sub(u32::from(trailing_zero))?;
         let mut stops = 0_u128;
         for item in items[group.clone()].iter().rev() {
             let ticks = item.ticks?;
@@ -36,10 +39,12 @@ fn bill(items: &[Estimate], plan: &[Range<usize>], price: u64, limit: u32) -> Op
 fn every_cut_of_small_runs() {
     let mut scratch = [Cut::default(); 7];
     for n in 1..=scratch.len() {
-        for pattern in 0..1_usize << n {
+        for (pattern, durations) in
+            (0..1_usize << n).flat_map(|mask| [(mask, [1, 2, 3]), (mask, [3, 0, 0])])
+        {
             let items = (0..n)
                 .map(|i| Estimate {
-                    ticks: Some((i % 3 + 1) as u32),
+                    ticks: Some(durations[i % durations.len()]),
                     retries: u32::from(pattern & (1 << i) != 0),
                 })
                 .collect::<Vec<_>>();
@@ -97,8 +102,12 @@ fn admission_is_complete_or_refused() {
         ticks: Some(0),
         ..item
     };
+    assert_eq!(
+        partition(&[zero], 0, 0, &mut scratch).err(),
+        Some(Refusal::Oversize(0))
+    );
     assert!(
-        partition(&[zero; 2], 0, 0, &mut scratch)
+        partition(&[zero; 2], 0, 1, &mut scratch)
             .unwrap()
             .eq(std::iter::once(0..2))
     );

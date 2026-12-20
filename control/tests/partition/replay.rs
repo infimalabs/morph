@@ -182,6 +182,27 @@ fn trace(fixed: Option<&Plan>, reversing: bool) -> Costs {
     cost
 }
 
+#[test]
+fn exact_fit_must_end_the_group_even_before_a_zero_tick_target() {
+    let mut load = load(false);
+    load.ticks = [0; N + 1];
+    load.ticks[0] = DEADLINE;
+    let whole = vec![(0..N).collect(), vec![N]];
+    let mut cache = Receipts::new();
+    let mut cost = Costs::default();
+    assert_eq!(
+        attempt(&whole, 0, &mut cache, &load.ticks, None, &mut cost).0,
+        Outcome::Timeout(1)
+    );
+    assert!(cache.is_empty());
+    let split = propose(load);
+    assert_eq!(split, [vec![0], (1..N).collect(), vec![N]]);
+    assert_eq!(
+        attempt(&split, 0, &mut cache, &load.ticks, None, &mut cost),
+        (Outcome::Passed, PREBUILD + 3 * DISPATCH + DEADLINE)
+    );
+}
+
 fn timeout(plan: &Plan) {
     let mut ticks = load(false).ticks;
     ticks[0] = DEADLINE + 1;
