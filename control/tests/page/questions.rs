@@ -1,8 +1,6 @@
+use super::forms::{Layout, PRICES, layouts};
 use super::*;
-use morph_control::{
-    Offer, Room, Window,
-    plan::{Error, Table},
-};
+use morph_control::evidence::{self, Decision, Quote, Route};
 use std::fmt::Write as _;
 use wire::output::{ClippedText, clip};
 
@@ -88,6 +86,8 @@ struct Bill {
     admission_bytes: usize,
     largest_blob: usize,
     peak_page: usize,
+    planner_scratch: usize,
+    widenings: usize,
 }
 
 impl Bill {
@@ -147,53 +147,61 @@ enum Policy {
     Prefix,
     Protected,
     Joint,
+    Priced,
 }
 
-// Zero is a reference, one the complete evidence prefix, two the whole field.
-// A claim and its qualification are coupled: don't price them as independent.
-type Menu = Table<2, { 3 * 3 * 3 }>;
-fn allocation(sizes: [[Option<usize>; 3]; 3], room: usize) -> [usize; 3] {
-    let offer = |bytes, fields| Offer {
-        starts: bytes,
-        demand: 0,
-        transition: bytes as u64,
-        saving: fields * (CEILING.bytes as u64 + 1),
-    };
-    let pair: [_; 9] = std::array::from_fn(|i| {
-        let (a, b) = (i / 3, i % 3);
-        if (a == 0) != (b == 0) {
-            return None;
-        }
-        Some(offer(
-            sizes[0][a]? + sizes[1][b]?,
-            if a == 0 { 0 } else { 2 },
-        ))
-    });
-    let replay: [_; 3] = std::array::from_fn(|i| Some(offer(sizes[2][i]?, u64::from(i != 0))));
-    let menu = Menu::leaf(0, 0, &pair)
-        .unwrap()
-        .join(&Menu::leaf(1, 0, &replay).unwrap())
+// Independent reference for the earlier objective: count complete fields
+// ahead of encoded size. Compare it on the same legal encoded alternatives.
+fn earlier_joint(options: impl Iterator<Item = Layout<3>>, room: usize) -> Option<[usize; 3]> {
+    options
+        .filter(|layout| layout.encoded <= room)
+        .min_by_key(|layout| {
+            let missing = layout.forms.iter().filter(|&&form| form == 0).count();
+            (missing, layout.encoded)
+        })
+        .map(|layout| layout.forms)
+}
+
+fn allocation(
+    sizes: [[Option<usize>; 3]; 3],
+    framing: usize,
+    room: usize,
+    source_bytes: usize,
+    policy: Policy,
+    bill: &mut Bill,
+) -> [usize; 3] {
+    let options = layouts(sizes, [0, 0, 1], [1; 3], framing);
+    let selected = if policy == Policy::Joint {
+        earlier_joint(options.clone(), room)
+    } else {
+        bill.planner_scratch = size_of::<Decision<[usize; 3]>>() + size_of_val(&options);
+        let result = evidence::select(
+            room,
+            &[Quote::Bytes(source_bytes.try_into().unwrap())],
+            PRICES,
+            options.clone().filter_map(|layout| {
+                let route = if layout.encoded <= room {
+                    Route::Reply
+                } else if layout.visits == 0 && layout.encoded <= INTERACTIVE.maximum().bytes {
+                    // Advertise, do not execute, one new bounded page. Price
+                    // the extra request before observing held-out answers.
+                    const CONTINUATION_PRICE: u64 = 256;
+                    Route::Wider {
+                        limit: layout.encoded,
+                        extra: CONTINUATION_PRICE,
+                    }
+                } else {
+                    return None;
+                };
+                Some(layout.offer(route))
+            }),
+        )
         .unwrap();
-    let window = Window {
-        ceiling: room,
-        active: 0,
-        room: Room::Fresh(0),
-        progress: false,
+        result.pick.map(|pick| pick.form.forms)
     };
-    // Still offer the smallest legal record on failure: the host must report
-    // its exact size, not skip it. This is not permission to exceed the cap.
-    let plan = match menu.select(window) {
-        Ok(pick) => pick,
-        Err(Error::Shortfall(n)) => menu
-            .select(Window {
-                ceiling: room + n,
-                ..window
-            })
-            .unwrap(),
-        Err(e) => panic!("{e:?}"),
-    };
-    let pair = plan.plan.selected[0].unwrap();
-    [pair / 3, pair % 3, plan.plan.selected[1].unwrap()]
+    // Return the smallest legal row to the host on a zero-row refusal.
+    // It still must pass real admission before any references are paid.
+    selected.unwrap_or_else(|| options.min_by_key(|layout| layout.encoded).unwrap().forms)
 }
 
 fn answer(
@@ -251,7 +259,7 @@ fn answer(
                 (field.len() <= limits.text).then(|| bill.measure(&clip(field, field.len()))),
             ]
         });
-        let selected = allocation(sizes, room);
+        let selected = allocation(sizes, framing, limits.bytes, entry.bytes, policy, bill);
         for (i, form) in selected.into_iter().enumerate() {
             let (_, need, field) = ranges[i];
             row.parts[i].view = clip(field, [0, need, field.len()][form]);
@@ -328,7 +336,7 @@ fn ask(entries: &[Entry], questions: &[Question], policy: Policy, request: Reque
         assert!(charged <= budget.limits().bytes);
         let end = index + received.rows.len();
         for (row, question) in received.rows.iter().zip(&questions[index..end]) {
-            if policy == Policy::Joint {
+            if matches!(policy, Policy::Joint | Policy::Priced) {
                 let complete = |part: &Part| part.view.text.len() >= part.need;
                 assert_eq!(complete(&row.parts[0]), complete(&row.parts[1]));
             }
@@ -341,6 +349,7 @@ fn ask(entries: &[Entry], questions: &[Question], policy: Policy, request: Reque
         bill.admission_bytes += stop.next_bytes;
         assert_eq!(stop.shown_bytes, charged);
         let new = stop.continuation.resume(&stream).unwrap();
+        bill.widenings += usize::from(new.limits().bytes > budget.limits().bytes);
         assert!(!stop.continuation.export);
         assert!(stop.shown > 0 || new.limits().bytes > budget.limits().bytes);
         index = stop.continuation.index;
@@ -353,7 +362,7 @@ fn ask(entries: &[Entry], questions: &[Question], policy: Policy, request: Reque
 fn check_ordered_continuation() {
     let [calendar, hold, address] = [&QUESTIONS[2], &QUESTIONS[3], &QUESTIONS[4]];
     let order = [calendar, hold, address];
-    let view = ordered_view(Policy::Joint, order);
+    let view = ordered_view(Policy::Priced, order);
     let budget = INTERACTIVE
         .budget(Request {
             rows: Some(2),
@@ -363,7 +372,7 @@ fn check_ordered_continuation() {
     let first = page(&view, 0, order.len(), budget, |i| order[i].name);
     assert_eq!(first.rows, ["calendar", "hold"]);
     let cursor: Cursor = decode(&encode(&first.omission.unwrap().continuation).unwrap()).unwrap();
-    let swapped = ordered_view(Policy::Joint, [calendar, address, hold]);
+    let swapped = ordered_view(Policy::Priced, [calendar, address, hold]);
     assert!(cursor.resume(&swapped).is_none());
     let next = page(
         &view,
@@ -378,27 +387,31 @@ fn check_ordered_continuation() {
 
 pub(super) fn compare(entries: &[Entry]) {
     use Policy::*;
+    super::forms::independent();
     check_ordered_continuation();
     let default = Request::default();
     let mut bill = Bill::default();
     let mut stale = answer(
         entries,
         &QUESTIONS[0],
-        Joint,
+        Priced,
         INTERACTIVE.budget(default).unwrap(),
         &mut bill,
     );
     assert!(recover(&[], &QUESTIONS[0], &stale, &mut bill).is_none());
     stale.blob.clear();
     assert!(recover(entries, &QUESTIONS[0], &stale, &mut bill).is_none());
-    println!("one table {} bytes", size_of::<Menu>());
+    println!(
+        "one choice result {} bytes",
+        size_of::<Decision<[usize; 3]>>()
+    );
     for qs in [&QUESTIONS[..2], &QUESTIONS[2..]] {
         const MEDIUM: usize = 1024;
         const TIGHT: usize = 768;
         for bytes in [None, Some(MEDIUM), Some(TIGHT)] {
             let request = Request { bytes, ..default };
-            let [uniform, prefix, protected, joint] =
-                [Uniform, Prefix, Protected, Joint].map(|policy| {
+            let [uniform, prefix, protected, joint, priced] =
+                [Uniform, Prefix, Protected, Joint, Priced].map(|policy| {
                     let cost = ask(entries, qs, policy, request);
                     println!("{} {bytes:?} {policy:?} {cost:?}", qs[0].name);
                     cost
@@ -419,6 +432,8 @@ pub(super) fn compare(entries: &[Entry]) {
                         assert_eq!((joint.qualifications, joint.reopens), (1, 1));
                         assert!(joint.wire_bytes < protected.wire_bytes);
                         assert!(joint.source_bytes > protected.source_bytes);
+                        assert_eq!(priced.reopens, 0);
+                        assert!(priced.source_bytes < joint.source_bytes);
                     }
                     _ => unreachable!(),
                 }
@@ -431,16 +446,16 @@ pub(super) fn compare(entries: &[Entry]) {
         rows: Some(1),
     };
     assert_eq!(
-        ask(entries, &QUESTIONS, Joint, narrow).missing,
+        ask(entries, &QUESTIONS, Priced, narrow).missing,
         QUESTIONS.len() * 3
     );
     let wide = Request {
         text: Some(INTERACTIVE.maximum().text),
         ..default
     };
-    assert_eq!(ask(entries, &QUESTIONS, Joint, wide).missing, 0);
+    assert_eq!(ask(entries, &QUESTIONS, Priced, wide).missing, 0);
     let direct = ask(entries, &QUESTIONS[4..], Prefix, default);
-    let planned = ask(entries, &QUESTIONS[4..], Joint, default);
+    let planned = ask(entries, &QUESTIONS[4..], Priced, default);
     assert_eq!((direct.missing, planned.missing), (0, 0));
     assert!(direct.priced_bytes < planned.priced_bytes);
 }
