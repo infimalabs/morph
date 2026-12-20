@@ -871,6 +871,32 @@ The receiver decodes only frames; literal full-state ticks act as a
 referee. The transport is an in-process trusted replay with injected
 stamp/deadline failures, not an authentication protocol.
 
+The [receiver](../../examples/session/clock_repair_menu.rs) compiles two
+`morph::machine::Machine` tables once. Each covers 32 states: phase,
+`x`, and the two parities. Columns are `A` then `B`; a refusal leaves
+the class alone. Read `(phase, x)` before issuing and after each success.
+The old table has 12 classes, the expanded one 32. A class number names
+the least compatible row, **not** evidence for its unobserved bits.
+Restricting and expanding again requires another reading. For example,
+at P with `x` and `y` parity zero, `BA` distinguishes the two possible
+`z` parities. The steps from the saved class alone cannot supply that bit.
+
+Each table keeps 32 labels, 64 optional destinations and 32 class indices.
+Compilation uses two more arrays of 32 indices and at most 32 refinement
+rounds. A direct parity implementation skips that preparation and needs
+only the known bits and the parity of the number of committed `B`s here.
+The general calculation instead scans at most 32 rows per migration,
+searches at most 32² pairs for a distinguishing word on a split, then
+groups compatible starts by the promised reply. Until repair it advances
+two possible classes at P or four at Q per successful issue; afterwards
+one. A reply selects the already advanced class in one lookup. Replaying
+from a corrected opening would need the committed word and one more
+transition per issued command. Forgetting the prefix cannot distinguish
+zero from one `B` when applying the same opening reply. These are work
+and storage counts, separate from wire costs and the issue ticks below.
+Use the direct rule for this fixed clock; the tables let the same caller
+check a new command without assuming the old label still works.
+
 ### Can useful commands run while repair is in flight?
 
 **Run an ordered prefix whose replies are already determined.** In a
