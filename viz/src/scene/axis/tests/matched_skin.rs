@@ -1,3 +1,5 @@
+mod clock;
+
 use super::{Chart, Frame, PI, Route, Shape, apply, held, squared, view};
 use core::f64::consts::FRAC_PI_2;
 use morph::experimental::bend::Bend;
@@ -260,28 +262,59 @@ fn sampled_shape(steps: u32, dots: usize) -> [f64; 2] {
     cost.map(|x| x * f64::from(steps) / dots as f64)
 }
 
+fn belt_metric(k: f64) -> f64 {
+    if k < 0.01 {
+        let k2 = k * k;
+        1. / 3. + k2 / 5. + k2 * k2 / 7.
+    } else {
+        (k.atanh() - k) / k.powi(3)
+    }
+}
+
+struct BandRate {
+    l: f64,
+    l_prime: f64,
+    k: f64,
+    k_prime: f64,
+}
+
+impl BandRate {
+    // Per unit geometric progress, at interior quadrature nodes.
+    fn at(progress: f64) -> Self {
+        let (s, c) = (FRAC_PI_2 * progress).sin_cos();
+        let l = (A * c).hypot(R2.sqrt() * s);
+        Self {
+            l,
+            l_prime: FRAC_PI_2 * (R2 - A * A) * s * c / l,
+            k: R2.sqrt() * s / l,
+            k_prime: FRAC_PI_2 * R2.sqrt() * A * A * c / l.powi(3),
+        }
+    }
+
+    fn mean_square(&self) -> f64 {
+        self.l_prime.powi(2) + (self.l * self.k_prime).powi(2) * belt_metric(self.k)
+    }
+}
+
 // Integrate speeds by differentiating the population laws instead of stepping dots.
 fn shape_quadrature(steps: u32) -> [f64; 2] {
     let mut sum = [0.; 2];
     for i in 0..steps {
-        let (s, c) = (FRAC_PI_2 * midpoint(i, steps)).sin_cos();
-        let l = (A * c).hypot(R2.sqrt() * s);
-        let l_prime = FRAC_PI_2 * (R2 - A * A) * s * c / l;
-        let k = R2.sqrt() * s / l;
-        let k_prime = FRAC_PI_2 * R2.sqrt() * A * A * c / l.powi(3);
+        let rate = BandRate::at(midpoint(i, steps));
+        let BandRate {
+            l,
+            l_prime,
+            k,
+            k_prime,
+        } = rate;
         let k2 = k * k;
         let e = 2. * k2 / (3. - k2);
         let e_prime = 12. * k * k_prime / (3. - k2).powi(2);
-        let belt = if k < 0.01 {
-            1. / 3. + k2 / 5. + k2 * k2 / 7.
-        } else {
-            (k.atanh() - k) / k.powi(3)
-        };
         // The omitted sum is smaller than integral_128^infinity x^-3 dx.
         let power = (1..=128)
             .map(|m| (f64::from(m) + e / 2.).powi(-3))
             .sum::<f64>();
-        sum[0] += l_prime.powi(2) + (l * k_prime).powi(2) * belt;
+        sum[0] += rate.mean_square();
         sum[1] += l_prime.powi(2) + (l * e_prime).powi(2) * power / (4. * e);
     }
     sum.map(|x| x / f64::from(steps))
