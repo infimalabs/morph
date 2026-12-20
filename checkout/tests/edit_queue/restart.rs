@@ -2,7 +2,8 @@ use super::advice::{Bill, Decision, Offer, Policy, Queue, Search};
 use super::model::{COUNT, Host, Patch, Stamp, historical_sizes};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-struct Image {
+struct Image<'a> {
+    prepared: &'a [Patch; COUNT],
     generation: u64,
     anchor: Stamp,
     queue: Queue,
@@ -22,14 +23,25 @@ enum Refusal {
     CommitEvidence,
 }
 
-#[derive(Default)]
-struct Ledger {
-    approved: Option<Image>,
+// The host owns one immutable batch. A section number only identifies an
+// edit within this batch, including its prerequisites and forecast evidence.
+struct Ledger<'a> {
+    prepared: &'a [Patch; COUNT],
+    approved: Option<Image<'a>>,
     fence: u64,
     live: bool,
 }
 
-impl Ledger {
+impl<'a> Ledger<'a> {
+    fn new(prepared: &'a [Patch; COUNT]) -> Self {
+        Self {
+            prepared,
+            approved: None,
+            fence: 0,
+            live: false,
+        }
+    }
+
     fn claim(&mut self) -> Permit {
         assert!(!self.live);
         self.live = true;
@@ -50,7 +62,13 @@ impl Ledger {
         self.live = false;
     }
 
-    fn save(&mut self, token: Permit, host: &Host, queue: Queue, applying: Option<usize>) -> Image {
+    fn save(
+        &mut self,
+        token: Permit,
+        host: &Host,
+        queue: Queue,
+        applying: Option<usize>,
+    ) -> Image<'a> {
         self.check(token).unwrap();
         assert!(applying.is_none_or(|id| queue.ready.contains(&id)));
         let generation = self
@@ -58,6 +76,7 @@ impl Ledger {
             .as_ref()
             .map_or(1, |image| image.generation + 1);
         let image = Image {
+            prepared: self.prepared,
             generation,
             anchor: host.stamp,
             queue,
@@ -67,23 +86,17 @@ impl Ledger {
         image
     }
 
-    fn apply(
-        &self,
-        token: Permit,
-        host: &mut Host,
-        patches: &[Patch; COUNT],
-        id: usize,
-    ) -> Result<(), Refusal> {
+    fn apply(&self, token: Permit, host: &mut Host, id: usize) -> Result<(), Refusal> {
         self.check(token)?;
         let image = self.approved.as_ref().ok_or(Refusal::Image)?;
         if image.applying != Some(id) || image.anchor != host.stamp {
             return Err(Refusal::Authority);
         }
-        host.commit(id, &patches[id])
+        host.commit(id, &self.prepared[id])
             .map_err(|_| Refusal::Authority)
     }
 
-    fn open(&mut self, mut image: Image, host: &Host) -> Result<(Permit, Queue), Refusal> {
+    fn open(&mut self, mut image: Image<'_>, host: &Host) -> Result<(Permit, Queue), Refusal> {
         if self.live {
             return Err(Refusal::Busy);
         }
@@ -94,10 +107,13 @@ impl Ledger {
             return Err(Refusal::Authority);
         }
         if image.anchor != host.stamp {
-            let receipt = host.receipt.ok_or(Refusal::CommitEvidence)?;
+            let receipt = host.receipt.as_ref().ok_or(Refusal::CommitEvidence)?;
             if Some(receipt.id) != image.applying
                 || receipt.before != image.anchor
                 || receipt.after != host.stamp
+                || receipt.removed != self.prepared[receipt.id].before
+                || receipt.needs != self.prepared[receipt.id].needs
+                || host.file.0[receipt.id] != self.prepared[receipt.id].after
             {
                 return Err(Refusal::CommitEvidence);
             }
@@ -129,14 +145,19 @@ fn next(
     )
 }
 
-fn finish(mut queue: Queue, mut host: Host, patches: &[Patch; COUNT]) -> (Vec<usize>, String, u32) {
+fn finish(
+    mut queue: Queue,
+    mut host: Host,
+    patches: &[Patch; COUNT],
+    mut publish: impl FnMut(&mut Host, Queue, usize) -> Queue,
+) -> (Vec<usize>, String, u32) {
     let mut bill = Bill::default();
     let mut actions = Vec::new();
     loop {
         match next(&mut queue, &host, patches, COUNT, &mut bill) {
             Decision::Try(id) => {
+                queue = publish(&mut host, queue, id);
                 actions.push(id);
-                host.commit(id, &patches[id]).unwrap();
                 queue.finish(id, true);
             }
             Decision::Complete => return (actions, host.file.bytes(), bill.probes),
@@ -166,7 +187,7 @@ fn restart_consumes_the_right_next_edit_and_bytes_at_each_cut() {
     for cut in [Cut::Prepared, Cut::PartialPreview, Cut::BeforeAck] {
         let (mut host, mut queue, patches) = fixture();
         let (mut whole_host, mut whole, _) = fixture();
-        let mut ledger = Ledger::default();
+        let mut ledger = Ledger::new(&patches);
         let permit = ledger.claim();
         let applying = match cut {
             Cut::Prepared => None,
@@ -191,29 +212,38 @@ fn restart_consumes_the_right_next_edit_and_bytes_at_each_cut() {
         };
         let save = ledger.save(permit, &host, queue, applying);
         if let Some(id) = applying {
-            ledger.apply(permit, &mut host, &patches, id).unwrap();
+            ledger.apply(permit, &mut host, id).unwrap();
         }
         ledger.crash(permit);
         let (new, resumed) = ledger.open(save.clone(), &host).unwrap();
         assert_eq!(ledger.open(save, &host), Err(Refusal::Busy));
-        assert_eq!(
-            ledger.apply(permit, &mut host, &patches, 1),
-            Err(Refusal::Fence)
-        );
+        let control = |host: &mut Host, queue: Queue, id| {
+            host.commit(id, &patches[id]).unwrap();
+            queue
+        };
         if applying.is_some() {
-            assert_eq!(
-                ledger.apply(new, &mut host, &patches, 1),
-                Err(Refusal::Authority)
-            );
+            assert_eq!(ledger.apply(new, &mut host, 1), Err(Refusal::Authority));
         }
-        let resumed = finish(resumed, host, &patches);
-        assert_eq!(resumed, finish(whole, whole_host, &patches));
+        let resumed = finish(resumed, host, ledger.prepared, |host, queue, id| {
+            let intent = ledger.save(new, host, queue, Some(id));
+            // Even with a current intent for exactly this edit, the previous
+            // writer must not advance the file, revision or paid membership.
+            let bytes = host.file.bytes();
+            assert_eq!(ledger.apply(permit, host, id), Err(Refusal::Fence));
+            assert_eq!(host.stamp, intent.anchor);
+            assert_eq!(host.file.bytes(), bytes);
+            ledger.apply(new, host, id).unwrap();
+            assert_eq!(host.stamp.base, intent.anchor.base + 1);
+            assert_eq!(host.stamp.done, intent.anchor.done | (1 << id));
+            intent.queue
+        });
+        assert_eq!(resumed, finish(whole, whole_host, &patches, control));
         let (mut fresh_host, mut fresh, _) = fixture();
         if applying.is_some() {
             fresh_host.commit(1, &patches[1]).unwrap();
             fresh.withdraw(1);
         }
-        let independent = finish(fresh, fresh_host, &patches);
+        let independent = finish(fresh, fresh_host, &patches, control);
         assert_eq!((&resumed.0, &resumed.1), (&independent.0, &independent.1));
         assert_eq!(
             independent.2 - resumed.2,
@@ -229,7 +259,7 @@ fn restart_consumes_the_right_next_edit_and_bytes_at_each_cut() {
 #[test]
 fn approved_bytes_of_an_old_or_forked_intent_do_not_grant_a_second_attempt() {
     let (mut host, queue, patches) = fixture();
-    let mut ledger = Ledger::default();
+    let mut ledger = Ledger::new(&patches);
     let permit = ledger.claim();
     let old = ledger.save(permit, &host, queue.clone(), None);
     let save = ledger.save(permit, &host, queue, Some(1));
@@ -262,7 +292,7 @@ fn approved_bytes_of_an_old_or_forked_intent_do_not_grant_a_second_attempt() {
     }
     host.stamp = original;
     let (new, _) = ledger.open(save.clone(), &host).unwrap();
-    ledger.apply(new, &mut host, &patches, 1).unwrap();
+    ledger.apply(new, &mut host, 1).unwrap();
     ledger.crash(new);
     let receipt = host.receipt.take();
     // Without the commit witness, even the right byte count cannot resolve a lost ACK.
@@ -275,4 +305,45 @@ fn approved_bytes_of_an_old_or_forked_intent_do_not_grant_a_second_attempt() {
     host.stamp.base += 1;
     assert_eq!(host.size, host.file.measured(None));
     assert_eq!(ledger.open(save, &host), Err(Refusal::CommitEvidence));
+}
+
+#[test]
+fn same_section_and_size_do_not_transfer_an_approval_or_receipt() {
+    let (mut host, queue, mut patches) = fixture();
+    // A is already committed, so either prerequisite list would pass a
+    // current permissions check. Only one belongs to the approved edit.
+    patches[1].needs = 1;
+    let mut ledger = Ledger::new(&patches);
+    let permit = ledger.claim();
+    let save = ledger.save(permit, &host, queue, Some(1));
+    ledger.crash(permit);
+    for change_bytes in [true, false] {
+        let mut other = patches.clone();
+        if change_bytes {
+            other[1].after.replace_range(..1, "X");
+        } else {
+            other[1].needs = 0;
+        }
+        let mut fork = save.clone();
+        fork.prepared = &other;
+        assert_eq!(ledger.open(fork, &host), Err(Refusal::Image));
+        assert_eq!(host.stamp, save.anchor);
+        assert_eq!(host.file.0[1], patches[1].before);
+
+        // Another history committed the substitute with the same ID and
+        // revision numbers. Its real receipt cannot retire this intent.
+        let (mut different, _, _) = fixture();
+        different.commit(1, &other[1]).unwrap();
+        assert_eq!(different.size, host.size.plus(patches[1].delta));
+        assert_eq!(
+            ledger.open(save.clone(), &different),
+            Err(Refusal::CommitEvidence)
+        );
+    }
+    let (new, _) = ledger.open(save.clone(), &host).unwrap();
+    ledger.apply(new, &mut host, 1).unwrap();
+    assert_eq!(host.file.0[1], patches[1].after);
+    ledger.crash(new);
+    let (_, recovered) = ledger.open(save, &host).unwrap();
+    assert_eq!(recovered.ready, [2]);
 }

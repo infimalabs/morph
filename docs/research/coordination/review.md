@@ -267,10 +267,15 @@ authoritative limit. A blocked scan is not retried unchanged. A preference
 can reorder preparation or advisory reads, but only fresh host permission,
 prerequisites, unchanged input and both hard limits can admit a write.
 
-The restart controls keep a separately approved logical queue image and
-an independent commit record. A fresh holder checks the image, base,
-path, owner, permission epoch and latch; it checks an outstanding edit
-against the host's before/after receipt before retiring the pending ID.
+Each section number names one edit in an immutable batch. The approved
+queue image binds that batch, including before and after text and
+prerequisites. A fresh holder checks the image, base, path, owner,
+permission epoch and latch. To retire a pending ID after a lost
+acknowledgement it matches the independent receipt’s revisions, removed
+text and prerequisites, and checks the committed section itself. A
+same-size substitute or a dropped prerequisite fails even if the edit
+would fit. Each resumed write checks the new holder’s permit and uses
+the original batch, not replacement text supplied with a section number.
 The partially read preview saves one probe relative to rebuilding the
 scan; the other two cuts save none. Count one image comparison and one
 new fence on each successful restore, plus the receipt check if the
