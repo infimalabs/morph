@@ -2,8 +2,8 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 
-// Only the test launcher uses these helpers. The generated project gets
-// exactly the manifest and main program from the reader's instructions.
+// The binary follows the reader's instructions; the library checks that
+// the same dependency closure supports a no_std caller.
 #[allow(dead_code)]
 mod support;
 use support::{Scratch, run};
@@ -13,19 +13,6 @@ const GUIDE: &str = include_str!("../../docs/README.md");
 fn recipe_block<'a>(section: &'a str, language: &str) -> &'a str {
     let (_, contents) = section.split_once(&format!("```{language}\n")).unwrap();
     contents.split_once("\n```").unwrap().0
-}
-
-fn copy_sources(from: &Path, to: &Path) {
-    fs::create_dir(to).unwrap();
-    for entry in fs::read_dir(from).unwrap() {
-        let entry = entry.unwrap();
-        let destination = to.join(entry.file_name());
-        if entry.file_type().unwrap().is_dir() {
-            copy_sources(&entry.path(), &destination);
-        } else {
-            fs::copy(entry.path(), destination).unwrap();
-        }
-    }
 }
 
 fn expected() -> String {
@@ -52,23 +39,48 @@ fn expected() -> String {
 }
 
 #[test]
-fn documented_consumer_needs_only_the_control_sources() {
+fn documented_consumer_builds_offline_against_the_same_checkout() {
     let root = std::env::temp_dir().join(format!("morph-control-caller-{}", std::process::id()));
     fs::create_dir(&root).unwrap();
     let scratch = Scratch(root);
     let project = scratch.0.join("caller");
-    let control = scratch.0.join("morph/control");
-    let original = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let control = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let kernel = control.parent().unwrap();
     fs::create_dir_all(project.join("src")).unwrap();
-    fs::create_dir_all(&control).unwrap();
-    fs::copy(original.join("Cargo.toml"), control.join("Cargo.toml")).unwrap();
-    copy_sources(&original.join("src"), &control.join("src"));
 
     let (_, section) = GUIDE
         .split_once("## How do I use the control library?\n")
         .unwrap();
-    fs::write(project.join("Cargo.toml"), recipe_block(section, "toml")).unwrap();
+    let manifest = recipe_block(section, "toml")
+        .replace("\"../morph/control\"", &format!("{control:?}"))
+        .replace("\"../morph\"", &format!("{kernel:?}"));
+    fs::write(project.join("Cargo.toml"), manifest).unwrap();
     fs::write(project.join("src/main.rs"), recipe_block(section, "rust")).unwrap();
+    fs::write(
+        project.join("src/lib.rs"),
+        r#"#![no_std]
+use morph::partition::{Partition, ordered::{Cut, Span, minimize}};
+
+#[test]
+fn replay_after_restart() {
+    let ends = {
+        let mut scratch = [Cut::default(); 3];
+        let plan = minimize(3, &mut scratch, |start| move |end| {
+            if start == 0 && end == 3 { Span::End } else { Span::Cost(1) }
+        }).unwrap();
+        assert_eq!(plan.cost(), 2);
+        let mut spans = plan.ranges();
+        let ends = [spans.next().unwrap().end as u64, spans.next().unwrap().end as u64];
+        assert_eq!(spans.next(), None);
+        ends
+    };
+    let restored = Partition::from_ends(&ends).unwrap();
+    assert_eq!(restored.range(0), Some(0..2));
+    assert_eq!(restored.range(1), Some(2..3));
+}
+"#,
+    )
+    .unwrap();
     let cargo = || {
         let mut command = Command::new(env!("CARGO"));
         command
@@ -85,6 +97,17 @@ fn documented_consumer_needs_only_the_control_sources() {
         tree.lines()
             .map(|line| line.split_whitespace().next().unwrap())
             .collect::<Vec<_>>(),
-        ["control-caller", "morph-control"]
+        ["control-caller", "morph", "morph-control", "morph"]
     );
+    let features = run(cargo().args([
+        "tree",
+        "--offline",
+        "--locked",
+        "-e",
+        "features",
+        "-i",
+        "morph",
+    ]));
+    assert!(!features.contains("morph feature \"std\""));
+    run(cargo().args(["test", "--offline", "--locked", "--quiet", "--lib"]));
 }

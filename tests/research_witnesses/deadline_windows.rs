@@ -1,4 +1,5 @@
 use super::{Buckets, DAYS, assign};
+use morph::partition::ordered::{CostCell, Span, minimum_cost};
 
 const INTERVALS: usize = DAYS * (DAYS + 1) / 2;
 const ALL_DATES: u8 = (1 << DAYS) - 1;
@@ -43,14 +44,13 @@ fn limit(saved: &Record, dates: u8) -> u8 {
             count += 1;
         }
     }
-    let mut best = [0; DAYS + 1];
-    for end in 1..=count {
-        best[end] = (0..end)
-            .map(|start| best[start] + saved[cell(ordered[start], ordered[end - 1])])
-            .min()
-            .unwrap();
-    }
-    best[count]
+    let ordered = &ordered[..count];
+    let mut scratch = [CostCell::default(); DAYS];
+    let cost = minimum_cost(count, &mut scratch, |start| {
+        move |end| Span::Cost(u128::from(saved[cell(ordered[start], ordered[end - 1])]))
+    })
+    .unwrap();
+    cost.try_into().unwrap() // Singletons cost at most the total slots on these dates.
 }
 
 fn accepts(saved: &Record, batch: &[u8]) -> bool {

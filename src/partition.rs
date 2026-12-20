@@ -7,6 +7,10 @@
 
 use core::ops::Range;
 
+pub mod ordered;
+#[cfg(test)]
+mod ordered_checks;
+
 /// Borrowed cumulative ends. Empty cells have ranges but contain no ranks.
 /// Raw ends are checked at construction; queries never allocate.
 ///

@@ -3,6 +3,7 @@
 //! for all workers remain the caller's responsibility.
 
 use core::ops::Range;
+use morph::partition::ordered::{Cut, Error, Span, minimize};
 
 /// One required item. Missing duration is not a zero-cost observation.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -11,13 +12,6 @@ pub struct Estimate {
     pub ticks: Option<u32>,
     /// Prior stops here followed by a retry with unchanged inputs.
     pub retries: u32,
-}
-
-/// One slot of reusable planner storage per item.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Cut {
-    cost: u128,
-    end: usize,
 }
 
 /// No partial plan can be used on refusal.
@@ -49,31 +43,42 @@ pub fn partition<'a>(
     limit: u32,
     scratch: &'a mut [Cut],
 ) -> Result<impl Iterator<Item = Range<usize>> + use<'a>, Refusal> {
-    let cuts = scratch.get_mut(..items.len()).ok_or(Refusal::Storage)?;
-    for start in (0..items.len()).rev() {
+    let plan = minimize(items.len(), scratch, |_| {
         let mut elapsed = 0_u32;
-        let mut cost = u128::from(price);
-        let mut best = None;
-        for (index, item) in items.iter().enumerate().skip(start) {
-            let ticks = item.ticks.ok_or(Refusal::Unknown(index))?;
+        let mut charge = u128::from(price);
+        move |end| {
+            let item = items[end - 1];
+            let Some(ticks) = item.ticks else {
+                return Span::Unknown;
+            };
             if elapsed == limit || ticks > limit - elapsed {
-                break;
+                return Span::End;
             }
-            // Per item: at most a u64 dispatch and a u32 × u32 retry bill.
-            // Even a full addressable slice of Estimates fits in u128.
-            cost += u128::from(elapsed) * u128::from(item.retries);
+            // The prefix fits in u32. Even across an addressable slice of
+            // Estimates, the u64 dispatch and u32 × u32 retry bills fit in u128.
+            charge += u128::from(elapsed) * u128::from(item.retries);
             elapsed += ticks;
-            let end = index + 1;
-            let total = cost + cuts.get(end).map_or(0, |suffix| suffix.cost);
-            if best.is_none_or(|cut: Cut| total <= cut.cost) {
-                best = Some(Cut { cost: total, end });
-            }
+            Span::Cost(charge)
         }
-        cuts[start] = best.ok_or(Refusal::Oversize(start))?;
-    }
-    let mut start = 0;
-    Ok(core::iter::from_fn(move || {
-        let end = cuts.get(start)?.end;
-        Some(core::mem::replace(&mut start, end)..end)
-    }))
+    })
+    .map_err(|error| match error {
+        Error::Storage => Refusal::Storage,
+        _ => invalid_item(items, limit),
+    })?;
+    Ok(plan.ranges())
+}
+
+fn invalid_item(items: &[Estimate], limit: u32) -> Refusal {
+    // A legal singleton at every position always gives a complete cover.
+    // On refusal report the first issue the original suffix walk would see.
+    items
+        .iter()
+        .enumerate()
+        .rev()
+        .find_map(|(index, item)| match item.ticks {
+            None => Some(Refusal::Unknown(index)),
+            Some(ticks) if limit == 0 || ticks > limit => Some(Refusal::Oversize(index)),
+            _ => None,
+        })
+        .expect("the singleton cover fits whenever every estimate is legal")
 }

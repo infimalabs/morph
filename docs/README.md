@@ -35,9 +35,10 @@ Use `morph-control` to propose a next start, not to grant a permit. This
 experimental API comes from the [source checkout](../README.md#full-source-checkout),
 not crates.io or the kernel archive. Pin the revision you tested; there is
 no stable API or ABI promise. Use Rust and Cargo 1.97.1 or later.
-The library uses neither `std` nor an allocator. `control/Cargo.toml` and
-`control/src/` suffice to build it as a dependency: no workspace
-lockfile, build script, network fetch or other crate, not even `morph`.
+The library uses neither `std` nor an allocator. Keep `control/` and the
+kernel sources from the same checkout. The retry planner uses Morph with
+default features off. This recipe needs no registry dependency, build
+script, or checkout lockfile.
 Keep the [Apache-2.0 license](../LICENSE) with distributed copies.
 
 In a new project next to the `morph` checkout, put this in `Cargo.toml`
@@ -51,11 +52,13 @@ edition = "2024"
 
 [dependencies]
 morph-control = { path = "../morph/control" }
+morph = { path = "../morph", default-features = false }
 ```
 
 ```rust
 use morph_control::{Constraint, Offer, Room, Window, choose};
-use morph_control::partition::{Cut, Estimate, Refusal, partition};
+use morph::partition::ordered::Cut;
+use morph_control::partition::{Estimate, Refusal, partition};
 use morph_control::plan::{Error, Table};
 
 fn admit(window: &mut Window, menu: &[Offer]) -> Option<Constraint> {
