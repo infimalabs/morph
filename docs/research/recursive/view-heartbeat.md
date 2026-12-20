@@ -298,55 +298,91 @@ Replay:
 
 ### When does a finite phase word separate distant directions?
 
-**All 45 surviving eight-view banks certify directions at least $30°$
-apart at 24 bits per view and disk error at most $2^{-24}$.** This
-is a sufficient bound, not a minimum width. Ten acquisitions carry 240
-bits before erasures. A dark report uses the reserved code of a delivered
-word; an erasure discards the entire word and identifies its position.
-The bound applies after up to two marked
-erasures, or against one arbitrary replacement: two competing explanations
-would still have eight common unaltered positions. The additive disk
-error applies to every nonreplaced normalized report.
+**13 bits per view suffice to separate unit directions at least $30°$
+apart**, with additive disk error of norm at most $\eta=2^{-24}$ in each
+unaltered reading of the ten calibrated views above. That is 130 bits
+before framing, down from the original 240-bit sufficient bound without
+adding views. Reserve one code for a measured zero disk (dark); use
+the other $2^{13}-1$ codes for equal circular phase bins.
 
-For normalized row $c_i$, let $P_i=c_i^*c_i$. The projector Gram
-$G_{ij}=\operatorname{tr}(P_iP_j)=|c_ic_j^*|^2$ has rational entries.
-The replay bounds $\operatorname{tr}(G^{-1})$ by $2^{20}$ for each
-survivor, using integer determinants and weighted principal cofactors.
-Thus the least singular value $\sigma$ on $J^\perp$ is at least
-$2^{-10}$. For the rank-two Hermitian determinant witness $H$ above,
-$\|H\|_F\ge\sin(\theta)/\sqrt2$, where $\theta$ is the real angle.
-Writing $H=\alpha J+K$ with $K\perp J$, the two possible nonzero
-eigenvalues $\lambda_1,\lambda_2$ of $H$ give
-$|\operatorname{tr}(HJ)|\le|\lambda_1|+|\lambda_2|\le\sqrt2\|H\|_F$:
-every unit eigenvector has $|u^*Ju|\le1$.
-Since $\|J\|_F^2=3$, this gives $\|K\|_F\ge\|H\|_F/\sqrt3$.
-At least one of the eight absolute disk determinants is therefore at
-least $\sigma\sin(\theta)/\sqrt{48}$.
+The certificate holds for each set of eight surviving views. Two marked
+erasures leave eight reports. If each of two explanations differs from
+the received word in at most one position, their disagreements with it
+together cover at most two positions, leaving at least eight common
+unaltered reports. This does not certify a replacement combined with an
+erasure. A dark report is delivered data, not an erasure.
 
-If $\|x+y\|\ge1/16$ and $\theta\ge30°$, then
-$\sin(\theta)=\|x-y\|\|x+y\|/2>1/64$. The port determinant exceeds
-$2^{-19}$. Perturbing each disk by at most $\eta$ changes the
-determinant by at most $2\eta+\eta^2$. If two perturbed phases
-share a bin of width $h$, their absolute determinant is at most
-$(1+\eta)^2 h$. The replay checks a strict rational upper bound for the
-sum of those two allowances. Both radii before noise exceed $2\eta$:
-neither exceeds one, and their product bounds the determinant.
+#### Weight each view by its own dual norm
 
-For $\|x+y\|\le1/16$ use the coverage Gram $\sum_i P_i$ instead.
-On the real coordinates of the complex space, the replay bounds the
-trace of its inverse by eight. Some port has radius at least $1/8$ for
-$x$ and at least $1/16$ for $y$. After perturbation the sum of the
-two disks has norm at most $1/16+2\eta$, smaller than the first
-perturbed radius when $3\eta<1/16$. Their dot product is then negative;
-one bin narrower than a right angle cannot contain both. This includes
-exact antipodes, missed by the determinant test.
+For normalized row $c_i$, let $P_i=c_i^*c_i$ and
+$G_{ij}=\operatorname{tr}(P_iP_j)=|c_ic_j^*|^2$. On each survivor set the
+eight $P_i$ form a basis of $J^\perp$. For
+$H=(xy^*-yx^*)/(2i)$ write $K$ for its orthogonal projection there.
+The readings $d_i=\operatorname{tr}(P_iH)$ are the signed noiseless disk
+determinants up to orientation. If $K=\sum_i a_iP_i$, then $Ga=d$.
+Consequently $\|K\|_F=\sqrt{d^\top G^{-1}d}$, and the triangle inequality
+on the columns of $G^{-1/2}$ gives
 
-At 23 bits with the same disk error this sufficient bound leaves the
-all-pairs claim unresolved. The earlier 72-bit experiment instead
-compares selected pairs at error $1/10$; this bound does not certify
-the ten-view bank at that error and budget. It neither outranks the
-eight- or nine-view fixture there nor disproves their selected-pair
-results. Additional acquisitions and report bits are separate costs.
+$$\|K\|_F\le \sum_i \ell_i |d_i|,\qquad
+\ell_i=\left\lceil\sqrt{(G^{-1})_{ii}}\right\rceil.$$
+
+For $N_i=\|c_i^{\rm raw}\|^2$, the inverse diagonal is
+$N_i^2 C_i/\det G_{\rm raw}$, where $C_i$ is the corresponding
+principal cofactor of the raw integer Gram. The replay checks
+the ceilings, $\sum_i\ell_i\le390$ and $\sum_i\ell_iP_i<236I$ on
+all 45 sets, the latter by Sylvester's
+criterion after clearing denominators. Separate trace checks still
+bound $\operatorname{tr}(G^{-1})$ by $2^{20}$ and
+$\operatorname{tr}_{\mathbb R}((\sum_iP_i)^{-1})$ by eight.
+
+For the real angle $\theta$ between $x$ and $y$,
+$\|H\|_F^2=[1-\operatorname{Re}((x^*y)^2)]/2\ge\sin^2\theta/2$.
+Since $H$ has rank at most two and $\|J\|_{\mathrm{op}}=1$,
+its two possible nonzero eigenvalues give
+$|\operatorname{tr}(HJ)|\le\sqrt2\|H\|_F$. Projecting off
+$J$, with $\|J\|_F^2=3$, leaves $\|K\|_F\ge\sin\theta/\sqrt6$.
+
+#### Rule out matching reports
+
+Write $a=2\eta+\eta^2$ and $h=7/(2^{13}-1)>2\pi/(2^{13}-1)$.
+The noiseless disks have norms at most one. Expanding the perturbed
+determinant changes it by at most $a$. If measured disks $u,v$ share an
+angle bin, their shorter circular separation is below $h<\pi/2$,
+including at the circular seam. Thus their dot product is nonnegative and
+$|\det(u,v)|\le h\|u\|\|v\|$. Two matching dark reports give $u=v=0$
+and satisfy the same inequalities; a dark and an angle code cannot match.
+
+* **$30°\le\theta\le90°$.** Use
+  $\|u\|\|v\|\le(\|u\|^2+\|v\|^2)/2$ and the weighted projector
+  bound. A measured squared length exceeds its noiseless counterpart
+  by at most $a$. Matching reports give
+  $\|K\|_F\le390a+h(236+390a)<1/\sqrt{24}$, below the lower
+  bound at every angle in this range.
+* **$\theta>90°$ and $s=\|x+y\|\ge1/16$.** The nonnegative dot
+  product gives $\|u\|\|v\|\le\|u+v\|^2/2$.
+  The error in $u+v$ is at most $2\eta$; the noiseless sum
+  has length $|c_i(x+y)|\le s$. Summing, dividing by $s$ and
+  using $s\le\sqrt2<3/2$ gives
+  $\|K\|_F/s\le16\cdot390a+h[177+390(2\eta+32\eta^2)]<1/\sqrt{12}$.
+  But $\sin\theta/s=\|x-y\|/2\ge1/\sqrt2$.
+* **$s<1/16$ (including antipodes).** The real coverage trace bound
+  implies $\sum_i|c_i x|^2\ge1/8$; at least one of the eight
+  noiseless disks has length at least $1/8$. On that view
+  $\|u+v\|\le1/16+2\eta<1/8-\eta\le\|u\|$.
+  Their dot product is therefore negative. Neither disk is zero, and
+  the two cannot share a bin.
+
+The arithmetic replay uses $a<3\eta$ and $2\eta+32\eta^2<3\eta$,
+then squares the two positive bounds and compares integers. At 12 bits
+the same sufficient estimates fail both determinant tests; this is
+not a collision or a lower bound. The earlier 72-bit experiment
+compares selected pairs at error $1/10$, a different budget and error.
+No decoder, minimum width or hardware calibration follows.
+
+The separate dual weights and weighted frame bound come from the
+external field notes *What survives a morph?*, §5 (analysis at
+[`a2a97c3`](https://github.com/infimalabs/morph/tree/a2a97c3ed23430ec56f24544fd173b19f8cbdbba)).
+The replay derives the finite certificate from the calibrated rows.
 
 **Full exact rank can still lose a clean 72-bit pair.** Keep the original
 eight acquisitions and replace their last row by
