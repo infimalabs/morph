@@ -104,6 +104,22 @@ fn at_one_unit_a_turn_charged_after_is_the_kernel_rule() {
 }
 
 #[test]
+fn owed_keeps_the_original_bill_when_eligibility_changes() {
+    let mut ranked = Sharing::with(Rule::Owed(1), 2, 0, Zero::Ranked);
+    let mut kept = Sharing::with(Rule::Owed(1), 2, 0, Zero::Kept);
+    for book in [&mut ranked, &mut kept] {
+        book.set(&[3, -3]);
+    }
+    assert_eq!(ranked.pick(&[0, 4]), Some(0));
+    assert_eq!(kept.pick(&[0, 4]), Some(1));
+    // The offer has since changed, but neither bill uses the new widths.
+    ranked.charge(&[3, 4], 0, 2).unwrap();
+    kept.charge(&[3, 4], 1, 2).unwrap();
+    assert_eq!(ranked.owed(), &[-5, 5]);
+    assert_eq!(kept.owed(), &[3, -3]);
+}
+
+#[test]
 fn with_even_shares_reserving_changes_no_turn() {
     let ends = ends(&[1.0; TASKS], WHOLE).unwrap();
     let (mut after, mut reserve) = (

@@ -32,12 +32,17 @@ The 12 title bytes give a half-byte budget of 6. Only the first title fits; byte
 
 **Witness.** `cargo run --locked --offline --example entitlement_resume` runs the [public recipe](../../examples/entitlement_resume.rs) against an integer ledger that credits each label at actual cost, chooses the lowest-index maximum at reservation time, and debits the winner. Across the checkpoint its four settled balances are $(1,-1),(-1,1),(-1,1),(1,-1)$; cancellation changes neither component.
 
+**With open turns.** [`Reservations`](../../src/credit/reservations.rs) adds a bounded outstanding charge book to the same arithmetic. Supply one fixed identity and denominator, and keep one width per roster position per open slot. A zero-width recipient can be ranked or excluded; exclusion does not write off its balance. Issue books the provisional cost and returns a ticket, then correction uses the ticket's original data against the current balances. Reusing a slot cannot revive its previous ticket. Pending terms and balances must be saved together; the recipe makes an in-memory checkpoint, not a durable commit, cost attestation or physical capacity allocator.
+
+The same replay starts two turns before either bill (waiting permits just one). It checkpoints both, processes the first bill while that recipient is ineligible, and then issues after return without replaying an offer. It prints the balance-and-book size for the target and compares the restored account with uninterrupted execution. The space cost is one width per recipient per slot plus metadata, not a growing history. Correction translations commute when both intermediate vectors fit, but picks depend on which corrections have arrived. For example, issuing at widths 9 then 7 or 7 then 9 in tenths picks the first account twice and leaves `[-4, 4]` either way. Cancel the first ticket and the vectors differ: `[-3, 3]` versus `[-1, 1]`; at width 7 the next winner differs. This is conservation, not the [immediate correction fairness bound](credit/settle.md#statement).
+
 ## Disposition
 
 | Operation | Decision | Reason |
 |---|---|---|
 | `Partition::{from_ends,total,prefix_len,locate,rank}` | Keep | Existing calls match the direct walk; byte identity and title identity belong to the host. |
 | `credit::{reserve,settle}` | Keep | Existing calls match actual-cost bookkeeping; roster and commit boundary belong to the host. |
+| `credit::Reservations` | Keep | Open charges survive demand changes, suspension and a checkpoint; the host still owns durable publication. |
 | Tagged address and settled checkpoint | Caller recipes | They preserve different things. An address has no actuation rights; a balance does not locate a record. |
 | Common persisted snapshot or transaction API | Park | No pair of distinct callers demonstrated failure of the existing calls or a priced improvement from changing them. |
 
