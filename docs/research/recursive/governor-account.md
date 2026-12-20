@@ -2,25 +2,34 @@
 
 **The governor chooses a reserve, not a clock or a price.** It ranks five bands of pool sizes on past bills. The [surge replay](../../examples/thread-pool.md#follow-a-surge-and-recovery) shows when measuring arrivals helped; [long jobs](#how-close-it-comes) show when sizing the pool once worked better.
 
-**What can start now?** The checkout’s [morph-control](../../../control/src/lib.rs) library chooses among legal starts, without owning a queue or granting a permit. It keeps a hard root limit separate from estimated spare capacity. A caller that must finish a batch can request one profitable start when idle even without a fresh estimate. That does not make the load estimate reliable or bound the work a root can spawn.
+**What can start now?** The [dispatcher fixture](../../../checkout/tests/support/admission.rs) translates host constraints into offers for [`morph::menu::single`](../../../src/menu.rs). It keeps hard root limits separate from estimated spare capacity. A caller that must finish a batch can allow one profitable start from idle without a fresh estimate. That does not make the estimate reliable, grant a permit or bound descendant work.
 
-For the [dispatcher comparison](../../../control/tests/dispatcher.rs), supply a local Git checkout containing consumer revision `558b1af`:
+For the [dispatcher comparison](../../../checkout/tests/dispatcher.rs), supply a local Git checkout containing consumer revision `558b1af`:
 
 ```sh
-MORPH_RUNNER_SOURCE=/path/to/checkout cargo test --locked --offline -p morph-control --test dispatcher -- --ignored --nocapture
+MORPH_RUNNER_SOURCE=/path/to/checkout cargo test --locked --offline -p morph-checkout --test dispatcher -- --ignored --nocapture
 ```
 
-The replay builds the pinned scheduling code in temporary Cargo packages, not the full application. It drives real worker callbacks with a generated clock. Compare the original, serial, no load governor, one estimated free unit per root, and two ways to price the children too. Each has the same two root rights. The report separates waiting, excess demand and width changes; it does not infer elapsed build time from them.
+The replay builds the pinned scheduling code in temporary Cargo packages, not the full application. It drives real worker callbacks with a generated clock. Compare the original, serial, no load governor, one estimated free unit per root, and two ways to price the children too. Each has the same two root rights. The report separates waiting, excess demand and width changes, not inferred build time. Direct builds see only the fixture; imported builds see the fixture and Morph with default features off. They compile just the policy source exercised in that fixture, not a second library containing unrelated experiments. The replay checks the resolved paths; compile-unit counts and timings are diagnostics, not thresholds.
+
+The imported package closure goes from three packages (fixture, adapter,
+kernel) to two (fixture and Morph). The single-unit proof uses just the
+admission source; the nested proof also needs child accounting, and the
+ordinary import adds permits. Previously the adapter crate reached eight
+policy modules even for the single-unit case. The call-site change still
+has to map observations to room and admit or refuse each proposal. The
+separate wake and retention fixtures need no Morph dependency because
+their evaluated host rules do not call the kernel.
 
 All six policies complete the same eleven actions on each generated trace. With the steady reading, charging one unit per root cuts total queue wait from 33 to 17 action-ticks, exactly matching dispatch without a load governor. Keep the reading but raise background demand and the number of children per root: the same choice now incurs 15 excess demand-ticks against the original’s zero. During a burst, the original and one-unit rules both incur 10, against 16 without a governor. With no reading, the one-unit rule runs serially and waits 33 against 17 for the original. These counts include a two-tick prebuild once, not once per test group.
 
 ### When does a child count change the next start?
 
-With eight units and an inclusive load of three, two roots with one child each fit; two with two children each do not. [Fold a completed attempt](../../../control/src/nested.rs) by counting distinct overlapping children, not summing durations. Charge each homogeneous root one plus that peak. Reserve the larger of inclusive load and estimated active demand, not their sum. Divide what remains by the per-root charge. The host supplies comparable observations by phase, expires them and checks permits. Missing or stale readings allow only one profitable start from idle; a fully observed empty attempt costs one unit per root.
+With eight units and an inclusive load of three, two roots with one child each fit; two with two children each do not. [Fold a completed attempt](../../../checkout/tests/support/nested_load.rs) by counting distinct overlapping children, not summing durations. Charge each homogeneous root one plus that peak. Reserve the larger of inclusive load and estimated active demand, not their sum. Divide what remains by the per-root charge. The host supplies comparable observations by phase, expires them and checks permits. Missing or stale readings allow only one profitable start from idle; a fully observed empty attempt costs one unit per root.
 
 The last completed sample avoids the misleading trace’s overload **if the prior already saw the heavier children**. Reverse the demand without warning and the first pair still overlaps. Only a subsequent dispatch can benefit. The direct division and the imported decision give the same results throughout, including cold starts, warm empty observations and stale samples. Neither beats simply opening the steady queue. Keep the existing default; children are neither CPU usage nor a resource guarantee.
 
-The [ordinary replay](../../../control/tests/dispatcher/ordinary_main.rs) pairs four cold Cargo checks on private targets with a second pass on the same targets. Compare plain and instrumented cold passes at identical width; the warm passes include any change of width. Successful wrapper returns supply one interval each. The report separates elapsed work, collection, trace payload and largest per-root record buffer. The caller retains one peak between batches, not every interval. Host timings and compiler probes vary; the generated comparisons, not those timings, check the decision.
+The [ordinary replay](../../../checkout/tests/dispatcher/ordinary_main.rs) pairs four cold Cargo checks on private targets with a second pass on the same targets. Compare plain and instrumented cold passes at identical width; the warm passes include any change of width. Successful wrapper returns supply one interval each. The report separates elapsed work, collection, trace payload and largest per-root record buffer. The caller retains one peak between batches, not every interval. Host timings and compiler probes vary; the generated comparisons, not those timings, check the decision.
 
 ## When can a card stop measuring wider layouts?
 
@@ -32,18 +41,18 @@ The trial uses the [actual consumer plane at `558b1af`](https://github.com/infim
 
 In the six-card Chromium replay, the old trigger bought 18 reads at first paint, never widened bought 6, and the full sweep, direct rule and imported rule each bought 30. The old trigger produced the same visible wide placement as the full sweep. Never widening made the long card taller and narrower (height/width 2.781 rather than 0.757). Shrinking the host took 12 reads for every rule; returning to the previous width needed none. The browser reported 8 layout passes at first paint for the original, full sweep, direct and imported rules, and 4 without widening. These are fixture observations, not timing guarantees. A rerender, live label change, receipt change and opening or closing the action drawer changed neither committed positions nor probe counts. The narrow plane owned its own overflow, and return restored the wide positions.
 
-Removing the 230-pixel trigger requires a shared gate for the next width and admission of strict records from the reads already purchased. The trial keeps the height list and one frontier length to separate normal probes from a mandatory latched-span read. The imported path adds one compiled crate and translates the floor predicate to a one-read offer; the direct path needs only the predicate. The builder reports both debug Wasm sizes and build times; the latter depend on the build order and cache.
+Removing the 230-pixel trigger requires a shared gate for the next width and admission of strict records from the reads already purchased. The trial keeps the height list and one frontier length to separate normal probes from a mandatory latched-span read. The imported path adds the Morph package and translates the floor predicate to a one-read offer; the direct path needs only the predicate. The builder reports both debug Wasm sizes and build times; the latter depend on the build order and cache.
 
-Run the [fixture builder](../../../control/tests/mosaic.rs) with a local consumer Git checkout containing the pin, populated offline Cargo dependencies for both projects, `wasm32-unknown-unknown`, Trunk, and `wasm-bindgen` CLI 0.2.126. The builder creates a new disposable directory and never writes the source checkout.
+Run the [fixture builder](../../../checkout/tests/mosaic.rs) with a local consumer Git checkout containing the pin, populated offline Cargo dependencies for both projects, `wasm32-unknown-unknown`, Trunk, and `wasm-bindgen` CLI 0.2.126. The builder creates a new disposable directory and never writes the source checkout.
 
 ```sh
 scratch=$(mktemp -d)
 MORPH_RUNNER_SOURCE=/path/to/consumer MORPH_MOSAIC_OUTPUT="$scratch/replay" \
-  cargo test --locked --offline -p morph-control --test mosaic -- --ignored --nocapture
+  cargo test --locked --offline -p morph-checkout --test mosaic -- --ignored --nocapture
 python3 -m http.server 8000 --bind 127.0.0.1 --directory "$scratch/replay/imported"
 ```
 
-Run the [browser checks](../../../control/tests/mosaic/browser.mjs) in an owned Chromium tab at a viewport of at least 1800 × 750. Import the default function as `exercise`, then call `exercise(tab, "http://127.0.0.1:8000/")` for measured calls, browser layout events, placements and card aspect ratios for each policy. The fixture supplies its own messages and controls and uses no resident connection.
+Run the [browser checks](../../../checkout/tests/mosaic/browser.mjs) in an owned Chromium tab at a viewport of at least 1800 × 750. Import the default function as `exercise`, then call `exercise(tab, "http://127.0.0.1:8000/")` for measured calls, browser layout events, placements and card aspect ratios for each policy. The fixture supplies its own messages and controls and uses no resident connection.
 
 ## Can ordinary builds borrow an idle right?
 
@@ -55,7 +64,7 @@ and warns when its sequential phase peak exceeds a nominal fourth of
 host capacity. The warning does not reserve anything. Four independent
 local observations still cannot make one shared permit pool.
 
-The [ordinary replay](../../../control/tests/dispatcher/ordinary.rs)
+The [ordinary replay](../../../checkout/tests/dispatcher/ordinary.rs)
 replaces that slice and its four-lane advisory calculation in the
 disposable build. Both old and new builds compile the actual ordinary
 budget, root permit scheduler and canonical policy scheduler from the
@@ -105,7 +114,7 @@ $W$ without one. Charge the hint fee and any independently priced idle
 right as well. With no promise, only a declared prior or urgency budget
 can price that choice; there is no signal in the common prefix.
 
-The [generated traces](../../../control/tests/dispatcher/rights.rs)
+The [generated traces](../../../checkout/tests/dispatcher/rights.rs)
 count queue wait, reserved idle ticks, deadline misses, completions
 and root-width changes. They compare fixed fenced slices, eager permits,
 reservation-aware EDF and the import at identical rights and evidence.
@@ -117,7 +126,7 @@ width changes instead of three.
 
 ### Which slots can be spent again?
 
-A [pool snapshot](../../../control/src/permits.rs) carries outstanding slots
+A [pool snapshot](../../../checkout/tests/support/permits.rs) carries outstanding slots
 and the last accepted generation. Pending starts, reservations, running
 work and observed failures all count against capacity. Shrinking below
 that count reports the exact excess and admits nothing; a confirmed
@@ -136,7 +145,7 @@ accepted intent as a new request. Independent observations of one
 pool cannot be added; independently governed grants can be added only
 after checking that the rights are disjoint. Exhaustion never wraps.
 
-The [bounded replay](../../../control/tests/permits.rs) compares histories
+The [bounded replay](../../../checkout/tests/permits.rs) compares histories
 with sets of outstanding and retired requests, then tries the next grant
 after restoring pending starts and draining below a tighter limit. The
 private slot ledger and its separate free-capacity calculation are gone.
@@ -145,7 +154,7 @@ reading, uses one indexed lookup per receipt, and checks uniqueness on
 restore. It stores one entry per possible slot plus the pool header,
 independent of the number of retired requests.
 
-The [pinned caller](../../../control/tests/dispatcher/ordinary_pool.rs)
+The [pinned caller](../../../checkout/tests/dispatcher/ordinary_pool.rs)
 holds real `WorkerScheduler` permits for two consumers of one declared
 two-slot pool. Each must finish the same five jobs. Fixed one-slot
 slices finish them at ticks 2, 3, 4, 2, 3; direct pooling and the fold
@@ -167,7 +176,7 @@ authority actually exists.
 
 ## When should a vacant lane take another job?
 
-**Keep the resident's wake rule.** The importable [wake calculation](../../../control/src/wake.rs)
+**Keep the resident's wake rule.** The importable [wake calculation](../../../checkout/tests/support/wake.rs)
 can price a new worker from an interval of supported times for service by
 an existing worker. The pinned resident does have a [durable READY origin][wake-ready],
 derived from the task transition and release facts rather than the first
@@ -250,8 +259,8 @@ links the crate and adds no compiled dependency; no live consumer
 integration or savings are claimed. Verify separately:
 
 ```sh
-cargo test --locked --offline -p morph-control --test wake_choice
-MORPH_RUNNER_SOURCE=/path/to/checkout cargo test --locked --offline -p morph-control --test wake -- --ignored --nocapture
+cargo test --locked --offline -p morph-checkout --test wake_choice
+MORPH_RUNNER_SOURCE=/path/to/checkout cargo test --locked --offline -p morph-checkout --test wake -- --ignored --nocapture
 ```
 
 [wake-ready]: https://github.com/infimalabs/spice/blob/558b1af6255e423fd98383be15fa2d9896adc1c3/spice/src/resident/lifecycle/materialization.rs#L265-L280
@@ -259,19 +268,19 @@ MORPH_RUNNER_SOURCE=/path/to/checkout cargo test --locked --offline -p morph-con
 ## What should run again?
 
 **Price a retry only after seeing it run.** The
-[retry record](../../../control/src/retry.rs) keeps the latest completed
+[retry record](../../../checkout/tests/support/retry.rs) keeps the latest completed
 success per target and counts when an actual same-input retry reaches its
 failed target again. The ordered run and retry group must match exactly.
 An interruption can leave evidence from a completed prefix, but no
 duration for the interrupted child or unseen suffix. A receipt proves a
-group; it supplies no clocks. In the [partition replay](../../../control/tests/partition.rs),
+group; it supplies no clocks. In the [partition replay](../../../checkout/tests/partition.rs),
 one package has twelve required targets. Its first takes 70 ticks, and
 its third fails after two ticks. Closing a group just before the third
 saves 72 ticks on retry for three ticks of extra dispatch. Edit a
 shared file instead and every group in that package needs a new receipt,
 however small. A second package across a serial boundary keeps its receipt.
 
-The [retry adapter](../../../control/src/partition.rs) prices each
+The [retry adapter](../../../checkout/tests/support/retry_partition.rs) prices each
 extension in constant work, and Morph's
 [ordered cover](../../../src/partition/ordered.rs) chooses the cheapest
 contiguous groups. A test can spend the last tick, but the next test
@@ -282,8 +291,8 @@ host's existing plan in place. Freeze the boundaries before dispatch;
 local clock readings are neither proof inputs nor worker agreement.
 
 ```sh
-cargo test --locked --offline -p morph-control --test partition
-MORPH_RUNNER_SOURCE=/path/to/checkout cargo test --locked --offline -p morph-control --test partition -- --ignored --nocapture
+cargo test --locked --offline -p morph-checkout --test partition
+MORPH_RUNNER_SOURCE=/path/to/checkout cargo test --locked --offline -p morph-checkout --test partition -- --ignored --nocapture
 ```
 
 The second command builds a disposable Cargo consumer from the pinned
@@ -317,7 +326,7 @@ stops at the same deadline barriers as the specialized retry recurrence.
 
 ## What should stay when evidence storage is full?
 
-**Keep the existing defaults.** The [retention replay](../../../control/tests/retention.rs)
+**Keep the existing defaults.** The [retention replay](../../../checkout/tests/retention.rs)
 compares complete output captures before studying build units. At one
 9-byte allowance, the priced choice and largest-first eviction serve both
 held-out rereads of the hot capture; oldest-first serves neither. At
@@ -359,7 +368,7 @@ inventory and plans again rather than reusing the old victim list. The
 separate after-walk counts accounted allocation, not unique physical
 extents: removing a file may release less space or none at all.
 
-[`prepare`](../../../control/src/retention.rs) validates the inventory and
+[`prepare`](../../../checkout/tests/support/retention_policy.rs) validates the inventory and
 checks the mandatory floor before searching. Its exact all-fit answer
 needs neither a preference comparison nor caller scratch. Otherwise,
 entries from the same independent accounting must already be in stable
@@ -375,8 +384,8 @@ age, ownership, locking, cooldown and confirmation of release. No change
 to a live capture store or build cache:
 
 ```sh
-cargo test --locked --offline -p morph-control --test retention
-MORPH_RUNNER_SOURCE=/path/to/checkout cargo test --locked --offline -p morph-control --test retention -- --ignored --nocapture
+cargo test --locked --offline -p morph-checkout --test retention
+MORPH_RUNNER_SOURCE=/path/to/checkout cargo test --locked --offline -p morph-checkout --test retention -- --ignored --nocapture
 ```
 
 [capture-publisher]: https://github.com/infimalabs/spice/blob/558b1af6255e423fd98383be15fa2d9896adc1c3/spice/src/gate_command/output.rs#L515-L589

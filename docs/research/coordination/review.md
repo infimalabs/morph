@@ -211,7 +211,7 @@ observed repeated costs, prefer no new advisory rule.
 
 ### Which edit would repay a change of layout?
 
-[`interference::advise`](../../../control/src/interference.rs) compares
+[`interference::advise`](../../../checkout/tests/support/interference_policy.rs) compares
 the same ordered pair on legal layouts. Bind each arm to its transformed
 tree and both edits to one ancestor and site generation. Save the arm and
 its ordered outcomes together. A retry needs a previous content overlap;
@@ -241,18 +241,18 @@ same-list traffic. Formatting the short dispatch costs four instead of
 ten. Dividing the long disjoint body costs four instead of two. These
 are projected bills at the example prices, not measured elapsed times.
 
-Run the [paired trial](../../../control/tests/interference.rs) with
+Run the [paired trial](../../../checkout/tests/interference.rs) with
 `MORPH_RUNNER_SOURCE` pointing to a local consumer repository containing
 `558b1af`. It compiles that revision's merge and footprint checks in a
 disposable project. The admission check is a local build, not publication.
 
 ```sh
-cargo test --locked --offline -p morph-control --test interference -- --ignored --nocapture
+cargo test --locked --offline -p morph-checkout --test interference -- --ignored --nocapture
 ```
 
 ## Should the next edit carry a repair?
 
-**Keep the file and slow-check preview.** In a [generated comparison](../../../control/tests/repair.rs)
+**Keep the file and slow-check preview.** In a [generated comparison](../../../checkout/tests/repair.rs)
 two repairs in different files can share a build the next edit already
 needs. A third repair in the first file needs a different build. Grouping
 by that reach and reserving one review for a registry split does as well
@@ -280,8 +280,8 @@ must be right more than $7/9$ of the time on this two-outcome mix. The
 comparison gives no estimate of that probability.
 
 ```sh
-cargo test --locked --offline -p morph-control --test repair -- --nocapture
-MORPH_RUNNER_SOURCE=/path/to/checkout cargo test --locked --offline -p morph-control --test repair -- --ignored --nocapture
+cargo test --locked --offline -p morph-checkout --test repair -- --nocapture
+MORPH_RUNNER_SOURCE=/path/to/checkout cargo test --locked --offline -p morph-checkout --test repair -- --ignored --nocapture
 ```
 
 The second trial builds the consumer's grouping code at `558b1af` twice
