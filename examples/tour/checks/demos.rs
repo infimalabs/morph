@@ -720,6 +720,19 @@ cargo run --offline --release --example recouple -- 3 0 4 6",
         ],
     ),
     check(
+        "demo plastic_selector --onsets",
+        &[(
+            "Two schedules reach the same maximum expected detections, but one misses every odd static target on even grids.",
+            &[
+                "(156.000)",
+                "(156.000)",
+                "| 119/119 | 1 3 5 7 9 11 13 15 17 19 21 23 25 27 29 31\n",
+                "| 119/119 | 1 3 5 7 9 11 13 15 17 19 21 23 25 27 29\n",
+                "Choose back one: every target reachable.",
+            ],
+        )],
+    ),
+    check(
         "demo plastic_selector --drifting",
         &[
             (
