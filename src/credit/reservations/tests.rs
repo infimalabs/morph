@@ -113,14 +113,26 @@ fn same_balances_and_recipients_do_not_identify_past_terms() {
             widths.map(|w| held.issue(&mut owed, shares(&[w, TOTAL]), None, 1).unwrap());
         assert_eq!([first.recipient(), second.recipient()], [0, 0]);
         assert_eq!(owed, [-4, 4]);
+        let image = {
+            let mut slots = held.open();
+            core::array::from_fn(|_| slots.next().unwrap())
+        };
+        let mut resumed = Book::restore(held.header(), image, [[0; 2]; 2]).unwrap();
+        let mut continued = owed;
+        let returned = resumed.ticket(first.parts()).unwrap();
+        resumed.correct(&mut continued, returned, 0).unwrap();
+        assert_eq!(continued, corrected);
+        let next_ticket = resumed
+            .issue(&mut continued, shares(&[7, TOTAL]), None, 1)
+            .unwrap();
+        assert_eq!(next_ticket.recipient(), next);
         held.correct(&mut owed, first, 0).unwrap();
         assert_eq!(owed, corrected);
         assert_eq!(
-            held.issue(&mut owed, shares(&[7, TOTAL]), None, 1)
-                .unwrap()
-                .recipient(),
-            next
+            held.issue(&mut owed, shares(&[7, TOTAL]), None, 1),
+            Ok(next_ticket)
         );
+        assert_eq!(owed, continued);
     }
 }
 
@@ -166,7 +178,7 @@ fn refusals_preserve_book_and_next_answer() {
     }
     held.correct(&mut owed, first, 1).unwrap();
     let replacement = held.issue(&mut owed, partition, None, 1).unwrap();
-    assert_eq!(first.slot, replacement.slot);
+    assert_eq!(first.parts().slot, replacement.parts().slot);
     let before = (held.clone(), owed);
     assert_eq!(held.correct(&mut owed, first, 0), Err(Error::Ticket));
     assert_eq!((held.clone(), owed), before);

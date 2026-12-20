@@ -32,9 +32,61 @@ The 12 title bytes give a half-byte budget of 6. Only the first title fits; byte
 
 **Witness.** `cargo run --locked --offline --example entitlement_resume` runs the [public recipe](../../examples/entitlement_resume.rs) against an integer ledger that credits each label at actual cost, chooses the lowest-index maximum at reservation time, and debits the winner. Across the checkpoint its four settled balances are $(1,-1),(-1,1),(-1,1),(1,-1)$; cancellation changes neither component.
 
-**With open turns.** [`Reservations`](../../src/credit/reservations.rs) adds a bounded outstanding charge book to the same arithmetic. Supply one fixed identity and denominator, and keep one width per roster position per open slot. A zero-width recipient can be ranked or excluded; exclusion does not write off its balance. Issue books the provisional cost and returns a ticket, then correction uses the ticket's original data against the current balances. Reusing a slot cannot revive its previous ticket. Pending terms and balances must be saved together; the recipe makes an in-memory checkpoint, not a durable commit, cost attestation or physical capacity allocator.
+**With open turns.** [`Reservations`](../../src/credit/reservations.rs)
+keeps issuance slots, original widths and the next sequence.
+Save `header()` and every `open()` slot in order, including holes, with
+the balances in one host checkpoint. `Ticket::parts()` goes separately
+with each issued job. After validating the host envelope, `restore()`
+builds a new book into caller storage; `ticket(parts)` matches a returned
+identity to its current live slot and `correct()` settles it against the
+current balances. A zero-width recipient can be ranked or excluded;
+exclusion does not write off a balance or prevent an old bill.
 
-The same replay starts two turns before either bill (waiting permits just one). It checkpoints both, processes the first bill while that recipient is ineligible, and then issues after return without replaying an offer. It prints the balance-and-book size for the target and compares the restored account with uninterrupted execution. The space cost is one width per recipient per slot plus metadata, not a growing history. Correction translations commute when both intermediate vectors fit, but picks depend on which corrections have arrived. For example, issuing at widths 9 then 7 or 7 then 9 in tenths picks the first account twice and leaves `[-4, 4]` either way. Cancel the first ticket and the vectors differ: `[-3, 3]` versus `[-1, 1]`; at width 7 the next winner differs. This is conservation, not the [immediate correction fairness bound](credit/settle.md#statement).
+Store the original terms, not just the totals. Issuing at widths 9 then
+7 or 7 then 9 in tenths picks the first account twice and leaves `[-4, 4]`
+either way. After restoring and cancelling the first ticket, the vectors
+are `[-3, 3]` and `[-1, 1]`; at width 7 the next winners differ. Keep
+the next sequence in an empty image too: the first slot can be reused
+without reviving a late receipt. Correction translations commute when
+both intermediate vectors fit; an intervening **choice** need not.
+
+**Authority.** The [logical parts](../../src/credit/reservations/checkpoint.rs)
+check slot and width lengths, sums, representable reservations, recipient
+indices, and distinct live sequences below the next sequence. `u64::MAX`
+is exhausted for issue, not for outstanding correction. A refused restore
+does not write a row; a refused correction keeps the ticket open and the
+balances intact. The library does not certify past choices, balances,
+evidence of cost, or which roster and units the numeric lineage names.
+It cannot distinguish an earlier well-shaped image or a well-shaped fork.
+The host authenticates the receipt and cost, binds order and units,
+publishes one current generation with its balances, and rejects rollback
+or forks. The host owns delivery and permits; neither a refund nor a
+retry fences or releases capacity. Logical parts are not a Rust layout,
+serialized format or production transaction protocol.
+
+**Replay.** `cargo run --locked --offline --release --example entitlement_resume`
+runs a generated check dispatcher and a generated tenant service. The
+former reserves estimated check ticks, the latter provisionally books
+service units; both receive independent receipts after a new process
+reads the committed image, with no previous offers. The dispatcher waits
+for the first bill before starting its deferred check; the service grants
+again before either prior bill. Both settlement orders pass. The replay
+compares every suffix reply, balance and next
+sequence to an uninterrupted book, a direct bounded ledger and an
+issue-order sum recomputed from effective costs. A partial staging write
+does not replace the approved image in the disposable file store. The
+store models a single publisher and a trusted generation; it does not
+model power loss, receipt authentication or a production fence.
+
+The generated cases report image and width-scratch bytes, setup, snapshot,
+restart, issue and correction separately. A direct bounded ledger can
+store the same terms in the same image and avoid the library's conversion
+and shape checks when its input is already trusted. A short replay may
+beat either checkpoint; the growing replay case must process all its
+historical offers and bills. The checked book uses no heap, owns no codec,
+and works with default features off. Issue scans slots and widths, and a
+changed correction visits one width row; validated restart checks every
+live width row plus pairwise live sequence uniqueness, not old offers.
 
 ## Disposition
 
