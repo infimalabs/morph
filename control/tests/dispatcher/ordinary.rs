@@ -212,6 +212,16 @@ fn replay_ordinary_caller() {
         }
         fs::write(check.join("Cargo.toml"), fixture).unwrap();
         fs::write(check.join("src/lib.rs"), CARGO_FIXTURE).unwrap();
+        if import {
+            for trial in ["plain", "observe"] {
+                let report = super::measured(
+                    &bin,
+                    [std::ffi::OsStr::new(trial), check.as_os_str()],
+                    trial,
+                );
+                print!("{report}");
+            }
+        }
         for phase in ["order", "serial", "policy", "tests"] {
             let report = super::measured(
                 &bin,

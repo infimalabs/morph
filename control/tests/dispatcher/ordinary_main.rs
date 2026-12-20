@@ -28,6 +28,7 @@ struct Meters {
 struct Workload<'a> {
     meter: Meters,
     path: Option<&'a Path>,
+    capture: bool,
 }
 
 fn stamp() -> u128 {
@@ -44,11 +45,9 @@ fn rustc_child(path: &Path) {
     let start = stamp();
     let status = cmd.status().unwrap();
     let end = stamp();
-    fs::write(
-        path.join(format!("{}", std::process::id())),
-        format!("{start} {end}"),
-    )
-    .unwrap();
+    fs::File::create_new(path.join(format!("{start}-{}", std::process::id())))
+        .and_then(|mut f| std::io::Write::write_all(&mut f, format!("{start} {end}").as_bytes()))
+        .unwrap();
     if !status.success() {
         std::process::exit(status.code().unwrap_or(1));
     }
@@ -88,19 +87,23 @@ impl Workload<'_> {
         self.meter.peak.fetch_max(now, SeqCst);
         if let Some(path) = self.path {
             let trace = path.join(format!("trace-{id}"));
-            fs::create_dir(&trace).unwrap();
             let mut child = Command::new(env::var_os("REPLAY_CARGO").unwrap());
             child
                 .current_dir(path)
                 .env("CARGO_TARGET_DIR", path.join(format!("target-{id}")))
-                .env("RUSTC_WRAPPER", env::current_exe().unwrap())
-                .env("CREW_RUSTC_TRACE", trace)
+                .env("RUSTC_WRAPPER", "")
                 .arg(if test_threads.is_some() {
                     "test"
                 } else {
                     "check"
                 })
                 .args(["--offline", "--jobs", &jobs.to_string()]);
+            if self.capture {
+                fs::create_dir(&trace).unwrap();
+                child
+                    .env("RUSTC_WRAPPER", env::current_exe().unwrap())
+                    .env("CREW_RUSTC_TRACE", trace);
+            }
             if let Some(threads) = test_threads {
                 child.args(["--", "--test-threads", &threads.to_string()]);
             }
@@ -174,6 +177,7 @@ fn ordered(budget: CargoBudget, fail: bool) -> Result<Vec<usize>, ChangeGateErro
     let work = Workload {
         meter: Meters::default(),
         path: None,
+        capture: false,
     };
     let scheduler = WorkerScheduler::new(budget.worker_processes());
     let anchor = &work;
@@ -262,6 +266,87 @@ fn run_selected_tests(
     )
 }
 
+#[cfg(feature = "import")]
+fn cold_then_warm(path: &Path, budget: CargoBudget, capture: bool) {
+    use morph_control::{
+        Room,
+        nested::{Child, Load, peak},
+    };
+    let ceiling = budget.worker_processes();
+    let scheduler = WorkerScheduler::new(ceiling);
+    let work = Workload {
+        meter: Meters::default(),
+        path: Some(path),
+        capture,
+    };
+    let mut prior = Room::Missing;
+    let ids = [0, 1, 2, 3];
+    for attempt in 0..2 {
+        let load = Load {
+            capacity: 6,
+            occupied: Room::Fresh(0),
+            children: prior,
+        };
+        let width = load.width(ceiling, 0, ids.len()).committed;
+        assert!((1..=ceiling).contains(&width));
+        let start = Instant::now();
+        assert_eq!(
+            phase_work(
+                &work,
+                &scheduler,
+                &ids,
+                width,
+                |_| budget.policy_jobs(),
+                None
+            )
+            .unwrap(),
+            ids
+        );
+        let elapsed = start.elapsed();
+        let fold = Instant::now();
+        let mut bytes = 0;
+        let mut records = 0;
+        let mut storage = 0;
+        if capture {
+            // Homogeneous roots finish in canonical order when cold (width one).
+            // Every wrapper writes once before successful Cargo return.
+            for id in ids {
+                let key = (id, attempt, "check");
+                let trace = path.join(format!("trace-{id}"));
+                let mut spans = Vec::new();
+                for file in fs::read_dir(&trace).unwrap() {
+                    let file = file.unwrap();
+                    let data = fs::read_to_string(file.path()).unwrap();
+                    let child = file.file_name();
+                    let (_, pid) = child.to_str().unwrap().split_once('-').unwrap();
+                    bytes += data.len();
+                    let (start, end) = data.split_once(' ').unwrap();
+                    spans.push(Child {
+                        key,
+                        id: pid.parse().unwrap(),
+                        start: start.parse().unwrap(),
+                        end: end.parse().unwrap(),
+                    });
+                }
+                records += spans.len();
+                storage = storage
+                    .max(spans.capacity() * std::mem::size_of::<Child<(usize, i32, &str)>>());
+                prior = peak(&key, Some(spans.len()), &mut spans);
+                assert!(matches!(prior, Room::Fresh(_)));
+                fs::rename(trace, path.join(format!("attempt-{attempt}-{id}"))).unwrap();
+            }
+            if attempt == 0 {
+                assert!(records >= ids.len());
+            }
+        }
+        println!(
+            "wrapped={capture} attempt={attempt} width={width} work={elapsed:?} records={records} trace_bytes={bytes} peak_buffer={storage} load_bytes={} collection={:?} last={prior:?}",
+            std::mem::size_of::<Load>(),
+            fold.elapsed()
+        );
+    }
+}
+
 fn main() {
     if let Some(trace) = env::var_os("CREW_RUSTC_TRACE") {
         rustc_child(Path::new(&trace));
@@ -283,9 +368,14 @@ fn main() {
         fs::create_dir_all(destination.parent().unwrap()).unwrap();
         fs::copy(path.parent().unwrap().join(input), destination).unwrap();
     }
+    #[cfg(feature = "import")]
+    if matches!(phase.as_str(), "plain" | "observe") {
+        return cold_then_warm(&path, budget, phase == "observe");
+    }
     let work = Workload {
         meter: Meters::default(),
         path: Some(&path),
+        capture: true,
     };
     let scheduler = WorkerScheduler::new(budget.worker_processes());
     let (n, width, nested_cap) = match phase.as_str() {
