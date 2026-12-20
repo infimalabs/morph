@@ -1,5 +1,5 @@
 use super::mirror::{drive, swapped};
-use morph::paid_read::price_read;
+use morph::paid_read::{ReadPlan, prepare_read};
 
 const MISTAKE: u64 = 4;
 
@@ -27,14 +27,13 @@ impl Record {
 }
 
 struct Plan {
-    buy: bool,
+    read: ReadPlan<2>,
     twice_midpoint: i64,
-    actions: [usize; 2],
 }
 
 // Public calibration: each position names the port that needs the slot.
 // Integer error is added *after* rounding, with no distribution assumed.
-fn price(centers: [i64; 2], error: u32, fee: u64) -> Plan {
+fn plan(centers: [i64; 2], error: u32) -> Plan {
     let twice_midpoint = centers[0] + centers[1];
     let separated = centers[0].abs_diff(centers[1]) > 2 * u64::from(error);
     let mut losses = [[0; 2]; 2];
@@ -44,19 +43,18 @@ fn price(centers: [i64; 2], error: u32, fee: u64) -> Plan {
         losses[reply][1 - correct] += MISTAKE;
     }
     Plan {
-        buy: price_read(&losses, 2, fee).unwrap().buy,
+        read: prepare_read(&losses, 2).unwrap(),
         twice_midpoint,
-        actions: losses.map(|[forward, reciprocal]| usize::from(reciprocal < forward)),
     }
 }
 
 impl Plan {
-    fn route(&self, read: impl FnOnce() -> i64) -> usize {
-        if self.buy {
-            self.actions[usize::from(2 * read() > self.twice_midpoint)]
-        } else {
-            0 // Equal priors and losses: route to the forward port on a tie.
-        }
+    fn route(&self, fee: u64, read: impl FnOnce() -> i64) -> usize {
+        self.read
+            .at_fee(fee)
+            .unwrap()
+            .act(|| Some(usize::from(2 * read() > self.twice_midpoint)))
+            .unwrap()
     }
 }
 
@@ -80,13 +78,13 @@ fn retain([x, z]: [f64; 2], keep_ports: bool) -> Record {
 // above prices possible replies; it never supplies a trial's actual answer.
 fn replay(q: f64, keep_ports: bool, error: u32, fee: u64) -> (u64, u64) {
     let centers = calibrate(q, keep_ports);
-    let plan = price(centers, error, fee);
+    let plan = plan(centers, error);
     let mut reads = 0;
     let mut mistakes = 0;
     for ports in swapped() {
         let correct = higher(ports);
         let record = retain(ports, keep_ports);
-        let action = plan.route(|| {
+        let action = plan.route(fee, || {
             reads += 1;
             record.read(q)
         });
@@ -133,15 +131,15 @@ mod tests {
         // Exact round-to-nearest of each rational product from the encounter.
         let thousandths = |n, d| (2000_i64 * n + d) / (2 * d);
         assert_eq!(centers, [thousandths(10323, 10120), thousandths(88, 39)]);
-        let p = price(centers, 617, 1);
+        let p = plan(centers, 617);
         for (correct, center) in centers.into_iter().enumerate() {
             for shift in -617..=617 {
-                assert_eq!(p.route(|| center + shift), correct);
+                assert_eq!(p.route(1, || center + shift), correct);
             }
         }
         assert_eq!(centers[0] + 618, centers[1] - 618);
         for e in [618, 619] {
-            assert_eq!(price(centers, e, 0).route(|| panic!("unhelpful read")), 0);
+            assert_eq!(plan(centers, e).route(0, || panic!("unhelpful read")), 0);
         }
     }
 

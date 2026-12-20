@@ -782,6 +782,10 @@ path = "../tests/rank_minus_one.rs"
 required-features = ["experimental"]
 
 [[test]]
+name = "paid_read_plan"
+path = "../tests/paid_read_plan.rs"
+
+[[test]]
 name = "ratio_record"
 path = "../tests/ratio_record.rs"
 
