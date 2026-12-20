@@ -15,6 +15,7 @@ include = [
     "/src/**",
     "/LICENSE",
     "/README.md",
+    "/docs/rust.md",
     "/docs/atlas/README.md",
     "/docs/atlas/core.md",
     "/docs/atlas/dial.md",

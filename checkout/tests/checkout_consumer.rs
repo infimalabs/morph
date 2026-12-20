@@ -1,11 +1,10 @@
 use std::fs;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 #[allow(dead_code)]
 mod support;
 use support::{Scratch, kernel, run};
-
-const GUIDE: &str = include_str!("../../docs/README.md");
 
 fn blocks<'a>(section: &'a str, language: &'a str) -> impl Iterator<Item = &'a str> {
     section
@@ -90,8 +89,123 @@ fn direct(
     best.1.map(Some)
 }
 
+fn client(scratch: &Scratch, name: &str, section: &str, files: &[&str]) -> PathBuf {
+    let project = scratch.0.join("unpacked").join(name);
+    let src = project.join("src");
+    fs::create_dir_all(&src).unwrap();
+    let mut manifests = blocks(section, "toml");
+    fs::write(project.join("Cargo.toml"), manifests.next().unwrap()).unwrap();
+    assert!(manifests.next().is_none());
+    let mut sources = blocks(section, "rust");
+    for file in files {
+        fs::write(src.join(file), sources.next().unwrap()).unwrap();
+    }
+    assert!(sources.next().is_none());
+    project
+}
+
+fn caller_cargo(project: &Path) -> Command {
+    let mut command = Command::new(env!("CARGO"));
+    command
+        .current_dir(project)
+        .env("CARGO_TARGET_DIR", project.join("target"));
+    command
+}
+
+fn verify_resolution(project: &Path, archive: &Path, name: &str, features: &str) {
+    run(caller_cargo(project).args(["generate-lockfile", "--offline"]));
+    let tree = run(caller_cargo(project).args([
+        "tree",
+        "--locked",
+        "--offline",
+        "--prefix",
+        "none",
+        "--format",
+        "{p} features=[{f}]",
+    ]));
+    assert_eq!(
+        tree,
+        format!(
+            "{name} v0.1.0 ({}) features=[]\nmorph v{} ({}) features=[{features}]\n",
+            project.canonicalize().unwrap().display(),
+            env!("CARGO_PKG_VERSION"),
+            archive.canonicalize().unwrap().display(),
+        )
+    );
+}
+
+fn core_recipe(scratch: &Scratch, archive: &Path, section: &str) {
+    let project = client(
+        scratch,
+        "budget-caller",
+        section,
+        &["lib.rs", "decisions.rs", "main.rs"],
+    );
+    verify_resolution(&project, archive, "budget-caller", "");
+    fs::create_dir(project.join("tests")).unwrap();
+    fs::write(project.join("tests/independent.rs"), INDEPENDENT).unwrap();
+    let cargo = || caller_cargo(&project);
+    print!(
+        "{}",
+        run(cargo().args(["test", "--offline", "--locked", "--test", "independent"]))
+    );
+
+    let spend = [[2, 1], [1, 2], [1, 1]]
+        .into_iter()
+        .min_by_key(|&[a, b]| {
+            let cost = |n| 3 + n * n;
+            (
+                cost(a) + cost(b) + if a + b == 2 { cost(1) } else { 0 },
+                2 - a,
+            )
+        })
+        .unwrap();
+    let start = direct(spend, None, 2, true, 1);
+    let invoke =
+        |phase| run(cargo().args(["run", "--offline", "--locked", "--quiet", "--", phase]));
+    assert_eq!(invoke("check"), "core decisions checked\n");
+    assert_eq!(invoke("start"), format!("start {start:?}: 0..2\n"));
+    let commitment = project.join("commitment");
+    let saved = fs::read_to_string(&commitment).unwrap();
+    assert_eq!(saved, "proof-v1 1 0 2 1\n");
+    assert_eq!(
+        invoke("reordered"),
+        "different proof input; no new launch\n"
+    );
+    let excess = spend[0] - 1;
+    let stale = direct(spend, Some(0), 3, false, 1);
+    let fresh = direct(spend, Some(0), 3, true, 1);
+    let repriced = direct(spend, None, 2, true, 4);
+    assert_eq!(
+        invoke("resume"),
+        format!(
+            "reopened 0..2 option 1\ndrain Err(Overcommitted({excess}))\nstale {stale:?}\nfresh {fresh:?}\nrepriced {repriced:?}\n"
+        )
+    );
+    assert_eq!(fs::read_to_string(commitment).unwrap(), saved);
+}
+
+fn machine_recipe(scratch: &Scratch, archive: &Path, section: &str) {
+    let project = client(scratch, "machine-caller", section, &["main.rs"]);
+    verify_resolution(&project, archive, "machine-caller", "std");
+    assert_eq!(
+        run(caller_cargo(&project).args(["run", "--locked", "--offline", "--quiet"])),
+        "preflight refused from old class; verified row admits it\n"
+    );
+}
+
+fn section<'a>(guide: &'a str, heading: &str) -> &'a str {
+    guide
+        .split_once(heading)
+        .unwrap()
+        .1
+        .split_once("\n## ")
+        .unwrap()
+        .0
+}
+
 #[test]
-#[ignore = "builds a fresh library archive and two standalone processes offline"]
+#[ignore = "packages and runs two standalone offline clients"]
 fn documented_consumer_builds_from_the_archive() {
     let root = std::env::temp_dir().join(format!("morph-archive-caller-{}", std::process::id()));
     fs::create_dir(&root).unwrap();
@@ -119,86 +233,11 @@ fn documented_consumer_builds_from_the_archive() {
     assert!(archive.join("LICENSE").is_file());
     assert!(!archive.join("checkout").exists());
     assert!(!archive.join("control").exists());
-    let project = unpacked.join("caller");
-    fs::create_dir_all(project.join("src")).unwrap();
-
-    let section = GUIDE
-        .split_once("## How do I revise a budgeted decision in Rust?\n")
-        .unwrap()
-        .1
-        .split_once("\n## ")
-        .unwrap()
-        .0;
-    fs::write(
-        project.join("Cargo.toml"),
-        blocks(section, "toml").next().unwrap(),
-    )
-    .unwrap();
-    let mut sources = blocks(section, "rust");
-    for name in ["lib.rs", "main.rs"] {
-        fs::write(project.join("src").join(name), sources.next().unwrap()).unwrap();
-    }
-    fs::create_dir(project.join("tests")).unwrap();
-    fs::write(project.join("tests/independent.rs"), INDEPENDENT).unwrap();
-    let cargo = || {
-        let mut command = Command::new(env!("CARGO"));
-        command
-            .current_dir(&project)
-            .env("CARGO_TARGET_DIR", scratch.0.join("caller-target"));
-        command
-    };
-    run(cargo().args(["generate-lockfile", "--offline"]));
-    let tree = run(cargo().args(["tree", "--offline", "--locked", "--prefix", "none"]));
-    assert_eq!(
-        tree,
-        format!(
-            "budget-caller v0.1.0 ({})\nmorph v{} ({})\n",
-            project.canonicalize().unwrap().display(),
-            env!("CARGO_PKG_VERSION"),
-            archive.canonicalize().unwrap().display()
-        )
+    let guide = fs::read_to_string(archive.join("docs/rust.md")).unwrap();
+    core_recipe(&scratch, &archive, section(&guide, "## Core client\n"));
+    machine_recipe(
+        &scratch,
+        &archive,
+        section(&guide, "## Standard-library client\n"),
     );
-    let features = run(cargo().args([
-        "tree",
-        "--offline",
-        "--locked",
-        "-e",
-        "features",
-        "-i",
-        "morph",
-    ]));
-    assert!(!features.contains("morph feature"));
-    print!(
-        "{}",
-        run(cargo().args(["test", "--offline", "--locked", "--test", "independent"]))
-    );
-
-    let spend = [[2, 1], [1, 2], [1, 1]]
-        .into_iter()
-        .min_by_key(|&[a, b]| {
-            let cost = |n| 3 + n * n;
-            (
-                cost(a) + cost(b) + if a + b == 2 { cost(1) } else { 0 },
-                2 - a,
-            )
-        })
-        .unwrap();
-    let start = direct(spend, None, 2, true, 1);
-    let invoke =
-        |phase| run(cargo().args(["run", "--offline", "--locked", "--quiet", "--", phase]));
-    assert_eq!(invoke("start"), format!("start {start:?}: 0..2\n"));
-    let commitment = project.join("commitment");
-    let saved = fs::read_to_string(&commitment).unwrap();
-    assert_eq!(saved, "1 0 2 1\n");
-    let excess = spend[0] - 1;
-    let stale = direct(spend, Some(0), 3, false, 1);
-    let fresh = direct(spend, Some(0), 3, true, 1);
-    let repriced = direct(spend, None, 2, true, 4);
-    assert_eq!(
-        invoke("resume"),
-        format!(
-            "reopened 0..2 option 1\ndrain Err(Overcommitted({excess}))\nstale {stale:?}\nfresh {fresh:?}\nrepriced {repriced:?}\n"
-        )
-    );
-    assert_eq!(fs::read_to_string(commitment).unwrap(), saved);
 }
