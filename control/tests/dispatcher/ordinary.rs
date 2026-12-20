@@ -161,9 +161,12 @@ fn build(dir: &Path, import: bool, root: &Path) -> PathBuf {
         .current_dir(dir)
         .env("CARGO_TARGET_DIR", dir.join("target"))
         .args(["build", "--offline", "--message-format=json"]);
-    if import {
-        cargo.args(["--features", "import"]);
-    }
+    let features: &[_] = if import {
+        &["--features", "import"]
+    } else {
+        &[]
+    };
+    cargo.args(features);
     let audit = run(&mut cargo);
     let artifacts = audit.matches("\"reason\":\"compiler-artifact\"").count();
     let bin = dir
@@ -174,6 +177,7 @@ fn build(dir: &Path, import: bool, root: &Path) -> PathBuf {
         fs::metadata(&bin).unwrap().len(),
         started.elapsed()
     );
+    super::check_closure(dir, "crew_fixture", import, features);
     if import {
         let upstream = run(Command::new(env!("CARGO"))
             .current_dir(dir)

@@ -116,6 +116,39 @@ fn harness(parent: &str) -> String {
     runner
 }
 
+// Check the same feature selection and lockfile as the measured build.
+// Inspect after timing the build: Cargo's artifact event count is telemetry.
+fn check_closure(dir: &Path, fixture: &str, imported: bool, features: &[&str]) {
+    let tree = run(Command::new(env!("CARGO"))
+        .current_dir(dir)
+        .args([
+            "tree",
+            "--offline",
+            "--locked",
+            "--edges",
+            "normal,build",
+            "--prefix",
+            "none",
+            "--format",
+            "{p}",
+        ])
+        .args(features));
+    let packages: std::collections::BTreeSet<_> = tree
+        .lines()
+        .map(|line| line.split_ascii_whitespace().next().unwrap())
+        .collect();
+    let mut expected = std::collections::BTreeSet::from([fixture]);
+    if imported {
+        expected.extend(["morph", "morph-control"]);
+    }
+    assert_eq!(
+        packages,
+        expected,
+        "dependency closure of {}",
+        dir.display()
+    );
+}
+
 fn build(dir: &Path, policy: &str, schedule: String, runner: &str) -> Vec<Vec<usize>> {
     fs::create_dir(dir).unwrap();
     let mut manifest = String::from(
@@ -150,6 +183,7 @@ fn build(dir: &Path, policy: &str, schedule: String, runner: &str) -> Vec<Vec<us
         fs::metadata(&bin).unwrap().len(),
         started.elapsed()
     );
+    check_closure(dir, "trial", imported, &[]);
     let output = measured(&bin, [std::ffi::OsStr::new(policy)], policy);
     print!("{output}");
     output
