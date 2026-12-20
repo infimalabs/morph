@@ -1,5 +1,6 @@
 use super::{Chart, Frame, PI, Route, Shape, apply, held, squared, view};
 use core::f64::consts::FRAC_PI_2;
+use morph::experimental::bend::Bend;
 
 const A: f64 = 1. / PI;
 const R2: f64 = A;
@@ -199,6 +200,44 @@ fn matched_skin_preserves_tracks_but_not_the_launch_tail() {
     let v = 1. - f64::EPSILON / 2.;
     let [x, h, z] = launch.fractional(0.125, v);
     assert!(h > 0.99 * launch.radius && x.hypot(z) > 0.);
+}
+
+// The first midpoint approaches both the inner radial tail (Project)
+// and the south pole (fractional). A failed search is not clearance.
+fn first_conflict(gap: impl Fn(f64) -> f64, threshold: f64) -> Option<(u32, f64, f64)> {
+    (1..=16).find_map(|extra| {
+        let rank = midpoint(0, LATITUDES << extra);
+        let moved = gap(rank);
+        (moved > threshold).then_some((extra, rank, moved))
+    })
+}
+
+#[test]
+fn launch_cost_can_hide_between_midpoints() {
+    let elapsed = 1. / 1024.;
+    let allowance = 16.;
+    let sweep = Sweep::new(elapsed, false);
+    let sphere = Shape::Sphere.place(&[0.5, 0.5]).unwrap();
+    let radial = |w| {
+        let inside = Bend::Project.place(&[0.5, 0.5, w], elapsed).unwrap();
+        squared(sphere, inside).sqrt()
+    };
+    let height = |v| sweep.fractional(0.5, v)[1].abs();
+    let check = |name: &str, gap: &dyn Fn(f64) -> f64, scale: f64| {
+        let threshold = scale / 2.;
+        assert!(threshold.powi(2) > allowance * elapsed);
+        // No sampled displacement refutes the allowance at this instant.
+        for i in 0..LATITUDES {
+            assert!(gap(midpoint(i, LATITUDES)).powi(2) < allowance * elapsed);
+        }
+        let (probes, rank, moved) = first_conflict(gap, threshold).unwrap();
+        assert!(rank > 0. && rank < midpoint(0, LATITUDES));
+        let lower = moved.powi(2) / elapsed;
+        assert!(lower > allowance);
+        println!("{name}: {probes} extra probes, rank {rank}, action at least {lower}");
+    };
+    check("Project", &radial, R2.sqrt());
+    check("matched skin", &height, A);
 }
 
 fn sampled_shape(steps: u32, dots: usize) -> [f64; 2] {

@@ -9,6 +9,8 @@
 mod ball_cells;
 #[path = "motions/cells.rs"]
 mod cells;
+#[path = "motions/clock.rs"]
+mod clock;
 #[path = "motions/geometry.rs"]
 mod geometry;
 #[path = "motions/middle.rs"]
