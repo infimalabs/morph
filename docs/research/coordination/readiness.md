@@ -132,3 +132,114 @@ This separate synthetic replay changes only the menu of hold lengths. One arm co
 All arms start from the tariff’s break-even hold and learn only after an offer closes a positive gap. Each tape has nine cold 120-minute blocks. One stays at five empty minutes between scheduled offers; the other shifts to nineteen for its middle three blocks and returns to five. Boundary bursts exercise the shared FIFO drain. The output separates service and waiting from the cost of collecting evidence, updating the ledger and choosing a hold. The cheapest fit to past gaps does not by itself pay for those operations or guarantee a future deadline.
 
 **Keep the fixed grid on these tapes.** On the steady tape, observed breakpoints and every third golden rung served the same jobs with nine deadline misses, but the total bills were 30,866 and 27,994. On shift-and-return, observed breakpoints cut the service bill from 22,266 to 21,555. Updating and selecting them raised the total from 27,196 to 29,641, and misses rose from nine to twelve. These are modeled tariff units, not CPU timings.
+
+## How far should neighbors redistribute?
+
+**The same spread and neighbor differences can call for different
+transfers.** On a six-site cycle, give each edge a simultaneous transfer
+of $s$ times its opening load difference, from higher to lower. Compare
+holding, $s=1/20$ and $s=3/5$, with one bill unit per transferred unit
+and one per unit of change in the **sum** of squared deviations. These
+prices and sizes are fixture choices. Check each proposed move for exact
+whole units, enough original load available for all outgoing transfers,
+and room in every resulting load. Do not spend incoming units in advance.
+An improving aggregate never overrides an individual limit.
+
+### Which measurement changes the recommendation?
+
+Let $x$ be the opening loads, $\bar x$ their mean, and
+$(Lx)_i=2x_i-x_{i-1}-x_{i+1}$ with cyclic indices. Define
+$I=\operatorname{mean}(x_i-\bar x)^2$,
+$E=\operatorname{mean}(x_i-x_{i+1})^2$ and
+$F=\operatorname{mean}((Lx)_i)^2$. Every edge debits and credits the
+same amount, so the mean is fixed. Expanding the squared norm after
+$x'=x-sLx$ gives $I'-I=-2sE+s^2F$: the cross term becomes $E$ by
+collecting the two ends of each edge. Set $d_i=x_i-x_{i+1}$. Since
+$(Lx)_i=d_i-d_{i-1}$, and $x_{i-1}-x_{i+1}=d_{i-1}+d_i$,
+$$
+F=4E-H,\qquad H=\operatorname{mean}(x_{i-1}-x_{i+1})^2 .
+$$
+The second read uses the same neighboring values at the site; it is a
+different comparison, not a new scale or a second sensor round.
+
+| Opening in cycle order | $6E$ | $6F$ | Small change in squared deviation sum | Large change | Choice with transfer bill |
+|---|---:|---:|---:|---:|---|
+| 60, 40, 40, 60, 20, 40 | 3,200 | 9,600 | −296 | −384 | Large |
+| 60, 40, 40, 20, 60, 40 | 3,200 | 11,200 | −292 | +192 | Small |
+
+Both total 260 and have the same $I$. Their *ordered* adjacent
+differences agree in magnitude, so publishing all six squared
+neighbor readings does not recover $F$. Both move six or 72 units
+at the respective steps. Only the two-hop comparison at site five
+(numbering from zero) differs, by 1,600 in squared units. At site zero,
+even the local loads agree. If the large transfer would exceed a limit
+of 45 at site two in the first opening, that transfer is refused
+although it would reduce dispersion; the smaller one still qualifies.
+
+### What can a caller retain?
+
+Each site reports its forward-edge square and magnitude and a mask of its
+locally feasible moves. It can report the two-hop square separately.
+There are no raw load lists in the choice record. On a known, oriented
+cycle forward each record one hop per round, even after recommending;
+after five hops every site can have one record from each source.
+The host identifies this opening, ordered neighborhood, menu and limits
+by a common scope and binds each contribution to its source. A duplicate
+does not extend coverage. Unknown membership, a restart without a current
+scope, or changed links do not certify a missing contribution. No report
+authorizes moving units; check the opening and limits again at use.
+
+Before all two-hop squares arrive, $0\le F\le 4E-H_{\rm seen}$, where
+$H_{\rm seen}$ divides the received sum by six, not by the count received.
+The bill of each feasible candidate is affine in $F$. If the same
+candidate wins at both endpoints, with ties keeping the earlier choice,
+it wins throughout; otherwise wait or take a fresh direct reading. In
+the two openings above the received contributions before the last square
+are identical and lead to opposite choices after delivery. With the large
+step already refused, the first opening can choose small without that
+square. Restart keeps the scoped totals and two source bitmaps, not an
+array of peer loads; rerouting the same six sites invalidates those totals.
+
+The [offline witness](../../../tests/research_witnesses/arrangement.rs)
+advances each edge independently to grade the recommendation, checks
+the full allocations and the next decision, and compares to direct local
+trials under the same limits and prices. Both approaches receive neighbor
+values and test local feasibility per enabled move. The summary takes two
+squared comparisons per site and two waves if the chord is needed:
+60 sends, 240 logical words (including source and scope). Each receiver
+retains four measured/statistical fields, two coverage bitmaps and the
+scope. A one-wave direct trial tallies a per-move difference of squares
+and that site's edge bill, plus the feasibility mask; it sends 30
+messages, 120 words for one nonzero candidate or 150 for two. It can tally
+per-move scores and feasibility instead of retaining trial allocations.
+For this short menu use direct trials unless the existing scoped summary
+saves a read. The experiment counts logical traffic and arithmetic, not
+elapsed time or a production saving.
+
+### When does the same summary predict later moves?
+
+The cycle modes $e^{2\pi\mathrm{i}ki/6}$ give eigenvalues
+$2-2\cos(2\pi k/6)$, namely 0, 1, 3 and 4. The zero mode is the mean.
+For the powers $p_1,p_3,p_4$ in the three remaining eigenspaces,
+$(I,E,F)=\sum_{\lambda\in\{1,3,4\}}p_\lambda(1,\lambda,\lambda^2)$.
+The three distinct eigenvalues make this system invertible. Under
+another ideal linear step only the power changes: multiply
+$p_\lambda$ by $(1-s\lambda)^2$. In particular $0\le s\le1/2$ cannot
+increase dispersion on this cycle. This is not an authorization to
+round transfers or assume the new topology or individual positions from
+old powers. The witness includes rotations that move different named
+workers, rewiring that separates identical old powers, and two equal-power
+openings for which rounding each edge down changes only one allocation.
+
+Choosing the sufficient measurement is not choosing its notation. For
+two equal intervals from radii 1 to 2, the sum of squared radial steps
+is minimized at $r=3/2$. In the chart $u=r^2$ the step length is
+$|\sqrt{u_2}-\sqrt{u_1}|$, so the same midpoint is $u=9/4$.
+Charging squared steps in $u$ instead chooses $u=5/2$: a different
+objective, not another reading. Discarding calibrated scale is not
+an invertible chart change; proportional loads have the same
+normalized moments but can straddle an absolute dispersion limit.
+
+```sh
+cargo test --locked --offline -p morph-checkout --test research_witnesses arrangement::
+```

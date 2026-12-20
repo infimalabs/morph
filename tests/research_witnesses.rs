@@ -2,6 +2,8 @@
 
 #[path = "research_witnesses/anonymous_cycle.rs"]
 mod anonymous_cycle;
+#[path = "research_witnesses/arrangement.rs"]
+mod arrangement;
 #[path = "research_witnesses/clock_correction.rs"]
 mod clock_correction;
 #[path = "research_witnesses/closure_phase.rs"]
