@@ -175,6 +175,7 @@ path = "../examples/ends.rs"
 [[example]]
 name = "entitlement_resume"
 path = "../examples/entitlement_resume.rs"
+test = true
 
 [[example]]
 name = "evidence"

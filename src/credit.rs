@@ -42,6 +42,8 @@
 //! After [`reserve`] picks a recipient, [`settle`] adjusts the booked cost.
 //! Refusal leaves the post-pick balances unchanged; it does not undo the pick.
 //! The caller controls eligibility and verifies the receipt; a grant is not delivery.
+//! Use [`Reservations`] to keep several turns open across changes of share or
+//! eligibility, with a separate ticket for each correction.
 //!
 //! # Conservation cards
 //! `CORE.CREDIT.GRANT`: [`Share`], [`Credit::grant`] and [`Credit::bits`] split
@@ -53,6 +55,9 @@
 //! geometric-algebra reader, checked bounds and executable witnesses.
 
 use crate::partition::Partition;
+
+mod reservations;
+pub use reservations::{ReservationError, Reservations, Ticket};
 
 /// A share of one whole as a multiple of 2^-64, from zero to one inclusive.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -212,28 +217,41 @@ pub fn serve(owed: &mut [i64], shares: Partition<'_>) -> Option<usize> {
 /// Returns `None` without changing any balance if the lengths differ, the
 /// scaled total is outside `1..=i64::MAX`, or a provisional balance overflows.
 pub fn reserve(owed: &mut [i64], shares: Partition<'_>, units: u64) -> Option<usize> {
-    let total = i64::try_from(shares.total().checked_mul(units)?)
-        .ok()
-        .filter(|&total| total > 0)?;
-    if shares.range(owed.len()).is_some() {
+    let total = scaled_total(shares.total(), units)?;
+    if shares.range(owed.len()).is_some() || shares.range(owed.len().checked_sub(1)?).is_none() {
         return None;
     }
     // Every scaled width is at most the checked total.
-    let width = |cell| {
-        let range = shares.range(cell)?;
+    let widths = (0..owed.len()).map(|cell| {
+        let range = shares.range(cell).unwrap();
         Some(((range.end - range.start) * units) as i64)
-    };
+    });
+    reserve_widths(owed, total, widths)
+}
+
+fn scaled_total(total: u64, units: u64) -> Option<i64> {
+    i64::try_from(total.checked_mul(units)?)
+        .ok()
+        .filter(|&total| total > 0)
+}
+
+fn reserve_widths(
+    owed: &mut [i64],
+    total: i64,
+    widths: impl Iterator<Item = Option<i64>> + Clone,
+) -> Option<usize> {
     let mut most: Option<(usize, i64)> = None;
-    for (cell, &balance) in owed.iter().enumerate() {
-        let due = balance.checked_add(width(cell)?)?;
+    for (cell, (&balance, width)) in owed.iter().zip(widths.clone()).enumerate() {
+        let Some(width) = width else { continue };
+        let due = balance.checked_add(width)?;
         if most.is_none_or(|(_, top)| due > top) {
             most = Some((cell, due));
         }
     }
     let (served, top) = most?;
     top.checked_sub(total)?;
-    for (cell, balance) in owed.iter_mut().enumerate() {
-        *balance += width(cell).unwrap(); // all cells checked before mutation
+    for (balance, width) in owed.iter_mut().zip(widths) {
+        *balance += width.unwrap_or(0); // all eligible scores checked above
     }
     owed[served] -= total;
     Some(served)
@@ -298,13 +316,26 @@ pub fn settle(
     {
         return None;
     }
+    correct_widths(owed, total, served, reserved, cost, |i| {
+        let range = shares.range(i).unwrap(); // lengths checked above
+        range.end - range.start
+    })
+}
+
+fn correct_widths(
+    owed: &mut [i64],
+    total: u64,
+    served: usize,
+    reserved: u64,
+    cost: u64,
+    width: impl Fn(usize) -> u64,
+) -> Option<()> {
     let rest = i128::from(cost) - i128::from(reserved);
     if rest == 0 {
         return Some(());
     }
     let delta = |i| {
-        let range = shares.range(i).unwrap(); // lengths checked above
-        let width = i128::from(range.end - range.start);
+        let width = i128::from(width(i));
         rest * if i == served {
             width - i128::from(total)
         } else {

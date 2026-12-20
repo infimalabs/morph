@@ -11,6 +11,8 @@
 use std::collections::HashSet;
 use std::error::Error;
 
+use morph::credit::{reserve, settle};
+use morph::partition::Partition;
 use morph::split::Weights;
 
 #[path = "budget/departure.rs"]
@@ -220,21 +222,22 @@ fn worst(tasks: usize, whole: u64, cap: u64, look: u64) -> Option<(i64, i64, usi
     let start = vec![0i64; tasks];
     let (mut seen, mut open) = (HashSet::from([start.clone()]), vec![start]);
     let (mut behind, mut ahead) = (0, 0);
-    let (mut sharing, mut picked) = (Sharing::new(Rule::Owed(look), tasks, 0), vec![0; tasks]);
+    // These are mutually exclusive costs for one pick, not multiple bills.
+    // Keep the single-turn arithmetic as a control for the owed rule.
+    let (mut picked, mut charged) = (vec![0; tasks], vec![0; tasks]);
     while let Some(state) = open.pop() {
         for ends in &shares {
-            sharing.set(&state);
-            let task = sharing.pick(ends)?;
-            picked.copy_from_slice(sharing.owed());
+            let shares = Partition::from_ends(ends)?;
+            picked.copy_from_slice(&state);
+            let task = reserve(&mut picked, shares, look)?;
             for cost in 1..=cap {
-                sharing.set(&picked);
-                sharing.charge(ends, task, cost)?;
-                let owed = sharing.owed();
-                behind = behind.max(owed.iter().copied().max().unwrap_or(0));
-                ahead = ahead.max(-owed.iter().copied().min().unwrap_or(0));
-                if !seen.contains(owed) {
-                    seen.insert(owed.to_vec());
-                    open.push(owed.to_vec());
+                charged.copy_from_slice(&picked);
+                settle(&mut charged, shares, task, look, cost)?;
+                behind = behind.max(charged.iter().copied().max().unwrap_or(0));
+                ahead = ahead.max(-charged.iter().copied().min().unwrap_or(0));
+                if !seen.contains(&charged) {
+                    seen.insert(charged.clone());
+                    open.push(charged.clone());
                 }
             }
         }
