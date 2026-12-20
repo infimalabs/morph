@@ -9,6 +9,7 @@
 //! A stale observation is not a release. No clock or execution authority lives here.
 
 pub mod evidence;
+pub mod interference;
 pub mod nested;
 pub mod partition;
 pub mod permits;
