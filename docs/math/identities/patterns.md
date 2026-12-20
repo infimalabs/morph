@@ -53,6 +53,9 @@ For regular model sets, [Hof](https://doi.org/10.1007/BF02101595) gives the Eucl
 
 The two six-point sets are [Bloom's](https://doi.org/10.1016/0097-3165(77)90013-9) pair with one difference multiset, hence one intensity ([Patterson's](https://doi.org/10.1103/PhysRev.65.195) homometric sets), yet neither is a translate or reflection of the other. GA reading: in chart P each point contributes the rotor through $2\pi kx$, and $A_N$ is their mean. $\lvert A\rvert^2$ is the scalar part of $A\tilde A$. Reflection is reversal followed by a turn through $2\pi kL$, so intensity cannot see it (HARM.READ), and the homometric pair shows that intensity forgets more than orientation. Contracting the marked coordinates by $x\mapsto x/w$ changes the specimen; its amplitude at $k$ equals the original amplitude at $k/w$. Neither coordinate contraction nor evaluating an amplitude at a rescaled frequency recovers substitution parents.
 
+A [traffic update](../../research/recursive/ring/traffic-shift.md#can-one-traffic-tick-reveal-what-every-pair-missed)
+lets the same pair of sensors distinguish these rows without knowing their origin.
+
 Status: proved for the displayed identities; pure-point diffraction is cited above; the replay asserts each finite-$N$ comparison.
 
 ```sh
