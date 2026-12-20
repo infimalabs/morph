@@ -50,9 +50,13 @@ members = ["wire", "atomic", "sill", "testing"]
     );
     fs::write(dir.join("Cargo.toml"), manifest).unwrap();
     fs::write(dir.join("export.rs"), source(&root, "spice/src/export.rs")).unwrap();
-    let reader = concat!(include_str!("page/reader.rs"), "\nmod export;\n");
+    let reader = concat!(
+        include_str!("page/reader.rs"),
+        "\nmod export;\nmod forms;\n"
+    );
     fs::write(dir.join("reader.rs"), reader).unwrap();
     fs::write(dir.join("questions.rs"), include_str!("page/questions.rs")).unwrap();
+    fs::write(dir.join("forms.rs"), include_str!("page/forms.rs")).unwrap();
     // The enclosing build may be isolated to this repository's lockfile.
     // Accept the consumer's offline vendor directory only in the scratch build.
     let mut cargo = Command::new(env!("CARGO"));

@@ -27,6 +27,46 @@ The [reader](../../../control/tests/page/reader.rs) pages all 2,029 tracked path
 
 Prepare the read-only consumer at `558b1af` with dependencies cached. Set `MORPH_RUNNER_SOURCE` to its repository and, for an isolated dependency store, `MORPH_RUNNER_VENDOR` to the vendor directory for its lockfile. Run `cargo test --locked --offline -p morph-control --test page -- --ignored --nocapture`. The disposable build uses its `wire/src/output.rs` contract and atomic export. Compare restart and posted price first; reserve calendar holes, hold lengths and byte addresses for the unchanged rules. The bill counts whole blobs read on construction (including refused rows), another visit per incomplete answer, encoded page bytes, measurement work and storage separately. Independent audit reads, Git internals and compilation are outside the bill. Fewer visible bytes alone do not justify a new default.
 
+### When is another page cheaper than reopening a source?
+
+**Price the missing source, not the missing passage.** At 768 bytes the
+earlier joint rule sends 2,564 reply bytes across the three held-out
+questions but reopens a 24,091-byte blob for the missing qualification.
+The [priced replay](../../../control/tests/page/questions.rs) sends 2,986
+reply bytes and no reopen, using one offered wider continuation. Its
+422 extra wire bytes avoid one visit and one whole read. These policies
+take three pages each. At equal page prices any avoided source bill above
+422 reply-byte units favors widening on this trace. Fixed protected
+excerpts take the same three pages and five construction reads, send
+3,020 bytes with no reopen, and avoid the 6,228 pricing bytes.
+
+The [library choice](../../../control/src/evidence.rs) scans host-encoded
+alternatives, including their omission fields, without building a table.
+The host couples the claim and qualification and supplies a visit identity
+for each source that must still be read. One visit may supply several
+passages; several actual visits must have separate identities, even when
+they read the same source. Unpriced and unavailable visits cannot beat a
+known offer. A form includes the bytes spent and slack under its exact
+limit. The replay fixes prices at one per source byte, 32 per source visit
+and 256 for an advertised wider request in the triple comparison. These
+are chosen charges; actual wire and pricing bytes are counted separately.
+
+The [two-source replay](../../../control/tests/page/forms.rs) refuses a
+150-byte row at 149 bytes and checks the exact continuation before
+admitting the full row. It charges the 321-byte refusal to the wider
+form and compares it to direct visits. When the bodies contain only the
+required passages, paying two visits plus 23 source bytes beats the same
+wider row at the same price. The wire still controls UTF-8 clipping,
+explicit limits, the first withheld record and export. No later rows
+are measured after the first refusal. Changed source or ordered view
+invalidates a continuation or reference; a zero-row response does not
+authorize reading its sources.
+
+Keep fixed excerpts or the direct prefix when they already answer the
+question. The measured 34-byte saving over protected excerpts at 768
+does not earn the pricing work or a default change. The import is useful
+when the host actually has differently priced, explicitly legal routes.
+
 ## What the library promises
 
 [Partition](../../proofs/partition.md) states and proves the cut and the address used above. Order validation is linear once. A whole-record prefix or rank lookup is a binary search; a cell's range and the reverse address take constant time. The library neither copies the ends nor allocates result records. A caller building ends from sizes must use checked sums. A streaming scan over an unknown population needs no index.
