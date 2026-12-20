@@ -1,4 +1,5 @@
 mod clock;
+mod collapse;
 
 use super::{Chart, Frame, PI, Route, Shape, apply, held, squared, view};
 use core::f64::consts::FRAC_PI_2;
