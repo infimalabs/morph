@@ -67,6 +67,60 @@ question. The measured 34-byte saving over protected excerpts at 768
 does not earn the pricing work or a default change. The import is useful
 when the host actually has differently priced, explicitly legal routes.
 
+### Should an unknown stream use the same cut as an index?
+
+**Keep the direct loops.** The [indexed cut](../../../src/partition.rs)
+works when the caller already has ordered cumulative ends. Obtaining them
+for an unknown stream would price records the caller may never read.
+At widths `[2, 2, 1]` and three bytes, stop at the second record. The
+cheap third record cannot jump the queue.
+
+The two consumers at `c25bf71` disagree about the cost of stopping.
+[Wire](https://github.com/infimalabs/spice/blob/c25bf71e88ebf659222fbf8ebaeed2cf8ffb00d6/wire/src/output.rs#L349-L426)
+measures the first withheld record even on a row stop and counts the
+rest without measuring them. With a two-byte row followed by five bytes,
+a two-byte budget shows the same row with either one or two slots.
+One slot resumes at the second record unchanged; two slots request five
+bytes. Even the same first withheld key and admitted total cannot decide
+how to resume.
+
+[Current task and trust pages](https://github.com/infimalabs/spice/blob/c25bf71e88ebf659222fbf8ebaeed2cf8ffb00d6/journal/src/guard/indexed_read/head_page.rs#L86-L293)
+fetch the extra key at a row stop but skip reading its length in Rust.
+They refuse an oversized first bundle; otherwise the caller resumes
+after the last admitted key and checks the journal witness. The trust
+report must charge and decode its extra head or refuse the frontier.
+Skipping that decode would hide a corrupt head.
+
+The [generated comparison](../../../checkout/tests/cutoff.rs) requires
+the same decisions, calls and recovery, then a net procedure removed in
+**both** consumers. Compare the originals with one private journal helper
+and with a standalone, allocation-free prefix decision. The latter takes
+the existing counters by value or reference; the host still closes the
+stream, holds the withheld record or last key, and handles errors.
+
+| Disposable build | Wire lines added net | Journal lines added net |
+|---|---:|---:|
+| Direct | 0 | 0 |
+| Private journal helper | 0 | 4 |
+| Shared prefix import | 3 | 3 |
+
+These are nonblank caller lines including imports, adapters and one
+dependency entry per import, excluding instrumentation and the separate
+28-line candidate. Line counts depend on layout; the decisive point is
+that the wire writer still needs its own measurement and complete stop
+decision. The import saves no reads. Decision state stays constant:
+the accepted count and byte total, not a second index. Returned records,
+the wire stop and the host's continuation are separate.
+
+With `MORPH_RUNNER_SOURCE` and optional `MORPH_RUNNER_VENDOR` as above,
+use `cargo test --locked --offline -p morph-checkout --test cutoff -- --include-ignored --nocapture`.
+The wire cases charge 462 encoder calls including failures. The journal
+budget sweep observes 233 keys, 211 length probes and 230 joined-head
+decodes charging 63,916 stored bytes. One task probe covers several
+heads, including claim and lease bytes when present. These are Rust
+boundary counts, not SQLite work or elapsed time. Separate corruption
+and changed-witness checks are outside the journal bill.
+
 ## What the library promises
 
 [Partition](../../proofs/partition.md) states and proves the cut and the address used above. Order validation is linear once. A whole-record prefix or rank lookup is a binary search; a cell's range and the reverse address take constant time. The library neither copies the ends nor allocates result records. A caller building ends from sizes must use checked sums. A streaming scan over an unknown population needs no index.
