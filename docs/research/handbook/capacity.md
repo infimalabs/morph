@@ -28,6 +28,103 @@ The common-rate control scales **previous** sizes to the spent total. The fill c
 
 Flatten actual child ends by adding parent starts, or `locate` twice and invert with two `rank` calls. A leaf ID alone loses the offset. Multiplying ideal shares first need not agree: at total two, rounded halves followed by rounded halves give `[0,1,1,2]`; once-rounded quarters give `[0,1,2,2]`. For the `3:1` override both methods shift ends by `[4,8,14,16]` when growing by 16; even shifts preserve ties-to-even, so testing residues suffices. Inherited halves disagree at residues `1,2,6,7` modulo 8. This is integer rounding, not drift.
 
+## Which check wave should get the next slot?
+
+**Carry the alternatives, not just the last winner.** Suppose a live
+check and one mandatory new check already need two slots. With room
+for two more, start an indivisible pair worth three rather than a
+single worth two. Ranking by saving per slot starts the single first
+and strands a slot. Neither a [posted price](../recursive/posted-price.md)
+nor rounding shares at more levels solves this example.
+
+For one optional wave use [`choose`](../../../control/src/lib.rs). For
+several independent waves use [`Table`](../../../control/src/plan.rs).
+Offer only legal transitions. Give waiting the first menu position
+and zero charges where permitted; mark an ineligible position `None`.
+A required minimum belongs in every enabled alternative, not also in
+the active count. Put outstanding starts in `active` until released.
+Preserve leaf and option positions across changes.
+
+For each attainable pair of additional starts and demand, retain
+the least cost (transition minus saving in common units). To combine
+tables, try every pair of child rows, adding resource counts and
+charges separately. At each exact resource total keep the cheapest
+split, breaking ties by the lexicographically first vector of menu
+positions **in leaf order**. A better row at the same total improves
+every independent completion; substituting a tied earlier vector also
+wins with the same outside leaves. Induction therefore gives the flat
+answer under any regrouping that preserves the legal product and
+additive bills. Apply the room test and idle exception once at the root.
+The winner first fits at active plus its starts. Its last ceiling is one
+below the first total admitting a preferred row, or the largest
+representable ceiling. This interval assumes an unchanged reading,
+eligibility, commitments and prices. It is not an interval of load.
+
+The [replay](../../../control/tests/plan.rs) compares all enabled
+tuples with three groupings at every ceiling and fresh reading from
+zero through seven. A and C can each start two checks saving four
+points; B can start one saving three. Each wave costs one point to
+start, including the compulsory fourth wave. At ceiling four with
+four units of spare load the optional pair goes to C on the stable tie.
+Giving C its own ceiling of one rules that out: it changes the problem.
+When C becomes ineligible, A replaces it. This changes two owners'
+instructions; authorization to start A does not follow from a change
+in C's menu.
+
+| Extra slots and spare load after floors | Best optional net | Greedy by density | Equal division, first leaves get remainder |
+|---|---:|---:|---:|
+| 2 | 3 | 2 | 2 |
+| 3 | 5 | 5 | 2 |
+
+The compulsory start consumes no additional measured load here.
+With three slots greedy ties without storing tables. Flat exhaustive
+search scores eight legal tuples initially, four after the change.
+Caching `(A,B)` and `(C,D)` takes seven tables including leaves and
+root. Initially inspect seven menu entries and try 14 row pairs.
+Replace C, its parent and root: two menu entries and five pairs
+instead of seven entries and nine pairs for a full rebuild. A direct
+search can still be cheaper at this size. These counts exclude the
+host's cost of measuring savings and preparing menus; no elapsed-time
+advantage or replacement of the [single dispatcher](../recursive/governor-account.md)
+follows.
+
+For `N` leaf positions and `K` inline rows per table, initialization
+costs $O(NK)$, each menu item or pair costs $O(N+K)$, and a join
+tries at most $K^2$ pairs. A ceiling query scans at most twice with
+$O(N)$ tie comparisons per row. Space is $O(NK)$ per cached node;
+the replay prints its byte size. Size the stack accordingly. Missing
+rows due to storage bounds, or unrepresentable sums, mean **unknown**,
+not a cheaper plan. A ceiling below live work reports the live excess
+first. Otherwise the planner reports the least additional ceiling for
+an eligible plan or that the reading admits none.
+
+**Where the rule stops.** Two consumers can each rebuild privately
+for two or use the same artifact costing three. Pruning locally would
+choose both private builds and pay four. Declare the shared dependency
+on both menus before pruning; the join refuses. Offer their four joint
+choices as one menu, charging each artifact identity once, and the
+shared build wins. If measuring elapsed ticks with parallel private
+builders, the two private builds finish in two instead. The caller
+must expose such dependencies; no independence test can infer them
+from the amounts. Equally priced alternatives today can have different
+eligibility tomorrow, so retain the source menus outside the table.
+
+**A plan is not a set of permissions.** At each aligned stage, add
+live spend to the sum over groups of their largest still-exercisable
+additional spend, including temporary overlap. The positive excess
+over capacity is [`shortfall`](../../../control/src/plan.rs).
+This is exact for independent groups choosing one profile each:
+at any offending stage each can pick its maximizing profile there.
+Two opposite staggers can both fit while their union allows a
+simultaneous peak. Charge concurrent old and new uses separately,
+not as alternatives. The host retains per-slot owner and generation,
+fences starts and attests release. The replay reverses a partial
+transfer over restart while another sibling continues, rejecting
+duplicate receipts even after the original owner returns. See the
+[dated handoff](#when-can-a-temporary-slot-change-hands).
+
+Run `cargo test --locked --offline -p morph-control --test plan -- --nocapture`.
+
 ## Fold a transition without erasing either bill
 
 `cargo run --locked --offline --release --example nested_slots -- --rejoin` carries one origin, signed differences and separate incurred bills. A common increment moves just the origin; parity can tie until a signed pickup arrives. Until delivery the parent cannot know whether to open its left child; a missing pickup is not zero. Only reset makes old differences irrelevant. A tight capacity must also pay for old and replacement state at handoff; count refusals separately from completed moves.

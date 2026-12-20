@@ -8,6 +8,8 @@
 //! permits, rechecks the snapshot before dispatch and accounts for releases.
 //! A stale observation is not a release. No history or clock lives here.
 
+pub mod plan;
+
 /// Estimated room for **additional** demand, after accounting for running work.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Room {
