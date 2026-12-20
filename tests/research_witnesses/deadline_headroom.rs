@@ -1,3 +1,6 @@
+#[path = "deadline_windows.rs"]
+mod deadline_windows;
+
 const DAYS: usize = 3;
 type Buckets = [u8; DAYS];
 type Margin = [i8; DAYS];
@@ -47,7 +50,7 @@ fn encode(margin: Margin) -> [u8; DAYS] {
 
 // The ordinary due-date schedule pairs the kth earliest job with the kth
 // earliest slot. The oracle below instead tries all injective assignments.
-fn dates(buckets: Buckets) -> impl DoubleEndedIterator<Item = usize> {
+fn dates(buckets: Buckets) -> impl DoubleEndedIterator<Item = usize> + Clone {
     buckets
         .into_iter()
         .enumerate()
@@ -59,14 +62,14 @@ fn due_date_order(slots: Buckets, due: Buckets) -> bool {
     dates(due).all(|deadline| slots.next().is_some_and(|slot| slot <= deadline))
 }
 
-fn assign(jobs: &[(usize, usize)], slots: &mut [u8]) -> bool {
-    let Some((&(ready, deadline), rest)) = jobs.split_first() else {
+fn assign(mut jobs: impl Iterator<Item = u8> + Clone, slots: &mut [u8]) -> bool {
+    let Some(dates) = jobs.next() else {
         return true;
     };
-    for day in ready..=deadline {
-        if slots[day] > 0 {
+    for day in 0..slots.len() {
+        if dates & (1 << day) != 0 && slots[day] > 0 {
             slots[day] -= 1;
-            let found = assign(rest, slots);
+            let found = assign(jobs.clone(), slots);
             slots[day] += 1;
             if found {
                 return true;
@@ -77,8 +80,10 @@ fn assign(jobs: &[(usize, usize)], slots: &mut [u8]) -> bool {
 }
 
 fn oracle(mut slots: Buckets, due: Buckets) -> bool {
-    let jobs: Vec<_> = dates(due).rev().map(|deadline| (0, deadline)).collect();
-    assign(&jobs, &mut slots)
+    assign(
+        dates(due).rev().map(|deadline| (2 << deadline) - 1),
+        &mut slots,
+    )
 }
 
 fn calendars() -> impl Iterator<Item = Buckets> {
@@ -190,5 +195,5 @@ fn deadline_headroom_loses_information_when_rights_change() {
     // also strands the early slot even when that slot really exists.
     assert!(oracle([1, 0, 0], [0, 1, 0]));
     assert!(!oracle([0, 0, 0], [0, 1, 0]));
-    assert!(!assign(&[(1, 1)], &mut [1, 0, 0]));
+    assert!(!assign(std::iter::once(0b010), &mut [1, 0, 0]));
 }

@@ -34,28 +34,44 @@ const K: [u64; 80] = [
     0x4cc5d4becb3e42b6, 0x597f299cfc657e2a, 0x5fcb6fab3ad6faec, 0x6c44198c4a475817,
 ];
 
+// FIPS 180-4 §4.1.3: the two schedule and two round functions.
+fn small_sigma0(x: u64) -> u64 {
+    x.rotate_right(1) ^ x.rotate_right(8) ^ (x >> 7)
+}
+
+fn small_sigma1(x: u64) -> u64 {
+    x.rotate_right(19) ^ x.rotate_right(61) ^ (x >> 6)
+}
+
+fn big_sigma0(x: u64) -> u64 {
+    x.rotate_right(28) ^ x.rotate_right(34) ^ x.rotate_right(39)
+}
+
+fn big_sigma1(x: u64) -> u64 {
+    x.rotate_right(14) ^ x.rotate_right(18) ^ x.rotate_right(41)
+}
+
 fn compress(h: &mut [u64; 8], block: &[u8]) {
-    let mut w = [0u64; 80];
+    let mut w = [0u64; K.len()];
     for (word, bytes) in w.iter_mut().zip(block.chunks_exact(8)) {
         *word = u64::from_be_bytes(bytes.try_into().unwrap());
     }
-    for t in 16..80 {
+    for t in 16..K.len() {
         let (x, y) = (w[t - 15], w[t - 2]);
         w[t] = w[t - 16]
-            .wrapping_add(x.rotate_right(1) ^ x.rotate_right(8) ^ (x >> 7))
+            .wrapping_add(small_sigma0(x))
             .wrapping_add(w[t - 7])
-            .wrapping_add(y.rotate_right(19) ^ y.rotate_right(61) ^ (y >> 6));
+            .wrapping_add(small_sigma1(y));
     }
     let mut v = *h;
     for (k, word) in K.into_iter().zip(w) {
         let [a, b, c, d, e, f, g, h] = v;
         let t = h
-            .wrapping_add(e.rotate_right(14) ^ e.rotate_right(18) ^ e.rotate_right(41))
+            .wrapping_add(big_sigma1(e))
             .wrapping_add((e & f) ^ (!e & g))
             .wrapping_add(k)
             .wrapping_add(word);
-        let s = (a.rotate_right(28) ^ a.rotate_right(34) ^ a.rotate_right(39))
-            .wrapping_add((a & b) ^ (a & c) ^ (b & c));
+        let s = big_sigma0(a).wrapping_add((a & b) ^ (a & c) ^ (b & c));
         v = [t.wrapping_add(s), a, b, c, d.wrapping_add(t), e, f, g];
     }
     for (h, v) in h.iter_mut().zip(v) {
@@ -64,18 +80,24 @@ fn compress(h: &mut [u64; 8], block: &[u8]) {
 }
 
 pub(super) fn digest(bytes: &[u8]) -> [u8; 64] {
+    const BLOCK: usize = 128;
+    const LENGTH: usize = size_of::<u128>();
     let mut h = INITIAL;
-    let mut chunks = bytes.chunks_exact(128);
+    let mut chunks = bytes.chunks_exact(BLOCK);
     for chunk in chunks.by_ref() {
         compress(&mut h, chunk);
     }
     let tail = chunks.remainder();
-    let mut pad = [0u8; 256];
-    let end = if tail.len() < 112 { 128 } else { 256 };
+    let mut pad = [0u8; 2 * BLOCK];
+    let end = if tail.len() < BLOCK - LENGTH {
+        BLOCK
+    } else {
+        pad.len()
+    };
     pad[..tail.len()].copy_from_slice(tail);
     pad[tail.len()] = 0x80;
-    pad[end - 16..end].copy_from_slice(&(8 * bytes.len() as u128).to_be_bytes());
-    for block in pad[..end].chunks_exact(128) {
+    pad[end - LENGTH..end].copy_from_slice(&(8 * bytes.len() as u128).to_be_bytes());
+    for block in pad[..end].chunks_exact(BLOCK) {
         compress(&mut h, block);
     }
     let mut out = [0; 64];

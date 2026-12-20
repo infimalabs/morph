@@ -1,4 +1,6 @@
 use super::*;
+use crate::cache::{entry, hex, path, sha256, verify_raw};
+use std::io::Write;
 use std::sync::{Barrier, LazyLock};
 
 fn fixture() -> (Manifest, Vec<Object>) {
@@ -43,6 +45,68 @@ fn prefetched_entry_is_a_verified_hit_without_any_transport() {
         let error = sync_with(root, manifest, &objects, forbidden).unwrap_err();
         assert!(error.to_string().contains(manifest.sha256));
         assert_eq!(fs::read(dir.join("abc")).unwrap(), b"abc");
+    });
+}
+
+#[test]
+fn offline_miss_does_not_create_a_cache_and_oversize_is_not_a_hit() {
+    with_scratch(|tmp| {
+        let root = tmp.join("missing");
+        let manifest = Manifest {
+            size: 3,
+            ..manifest::RENNES
+        };
+        let file = &manifest.objects()[0].file;
+        let error = path(&root, manifest).unwrap_err();
+        assert!(error.to_string().contains(file));
+        assert!(!root.exists());
+
+        let dir = entry(&root, manifest);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join(file), b"abcd").unwrap();
+        let error = path(&root, manifest).unwrap_err();
+        assert!(error.to_string().contains("3-byte allowance"));
+        assert_eq!(fs::read(dir.join(file)).unwrap(), b"abcd");
+    });
+}
+
+#[test]
+fn valid_raw_bytes_cannot_admit_a_corrupt_prepared_file() {
+    with_scratch(|root| {
+        let manifest = Manifest {
+            size: 3,
+            sha256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+            ..manifest::HELIOS
+        };
+        let dir = entry(root, manifest);
+        let objects = manifest.objects();
+        fs::create_dir(&dir).unwrap();
+        fs::write(dir.join(&objects[0].file), b"abc").unwrap();
+        let (file, size, _) = cache::derived::outputs(manifest.source)[0];
+        fs::write(dir.join(file), vec![0; size as usize]).unwrap();
+        let hit = sync_with(root, manifest, &objects, |_, _, _| panic!("refetch"));
+        for result in [path(root, manifest), hit] {
+            assert!(result.unwrap_err().to_string().contains(file));
+        }
+    });
+}
+
+#[test]
+fn losing_publisher_checks_the_winner_instead_of_trusting_its_own_bytes() {
+    with_scratch(|root| {
+        let (manifest, objects) = fixture();
+        let dir = entry(root, manifest);
+        let result = sync_with(root, manifest, &objects, |object, file, limit| {
+            if object.file == "de" {
+                fs::create_dir(&dir)?;
+                fs::write(dir.join("abc"), b"abc")?;
+                fs::write(dir.join("de"), b"ed")?;
+            }
+            local(object, file, limit)
+        });
+        assert!(result.unwrap_err().to_string().contains(manifest.sha256));
+        assert_eq!(fs::read(dir.join("de")).unwrap(), b"ed");
+        assert_eq!(fs::read_dir(root).unwrap().count(), 1);
     });
 }
 

@@ -48,12 +48,18 @@ mod posted_price;
 mod probe_tariff;
 #[path = "research_witnesses/pulse_balance.rs"]
 mod pulse_balance;
+#[path = "research_witnesses/random_cluster.rs"]
+mod random_cluster;
 #[path = "research_witnesses/recoupling.rs"]
 mod recoupling;
+#[path = "research_witnesses/reversible_movie.rs"]
+mod reversible_movie;
 #[path = "research_witnesses/spin_edge.rs"]
 mod spin_edge;
 #[path = "research_witnesses/swap_mean.rs"]
 mod swap_mean;
+#[path = "research_witnesses/traffic_pairs.rs"]
+mod traffic_pairs;
 #[path = "research_witnesses/traffic_shift.rs"]
 mod traffic_shift;
 #[path = "research_witnesses/unnamed_marks.rs"]

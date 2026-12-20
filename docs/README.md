@@ -72,8 +72,13 @@ The checkout and crate contain no recordings. From the checkout root, use `cargo
 
 A fresh `sync` needs `curl` on `PATH` to fetch the recording. It also needs
 `gzip` for `trace` or `nasa`, or `unzip` for `helios`, `motion` or `occupancy`.
-`path` verifies the prepared cache offline without these tools. Replays that
-read the prepared files do not fetch or unpack the original recordings.
+`path` checks the original objects in manifest order and the prepared files
+without these tools. Missing or damaged entries fail without downloading or
+writing anything. A `sync` that finds an entry, including one published by
+another writer during preparation, applies the same checks before returning.
+The returned directory is not a snapshot: keep it unchanged while reading it.
+`faults` only reopens a cache. `occupancy` and `conceal` can also prepare one
+when explicitly given `--fetch`; otherwise they read the supplied directory.
 
 Some recorded modes and ignored tests name a fixed path under `target/replay/`. For those, once per fresh cache, link the printed directory at the name the recipe reads. For example, to prepare the default Google week:
 

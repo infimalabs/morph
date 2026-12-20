@@ -119,3 +119,226 @@ enumerates relations by equality patterns, then independently counts
 all assignments on the four wirings using literal local tests. The
 finite replay checks the examples; the sign-change argument covers the
 stated family. No geometry or physical emergence is inferred.
+
+## When does a repair bill measure distance?
+
+**The square costs two; the joined tree costs zero.** Start from any
+legal filling and change ports $1$ and $3$ by opposite nonzero amounts
+modulo three. Keep the naming of the marks fixed between readings. The
+only new report is the smallest number of internal wires whose final
+marks differ, or “impossible.” Leaf changes are prescribed and free.
+The two networks still tie on every passive boundary reading.
+
+**On a bipartite interior, test compatibility first.** Write $s_v=\pm1$
+for the two sides, and let $a,b$ be the attachments of the edited leaves.
+The changes $\delta_a,\delta_b$ must satisfy
+$s_a\delta_a+s_b\delta_b=0$: opposite changes on the same side, equal
+changes across sides. Subtract the opening equations from the closing
+ones. Multiplying each vertex equation by $s_v$ cancels every changed
+wire when summed within any connected component of changed wires,
+including isolated vertices. For distinct $a,b$, the nonzero leaf
+changes must therefore lie in the same component. That component
+contains an $a$–$b$ path, so the bill is at least their graph distance.
+
+To attain the bound, add $-\delta_a$ to the first wire of a shortest
+path and alternate its sign along the path. At each intermediate
+vertex the changes cancel. The last wire cancels $\delta_b$ exactly
+when the compatibility check passes. This repairs any opening; no
+ordering of edits or legal intermediate state is required. If both
+leaves attach to one vertex, opposite changes already cancel there
+and the bill is zero. Equal nonzero changes there are impossible in a
+bipartite interior. A global renaming $x\mapsto\pm x+c$ multiplies both
+changes by the same sign and leaves the set of changed wires unchanged.
+
+**The whole bill table need not reveal the wiring.** Cut one edge of
+$K_{3,3}$ and one edge of the cube, leaving a port at each cut endpoint.
+The remaining graphs have six and eight vertices, respectively, but
+both give just the three equally likely words with the two marks
+equal. In both graphs the attachments are on opposite sides and now
+three wires apart: there is a four-cycle through the removed edge,
+and a shorter route after removing it is impossible. Both bills are
+three for equal nonzero changes and infeasible for unequal changes.
+Knowing every allowed two-port minimum and the full passive law still
+cannot separate these interiors.
+
+**An odd cycle can absorb an edit without sending it to the other
+port.** The unsigned wire matrix is the all-negative case of
+[signed incidence](https://people.math.binghamton.edu/zaslav/Tpapers/mts.pdf)
+(Zaslavsky, §IV, Theorem IV.1). In a changed component with just one
+edited leaf, the same cancellation argument rules out a bipartite
+support. A triangle can absorb a leaf change $\delta$ at one corner:
+add $\delta$ to its two incident wires and $-\delta$ to the third.
+At the corner the total change is $3\delta=0$, and at the other two
+vertices the wire changes cancel. This costs three on the triangle;
+a smaller changed component there would be bipartite.
+
+Join two triangles by a five-wire path, with one fixed leaf at each
+intermediate vertex. Put the edited port on each triangle one edge
+away from the path endpoint; put a fixed leaf at each remaining
+corner. The edited ports attach seven wires apart. Equal nonzero leaf
+changes can be repaired along that seven-wire route, but repairing
+each triangle separately costs only six. Any support joining the
+attachments costs at least seven. A support keeping them apart needs
+an odd cycle in each of their components, hence at least six. The same
+six-wire minimum holds for any longer connecting path and either
+choice of nonzero changes. The bill counts all changed wires, not
+how far anything moved: the minimizing repair need not even connect
+the edited ports.
+
+Run `cargo test --locked --offline --test research_witnesses unnamed_marks`.
+The [replay](../../../tests/research_witnesses/unnamed_marks.rs)
+minimizes over literal legal closing fillings, counting unequal wires
+against each opening on the small bipartite examples. It also checks
+the two-port boundary tables, the one-edit triangle and the two edits
+on the seven-wire separation. These are finite controls; conservation
+and the explicit repairs give the family claims.
+
+## Can one comparison reveal routes and bottlenecks?
+
+**At a fixed test rate, the changed-boundary pass probability divided by
+the unchanged-boundary pass probability is a connectivity probability.**
+At the two ends of the rate range, different powers reveal the shortest
+route length and the smallest number of wires that can separate the ports.
+Neither power tells the reader where those wires are.
+
+Use a finite connected bipartite interior with three slots per vertex.
+Prepare two independent uniform legal fillings with fixed compatible
+boundary words. In the baseline both words are the same. In the other
+arm change just two leaf marks in copy two, nontrivially but with no
+change to the signed sum. Call their attachment vertices $s,t$. Use the
+same mark frame for both copies. Independently test each internal wire
+for equality across copies with probability $1-w$. Keep one bit per
+trial: did every tested wire agree? Include trials with no tests. Write
+$G_0$ for the baseline pass probability and $G$ for the edited one.
+
+### Why independent tests do not give independent links
+
+Sign the vertex equations by the two colors, turning the unsigned
+incidence matrix into an oriented one. The difference of the two
+fillings is uniform on the solutions with zero demand in the baseline
+or opposite nonzero demands at $s,t$ in the edited arm. Indeed, every
+solution difference translates the first set of fillings bijectively to
+the second. Both arms have $K=3^{m-n+1}$ possible differences for $n$
+vertices and $m$ internal wires.
+
+Let $A$ be the untested wires and $k(A)$ the number of components of
+$(V,A)$, **including isolated vertices**. All differences must vanish
+outside $A$ to pass. On $A$ they have $3^{|A|-n+k(A)}$ solutions if the
+demands sum to zero on each component, and none otherwise: orient a
+spanning forest, and all nonforest values are free while the forest
+values are determined by working in from its leaves. Zero demands
+always qualify. The opposite nonzero demands qualify exactly when
+$s,t$ are connected; for coincident attachments they cancel without any
+untested wire.
+
+So, although $A$ is an independent sample *before* the comparison,
+conditioning on a baseline pass reweights it by its number of allowed
+differences divided by $K$. In the quotient $R=G/G_0$, the common
+normalization cancels. The weights of $A$ are proportional to
+$(3w)^{|A|}(1-w)^{m-|A|}3^{k(A)}$, the finite free-boundary
+[random-cluster law](https://arxiv.org/abs/1412.2522) with
+$q=3$ and $p=3w/(1+2w)$. Thus $R_{st}=\Pr(s\leftrightarrow t)$
+in that law.
+
+For $0<w<1$ the full and empty edge sets have positive probability:
+$0<R_{st}<1$ for distinct vertices. Connectivity is symmetric.
+For edge sets $A,B$, graphic rank $n-k$ is submodular (it is the
+rank of the selected incidence columns). Thus $k$ is supermodular,
+the product edge factors cancel in the lattice inequality, and
+$3^{k(A)}$ satisfies it. The finite FKG inequality gives positive
+association of the increasing events $s\leftrightarrow t$ and
+$t\leftrightarrow u$. Their intersection implies $s\leftrightarrow u$,
+so $R_{su}\ge R_{st}R_{tu}$. Hence $-\log R$ is a metric on the
+attachment vertices, but only a pseudometric on ports that can share a
+vertex.
+
+### What changes at the two ends?
+
+Keep the number of marks fixed. At $w=0$ the empty mask dominates.
+The first untested masks that connect $s,t$ are precisely the shortest
+paths, with $d$ edges and one allowed zero-demand difference each.
+If there are $L$ such paths, $R=Lw^d+O(w^{d+1})$.
+At $w=1$ the full mask dominates. Write $\lambda$ for the minimum
+number of removed edges separating $s,t$ and $C$ for the number of
+such edge sets. Each minimum deletion leaves exactly two components:
+restoring any one removed edge must reconnect $s,t$, so every removed
+edge joins those two components. Relative to the full mask the number
+of differences falls by the factor $3^{1-\lambda}$. Thus
+$1-R=C\,3^{1-\lambda}(1-w)^\lambda+O((1-w)^{\lambda+1})$.
+The slopes see only direct edges at zero and separating bridges at one;
+a zero slope does not give the higher exponent, much less its
+multiplicity.
+
+On a tree each mask has one allowed baseline difference, so $G_0=1$
+and $R=w^d$. Use this to calibrate a rival in which edges are
+independently open with probability $w$, without refitting on a loop.
+On the square the two opposite paths each need two edges. The
+independent rival gives $2w^2-w^4$; only the full square has a cycle
+and receives an additional weight of $2w^4$. The square with a bridge
+from one corner to a new attachment gives another factor $w$: the
+bridge changes connectivity but never the number of free cycle values.
+In the table the bridged pair runs from the new attachment to the
+opposite corner.
+
+| Attachments | $(d,L)$ | $(\lambda,C)$ | $G_0$ at $w=1/2$ | $G$ at $w=1/2$ | $R$ at $w=1/2$ | Independent rival |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Ends of a two-wire tree | $(2,1)$ | $(1,2)$ | $1$ | $1/4$ | $1/4$ | $1/4$ |
+| Opposite square corners | $(2,2)$ | $(2,4)$ | $3/8$ | $3/16$ | $1/2$ | $7/16$ |
+| Bridged square | $(3,2)$ | $(1,1)$ | $3/8$ | $3/32$ | $1/4$ | $7/32$ |
+
+[Grimmett's flow expansion](https://arxiv.org/abs/math/0509127) expresses
+Potts correlations through flows on Poissonized graphs. Here the
+operation is a pass-rate comparison on a fixed finite graph using
+difference demands and a Bernoulli test mask. [Meng et al.](https://doi.org/10.1038/s41467-026-72587-2)
+also use random-cluster connectivity to link routes and cuts, with
+coupled, possibly heterogeneous limits as $q\to0$: their shortest-path
+regime sets $p_e=q^{1+\ell_e}$, the cut regime uses
+$p_e=1-q^{c_e}$ and the effective connectivity $\nu$, and their resistance
+regime has $p_e\propto\sqrt q$. The fixed-$q=3$ powers here use just the
+unweighted graph and $w$; they are not an effective-resistance result.
+
+### When is it worth making the comparison?
+
+Keep both denominators, including all failures. For the square, give
+the rival the same baseline $G_0$ and predeclare the midpoint ratio
+$r=15/32$ between $7/16$ and $1/2$. With $N$ independent trials in
+each arm, pair trial indices for the analysis only. If $X_i$ is the
+baseline pass bit and $Y_i$ the edited bit, the mean of $Y_i-rX_i$
+estimates $G-rG_0$. Hoeffding's inequality for the range $[-r,1]$
+gives a two-sided 95% half-width
+$(1+r)\sqrt{\log(40)/(2N)}$. Pick the higher prediction only if the
+interval is strictly positive, the lower only if strictly negative;
+otherwise abstain. This decides between the two preregistered
+predictions, not among arbitrary graphs or meters. If sampling,
+preparation or alignment is not verified, the rule does not apply.
+
+For example, choose $N=51{,}200$ per arm. With $19{,}200$ baseline
+passes, $9{,}600$ edited passes give $+3/256$, $8{,}400$ give $-3/256$,
+and $9{,}000$ give zero; the half-width is less than $0.009$.
+These are synthetic counts, not measurements. They cost $204{,}800$
+independent conditional fillings and, on the square, an expected
+$204{,}800$ wire comparisons if all selected tests are performed.
+This does not price any rejection used to prepare legal fillings.
+At complete testing $G_0=1/K$; for small $w$ the edited arm can be
+rarer by order $w^d$. A pass of probability $G$ takes $1/G$ trials
+in expectation even to see once. Near $w=1$ the cut term is a small
+difference between two pass rates near one. Exact endpoint powers do
+not guarantee useful finite-sample estimates at either end.
+
+Passive boundary tables already tie for the square and the joined
+triples above, even with named marks; ports 1 and 3 are opposite in
+one and coincident in the other. Without cross-copy alignment, even
+the new test can be uninformative: an independent uniform renaming
+of the second reading at each wire gives agreement with probability
+$1/3$ on every tested wire, regardless of the actual pair. Conditional
+on the mask the pass probability then depends only on the number of
+tests, not on the edits. A single common renaming of both copies is
+harmless. The inference needs the controlled boundary edit and the
+common comparison frame; it neither reconstructs an unrestricted
+interior nor infers physical space.
+
+Run `cargo test --locked --offline --test research_witnesses random_cluster`.
+The [exact replay](../../../tests/research_witnesses/random_cluster.rs)
+counts legal filling pairs and passing test masks directly, then
+checks those counts against components, independently enumerated
+simple paths and edge cuts, and the frozen independent rival.
