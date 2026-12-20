@@ -324,6 +324,72 @@ it already answers the question. The shared solver retains one suffix
 cost, status and end per item. It visits at most $n(n+1)/2$ spans and
 stops at the same deadline barriers as the specialized retry recurrence.
 
+## Can a merge and a proof planner share the next choice?
+
+**Keep both scans.** A tournament picks the same turn, compaction and
+proof shard with fewer comparisons on the larger generated workloads.
+It does not remove enough caller code to pay even for importing it.
+This is a [checkout experiment](../../../checkout/tests/frontier.rs), not
+a library operation or a change to the runner.
+
+The [pinned comparison](../../../checkout/tests/frontier/pinned.rs) builds
+two disposable Rust programs from the [session merges](https://github.com/infimalabs/spice/blob/c25bf71e88ebf659222fbf8ebaeed2cf8ffb00d6/spice/src/session_command/dataset/aggregate.rs)
+and the [proof planner](https://github.com/infimalabs/spice/blob/c25bf71e88ebf659222fbf8ebaeed2cf8ffb00d6/gate/src/workspace_tests.rs).
+Generated inputs start at decoded records and package inventories, not
+transcript parsing or Cargo discovery. Compare every winning ordinal, read,
+filter, delivery, refusal and final group, not just the set of targets.
+The original picks the first minimum. Only its stream can refill or its
+shard gain weight and possibly fill. A shared deadline or changing the
+target order is not part of this choice.
+
+The [tree](../../../checkout/tests/frontier/tree.rs) borrows the entries
+exclusively. Each internal match keeps one winning ordinal or an empty
+marker. Equal keys favor the smaller ordinal, not the left child. Building
+or recovering from the current entries plays $n-1$ matches for $n>0$,
+using that many caller words. Empty input needs none. Short storage or
+overflow of twice the count refuses before reading keys. Editing one
+entry marks its path dirty before handing it out. The next query or edit
+repairs at most $\\lceil\\log_2 n\\rceil$ matches. The caller must keep the
+ordering and eligibility rules fixed and not mutate keys through aliases.
+Drop and rebuild for a different rule, membership or order. Saving only
+the previous winner loses the runner-up when that winner disappears.
+
+Before comparing, require exact agreement, less caller code in **both**
+crates and strictly fewer comparisons than both rivals at 17 and 64
+entries for dense and uneven merges and full proof runs. Allow one
+scratch word per entry, no copied keys retained and no per-choice
+allocation. [Charge](../../../checkout/tests/frontier/cost.rs) the initial
+build and a rebuild halfway through. Each arm advances only the chosen
+entry. These are complete key comparisons on generated inputs, not timings:
+
+| 64 entries | Scan | Binary heap | Tournament |
+| --- | ---: | ---: | ---: |
+| 32 rows per stream | 127008 | 20473 | 12184 |
+| Uneven streams | 43709 | 9234 | 5663 |
+| 8 targets per shard | 30240 | 4680 | 3053 |
+
+The heap caches two-word keys and ordinals. On the dense run it copies
+2111 keys into that storage but probes entries just 2175 times against
+26673 for the tree. With two dense streams the direct scan ties the tree
+at 63 comparisons with 130 rather than 194 probes and no scratch. With
+one live stream among 64, nobody needs a key comparison.
+
+Count non-whitespace bytes of the complete affected functions before
+trace instrumentation, including scratch and grouping adapters. Session
+goes from 1136 to 1133, gate from 1370 to 1364. Even granting the shared
+implementation for free, declaring its module once in each separate
+crate costs eight more bytes apiece. Neither shrinks. Reconsider if a
+caller already owns a ranking it can keep across reads, or measured
+comparison cost rather than removing repeated code drives the choice.
+
+```sh
+cargo test --locked --offline -p morph-checkout --test frontier -- --nocapture
+MORPH_RUNNER_SOURCE=/path/to/spice cargo test --locked --offline -p morph-checkout --test frontier -- --ignored --nocapture
+```
+
+The second command reads Git objects at `c25bf71e88ebf659222fbf8ebaeed2cf8ffb00d6`
+without using the consumer worktree or running any proof actions.
+
 ## What should stay when evidence storage is full?
 
 **Keep the existing defaults.** The [retention replay](../../../checkout/tests/retention.rs)
