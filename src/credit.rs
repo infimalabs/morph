@@ -57,7 +57,9 @@
 use crate::partition::Partition;
 
 mod reservations;
-pub use reservations::{ReservationError, Reservations, Ticket};
+pub use reservations::{
+    OpenReservation, ReservationError, ReservationHeader, Reservations, Ticket, TicketParts,
+};
 
 /// A share of one whole as a multiple of 2^-64, from zero to one inclusive.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]

@@ -4,20 +4,24 @@ use super::{correct_widths, reserve_widths, scaled_total};
 use crate::partition::Partition;
 use core::num::NonZeroU64;
 
+mod checkpoint;
+#[cfg(test)]
+mod checkpoint_tests;
+pub use checkpoint::{OpenReservation, ReservationHeader, TicketParts};
+
 /// An issued turn. Copying a ticket does not create another charge.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Ticket {
-    account: u64,
-    total: NonZeroU64,
-    sequence: u64,
-    slot: usize,
-    recipient: usize,
-}
+pub struct Ticket(TicketParts);
 
 impl Ticket {
     /// Position in the fixed account roster.
     pub fn recipient(self) -> usize {
-        self.recipient
+        self.0.recipient
+    }
+
+    /// Save the receipt identity independently of the outstanding book.
+    pub fn parts(self) -> TicketParts {
+        self.0
     }
 }
 
@@ -142,13 +146,13 @@ impl<W: AsRef<[u64]> + AsMut<[u64]>, const N: usize> Reservations<W, N> {
             reserved,
         });
         self.next = next;
-        Ok(Ticket {
+        Ok(Ticket(TicketParts {
             account: self.account,
-            total: self.total,
+            denominator: self.total,
             sequence,
             slot,
             recipient,
-        })
+        }))
     }
 
     /// Charge the reported cost once, against the original issue terms and
@@ -161,19 +165,15 @@ impl<W: AsRef<[u64]> + AsMut<[u64]>, const N: usize> Reservations<W, N> {
         cost: u64,
     ) -> Result<(), ReservationError> {
         use ReservationError as Error;
-        if ticket.account != self.account || ticket.total != self.total {
+        let parts = ticket.parts();
+        if !self.owns(parts) {
             return Err(Error::Ticket);
         }
         if owed.len() != self.recipients {
             return Err(Error::Terms);
         }
-        let slot = self.slots.get_mut(ticket.slot).ok_or(Error::Ticket)?;
-        let charge = slot
-            .charge
-            .filter(|charge| {
-                charge.sequence == ticket.sequence && charge.recipient == ticket.recipient
-            })
-            .ok_or(Error::Ticket)?;
+        let charge = self.charge(parts)?;
+        let slot = &mut self.slots[parts.slot];
         correct_widths(
             owed,
             self.total.get(),
