@@ -19,6 +19,45 @@ fn blocks<'a>(section: &'a str, language: &'a str) -> impl Iterator<Item = &'a s
         })
 }
 
+// Exercise the public API independently of the guide's host policy.
+const INDEPENDENT: &str = r#"#![no_std]
+use morph::menu::{Offer, Table, single};
+use morph::partition::{Partition, ordered::{Cut, Span, minimize}};
+
+#[test]
+fn independent_menus_and_a_single_stream() {
+    let wait = Some(Offer::default());
+    let a = Offer { spend: 2, saving: 3, ..Offer::default() };
+    let b = Offer { spend: 1, saving: 2, ..Offer::default() };
+    let left = [wait, None, Some(a)];
+    let right = [wait, Some(b)];
+    let joint = Table::<2, 4>::leaf(0, 0, &left).unwrap()
+        .join(&Table::leaf(1, 0, &right).unwrap()).unwrap();
+    let pick = joint.select(2, 0, |_| true).unwrap();
+    assert_eq!((pick.plan.selected, pick.first, pick.last), ([Some(2), Some(0)], 2, 2));
+    assert_eq!(single(left), Some((2, a)));
+    assert_eq!(single([None, Some(b), Some(b)]), Some((1, b)));
+}
+
+#[test]
+fn replay_after_restart() {
+    let ends = {
+        let mut scratch = [Cut::default(); 3];
+        let plan = minimize(3, &mut scratch, |start| move |end| {
+            if start == 0 && end == 3 { Span::End } else { Span::Cost(1) }
+        }).unwrap();
+        assert_eq!(plan.cost(), 2);
+        let mut spans = plan.ranges();
+        let ends: [u64; 2] = core::array::from_fn(|_| spans.next().unwrap().end as u64);
+        assert_eq!(spans.next(), None);
+        ends
+    };
+    let restored = Partition::from_ends(&ends).unwrap();
+    assert_eq!(restored.range(0), Some(0..2));
+    assert_eq!(restored.range(1), Some(2..3));
+}
+"#;
+
 fn direct(
     spend: [usize; 2],
     held: Option<usize>,
@@ -99,6 +138,8 @@ fn documented_consumer_builds_from_the_archive() {
     for name in ["lib.rs", "main.rs"] {
         fs::write(project.join("src").join(name), sources.next().unwrap()).unwrap();
     }
+    fs::create_dir(project.join("tests")).unwrap();
+    fs::write(project.join("tests/independent.rs"), INDEPENDENT).unwrap();
     let cargo = || {
         let mut command = Command::new(env!("CARGO"));
         command
@@ -127,6 +168,10 @@ fn documented_consumer_builds_from_the_archive() {
         "morph",
     ]));
     assert!(!features.contains("morph feature"));
+    print!(
+        "{}",
+        run(cargo().args(["test", "--offline", "--locked", "--test", "independent"]))
+    );
 
     let spend = [[2, 1], [1, 2], [1, 1]]
         .into_iter()
