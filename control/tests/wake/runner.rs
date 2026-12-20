@@ -1,7 +1,7 @@
 //! Generated observations and callback outcomes; no resident or supervisor.
 
 use backoff::Backoff;
-use morph_control::{Constraint, Offer, Room, Window, choose};
+use morph_control::wake::{self, Action, Request, Service};
 use std::collections::BTreeMap;
 
 mod trial;
@@ -28,6 +28,7 @@ include!("pinned.rs");
 
 const STARTUP: i64 = 2;
 const LAUNCH_PRICE: u64 = 8;
+const WAIT_PRICE: u64 = 1;
 const FIXED_WAIT: i64 = 60;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -35,16 +36,15 @@ enum Policy {
     Original,
     Immediate,
     FixedWait,
-    Priced,
+    Direct,
+    Imported,
 }
 
-/// `Fresh` is a lower bound on when existing service can take this selected
-/// job, not an estimate of when a busy worker will finish its claim.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum Service {
-    Fresh(Instant),
-    Stale,
-    Missing,
+const fn exact(at: Instant) -> Service {
+    Service::Bounded {
+        earliest: at,
+        latest: at,
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -54,76 +54,70 @@ struct Facts {
     latest_start: Option<Instant>,
 }
 
-#[derive(Debug, Eq, PartialEq)]
-enum Reason {
-    FirstMember,
-    Bound,
-    NoReading,
-    StaleReading,
-    NoSaving,
-    Pays,
-}
-
 fn after(at: Instant, seconds: i64) -> CommandResult<Instant> {
     at.checked_add(seconds).ok_or("fixture deadline range")
 }
 
-fn priced(
-    selected: SelectedReady,
-    first: bool,
-    facts: Facts,
-) -> CommandResult<(Available, Reason)> {
-    if first {
-        return Ok((
-            Available::At(after(selected.at, SETTLE_SECONDS)?),
-            Reason::FirstMember,
-        ));
-    }
-    let mut limit = after(selected.at, STARVATION_SECONDS)?;
-    if let Some(latest) = facts.latest_start {
-        limit = limit.min(latest);
-    }
-    if facts.now >= limit {
-        return Ok((Available::Ready, Reason::Bound));
-    }
-    let (room, until, saving) = match facts.service {
-        Service::Fresh(not_before) => {
-            let useful_now = after(facts.now, STARTUP)?;
-            let useful_if_wait = not_before.min(after(limit, STARTUP)?);
-            let saving = useful_if_wait.saturating_sub(useful_now).max(0) as u64;
-            let next = if not_before > facts.now {
-                not_before
-            } else {
-                limit
-            };
-            (Room::Fresh(1), limit.min(next), saving)
-        }
-        // Don't manufacture a saving from an unobserved busy interval.
-        Service::Stale => return Ok((Available::At(limit), Reason::StaleReading)),
-        Service::Missing => return Ok((Available::At(limit), Reason::NoReading)),
-    };
-    // The resident has already selected a legal row for a vacant lane. This
-    // one-slot window neither owns nor reassigns any of the team's live seats.
-    let choice = choose(
-        Window {
-            ceiling: 1,
-            active: 0,
-            room,
-            progress: false,
-        },
-        &[Offer {
-            starts: 1,
-            demand: 1,
-            saving,
-            transition: LAUNCH_PRICE,
-        }],
-    );
-    Ok(if choice.selected.is_some() {
-        (Available::Ready, Reason::Pays)
-    } else {
-        assert_eq!(choice.first, Some(Constraint::NoGain));
-        (Available::At(until), Reason::NoSaving)
+fn request(selected: SelectedReady, facts: Facts) -> CommandResult<Request> {
+    let deadline =
+        after(selected.at, STARVATION_SECONDS)?.min(facts.latest_start.unwrap_or(Instant::MAX));
+    Ok(Request {
+        now: facts.now,
+        ready: selected.at,
+        deadline,
+        startup: STARTUP as u64,
+        launch_price: LAUNCH_PRICE,
+        wait_price: WAIT_PRICE,
+        service: facts.service,
     })
+}
+
+// Cheapest rival: compare the guaranteed delay bill directly. This shares
+// the declared facts, prices and wake-on-ambiguity convention, not the code.
+fn direct(args: Request) -> Available {
+    if args.now >= args.deadline {
+        return Available::Ready;
+    }
+    if args.now < args.ready {
+        return Available::At(args.ready.min(args.deadline));
+    }
+    if let Service::Bounded { earliest, latest } = args.service
+        && earliest <= latest
+        && latest >= args.now
+    {
+        let before = i128::from(if earliest <= args.deadline {
+            earliest.max(args.now)
+        } else {
+            args.deadline
+        }) - i128::from(args.now);
+        let ticks = if earliest > args.deadline {
+            before
+        } else {
+            before - i128::from(args.startup)
+        };
+        if ticks > 0 && ticks as u128 * u128::from(args.wait_price) > u128::from(args.launch_price)
+        {
+            return Available::Ready;
+        }
+        let next = if earliest > args.now {
+            earliest
+        } else if latest > args.now {
+            latest
+        } else {
+            args.deadline
+        };
+        return Available::At(next.min(args.deadline));
+    }
+    Available::At(args.deadline)
+}
+
+fn imported(args: Request) -> Available {
+    let advice = wake::decide(args);
+    match advice.action {
+        // Due comes from the durable host obligation, not a price or a grant.
+        Action::Launch | Action::Due => Available::Ready,
+        Action::Wait | Action::Ambiguous => Available::At(advice.reconsider_at),
+    }
 }
 
 fn price_ordinary(
@@ -140,7 +134,8 @@ fn price_ordinary(
         Policy::Original => unreachable!(),
         Policy::Immediate => Ok(Available::Ready),
         Policy::FixedWait => Ok(Available::At(after(selected.at, FIXED_WAIT)?.min(limit))),
-        Policy::Priced => Ok(priced(selected, first, facts)?.0),
+        Policy::Direct => request(selected, facts).map(direct),
+        Policy::Imported => request(selected, facts).map(imported),
     }
 }
 
@@ -175,47 +170,39 @@ fn boundaries() {
     };
     let mut facts = Facts {
         now: 11,
-        service: Service::Missing,
+        service: Service::Unknown,
         latest_start: None,
     };
     let bound = row.at + STARVATION_SECONDS;
-    assert_eq!(
-        priced(row, false, facts).unwrap(),
-        (Available::At(bound), Reason::NoReading)
-    );
-    facts.now += 40; // Scan again or reconstruct a process from the same READY origin.
+    let at = |row, facts| imported(request(row, facts).unwrap());
+    assert_eq!(at(row, facts), Available::At(bound));
+    let other = SelectedReady { at: 40, ..row };
+    facts.now += 40; // Reconstruct with the same READY and a different row seen first.
     facts.service = Service::Stale;
     assert_eq!(
-        priced(row, false, facts).unwrap(),
-        (Available::At(bound), Reason::StaleReading)
+        at(other, facts),
+        Available::At(other.at + STARVATION_SECONDS)
     );
+    assert_eq!(at(row, facts), Available::At(bound));
     facts.latest_start = Some(facts.now + 1);
-    assert_eq!(
-        priced(row, false, facts).unwrap().0,
-        Available::At(facts.now + 1)
-    );
+    assert_eq!(at(row, facts), Available::At(facts.now + 1));
     facts.now += 1;
-    assert_eq!(
-        priced(row, false, facts).unwrap(),
-        (Available::Ready, Reason::Bound)
-    );
+    assert_eq!(at(row, facts), Available::Ready);
     facts.latest_start = None;
     facts.now = bound;
-    assert_eq!(
-        priced(row, false, facts).unwrap(),
-        (Available::Ready, Reason::Bound)
-    );
+    assert_eq!(at(row, facts), Available::Ready);
     facts.now = 11;
-    facts.service = Service::Fresh(facts.now + STARTUP + LAUNCH_PRICE as i64);
-    assert_eq!(priced(row, false, facts).unwrap().1, Reason::NoSaving);
-    facts.service = Service::Fresh(facts.now + STARTUP + LAUNCH_PRICE as i64 + 1);
-    assert_eq!(priced(row, false, facts).unwrap().1, Reason::Pays);
+    facts.service = exact(facts.now + STARTUP + LAUNCH_PRICE as i64);
+    assert_ne!(at(row, facts), Available::Ready);
+    facts.service = exact(facts.now + STARTUP + LAUNCH_PRICE as i64 + 1);
+    assert_eq!(at(row, facts), Available::Ready);
 
     for policy in [
         Policy::Original,
         Policy::Immediate,
         Policy::FixedWait,
-        Policy::Priced,
+        Policy::Direct,
+        Policy::Imported,
     ] {
         let wake = |row, first| decide(policy, row, first, facts);
         assert_eq!(wake(None, true), Available::None);

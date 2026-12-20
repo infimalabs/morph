@@ -123,32 +123,44 @@ authority actually exists.
 
 ## When should a vacant lane take another job?
 
-**Keep the resident's wake rule.** In the isolated [worker replay](../../../control/tests/wake.rs),
-the same `choose` operation can price one legal start if the host supplies
-a useful-service bound and a launch price. The pinned resident supplies
-neither. Its vacant lanes, selectable rows and lease heads do not predict
-when an occupied worker will be able to do a particular job. A renewal
-extends possession, not a service estimate. A job deadline is not a lease
-expiry. Without another observation, the two missing-reading cases start
-with the same inputs: one needs no extra worker a second later, the other
-is still waiting at the age limit.
+**Keep the resident's wake rule.** The importable [wake calculation](../../../control/src/wake.rs)
+can price a new worker from an interval of supported times for service by
+an existing worker. The pinned resident does have a [durable READY origin][wake-ready],
+derived from the task transition and release facts rather than the first
+scan. It tells how long this row has been eligible. It does not say when
+an occupied worker will take it. A lease renewal extends possession, not
+a service forecast or a job deadline. Measure past READY-to-claim
+intervals if the matching facts are available; samples do not certify
+the endpoints for the next obligation.
 
 The replay builds the exact `drain_from_selected` fold, resolver, ranking and
 retry code from consumer `558b1af`. A second copy of the fold replaces only
-its ordinary arm. The shared chooser sees one start after the host has
-selected eligible work for a vacant lane. The trial proposes a launch only
-when a declared lower bound on incumbent service gives a net saving over the
-launch charge. Missing or stale readings give a wait, not zero demand. The
-next check is bounded by the selected row's durable READY origin plus the
-existing starvation age, or an earlier known latest start. At that bound,
-progress stops being a price comparison. Repeated scans do not extend it.
-The bound is on reconsidering a still-selectable row with an available lane,
-not on completing work through an outage, refused reservation or occupied
-seat. The shadow clock has whole-second resolution.
+its ordinary arm and imports the calculation. For a row already eligible
+for reservation, a successful launch excludes the incumbent during
+startup. It can therefore make work start later if that worker would
+have become available before startup finished. If the host waits,
+incumbent service through the hard deadline takes precedence; for later
+service, value the delay at a start at the deadline plus startup. Charge
+the full launch price now, without assuming a later refund or a second
+purchase. This prices one decision, not the lifetime bill.
+
+The difference in delay cost increases with the incumbent's service
+time, so the two supported endpoints give the full break-even range. A
+launch must pay strictly at both endpoints. If it pays at neither, wait;
+if it pays only at the late end, the result is ambiguous. Unknown, stale
+or contradictory observations supply no service bound; the immediate
+case and the late case still bound the price. The replay waits on
+ambiguity, without choosing a worst-case winner. At an observation
+boundary or the durable deadline, reconsider. The deadline hands off
+to host progress, not to a new forecast. Rescans, a different selected
+row, and restart do not postpone the same READY obligation. The clock
+uses whole seconds; this is not a completion guarantee through outage
+or reservation refusal.
 
 The control alternatives are the pinned 3-second settle and 180-second
-starvation branches, immediate ordinary wake, and one 60-second wait from
-READY (shortened by a supplied latest start). All preserve the first member's
+starvation branches, immediate ordinary wake, one 60-second wait from
+READY (shortened by a supplied latest start), and a direct break-even
+check on the same facts. All policies preserve the first member's
 settle, the existing peer-first deadline and urgent handoffs. The host still
 handles ownership, selection, parking, pending operator input, held-claim
 recovery and serialized reservations. Recovery can resume the exact claim
@@ -161,8 +173,11 @@ journal facts.
 The synthetic bill charges eight units per launch, one per idle second,
 one per second when the extra seat overlaps the busy incumbent, and one
 per second from READY to useful work. A refusal or moved selection costs
-one unit; duplicate useful starts must be zero. Startup takes two seconds;
-the test also reports maximum delay and counts useful starts separately.
+one unit, as does a scan of the work decision. Startup takes two seconds.
+The replay counts maximum delay, paid launches with no delay gain and
+duplicate useful starts separately. The reservation callbacks never
+price another worker for an already owned seat.
+
 For one job and a reliably busy incumbent, immediate and priced wake reach
 useful work after 2 seconds instead of the original's 120. In the short
 gap, the original and priced policies use the existing worker after
@@ -171,20 +186,31 @@ reaches useful work after 2. When the service reading is missing and the
 incumbent stays busy, the 60-second rival gets to useful work at 62 against
 182 for the priced policy. On the burst the priced policy saves six total
 seconds of queueing against the original without changing its 45-second
-maximum or launching more workers. These are generated prices and times,
-not host measurements or a recommended setting.
+maximum or launching more workers, and scans three rather than six times.
+The two reversal controls keep the same admitted interval [1, 42].
+With the earlier endpoint the imported policy costs 110 against the
+original's 85; with the later endpoint it costs 275 against 185. A
+bound on one availability is not reused after the incumbent takes a
+job. These are generated prices and times, not host measurements or
+recommended settings.
 
 The experiment can remove the two-row gate when independent service is
 known; it does not earn deletion in the pinned host. The finite protection
 and first-seat settle remain host obligations, as do peer and retry
 deadlines. Moving an estimate or a timer into a library is not a saving.
-If a separately justified policy provides only one profitable-or-not
-alternative, direct subtraction has the same result as the shared chooser.
-Keep the replay separate from adoption:
+The imported adapter projects an existing READY time and eligibility
+deadline and maps its result back into the same resolver. The direct
+check produces the same actions and scan bills, but returns no
+break-even interval or explicit ambiguity. The isolated replay already
+links the crate and adds no compiled dependency; no live consumer
+integration or savings are claimed. Verify separately:
 
 ```sh
+cargo test --locked --offline -p morph-control --test wake_choice
 MORPH_RUNNER_SOURCE=/path/to/checkout cargo test --locked --offline -p morph-control --test wake -- --ignored --nocapture
 ```
+
+[wake-ready]: https://github.com/infimalabs/spice/blob/558b1af6255e423fd98383be15fa2d9896adc1c3/spice/src/resident/lifecycle/materialization.rs#L265-L280
 
 ## What should run again?
 
