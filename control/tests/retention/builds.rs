@@ -1,7 +1,8 @@
 use crate::{
     build_new as new, build_old as old,
-    policy::{Item, exhaustive, priced},
+    policy::{SEARCH, priced},
 };
+use morph_control::retention::{Entry, Release};
 use std::{
     cell::RefCell,
     fs, io,
@@ -62,6 +63,8 @@ thread_local! {
     // Only a fixture observation hook. The pinned exclusive lease and per-unit
     // locks still govern the real pass and its freshly measured footprint.
     static PLAN: RefCell<Option<Plan>> = const { RefCell::new(None) };
+    // Simulate a refusal at the boundary under a victim's actual locks.
+    static REFUSE: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
 }
 
 fn get_plan<T>(f: impl FnOnce(&Plan) -> io::Result<T>) -> io::Result<T> {
@@ -82,7 +85,7 @@ impl Plan {
         let mut units: Vec<_> = footprint.units.iter().collect();
         units.sort_by(|a, b| a.path.cmp(&b.path));
         let mut items = Vec::new();
-        let recent = now - new::RECENT_USE;
+        let recent = now.checked_sub(new::RECENT_USE).unwrap_or(UNIX_EPOCH);
         for unit in &units {
             if units
                 .iter()
@@ -91,7 +94,7 @@ impl Plan {
                 return Err(io::Error::other("profile and cache share recovery work"));
             }
             let name = unit.path.file_name().unwrap().to_str().unwrap();
-            let time = UNIX_EPOCH + Duration::from_secs(unit.last_use_epoch_seconds + 1);
+            let time = unit.last_use;
             let saved = prices
                 .iter()
                 .find(|(key, _)| *key == name)
@@ -105,32 +108,27 @@ impl Plan {
                 Err(fs::TryLockError::WouldBlock) => true,
                 Err(fs::TryLockError::Error(error)) => return Err(error),
             };
-            items.push(Item {
-                bytes: unit.bytes.try_into().unwrap(),
-                saved,
-                movement: 1,
-                protected: time >= recent || busy,
-                domains: 0,
+            let release = match saved {
+                Some(loss) if time < recent && !busy => Release::Priced { loss, movement: 1 },
+                _ => Release::Hold,
+            };
+            items.push(Entry {
+                bytes: unit.bytes.try_into().ok(),
+                release,
             });
         }
-        let base = footprint.unowned_bytes.try_into().unwrap();
-        let cap = footprint.bound.try_into().unwrap();
-        let plan = priced(&items, cap, base)
+        let base = usize::try_from(footprint.unowned_bytes).map_err(io::Error::other)?;
+        let cap = usize::try_from(footprint.bound).map_err(io::Error::other)?;
+        let plan = priced(&items, cap, base, SEARCH)
             .map_err(|error| io::Error::other(format!("unfunded choice: {error:?}")))?;
-        assert_eq!(Some(plan.keep), exhaustive(&items, cap, base));
         let victims = units
             .iter()
             .enumerate()
-            .filter(|(i, _)| plan.keep & (1 << i) == 0)
+            .filter(|(i, _)| !plan.keep.at(*i))
             .map(|(_, unit)| Ok((unit.path.clone(), stamp(&unit.path)?)))
             .collect::<io::Result<_>>()?;
-        println!(
-            "build_choice {} items {} rows {} table bytes, {} filesystem marks",
-            items.len(),
-            plan.rows,
-            plan.table_bytes,
-            inventory.len()
-        );
+        plan.report("build choice", items.len());
+        println!("build inventory: {} filesystem marks", inventory.len());
         Ok(Self {
             target: footprint.target.clone(),
             bound: footprint.bound,
@@ -169,6 +167,9 @@ pub(super) fn offer(footprint: &new::Footprint, _: SystemTime) -> io::Result<Vec
 pub(super) fn revalidate(unit: &new::Unit) -> io::Result<()> {
     // Called under the consumer's acquired unit locks, immediately before its
     // clear/fingerprint code. A changed plan never spends expected release.
+    if REFUSE.with_borrow(|path| path.as_ref() == Some(&unit.path)) {
+        return Err(io::Error::other("fixture refused this locked victim"));
+    }
     get_plan(|plan| {
         let (_, original) = plan
             .victims
@@ -236,6 +237,18 @@ fn shared_and_stale(path: &Path, now: SystemTime) {
     assert_eq!(fs::read(target.join("b").join(DATA)).unwrap(), b"refilled");
     assert!(target.join("a").join(DATA).is_file());
     PLAN.set(None);
+    drop(_lease);
+    // Restart from the remeasured inventory, not the saved deletion plan.
+    let now = now + new::RECLAIM_INTERVAL;
+    let plan = Plan::observe(&new::measure(&target, bound).unwrap(), &prices, now).unwrap();
+    PLAN.set(Some(plan));
+    let (lease, pass) =
+        new::OutputLease::enter(&path.join("stale-locks"), &target, bound, now).unwrap();
+    assert!(matches!(pass, new::Pass::Ran(Ok(_))));
+    drop(lease);
+    PLAN.set(None);
+    assert!(target.join("a").join(DATA).is_file());
+    assert!(!target.join("b").join(DATA).exists());
     let link = path.join("external.rlib");
     fs::hard_link(target.join("a").join(DATA), &link).unwrap();
     assert!(Plan::observe(&new::measure(&target, bound).unwrap(), &prices, now).is_err());
@@ -244,6 +257,58 @@ fn shared_and_stale(path: &Path, now: SystemTime) {
     fs::create_dir_all(&nested).unwrap();
     fs::write(nested.join("dep-graph.bin"), b"nested").unwrap();
     assert!(Plan::observe(&new::measure(&target, bound).unwrap(), &prices, now).is_err());
+}
+
+fn partial_and_restart(root: &Path, now: SystemTime) {
+    let target = root.join("partial");
+    let locks = root.join("partial-locks");
+    let mut names = Vec::new();
+    for i in 0..80 {
+        let key = format!("unit-{i:02}");
+        profile(&target.join(&key), usize::from(i < 2));
+        names.push(key);
+    }
+    // The generated unit tree accounts for all 80 profiles but only two are
+    // priced. Empty evidence files may still have filesystem accounting.
+    let prices = [(names[0].as_str(), Some(1)), (names[1].as_str(), Some(2))];
+    let before = new::measure(&target, 0).unwrap();
+    assert_eq!(before.units.len(), 80);
+    let first = target.join(&names[0]);
+    let second = target.join(&names[1]);
+    let units = before
+        .units
+        .iter()
+        .filter(|u| u.path == first || u.path == second);
+    let bound = before.bytes - units.map(|u| u.bytes).sum::<u64>();
+    let plan = Plan::observe(&new::measure(&target, bound).unwrap(), &prices, now).unwrap();
+    assert_eq!(plan.victims.len(), 2);
+    PLAN.set(Some(plan));
+    REFUSE.set(Some(second.clone()));
+    let (lease, partial) = new::OutputLease::enter(&locks, &target, bound, now).unwrap();
+    assert!(matches!(partial, new::Pass::Ran(Err(_))));
+    assert!(!first.join(DATA).exists());
+    assert!(second.join(DATA).exists());
+    drop(lease);
+    REFUSE.set(None);
+    PLAN.set(None);
+    let measured = new::measure(&target, bound).unwrap();
+    assert!(measured.bytes < before.bytes && measured.bytes > bound);
+    println!(
+        "partial build: accounted before {}, after {}, bound {bound}; no physical release receipt",
+        before.bytes, measured.bytes
+    );
+    let now = now + new::RECLAIM_INTERVAL;
+    let plan = Plan::observe(&measured, &prices, now).unwrap();
+    assert_eq!(plan.victims.len(), 1);
+    assert_eq!(plan.victims[0].0, second);
+    PLAN.set(Some(plan));
+    let (_, pass) = new::OutputLease::enter(&locks, &target, bound, now).unwrap();
+    let new::Pass::Ran(Ok(report)) = pass else {
+        panic!("{pass:?}")
+    };
+    assert_eq!(report.removed.len(), 1);
+    assert!(!second.join(DATA).exists());
+    PLAN.set(None);
 }
 
 fn rebuild(root: &Path, output: &Path) -> Duration {
@@ -344,6 +409,7 @@ pub(super) fn run(root: &Path) {
     let now = SystemTime::now() + new::RECENT_USE * 2;
     recent_and_busy(root, now);
     shared_and_stale(root, now);
+    partial_and_restart(root, now);
     assert_eq!(
         (workload(root, false, now), workload(root, true, now)),
         (1, 0)

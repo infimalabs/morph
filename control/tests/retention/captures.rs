@@ -1,11 +1,12 @@
 use crate::{
     capture_new, capture_old,
-    policy::{Item, exhaustive, priced},
+    policy::{Kept, SEARCH, priced},
 };
-use morph_control::plan::Error;
+use morph_control::retention::{Entry, Refusal, Release};
 use std::{
     cell::Cell,
     fs,
+    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -29,8 +30,9 @@ pub(super) struct Policy<'a> {
     rule: Rule,
     /// Availability and avoided reread loss, frozen before held-out requests.
     observed: &'a [Reading<'a>],
+    budget: usize,
     // Publication returns the complete capture even if planning fails.
-    decision: Cell<Option<Result<(), Error>>>,
+    decision: Cell<Option<Result<(), Refusal>>>,
 }
 
 struct Reading<'a> {
@@ -51,6 +53,12 @@ fn name(path: &Path) -> &str {
     path.file_stem().unwrap().to_str().unwrap()
 }
 
+type Fingerprint = (u64, u64, i64, i64);
+
+fn identity(meta: &fs::Metadata) -> Fingerprint {
+    (meta.dev(), meta.ino(), meta.ctime(), meta.ctime_nsec())
+}
+
 pub(super) fn prune(
     inventory: Vec<(SystemTime, PathBuf, u64)>,
     keep: &Path,
@@ -59,104 +67,116 @@ pub(super) fn prune(
     limit: u64,
     policy: &Policy<'_>,
 ) {
-    let mut base = 0;
-    let mut optional = Vec::new();
+    let mut rows = Vec::new();
     for (modified, path, size) in inventory {
-        let bytes = usize::try_from(size).unwrap();
-        if path == keep {
-            base += bytes;
-        } else if size == 0 || now.duration_since(modified).is_ok_and(|age| age > max_age) {
-            // Same hard cleanup as the original, inside its publication lock.
-            if fs::remove_file(path).is_err() {
-                base += bytes;
-            }
-        } else {
-            let saved = policy.reading(&path).and_then(|reading| reading.saved);
-            optional.push((
-                modified,
-                path,
-                Item {
-                    bytes,
-                    saved,
-                    movement: REMOVAL,
-                    protected: false,
-                    domains: 0,
-                },
-            ));
+        let Ok(meta) = fs::symlink_metadata(&path) else {
+            return;
+        };
+        if !meta.is_file() || meta.len() != size || meta.modified().ok() != Some(modified) {
+            return;
         }
+        let release = if meta.nlink() != 1 {
+            Release::Coupled
+        } else if path == keep {
+            Release::Hold
+        } else if size == 0 || now.duration_since(modified).is_ok_and(|age| age > max_age) {
+            // Same hard cleanup, under the publisher's directory lock.
+            if fs::remove_file(&path).is_ok() {
+                continue;
+            }
+            Release::Hold
+        } else {
+            match policy.reading(&path).and_then(|reading| reading.saved) {
+                Some(loss) => Release::Priced {
+                    loss,
+                    movement: REMOVAL,
+                },
+                None => Release::Hold,
+            }
+        };
+        rows.push((
+            modified,
+            path,
+            identity(&meta),
+            Entry {
+                bytes: size.try_into().ok(),
+                release,
+            },
+        ));
     }
-    optional.sort_by(|a, b| a.1.cmp(&b.1)); // stable file identities for ties
-    let items: Vec<_> = optional.iter().map(|(_, _, item)| *item).collect();
-    let cap = limit.try_into().unwrap();
-    // Current output is complete even when nothing can make the cap hold. The
-    // advisory preference declines; the mandatory age cleanup already ran.
+    rows.sort_by(|a, b| a.1.cmp(&b.1));
+    let Ok(cap) = usize::try_from(limit) else {
+        return;
+    };
+    if !matches!(policy.rule, Rule::Priced) && rows.iter().any(|row| row.3.bytes.is_none()) {
+        return;
+    }
     let kept = match policy.rule {
         Rule::Priced => {
-            let choice = priced(&items, cap, base);
-            policy.decision.set(Some(choice.map(|_| ())));
-            let plan = match choice {
-                Ok(plan) => plan,
-                Err(Error::Overcommitted(bytes)) => {
-                    println!("capture_choice protected excess {bytes} bytes");
-                    return;
+            let items: Vec<_> = rows.iter().map(|row| row.3).collect();
+            match priced(&items, cap, 0, policy.budget) {
+                Ok(plan) => {
+                    policy.decision.set(Some(Ok(())));
+                    plan.report("capture choice", rows.len());
+                    plan.keep
                 }
                 Err(reason) => {
-                    println!("capture_choice refused: {reason:?}");
+                    policy.decision.set(Some(Err(reason)));
+                    println!("capture choice refused: {reason:?}");
                     return;
                 }
-            };
-            assert_eq!(Some(plan.keep), exhaustive(&items, cap, base));
-            println!(
-                "capture_choice {} items {} rows {} table bytes",
-                items.len(),
-                plan.rows,
-                plan.table_bytes
-            );
-            plan.keep
+            }
         }
         Rule::All => return,
-        Rule::Recency | Rule::Largest => {
-            let mut indices: Vec<_> = (0..items.len()).collect();
-            indices.sort_by_key(|&i| {
-                let (at, path, entry) = &optional[i];
-                let size = match policy.rule {
-                    Rule::Largest => usize::MAX - entry.bytes,
-                    _ => 0,
-                };
-                let last = if matches!(policy.rule, Rule::Recency) {
-                    policy.reading(path).map_or(0, |reading| reading.last)
-                } else {
-                    0
-                };
-                (size, last, *at, i)
-            });
-            let mut bytes = items.iter().map(|item| item.bytes).sum::<usize>() + base;
-            let mut kept = (1 << items.len()) - 1;
-            for i in indices {
-                if bytes <= cap {
-                    break;
-                }
-                if items[i].saved.is_some() {
-                    kept &= !(1 << i);
-                    bytes -= items[i].bytes;
-                }
-            }
-            kept
-        }
+        Rule::Recency | Rule::Largest => rank(&rows, policy, cap),
         Rule::Original => unreachable!(),
     };
-    for (i, (modified, path, item)) in optional.into_iter().enumerate() {
-        // The directory lock excludes other publishers. Confirm even this
-        // inventory row is still current immediately before applying it.
-        if kept & (1 << i) == 0
-            && let Ok(meta) = fs::symlink_metadata(&path)
-            && meta.is_file()
-            && meta.len() == item.bytes as u64
-            && meta.modified().is_ok_and(|at| at == modified)
+    for (i, (_, path, stamp, _)) in rows.into_iter().enumerate() {
+        if kept.at(i) {
+            continue;
+        }
+        // For the disposable publisher, all writers share its directory lock.
+        // Stop on a changed or refused victim: the next pass scans afresh.
+        if !fs::symlink_metadata(&path).is_ok_and(|m| identity(&m) == stamp && m.nlink() == 1)
+            || fs::remove_file(path).is_err()
         {
-            let _ = fs::remove_file(path);
+            break;
         }
     }
+}
+
+fn rank(
+    rows: &[(SystemTime, PathBuf, Fingerprint, Entry)],
+    policy: &Policy<'_>,
+    cap: usize,
+) -> Kept {
+    let mut indices: Vec<_> = (0..rows.len()).collect();
+    indices.sort_by_key(|&i| {
+        let (at, path, _, entry) = &rows[i];
+        match policy.rule {
+            Rule::Largest => (usize::MAX - entry.bytes.unwrap(), *at, i),
+            _ => (
+                policy.reading(path).map_or(0, |reading| reading.last),
+                *at,
+                i,
+            ),
+        }
+    });
+    let mut bytes = rows
+        .iter()
+        .map(|row| row.3.bytes.unwrap() as u128)
+        .sum::<u128>();
+    let mut kept = vec![true; rows.len()];
+    for i in indices {
+        if bytes <= cap as u128 {
+            break;
+        }
+        if matches!(rows[i].3.release, Release::Priced { .. }) {
+            kept[i] = false;
+            bytes -= rows[i].3.bytes.unwrap() as u128;
+        }
+    }
+    Kept::Flags(kept)
 }
 
 fn log(dir: &Path, key: &str, bytes: &[u8], modified: SystemTime) -> PathBuf {
@@ -223,6 +243,7 @@ fn current_boundaries(root: &Path, rule: Rule) {
     let policy = Policy {
         rule,
         observed: &[],
+        budget: SEARCH,
         decision: Cell::new(None),
     };
     let refresh = || Ok((keep.clone(), ()));
@@ -248,20 +269,57 @@ fn current_boundaries(root: &Path, rule: Rule) {
     assert_eq!(fs::read(&keep).unwrap(), b"exact");
     assert!(fs::metadata(&keep).unwrap().modified().unwrap() >= now);
     if matches!(rule, Rule::Priced) {
-        assert_eq!(policy.decision.take(), Some(Err(Error::Overcommitted(1))));
+        assert_eq!(
+            policy.decision.take(),
+            Some(Err(Refusal::MandatoryExcess(1)))
+        );
     }
     publish(&dir, b"", 0, &policy);
     if matches!(rule, Rule::Priced) {
         // The refreshed predecessor has no observation, so stays protected.
-        assert_eq!(policy.decision.take(), Some(Err(Error::Overcommitted(5))));
+        assert_eq!(
+            policy.decision.take(),
+            Some(Err(Refusal::MandatoryExcess(5)))
+        );
         assert_eq!(fs::read(&keep).unwrap(), b"exact");
 
-        // Plenty of bytes, but more identities than the trial can price.
-        for key in ["a", "b", "c", "d", "e"] {
-            log(&dir, key, b"x", now);
+        // The old five-entry table refused this even when all fit.
+        for i in 0..80 {
+            log(&dir, &format!("held-{i:02}"), b"x", now);
         }
-        publish(&dir, b"next", 20, &policy);
-        assert_eq!(policy.decision.take(), Some(Err(Error::TableFull)));
+        publish(&dir, b"next", 90, &policy);
+        assert_eq!(policy.decision.take(), Some(Ok(())));
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 82);
+
+        // One byte too many for the cap after the floor, but search is refused
+        // by the budget. The entire current capture is still published.
+        let no_work = Policy {
+            budget: 0,
+            observed: &[
+                Reading {
+                    key: "held-00",
+                    saved: Some(1),
+                    last: 1,
+                },
+                Reading {
+                    key: "held-01",
+                    saved: Some(2),
+                    last: 2,
+                },
+            ],
+            ..policy
+        };
+        publish(&dir, b"next", 88, &no_work);
+        assert_eq!(no_work.decision.take(), Some(Err(Refusal::Work(0))));
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 82);
+        let retry = Policy {
+            budget: SEARCH,
+            ..no_work
+        };
+        publish(&dir, b"next", 88, &retry);
+        assert_eq!(retry.decision.take(), Some(Ok(())));
+        assert!(!dir.join("held-00.log").exists());
+        assert!(dir.join("held-01.log").exists());
     }
 }
 
@@ -310,6 +368,7 @@ fn workload(root: &Path, scene: &str, rule: Rule, held: &[&str], cap: u64) -> (u
     let policy = Policy {
         rule,
         observed: &training,
+        budget: SEARCH,
         decision: Cell::new(None),
     };
     let current = b"NOW";
@@ -327,14 +386,19 @@ fn workload(root: &Path, scene: &str, rule: Rule, held: &[&str], cap: u64) -> (u
         }
     }
     assert_eq!(fs::read(other.join("unrelated.log")).unwrap(), b"unchanged");
-    let rest: usize = fs::read_dir(&dir)
+    let remaining = fs::read_dir(&dir)
         .unwrap()
-        .map(|file| file.unwrap().metadata().unwrap().len() as usize)
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    let rest = remaining
+        .iter()
+        .map(|file| file.metadata().unwrap().len() as usize)
         .sum();
     println!(
-        "capture {scene} {rule:?}: read {hits}/{}; cap {cap}, logical {rest}, peak {peak}, removed {}, unavailable {}",
+        "capture {scene} {rule:?}: read {hits}/{}; cap {cap}, logical {rest}, peak {peak}, removed {} bytes in {} files, unavailable {}",
         held.len(),
         peak - rest,
+        samples.len() + 1 - remaining.len(),
         held.len() - hits
     );
     (hits, rest)

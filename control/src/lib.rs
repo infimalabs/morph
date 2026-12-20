@@ -10,6 +10,7 @@
 
 pub mod partition;
 pub mod plan;
+pub mod retention;
 
 /// Estimated room for **additional** demand, after accounting for running work.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
