@@ -176,7 +176,7 @@ authority actually exists.
 
 ## When should a vacant lane take another job?
 
-**Keep the resident's wake rule.** The importable [wake calculation](../../../checkout/tests/support/wake.rs)
+**Keep the resident's wake rule.** The private [wake calculation](../../../checkout/tests/support/wake.rs)
 can price a new worker from an interval of supported times for service by
 an existing worker. The pinned resident does have a [durable READY origin][wake-ready],
 derived from the task transition and release facts rather than the first
@@ -188,7 +188,7 @@ the endpoints for the next obligation.
 
 The replay builds the exact `drain_from_selected` fold, resolver, ranking and
 retry code from consumer `558b1af`. A second copy of the fold replaces only
-its ordinary arm and imports the calculation. For a row already eligible
+its ordinary arm and calls the calculation. For a row already eligible
 for reservation, a successful launch excludes the incumbent during
 startup. It can therefore make work start later if that worker would
 have become available before startup finished. If the host waits,
@@ -241,7 +241,7 @@ incumbent stays busy, the 60-second rival gets to useful work at 62 against
 seconds of queueing against the original without changing its 45-second
 maximum or launching more workers, and scans three rather than six times.
 The two reversal controls keep the same admitted interval [1, 42].
-With the earlier endpoint the imported policy costs 110 against the
+With the earlier endpoint the priced policy costs 110 against the
 original's 85; with the later endpoint it costs 275 against 185. A
 bound on one availability is not reused after the incumbent takes a
 job. These are generated prices and times, not host measurements or
@@ -251,12 +251,12 @@ The experiment can remove the two-row gate when independent service is
 known; it does not earn deletion in the pinned host. The finite protection
 and first-seat settle remain host obligations, as do peer and retry
 deadlines. Moving an estimate or a timer into a library is not a saving.
-The imported adapter projects an existing READY time and eligibility
+The trial adapter projects an existing READY time and eligibility
 deadline and maps its result back into the same resolver. The direct
 check produces the same actions and scan bills, but returns no
-break-even interval or explicit ambiguity. The isolated replay already
-links the crate and adds no compiled dependency; no live consumer
-integration or savings are claimed. Verify separately:
+break-even interval or explicit ambiguity. The isolated replay compiles
+the wake calculation as a local module with no package dependencies.
+It does not change the live consumer. Verify separately:
 
 ```sh
 cargo test --locked --offline -p morph-checkout --test wake_choice
