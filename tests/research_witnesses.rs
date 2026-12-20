@@ -30,6 +30,8 @@ mod one_bit_note;
 mod ordered_convex;
 #[path = "research_witnesses/ordered_trip.rs"]
 mod ordered_trip;
+#[path = "research_witnesses/overlap_cycles.rs"]
+mod overlap_cycles;
 #[path = "research_witnesses/overlap_population.rs"]
 mod overlap_population;
 #[path = "research_witnesses/pair_consensus.rs"]
