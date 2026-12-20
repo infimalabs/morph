@@ -26,7 +26,7 @@ fn wave() -> Vec<u8> {
 
 #[test]
 fn prefetch_first_use_and_offline_replay_agree_without_network() {
-    cache::with_scratch(|tmp| {
+    acquire::with_scratch(|tmp| {
         let prefetch = tmp.join("prefetch");
         let first_use = tmp.join("first use");
         let objects = FIXTURE.objects();
@@ -47,7 +47,7 @@ fn prefetch_first_use_and_offline_replay_agree_without_network() {
             }
         };
         let sync = |root: &Path, manifest: Manifest| {
-            cache::sync_with(root, manifest, &objects, |object, out, limit| {
+            acquire::sync_with(root, manifest, &objects, |object, out, limit| {
                 cache::copy_bounded(&mut bytes(&object.file), out, limit)
             })
         };
@@ -105,7 +105,7 @@ fn prefetch_first_use_and_offline_replay_agree_without_network() {
         );
 
         let hit = |root: &Path, manifest: Manifest| {
-            cache::sync_with(root, manifest, &objects, |_, _, _| {
+            acquire::sync_with(root, manifest, &objects, |_, _, _| {
                 panic!("a verified hit called the transport")
             })
         };

@@ -1,4 +1,6 @@
 //! Sync or inspect a named checkout replay corpus.
+#[path = "../support/corpus/acquire.rs"]
+mod acquire;
 #[path = "../support/corpus.rs"]
 mod cache;
 
@@ -57,7 +59,7 @@ fn run(args: &[OsString]) -> ExitCode {
 
 fn access(root: &Path, manifest: Manifest, download: bool) -> std::io::Result<()> {
     let path = if download {
-        cache::sync(root, manifest)?
+        acquire::sync(root, manifest)?
     } else {
         cache::path(root, manifest)?
     };
@@ -71,7 +73,7 @@ mod tests {
 
     #[test]
     fn sync_without_name_is_a_usage_error() {
-        cache::with_scratch(|dir| {
+        acquire::with_scratch(|dir| {
             // A regular file prevents a regression from reaching the downloader.
             let root = dir.join("not-a-directory");
             std::fs::write(&root, []).unwrap();
