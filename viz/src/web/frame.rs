@@ -402,7 +402,7 @@ impl App {
             Bends::Stay => "none",
             Bends::Mirrors => "mirrors",
             Bends::Cantor => "cantor",
-            Bends::Straight(_) | Bends::Route(_) | Bends::Together(_) | Bends::Via(_) => "route",
+            Bends::Straight(_) | Bends::Together(_) | Bends::Via(_) => "route",
         };
         // Golden uses a different sequence when the route needs a third share.
         let deal = (params.view == View::Lab && to == "route" && built).then(|| {

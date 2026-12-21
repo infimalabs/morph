@@ -38,13 +38,13 @@ Views remember separate cameras. Dot placements open at Iso.
 ## Rate, keyboard and snapping
 
 Lab Rate moves selected sliders together (still, then powers of two from
-1/32 to 1 unit/s). For **Progress**, one Rate unit is one full sweep or a single stage (chart leg).
+1/32 to 1 unit/s). For **Progress**, one Rate unit is one direct trip or one leg with **Via**.
 Every whole unit gets a frame. Walks bounce, resume from edits and skip
 unchanged charts and identity Transport. Hidden tabs pause walks and
 replays; [live feeds](sources.md#start-a-live-stream) disconnect.
 
 Arrows move 1%, Shift or Page keys 10%. Dragging snaps to ends and middle;
-with **In stages**, **Progress** also snaps to intermediate charts and stage midpoints.
+with **Via**, **Progress** also snaps to stops and leg midpoints.
 
 Cantor shells hide and pause **Progress** without forgetting its tick or
 amount. **Warp** and **Transport** can still move when Steps are set. A

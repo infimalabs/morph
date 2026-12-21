@@ -11,11 +11,11 @@ trunk serve --release
 ```
 
 Open the local address in a WebGL2 browser. Choose **Guide → Tour of every
-view → Radius test**. Move **Progress** one step left to 0.99. Compare
-**One sweep** with **In stages** under **Path → Route details**. Both keep
-the same eight nearest. [Which leaves a gap?](docs/lab.md#what-does-bend-keep)
+view → Radius test**. Move **Progress** one step left to 0.99. Open **Via**
+and add **sphere**. Both trips keep the same eight nearest.
+[Which leaves a gap?](docs/lab.md#what-does-bend-keep)
 
-Return to 1 on **One sweep**. Press **Next point here**, then move back
+Remove the stop. Return to 1. Press **Next point here**, then move back
 one step. The pin follows arrival 8, not 0. [What does a link save?](docs/views.md#addresses-and-guided-pictures)
 · [Check the centres without drawing](docs/sources.md#read-lab-addresses-without-a-browser).
 

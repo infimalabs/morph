@@ -32,32 +32,54 @@ impl Layout {
         } else {
             lab.chart
         };
-        let aligned = matches!(lab.bends, Bends::Straight(_) | Bends::Via(_));
-        let (frame, bounds) = if aligned {
-            let (frame, mut bounds) = Frame::straight(&route, amount);
-            if let Bends::Via(path) = lab.bends {
-                for end in path.charts(chart) {
-                    for (i, r) in direct::extent(end).into_iter().enumerate() {
-                        bounds[i] = bounds[i].min(-r);
-                        bounds[i + 3] = bounds[i + 3].max(r);
+        let aligned = match lab.bends {
+            Bends::Straight(_) => true,
+            Bends::Via(path) => !path.sweep,
+            _ => false,
+        };
+        let (frame, bounds) = match lab.bends {
+            Bends::Via(path) if path.sweep => {
+                let mut from = routed(chart);
+                let mut bounds = [f64::INFINITY; 6];
+                bounds[3..].fill(f64::NEG_INFINITY);
+                let mut frame = None;
+                for (index, &stop) in path.ends().iter().enumerate() {
+                    let to = routed(stop);
+                    let (extent, prepare) = Frame::leg(from, to);
+                    for i in 0..3 {
+                        bounds[i] = bounds[i].min(extent[i]);
+                        bounds[i + 3] = bounds[i + 3].max(extent[i + 3]);
+                    }
+                    if index == leg {
+                        frame = prepare(amount);
+                    }
+                    from = to;
+                }
+                (frame.ok_or(Refusal::Bend)?, bounds)
+            }
+            Bends::Straight(_) | Bends::Via(_) => {
+                let (frame, mut bounds) = Frame::straight(&route, amount);
+                if let Bends::Via(path) = lab.bends {
+                    for end in path.charts(chart) {
+                        for (i, r) in direct::extent(end).into_iter().enumerate() {
+                            bounds[i] = bounds[i].min(-r);
+                            bounds[i + 3] = bounds[i + 3].max(r);
+                        }
                     }
                 }
+                (frame, bounds)
             }
-            (frame, bounds)
-        } else if matches!(lab.bends, Bends::Together(_)) {
-            Frame::sweep(&route, share, lab.fixed_width).ok_or(Refusal::Bend)?
-        } else {
-            let form = match route.at(share) {
-                Some((index, amount)) => {
-                    let bend = route.legs()[index].bend;
-                    bend::Form::of(bend.ends()[0]).bent(bend, amount)
-                }
-                None => bend::Form::of(route.from()),
-            };
-            (
-                Frame::Standard(form.prepare().ok_or(Refusal::Bend)?),
+            Bends::Together(_) => {
+                Frame::sweep(&route, amount, lab.fixed_width).ok_or(Refusal::Bend)?
+            }
+            _ => (
+                Frame::Standard(
+                    bend::Form::of(route.from())
+                        .prepare()
+                        .ok_or(Refusal::Bend)?,
+                ),
                 route.bounds(),
-            )
+            ),
         };
         Ok(Self {
             lab,
@@ -539,7 +561,7 @@ pub(super) fn draw(scene: &mut Scene, params: &Params) -> Result<(), Refusal> {
     landmarks(scene, &layout, &transform, &deal)?;
     report::chart(scene, &layout, &deal, outer);
     report::transport(scene, &layout, &deal, &transform, stands)?;
-    report::bends(scene, &layout, &transform)?;
+    report::bends(scene, &layout, &transform);
     report::paint(
         scene,
         params,

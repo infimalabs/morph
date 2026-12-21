@@ -1,4 +1,4 @@
-//! Explicit stops on Straight, not intermediate charts of a library bend.
+//! Stops split Progress, not the deal. Every leg reads the same arrival.
 
 use super::{Bends, Chart, Lab, Source, bend, routed};
 
@@ -8,14 +8,15 @@ use super::{Bends, Chart, Lab, Source, bend, routed};
 pub struct Waypoints {
     ends: [Chart; 8],
     legs: u8,
+    pub(super) sweep: bool,
 }
 
 impl Lab {
     pub(crate) fn via(&mut self, text: &str) -> Result<(), &'static str> {
-        let Bends::Straight(to) = self.bends else {
-            return Err(
-                "Waypoints need Straight and a destination chart. Remove all stops to change modes.",
-            );
+        let (to, sweep) = match self.bends {
+            Bends::Straight(to) => (to, false),
+            Bends::Together(to) => (to, true),
+            _ => return Err("Via needs a destination chart. Remove all stops to change modes."),
         };
         if self.source == Source::PlasticDisk {
             return Err("Waypoints need a moving source, not the fixed disk.");
@@ -23,6 +24,7 @@ impl Lab {
         let mut path = Waypoints {
             ends: [to; 8],
             legs: 1,
+            sweep,
         };
         for name in text.split(' ') {
             if path.legs as usize == path.ends.len() {
@@ -146,6 +148,45 @@ mod tests {
     }
 
     #[test]
+    fn a_sweep_lifts_the_original_labels_after_a_flat_stop_in_either_direction() {
+        let mut scene = Scene::default();
+        let mut bounds = None;
+        // Both solids must meet the other legs on the ordinary chart,
+        // not on the separate equal-volume shell parameterization.
+        for (path, reverse) in [
+            ("chart=line&via=cube+ball+disk&to=sphere", false),
+            ("chart=sphere&via=disk+ball+cube&to=line", true),
+        ] {
+            for (i, chart) in [Line, Cube, Ball, Chart::Disk, Sphere]
+                .into_iter()
+                .enumerate()
+            {
+                let stop = i as f64 / 4.;
+                for t in [stop - 1e-8, stop, stop + 1e-8] {
+                    if !(0.0..=1.0).contains(&t) {
+                        continue;
+                    }
+                    let progress = if reverse { 1. - t } else { t };
+                    let address = format!("{path}&compose=1&dots=64&bend={progress}");
+                    scene.build(&lab(&address).unwrap().0).unwrap();
+                    assert_eq!(*bounds.get_or_insert(scene.bounds), scene.bounds);
+                    for (point, shares) in scene.points.chunks_exact(STRIDE).zip(cover::crystal(64))
+                    {
+                        let at = chart.place(&shares).unwrap().map(|x| x as f32);
+                        for j in 0..3 {
+                            if t == stop {
+                                assert_eq!(point[j], at[j], "{address}");
+                            } else {
+                                assert!((point[j] - at[j]).abs() < 0.002, "{address}");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn malformed_paths_cannot_become_direct_sweeps() {
         let seven = "via=cylinder+cylinder+cylinder+cylinder+cylinder+cylinder+cylinder";
         assert_eq!(lab(seven).unwrap().0.lab.parts(), (8, "leg"));
@@ -158,7 +199,9 @@ mod tests {
             "via=mirrors",
             "via=sphere&via=cube",
             "via=disk&compose=0",
-            "via=disk&compose=1",
+            "via=disk&compose=1&steady=low",
+            "chart=cube&via=disk&to=ball&compose=1&hold=width",
+            "chart=circle&via=disk&to=sphere&compose=1&sweep-limit=0.8",
             "via=disk&to=cantor",
             "via=disk&to=none",
             "via=disk&source=plastic-disk",

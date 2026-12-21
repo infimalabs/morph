@@ -39,29 +39,25 @@ pub(crate) fn alignment(lab: &Lab) -> Result<(Route, f64), &'static str> {
     if lab.source == Source::PlasticDisk {
         return Err("For Tilt, change Source from fixed disk to a moving source.");
     }
-    let (to, direct) = match lab.bends {
-        Bends::Together(to) => (to, true),
-        Bends::Route(to) => (to, false),
-        Bends::Straight(_) | Bends::Via(_) => {
+    let to = match lab.bends {
+        Bends::Together(to) => to,
+        Bends::Via(_) => return Err("Remove Via stops to compare Tilt on a single sweep."),
+        Bends::Straight(_) => {
             return Err("Straight keeps one frame. Choose One sweep to compare turns.");
         }
         _ => return Err("For Tilt, choose circle and disk, then One sweep."),
     };
-    let turn = match (routed(lab.chart), routed(to)) {
-        (a @ (Circle | Cylinder), b @ (Disk | Bowl | Sphere | Ball)) => (Route(a, b), lab.share),
+    match (routed(lab.chart), routed(to)) {
+        (a @ (Circle | Cylinder), b @ (Disk | Bowl | Sphere | Ball)) => {
+            Ok((Route(a, b), lab.share))
+        }
         (b @ (Disk | Bowl | Sphere | Ball), a @ (Circle | Cylinder)) => {
-            (Route(a, b), 1. - lab.share)
+            Ok((Route(a, b), 1. - lab.share))
         }
-        _ => {
-            return Err(
-                "Tilt needs a sweep between circle or cylinder and disk, bowl, sphere or ball, either way.",
-            );
-        }
-    };
-    if !direct {
-        return Err("Choose One sweep to compare Tilt on these dots.");
+        _ => Err(
+            "Tilt needs a sweep between circle or cylinder and disk, bowl, sphere or ball, either way.",
+        ),
     }
-    Ok(turn)
 }
 
 /// Squared scale averaged over uniform shell volume, inner radius h = 1−t.

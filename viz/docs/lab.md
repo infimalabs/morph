@@ -15,13 +15,13 @@ On `#source=seven-combinations&chart=ball&to=none&paint=crowded&dots=100000`, sw
 
 **Dots** steps by quarter powers of two from 16 to 4,194,304. **Exactly** rounds and clamps within that range. In `#count=10&dots=1000`, `dots` wins until you move the slider.
 
-**Rate** moves sliders ticked in **Rate walks**. Dots pass through **Transport**, **Warp**, then **Path** at the chosen **Progress**.
+**Rate** moves sliders ticked in **Rate walks**. Dots pass through **Transport**, **Warp**, then the selected **Method** at the chosen **Progress**.
 
 **Steps** 0 disables Transport. Otherwise **Transport** sets $t$ in $g^t$ (`LogScale::fraction`). Below unity `cut::transport` crowds turns toward 0; above, toward 1. An `f` step (`2 2f`) moves $1-u$ then reflects back. Lab reports $g^t$ for one same-side run, the image of ½ for several.
 
 **Warp** changes the first angle, fixing 0 and ½. At strength $w=2t-1$ it uses the pair $(1+w,1-w)$. At either end all other turns gather onto ½ or 0. The summary tracks ¼, ½ and ¾.
 
-**To** none stays put. On the two-mirror disk, Progress splits ¼ strength between mirrors. Cantor shells use three shares directly, hiding From, Path and Progress but remembering Progress and its tick.
+**To** none stays put. On the two-mirror disk, Progress splits ¼ strength between mirrors. Cantor shells use three shares directly, hiding From, Method and Progress but remembering Progress and its tick.
 
 Before Transport and Warp the second input is order (golden powers), turn (cubic powers) or height (roots). Disk reads angle and area; sphere and bowl read longitude and area below. Square reads across and up; cylinder round and up; torus tube and hole angles. Two mirrors remap the inputs; fixed plastic reads the complex pair directly.
 
@@ -35,9 +35,11 @@ Try `#chart=circle&to=ball&pose=side&bend=0.5&dots=4096`. The equator stays leve
 
 The viewer keeps the labels. [Letting destinations trade places](#can-changing-partners-shorten-the-trip) can change the minimum, even when both endpoint pictures stay the same.
 
-**One sweep** (`compose=1`) uses the original axes. So does **In stages** (`compose=0`, under **Path → Route details**), which visits intermediate charts. A saved ring turn or shell constraint without a path selects One sweep.
+**One sweep** (`compose=1`) blends the pair’s geometry on its original axes. A saved ring turn or shell constraint without a method selects One sweep.
 
-**[Radius test](../README.md#run).** At 0.99 only **One sweep** opens a gap. **In stages** keeps the same eight by breaking ties in arrival order. At 1 even radius zero includes seven outsiders: sixteen arrivals share the pin’s centre. At 0 an outsider beats gold.
+Neither method adds stops. Only [**Via**](sources.md#choose-intermediate-charts) splits the trip. On each leg the viewer reads the same arrival’s shares, not the picture left by the previous leg. A disk can hide depth without losing it. Older `compose=0` links are refused rather than silently drawing a different trip.
+
+**[Radius test](../README.md#run).** At 0.99 on **One sweep**, ball → disk opens a gap. Add sphere under **Via**: sphere → disk keeps the same eight by breaking ties in arrival order. At 1 even radius zero includes seven outsiders: sixteen arrivals share the pin’s centre. At 0 an outsider beats gold.
 
 **Why save the arrival?** Golden uses `cover::rests([φ, −1/φ, −1], n)` for depth. The integer root puts dots on rays. Dropping depth gives eight centres at 128 dots (pair / hole 0 / 4.349 spacings), against 128 on a [direct disk](sources.md#read-lab-addresses-without-a-browser) (.872 / 1.006).
 
@@ -68,7 +70,7 @@ With Steps off and Warp centred, each centre identifies `i % 8`; four more bits 
 - **Cube → circle** (`#chart=cube&to=circle&compose=1`). Both transverse widths scale by $1-t$. Volume $8(1-t)^2$; inside compresses, outside stretches.
 - **Circle → disk** (`#chart=circle&to=disk&compose=1`). Rims separate. Squared radius is linear in share two. Area $4\sin^2(\pi t/2)$, exactly 2 halfway.
 
-Here $t$ is progress on **One sweep**. On **Straight** and [**In stages**](../../docs/math/bend-motions.md) the cube reads depth and the ball has area 4, volume $4/(3\sqrt\pi)$.
+Here $t$ is progress on **One sweep**. On **Straight** or with **Via**, the cube reads depth and the ball has area 4, volume $4/(3\sqrt\pi)$. A cube–ball sweep within a longer trip uses the [fan](../../docs/math/bend-motions.md) so the solid coordinates agree at each stop.
 
 These densities assume uniform shares, not constant totals. Steps and Warp can bias or collapse them. Caps include disk, bowl, sphere and filled ball.
 

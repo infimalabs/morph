@@ -101,17 +101,11 @@ impl Frame {
     }
 
     pub(super) fn sweep(route: &Route, share: f64, fixed_width: bool) -> Option<(Self, [f64; 6])> {
-        let (from, to, t) = if order(route.from()) <= order(route.to()) {
-            (route.from(), route.to(), share)
-        } else {
-            (route.to(), route.from(), 1. - share)
-        };
-        let rest = |chart| Form::of(chart).prepare().map(Self::Standard);
-        if from == to {
-            return Some((rest(from)?, route.bounds()));
-        }
-        // A shell address is not a Cartesian depth, even at the cube.
-        if (from, to) == (Cube, Ball) {
+        let (a, b) = (route.from(), route.to());
+        // Only the standalone solid comparison uses shell addresses.
+        // At a shared stop, a cube must always read Cartesian depth.
+        if matches!((a, b), (Cube, Ball) | (Ball, Cube)) {
+            let t = if a == Cube { share } else { 1. - share };
             let r = (6. / PI).cbrt();
             let shell = ShellCube::equal_volume(1. - t)?;
             // The outer pole is exactly one half-width from the centre.
@@ -119,27 +113,42 @@ impl Frame {
             let width_scale = fixed_width.then(|| half_width(&shell).recip());
             return Some((Self::Solid { shell, width_scale }, [-r, -r, -r, r, r, r]));
         }
-        let ends = || rest(if t == 0. { from } else { to });
-        let endpoint = t == 0. || t == 1.;
-        // Only prepare the geometry that will place the whole deal. Use
-        // the resting chart's exact arithmetic at ordinary endpoints.
+        let (bounds, place) = Self::leg(a, b);
+        Some((place(share)?, bounds))
+    }
+
+    /// Choose the enclosure for every leg, but prepare only the one on screen.
+    pub(super) fn leg(a: Chart, b: Chart) -> ([f64; 6], impl FnOnce(f64) -> Option<Self>) {
+        let reverse = order(a) > order(b);
+        let (from, to) = if reverse { (b, a) } else { (a, b) };
         macro_rules! family {
-            ($module:ident, $variant:ident) => {{
-                let frame = if endpoint {
-                    ends()?
-                } else {
-                    Self::$variant($module::Frame::new(from, to, t)?)
-                };
-                (frame, $module::bounds(from, to))
-            }};
+            ($module:ident, $variant:ident) => {
+                ($module::bounds(from, to), |a, b, t| {
+                    $module::Frame::new(a, b, t).map(Self::$variant)
+                })
+            };
         }
-        Some(match (from, to) {
+        type Prepare = fn(Chart, Chart, f64) -> Option<Frame>;
+        let (bounds, prepare): (_, Prepare) = match (from, to) {
+            _ if from == to => (a.route(a).bounds(), |a, _, _| {
+                Form::of(a).prepare().map(Self::Standard)
+            }),
             (Disk, Torus) => family!(neck, Neck),
             (Bowl | Sphere | Ball, Torus) => family!(horn, Horn),
             (Line | Square | Cube, Disk | Bowl | Sphere | Ball) => family!(fan, Fan),
             (Cylinder, Disk | Bowl | Sphere | Ball) => family!(tube, Tube),
             (Circle | Disk | Bowl | Sphere, Disk | Bowl | Sphere | Ball) => family!(belt, Belt),
             _ => family!(roll, Roll),
+        };
+        (bounds, move |share| {
+            let t = if reverse { 1. - share } else { share };
+            if t == 0. || t == 1. {
+                Form::of(if t == 0. { from } else { to })
+                    .prepare()
+                    .map(Self::Standard)
+            } else {
+                prepare(from, to, t)
+            }
         })
     }
 
@@ -178,7 +187,7 @@ impl Frame {
     }
 
     /// Uncut continuous geometry, never a density estimate from the dots.
-    pub(super) fn describe(&self, out: &mut String, direct: Option<&Route>) {
+    pub(super) fn describe(&self, out: &mut String, route: &Route) {
         let (rank, amount) = match self {
             Self::Straight { .. } => {
                 out.push_str("Same labels · straight tracks · no shape constraint");
@@ -220,20 +229,20 @@ impl Frame {
         } else {
             let _ = write!(out, "{unit} {amount:.3}");
         }
-        if let Some(route) = direct {
-            // The direct families join curves of length 2 and sheets of
-            // area 4 at fixed measure. The solid pair is handled above.
-            let kind = |chart: Chart| match chart.reads() {
-                1 => "curve",
-                2 => "surface",
-                _ => "solid",
-            };
-            let (a, b) = (kind(route.from()), kind(route.to()));
-            if a == b {
-                out.push_str(" fixed");
-            } else {
-                let _ = write!(out, " · {a} → {b}");
-            }
+        // The solid shell comparison is handled above. A shared cube–ball
+        // leg uses the fan, whose volume changes between canonical charts.
+        let kind = |chart: Chart| match chart.reads() {
+            1 => "curve",
+            2 => "surface",
+            _ => "solid",
+        };
+        let (a, b) = (kind(route.from()), kind(route.to()));
+        if a != b {
+            let _ = write!(out, " · {a} → {b}");
+        } else if matches!((route.from(), route.to()), (Cube, Ball) | (Ball, Cube)) {
+            out.push_str(" · volume varies");
+        } else {
+            out.push_str(" fixed");
         }
     }
 }

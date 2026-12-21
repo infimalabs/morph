@@ -56,24 +56,16 @@ pub(super) fn chart(scene: &mut Scene, layout: &Layout, deal: &Deal, outer: f64)
             chart_name(route.to()),
         ),
         Bends::Via(pathway) => {
+            let method = if *aligned { "Straight" } else { "One sweep" };
             let _ = write!(
                 scene.summary,
-                "{count} × {path}{dot} Straight: {}",
+                "{count} × {path}{dot} {method}: {}",
                 chart.name()
             );
             for stop in pathway.ends() {
                 let _ = write!(scene.summary, " → {}", stop.name());
             }
             writeln!(scene.summary)
-        }
-        Bends::Route(_) => {
-            let mut charts = vec![chart_name(route.from())];
-            charts.extend(route.legs().iter().map(|leg| chart_name(leg.ends()[1])));
-            writeln!(
-                scene.summary,
-                "{count} × {path}{dot} In stages: {}",
-                charts.join(" → ")
-            )
         }
     };
 }
@@ -145,24 +137,7 @@ pub(super) fn transport(
     Ok(())
 }
 
-fn bend_path(bend: bend::Bend) -> &'static str {
-    macro_rules! names {
-        ($($variant:ident),+) => {
-            match bend {
-                $(bend::Bend::$variant => path!(experimental::bend::Bend::$variant)),+
-            }
-        };
-    }
-    names!(
-        Roll, Sheet, Coil, Tube, Torus, Fan, Cap, Cup, Close, Slab, Fill, Shadow, Project
-    )
-}
-
-pub(super) fn bends(
-    scene: &mut Scene,
-    layout: &Layout,
-    transform: &Transform,
-) -> Result<(), Refusal> {
+pub(super) fn bends(scene: &mut Scene, layout: &Layout, transform: &Transform) {
     let Layout {
         route,
         frame,
@@ -172,79 +147,28 @@ pub(super) fn bends(
     } = layout;
     let share = layout.lab.share.clamp(0.0, 1.0);
     let bends = layout.lab.bends;
-    if layout.aligned || matches!(bends, Bends::Together(_)) {
+    if matches!(
+        bends,
+        Bends::Straight(_) | Bends::Together(_) | Bends::Via(_)
+    ) {
         if let Bends::Via(path) = bends {
             let _ = write!(
                 scene.material,
-                "Straight · leg {}/{} · {} → {} · {amount:.3}",
+                "Leg {}/{} · {} → {} · {amount:.3} · ",
                 leg + 1,
                 path.ends().len(),
                 chart_name(route.from()),
                 chart_name(route.to())
             );
-        } else {
-            frame.describe(&mut scene.material, Some(route));
         }
+        frame.describe(&mut scene.material, route);
         if transform.strength.abs() == 1. {
             scene.material.push_str(" · first turn collapsed");
         } else if transform.strength != 0. || !transform.chain.is_identity() {
             scene.material.push_str(" · inputs remapped");
         }
         let _ = writeln!(scene.summary, "Progress {share:.3} · {}", scene.material);
-    } else if matches!(bends, Bends::Route(_)) {
-        stages(scene, layout, share)?;
     }
-    Ok(())
-}
-
-fn stages(scene: &mut Scene, layout: &Layout, share: f64) -> Result<(), Refusal> {
-    let route = &layout.route;
-    let legs = route.legs();
-    let step = route.at(share);
-    if let Some((index, _)) = step {
-        let [a, b] = legs[index].ends().map(chart_name);
-        let _ = write!(
-            scene.material,
-            "Stage {}/{} · {a} → {b} · ",
-            index + 1,
-            legs.len()
-        );
-    }
-    layout.frame.describe(&mut scene.material, None);
-    if matches!(
-        (layout.chart, route.to()),
-        (Chart::Cube, bend::Chart::Ball) | (Chart::Ball, bend::Chart::Cube)
-    ) {
-        scene.material.push_str(" · depth cube 8, chart ball 0.752");
-    }
-    let _ = match step {
-        None => writeln!(scene.summary, "Progress {share:.3} · no stages"),
-        Some((index, amount)) => {
-            let leg = legs[index];
-            let [low, high] = leg.bend.ends();
-            let shares = [0.5; 3];
-            let stretch = leg
-                .bend
-                .stretch(&shares[..leg.bend.reads()], amount)
-                .ok_or(Refusal::Bend)?;
-            let held = if low.reads() < high.reads() {
-                format!("fills {stretch:.3} of the {}", chart_name(high))
-            } else {
-                "every share held".to_string()
-            };
-            let [from, to] = leg.ends().map(chart_name);
-            let back = if leg.back { " back" } else { "" };
-            writeln!(
-                scene.summary,
-                "Progress {share:.3} · stage {} of {}: {}{back}, {from} → {to} \
-                 · amount {amount:.3} · {held}",
-                index + 1,
-                legs.len(),
-                bend_path(leg.bend),
-            )
-        }
-    };
-    Ok(())
 }
 
 pub(super) struct Color {

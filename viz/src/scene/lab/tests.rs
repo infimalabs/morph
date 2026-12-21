@@ -253,7 +253,7 @@ fn a_law_not_read_at_three_rests_apart_draws_nothing_and_says_why() {
 }
 
 /// Staying on the disk needs two shares; taking its dots to the ball
-/// needs three, whether moving directly or one leg at a time.
+/// needs three, whichever direct method moves them.
 #[test]
 fn the_source_tooltip_names_the_call_that_draws_the_trip() {
     let mut params = super::super::tests::params(super::super::View::Lab);
@@ -261,14 +261,18 @@ fn the_source_tooltip_names_the_call_that_draws_the_trip() {
     for (source, bends, rays) in [
         (Source::Crystal, Bends::Stay, false),
         (Source::Seven, Bends::Stay, false),
-        (Source::SevenCombinations, Bends::Route(Chart::Ball), false),
-        (Source::FourteenRests, Bends::Route(Chart::Ball), false),
+        (
+            Source::SevenCombinations,
+            Bends::Straight(Chart::Ball),
+            false,
+        ),
+        (Source::FourteenRests, Bends::Straight(Chart::Ball), false),
         (Source::Plastic, Bends::Stay, false),
         (Source::Supergolden, Bends::Stay, false),
-        (Source::Supersilver, Bends::Route(Chart::Ball), false),
-        (Source::Fourteen, Bends::Route(Chart::Ball), false),
+        (Source::Supersilver, Bends::Straight(Chart::Ball), false),
+        (Source::Fourteen, Bends::Straight(Chart::Ball), false),
         (Source::Golden, Bends::Stay, false),
-        (Source::Golden, Bends::Route(Chart::Ball), true),
+        (Source::Golden, Bends::Straight(Chart::Ball), true),
         (Source::Golden, Bends::Together(Chart::Ball), true),
     ] {
         params.lab = Lab {

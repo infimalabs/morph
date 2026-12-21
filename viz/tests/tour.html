@@ -81,10 +81,10 @@ try {
   check(path() === '1' && win.document.getElementById('steady').value === 'low', 'Lost legacy turn');
   const replay = await navigate(cleaned);
   check(path() === '1' && String(replay.sample) === String(shape.sample), 'Cleaned link changed the sweep');
-  for (const choice of ['straight', '0']) {
-    await navigate(`${half}&compose=${choice}&steady=0`);
-    check(path() === choice && !win.location.hash.includes('steady='), 'Turn overrode explicit path');
-  }
+  await navigate(`${half}&compose=straight&steady=0`);
+  check(path() === 'straight' && !win.location.hash.includes('steady='), 'Turn overrode explicit method');
+  const legacy = await navigate(`${half}&compose=0`);
+  check(!legacy.points && legacy.summary.includes('Via'), 'Silently changed a staged address');
   // A tilt-only edit leaves the disk picture and its cost unchanged.
   // Its announcement and the next trip to the ball must still change.
   const edit = async (id, value) => {
@@ -133,8 +133,9 @@ try {
   check(pin().startsWith('Arrival 0 ') && pin().includes('outsider tied'), 'Expected the shared disk centre');
   await edit('bend', '0.99');
   check(pin().includes('8/8 still nearest') && pin().includes('Radius fits'), 'One sweep lost the gap');
-  await edit('compose', '0');
-  check(pin().includes('8/8 still nearest') && pin().includes('No radius'), 'In stages lost the tie');
+  field('add-stop').click();
+  await nextFrame(win);
+  check(pin().includes('8/8 still nearest') && pin().includes('No radius'), 'Via sphere lost the tie');
   await edit('bend', '1');
   win.document.getElementById('next-dot').click();
   await nextFrame(win);

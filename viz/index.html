@@ -851,7 +851,7 @@ body:has(#pin-step:disabled) #pin-report .in-flight { display: none; }
   <p class="lead" id="shadow-guide">The spokes are real and imaginary parts of three channels. Try Detector pair, then +. Cyan has twice the power, so its Q is half as long. Swap the step: the forecast reads the same marks along a different axis. Advance again to test the changed mix. Orbit to see marks hidden in depth.</p>
   <p class="lead register">Drag the cyan sample at S. A and B are possible tips at R. Take reading 3 of the fixed gold mark, then slide Mix at R from 0 to 1. Does copying the alarm (pink dashes) change its decision? At full mix subtract R’s first channel from its last. The white curves show the same alarm at both stations.</p>
   <p class="lead timing">Follow the green curve from 0 to 3. It uses only 0 and 2. Does it pass through 1 and predict 3? Unlock A, B, C and drag Drift: straight links just join readings. Same law freezes the locked arrow.</p>
-  <p class="lead lab">Try <a href="#chart=circle&amp;to=ball&amp;bend=0.5&amp;pose=side&amp;dots=4096">circle to ball from the side</a>. Straight keeps the equator level. Choose Path → One sweep, then compare Tilt → Constant angular speed and No tilt.</p>
+  <p class="lead lab">Try <a href="#chart=circle&amp;to=ball&amp;bend=0.5&amp;pose=side&amp;dots=4096">circle to ball from the side</a>. Straight keeps the equator level. Choose Method → One sweep, then compare Tilt → Constant angular speed and No tilt.</p>
   <p class="lead lab">To keep your dots and see their spin cost, set Color to spin about Z. Try One sweep from cube to ball. Hold volume, then width. Push Warp to an end. Do the two axes still agree?</p>
   <p class="lead lab">Watch a <a href="#source=golden&amp;chart=disk&amp;to=sphere&amp;compose=1&amp;dots=2048&amp;pace=5">disk close at fixed area</a>. On the <a href="#source=golden&amp;chart=disk&amp;to=mirrors&amp;bend=0&amp;dots=16384&amp;pose=top">two-mirror disk</a>, Progress moves density between axes without changing the mass inside any centred circle.</p>
   <p class="lead lab"><a href="#source=crystal&amp;to=cantor&amp;paint=arrival&amp;knife=depth&amp;pose=front&amp;dots=262144">Cut the Cantor shells in half</a>: dimension 2½, gaps at every scale. <a href="#to=cantor&amp;dots=1024&amp;detector=depth">Look through a gap</a>. Choose Profile to follow one gold projection back to its source, outside the cyan shell band.</p>
@@ -1028,13 +1028,10 @@ body:has(#pin-step:disabled) #pin-report .in-flight { display: none; }
     <span id="band-scope">Scene units per sweep, without tilt or center travel. Blank uses uniform progress.</span>
   </label>
   <div class="lab to camera">
-    <label title="Choose what the path preserves">Path
+    <label title="How to blend each pair of charts">Method
       <select id="compose">
         <option value="straight" selected>Straight</option>
         <option value="1">One sweep</option>
-        <optgroup label="Route details">
-          <option value="0">In stages</option>
-        </optgroup>
       </select>
     </label>
     <label title="Compare orientations without changing the dots or their colors">Tilt
@@ -1053,7 +1050,8 @@ body:has(#pin-step:disabled) #pin-report .in-flight { display: none; }
     <div popover id="motion-help">
       <p><b>Progress</b> starts at the <b>From</b> chart at 0 and reaches <b>To</b> at 1. It is not distance or elapsed time. Pin a dot before two meet: moving Progress back follows its arrival, not the shared position.</p>
       <p><b>Straight</b> moves each label at constant velocity between its centred endpoints. The rings share an axis. Dots can meet and intermediate shapes can shrink.</p>
-      <p><b>One sweep</b> uses the geometry of the chosen pair. Disk to sphere holds area; cube to ball holds volume or axis width, not both. Under <b>Path → Route details</b>, <b>In stages</b> visits intermediate charts. Both use the original chart axes.</p>
+      <p><b>One sweep</b> blends the geometry of each pair on the original axes. Disk to sphere holds area. A standalone cube to ball holds volume or axis width.</p>
+      <p><b>Via</b> adds the only intermediate stops. Both methods use the same dot labels on every leg. With stops, cube and ball use ordinary chart coordinates so the legs meet exactly. Tilt and special clocks need a single sweep.</p>
       <p><b>Uniform corner travel</b> retimes Rate only on the cube–ball One sweep. Elapsed fraction follows the selected clock; Progress keeps identifying the shape.</p>
       <p>On the circle–sphere One sweep, set <b>Aligned speed limit</b> to 0.8. Both polar edges set the speed bound even when no drawn dot reaches one. The bound follows fixed labels after subtracting center travel and undoing tilt, not the moving camera or on-screen dots. Clear the limit to return to uniform progress.</p>
       <p>Tilt needs <b>One sweep</b> between circle or cylinder and disk, bowl, sphere or ball, either way.</p>
@@ -1066,11 +1064,11 @@ body:has(#pin-step:disabled) #pin-report .in-flight { display: none; }
     </div>
   </div>
   <details id="waypoints" class="lab">
-    <summary>Waypoints</summary>
-    <p class="note">On Straight, visit up to seven charts between From and To. Each leg takes the same time.</p>
+    <summary>Via</summary>
+    <p class="note">Add up to seven stops between From and To. Each leg uses the selected method and takes the same time.</p>
     <input type="text" id="via" hidden>
     <ol id="stops" aria-live="polite"></ol>
-    <div class="insert"><label>Via <select aria-label="Next waypoint"></select></label><button id="add-stop" type="button">Add</button></div>
+    <div class="insert"><label>Stop <select aria-label="Next waypoint"></select></label><button id="add-stop" type="button">Add</button></div>
   </details>
   <p class="note" id="turn-note" aria-live="polite"></p>
   <div class="lab to" id="turn-model">
