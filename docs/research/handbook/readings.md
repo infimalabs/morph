@@ -168,13 +168,13 @@ relative norm error less than one. The raw threshold matrix is not that
 target; the difference is an identity, but the new error is already
 too large. The theorem does not certify any individual grant.
 
-The [Lean check](../../../proofs/lean/GrantThreshold.lean) proves both
+The [Lean check](../../proofs/lean/GrantThreshold.lean) proves both
 difference patterns, boundary grants and the last column for arbitrary
 finite sizes. Rust checks full small tables, including $N=1$, and chosen
 first, middle and last openings at $N=2^{64}$. Replay:
 
 ```sh
-(cd proofs/lean && lean -DwarningAsError=true GrantThreshold.lean)
+(cd docs/proofs/lean && lean -DwarningAsError=true GrantThreshold.lean)
 cargo test --locked --offline --test credit_handbook grant_threshold_differences
 ```
 
@@ -266,9 +266,9 @@ slopes $(0,1,2)$ and intercepts $(0,-1,0)$, crossings are $1,-1$:
 the middle score never wins. With all three intercepts zero, the
 middle interval collapses to a three-way tie at zero.
 
-The [standalone Lean proof](../../../proofs/lean/OrderedScores.lean)
+The [standalone Lean proof](../../proofs/lean/OrderedScores.lean)
 checks the strict winner on every open interval over a linearly
 ordered commutative ring. It assumes scores meet at each specified
 crossing; evaluating the logistic integrals and reasoning about
 real-valued endpoints are separate from the machine proof. From the checkout
-root, run `(cd proofs/lean && lean -DwarningAsError=true OrderedScores.lean)`.
+root, run `(cd docs/proofs/lean && lean -DwarningAsError=true OrderedScores.lean)`.

@@ -61,7 +61,7 @@ below the first total admitting a preferred row, or the largest
 representable ceiling. This interval assumes an unchanged reading,
 eligibility, commitments and prices. It is not an interval of load.
 
-The [replay](../../../checkout/tests/plan.rs) compares all enabled
+The [replay](../../../tests/plan.rs) compares all enabled
 tuples with three groupings at every ceiling and fresh reading from
 zero through seven. A and C can each start two checks saving four
 points; B can start one saving three. Each wave costs one point to

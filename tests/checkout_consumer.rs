@@ -45,28 +45,28 @@ fn direct(
 const CORE_SOURCES: &[(&str, &[u8])] = &[
     (
         "src/lib.rs",
-        include_bytes!("../../docs/clients/budget-caller/src/lib.rs"),
+        include_bytes!("../docs/clients/budget-caller/src/lib.rs"),
     ),
     (
         "src/decisions.rs",
-        include_bytes!("../../docs/clients/budget-caller/src/decisions.rs"),
+        include_bytes!("../docs/clients/budget-caller/src/decisions.rs"),
     ),
     (
         "src/main.rs",
-        include_bytes!("../../docs/clients/budget-caller/src/main.rs"),
+        include_bytes!("../docs/clients/budget-caller/src/main.rs"),
     ),
     (
         "tests/independent.rs",
-        include_bytes!("../../docs/clients/budget-caller/tests/independent.rs"),
+        include_bytes!("../docs/clients/budget-caller/tests/independent.rs"),
     ),
     (
         "tests/paid_read.rs",
-        include_bytes!("../../docs/clients/budget-caller/tests/paid_read.rs"),
+        include_bytes!("../docs/clients/budget-caller/tests/paid_read.rs"),
     ),
 ];
 const MACHINE_SOURCES: &[(&str, &[u8])] = &[(
     "src/main.rs",
-    include_bytes!("../../docs/clients/machine-caller/src/main.rs"),
+    include_bytes!("../docs/clients/machine-caller/src/main.rs"),
 )];
 
 fn client(archive: &Path, name: &str, std: bool, sources: &[(&str, &[u8])]) -> PathBuf {
@@ -289,7 +289,8 @@ fn documented_consumer_builds_from_the_archive() {
         .arg(&unpacked));
     let archive = unpacked.join(name);
     assert!(archive.join("LICENSE").is_file());
-    assert!(!archive.join("checkout").exists());
+    assert!(!archive.join("tests").exists());
+    assert!(!archive.join("docs/proofs/lean").exists());
     assert!(!archive.join("control").exists());
     core_recipe(&archive);
     machine_recipe(&archive);

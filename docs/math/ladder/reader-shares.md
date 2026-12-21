@@ -18,13 +18,13 @@ Knowing **which** reader is missing matters. With 17 choices, a report of $(0,0,
 
 Replay every index and missing reader: `cargo test --locked --offline --test research_witnesses any_two_readers`.
 
-[The Lean proof](../../../proofs/lean/TwoOfThree.lean) derives the pair capacities
+[The Lean proof](../../proofs/lean/TwoOfThree.lean) derives the pair capacities
 from the decoders, then checks the lower bound and all three tagged erasure inverses
 for any number of valid labels, including odd widths. It does not certify the Rust
 implementation. From the checkout root:
 
 ```sh
-(cd proofs/lean && lean -DwarningAsError=true TwoOfThree.lean)
+(cd docs/proofs/lean && lean -DwarningAsError=true TwoOfThree.lean)
 ```
 
 ### Does recovering from lost shares also keep a secret?

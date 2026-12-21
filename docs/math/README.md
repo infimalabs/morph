@@ -36,7 +36,7 @@ The [promotion criterion](../program.md#when-to-keep-a-primitive) owns the decis
 
 The three regular arithmetic users are `frame_rulers`, `pump_entry` and `stream_closure`. Source sharing puts the module in five test harnesses; the private layout links the library and runs its fixtures in one separate test binary. These are compilation counts, not counts of all machine code: generic instantiations can still be needed by callers. Saving eight tiny fixture runs does not justify invalidating three additional binaries. No elapsed-time saving is claimed.
 
-**Replay in two disposable copies.** In the second copy add `[lib]` to `checkout/Cargo.toml`, with `name = "checkout_exact"` and `path = "../examples/support/exact.rs"`. At the five `support/exact.rs` imports replace the `#[path]` and `mod exact;` with `use checkout_exact as exact;`, retaining existing `pub` and `#[cfg(test)]`. In each copy start from a fresh target directory:
+**Replay in two disposable copies.** In the second copy add `[lib]` to `tests/Cargo.toml`, with `name = "checkout_exact"` and `path = "../examples/support/exact.rs"`. At the five `support/exact.rs` imports replace the `#[path]` and `mod exact;` with `use checkout_exact as exact;`, retaining existing `pub` and `#[cfg(test)]`. In each copy start from a fresh target directory:
 
 ```sh
 cargo build --locked --offline -p morph-checkout --features experimental \

@@ -191,11 +191,11 @@ the same cost. Even a point on the chord can cost extra if the visit
 comes too early. Going from 0 through 1 to 2 in one second costs $16/3$
 if the visit to 1 is at a quarter second instead of 4 at halfway.
 
-[`Waypoint.lean`](../../proofs/lean/Waypoint.lean) checks the signed
+[`Waypoint.lean`](../proofs/lean/Waypoint.lean) checks the signed
 integer polynomial behind the merge after clearing $a+b$. The expansion
 holds over the reals by distributivity; the positive-duration and
 finite-subdivision argument is above. From the checkout root, run
-`(cd proofs/lean && lean -DwarningAsError=true Waypoint.lean)`.
+`(cd docs/proofs/lean && lean -DwarningAsError=true Waypoint.lean)`.
 Run `cargo test --locked --offline --features experimental --test bend_motions middle::`
 for the finite Rust examples, not rounding guarantees or the renderer.
 
@@ -356,6 +356,7 @@ but here **shape is free**.
 [`CloudMotion`](../../src/experimental/bend/cloud.rs) uses straight
 chords unless size is required. Prescribing their own radius recovers
 them whenever positive: they already minimize unconstrained energy.
+The size constraint alone does not [bound each member’s speed](#when-does-one-member-set-the-clock).
 
 **A bound does not settle a midpoint tie.** On one straight chord
 coordinate at $t=1/2$, `CloudMotion::at` halves both endpoints before
@@ -493,6 +494,118 @@ With **strict** clearance the minimum gap on the closed time interval
 exceeds one, so the middle bound is strict. The same infimum remains:
 using tangents to radius $1<a<2$ gives length
 $2\sqrt{4-a^2}+a(\pi-2\arccos(a/2))\to L$ as $a\downarrow1$.
+
+### When does one member set the clock?
+
+**The cheapest way to keep the group’s size can be too fast for one
+member, even when both endpoint speeds pass.** Give three equal-weight
+marks one second to go from $(-2,5,-3)$ to $(2,3,-5)$. These are signed
+positions along the same line, in label order. With only those endpoints,
+go straight at speeds $4,2,2$: mean action (mean integrated squared speed)
+8, largest individual action 16. Each mark already attains its own lower
+bound. But halfway the mean squared radius drops from $38/3$ to $32/3$.
+
+Now hold the centroid and RMS radius fixed. No shape, waypoint, rotation
+axis or preferred mark is supplied. The [short arc](#what-if-only-the-size-of-the-cloud-is-fixed)
+comes from the endpoints in **label space**. Write
+$$
+X=(2u,-u+d,-u-d),\qquad d^2=19-3u^2,\quad d>0.
+$$
+The two coefficient vectors are orthogonal. Set $R=\sqrt{19/3}$,
+$h=\arcsin(1/R)$, $u=R\sin\theta$ and $d=\sqrt3 R\cos\theta$.
+The least-action clock runs $\theta=(2t-1)h$. The first mark is fastest
+throughout: $|d'(u)|=3|u|/d\le3/4$, so the other two speeds are at most
+$7|\dot u|/4$ against $2|\dot u|$. Its speed $4Rh\cos\theta$ is below
+4 at both ends ($h<\tan h$) but above 4 halfway ($h>\sin h$).
+
+**Cap every speed at 4.** The first mark needs the entire second to
+cover four units. It must move straight at speed 4, so $u=2t-1$.
+Read the *same* `CloudMotion::with_linear_radius` arc at progress
+$(1+\arcsin(u/R)/h)/2$. This is the only clock on that arc that works;
+any lower cap rules out **every** path. In fact, even off the line the
+last two marks must have midpoint $-u$ on the line and half-separation
+$d$. Turning their separation vector only adds squared speed, so keeping
+its direction fixed minimizes mean action under these constraints.
+
+The mean squared speed is $2\dot u^2/(1-u^2/R^2)$. Integrating this and
+the first mark’s squared speed gives:
+
+| Clock at fixed size | Mean action | Largest individual action | Peak speed |
+| --- | ---: | ---: | ---: |
+| Even angle | $8R^2h^2$ | $8R^2h^2(1+\sin(2h)/(2h))$ | $4Rh$ |
+| Even first mark | $8R\,\operatorname{atanh}(1/R)$ | $16$ | $4$ |
+
+If a verified limit rises to 5, use even angle again: the first mark’s
+peak now fits. An unavailable limit is not evidence that it rose. Between
+4 and $4Rh$, pacing the first mark is feasible, not claimed optimal.
+
+The endpoints must correspond. Exchange only the last two target labels:
+the same set now requires the second mark to travel ten units. The
+centred endpoints are opposite; the arc also refuses to guess a plane.
+A common change of origin and orientation changes neither costs nor
+feasibility. Independently free endpoint poses give a different
+[fitting problem](#which-way-should-one-inserted-frame-turn).
+Neither a fit nor a clock identifies the marks.
+
+If A’s destination is known and the only two possible assignments swap B
+and C, a current equality of their **requested signed displacements**
+distinguishes $(-2,-2)$ from $(-10,6)$. Equality of A with B or C does not.
+A remembered pair can suggest that query but cannot answer it. Without the
+current answer, withhold even though one assignment is feasible. A fresh
+negative identifies the ten-unit trip and refuses it under cap 4. A fresh
+positive permits the chord unless fixed size is required. At quarter time
+B is at $9/2$ on the chord and $(1+\sqrt{73})/2$ on the retimed arc, while
+A is at $-1$ on both. The reply binds endpoints; it says nothing about
+equal instantaneous velocities on the arc.
+
+The [replay](../../tests/travel/cloud_clock.rs) measures successive
+placements, not the derivatives used for the bounds. It also varies the
+initial half-separation of the last two marks and changes the common
+frame. The [straight-leg clock](#can-one-clock-keep-every-dot-under-a-speed-limit)
+checks the displacement floor, not speeds along a curve. The only extra
+step here is inverting one monotone coordinate; this does not retime
+arbitrary curves or choose a [turn for a prescribed moving shape](bend-motions.md#does-the-motion-need-a-middle-frame).
+
+```sh
+cargo test --locked --offline --features experimental --test bend_travel cloud_clock::one_member_sets_the_clock -- --exact --nocapture
+```
+
+### Can yesterday’s motion save a reading today?
+
+Yes, if it selects a cheaper **current** reading. Three labelled marks run on
+separate parallel tracks. Before each unit trip, an exact equality query can
+tell whether two requested displacements match, but not their value. Each
+policy gets at most one such query before reading values. It costs 1; each
+individual value costs 4. On a hit read two values; on a miss read all three.
+Remember only the last verified unique equal pair and its tick. Start direct,
+and go direct again when no unique pair was verified. A negative reply rules
+out that pair, not any other; a missing, stale or differently bound reply
+does not. If there is no time for direct reads, leave the move unresolved.
+
+With four AB-only ticks, four BC-only, then four AB-only, the last-pair rule
+pays 119 before overhead, against 124 for the best fixed query (AB) and 144
+for all-direct. If each probe entry or change costs $s$ and keeping, checking
+and restoring the selector adds $H$ beyond common costs, it wins against
+fixed AB only when $2s+H<5$. Stable AB instead favors fixed AB (108 against
+111), and an AB tick followed by eleven all-distinct ticks favors direct
+(144 against 145). Allow two queries and the fixed AB-then-BC rule pays 112 on
+the changed trace. Ordinary code using the same causal rule gets the same
+bill; no motion gets shorter.
+
+After steps $(1,1,2)$ and $(2,1,1)$, either order leaves offsets $(3,2,3)$.
+Keeping the most recent pair changes the next query, not what can be assumed
+about its reply. Nor does an equal centroid certify each owed endpoint: at
+time $3/4$, the starts $(13,11)/16$ and $(14,10)/16$ have the same centroid.
+With both marks owing position 1 at time 1 and speed capped at $5/4$, the
+first can finish exactly under the cap; the second needs one mark to run
+at $3/2$. One fresh signed relative position separates these two cases.
+Without it, keep the cap and both obligations, but withhold a branch-specific
+move. The claims concern these observed intervals and straight legs; a sample
+fit does not certify a path between readings.
+
+```sh
+cargo test --locked --offline --features experimental --test bend_travel acquisition::
+```
 
 ### Can the group shrink and rebound without aiming for a shape?
 
