@@ -37,9 +37,7 @@ cargo test --locked --offline -p morph-checkout --test search_transfer -- --noca
 
 ## Two rulers on one order
 
-Assign each title one unit to count titles, or its UTF-8 length to budget payload bytes. Both views use the same direct seat members in the same order. Including descendant totals would count some titles twice. The byte view excludes identifiers and delimiters; a wire budget must charge actual encoded lengths.
-
-In the [three-title recipe](../../proofs/recipes.md#corerecipenavigate--read-a-byte-without-admitting-a-partial-title), six bytes admit only `red`, but byte 6 belongs to `green` at offset 3. A whole-record prefix may stop before the byte budget; a lookup can enter the next record. The two partitions recover the byte rank and the record ID from the full address, not from the seat alone.
+Count each direct title once in seat order, using one unit per title or its UTF-8 length. Descendant totals can double-count titles; a wire budget must charge identifiers and delimiters as well as title bytes. The [two-ruler recipe](../../proofs/recipes.md#corerecipenavigate--read-a-byte-without-admitting-a-partial-title) checks whole-record admission and byte addressing against a direct walk.
 
 ### When is another page cheaper than reopening a source?
 
@@ -64,7 +62,7 @@ and stop at the first row or byte refusal without measuring the tail.
 With widths `[2, 2, 1]`, three bytes fit only the first record; the cheap
 third record cannot jump the queue.
 
-**For repeated cuts of a fixed, validated view**, scanning stored widths
+**For repeated cuts of a validated, fully measured view**, scanning stored widths
 and using [`Partition::prefix_len`](../../../src/partition.rs) capped by
 the row limit need no new length readings. The index pays one checked sum
 and one retained end per record to replace each linear scan with binary
@@ -73,9 +71,18 @@ records. Reordering the same widths to `[1, 2, 2]` admits two at three
 bytes. Reuse ends only while order, visibility and clipping stay fixed;
 equal totals don't suffice. Widths alone can't reproduce a page.
 
+A valid index of a measured prefix is not an index of the whole view.
+If all indexed rows fit and the row cap allows another, check the next
+record on demand. With measured widths `[2, 2]`, a row cap of three and
+a byte cap of four, a next width of zero fits and a width of one refuses.
+The indexed cut alone establishes neither exhaustion nor refusal.
+A row cap of two settles admission without the next width; reporting
+the first withheld size may still require measuring it.
+
 The [standalone control](../../../checkout/tests/cutoff.rs) checks both
-cuts against literal prefix sums, including stop reasons and stream
-measurement counts. Run from the checkout without another repository:
+cuts against literal prefix sums on complete width lists, including stop
+reasons and stream measurement counts. Run from the checkout without
+another repository:
 
 ```sh
 cargo test --locked --offline -p morph-checkout --test cutoff whole_prefix_or_first_refusal
@@ -161,8 +168,8 @@ the first omission. These are citation checks, not twelve separate file
 opens. Neither change saves an encoding: admission already stops measuring
 at the first refusal.
 
-If all known records fit but more exist, quoting the next size still
-needs another measurement, even at a row stop.
+See [cutoff coverage](#should-an-unknown-stream-use-the-same-cut-as-an-index)
+for what the retained measurements can decide about the next page.
 
 ### Should a locked proof lookup reread its selected receipt?
 
