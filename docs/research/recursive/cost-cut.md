@@ -2,7 +2,7 @@
 
 **Price the two answers before choosing the cut.** To find the first failing change, let a pass cost one unit and a failure two. Give a pass the larger part of the range so a failure rules out more candidates. At full capacity the ratio of the two parts approaches the golden ratio. If both answers cost one, halve instead.
 
-The [example](../../../examples/cost_cut.rs) compares each rule with the least possible worst-case cost. [Capacity](#the-optimum-without-searching) proves that bound. The [file replay](#what-it-buys) distinguishes it from the bill for one search.
+**One rounded share minimizes both the worst cost and the uniform mean at every size exactly when the two whole prices, reduced to lowest terms, sum to at most six.** This is about [exact rounding with two nonempty sides](#rounding-the-share-exact-at-the-stations-and-where-that-ends). At other prices, or when precision matters, [two rows of the capacity table](#which-cut-minimizes-both-bills) give an integer cut for both objectives. The [example](../../../examples/cost_cut.rs) compares them on the [same search](#what-it-buys).
 
 ```sh
 cargo run --offline --release --example cost_cut
@@ -14,13 +14,13 @@ In the [packet model](clock/packet.md) the exponents are the durations of two la
 
 ## The model
 
-There are $n$ candidates in order and exactly one is the boundary. A test at a cut returns either the cheap answer, at cost $a$, keeping $k$ candidates, or the dear answer, at cost $b$, keeping the other $n-k$. Both costs are positive integers, with $1\le a\le b$. Nothing else costs anything and every answer is true.
+There are $n$ candidates in order and exactly one is the boundary. Every interior cut is legal. Its truthful answer keeps $k$ candidates at cost $a$ or the other $n-k$ at cost $b$. The prices are fixed positive integers with $a\le b$ and include all work repeated on each test.
 
 Let $W(n)$ be the least worst-case total cost: $W(1)=0$ and $W(n)=\min_{1\le k<n}\max\bigl(a+W(k),\;b+W(n-k)\bigr)$.
 
 ## The optimum without searching
 
-Define the **capacity** $C(t)=1$ for $0\le t<b$ and $C(t)=C(t-a)+C(t-b)$ for $t\ge b$.
+Define the **capacity** $C(t)=1$ for $0\le t<b$ and $C(t)=C(t-a)+C(t-b)$ for $t\ge b$. This is the generalized Fibonacci search bound of [Efraimidis, §§3–5](https://arxiv.org/abs/1012.0259).
 
 **Theorem 1.** $W(n)\le t$ exactly when $n\le C(t)$. So $W(n)$ is the first budget whose capacity reaches $n$.
 
@@ -35,6 +35,22 @@ The example confirms the theorem by trying every cut of every size up to 4,096 f
 ```text run=1 from="ranges settled within"
 ranges settled within 13 golden and 21 plastic units of cost: 377 and 265, the word counts of the 13- and 23-tick packet frames
 ```
+
+### Which cut minimizes both bills?
+
+**At prices 1:2 and size six, filling the cheap side gives 5:1. Use 4:2 instead.** Both finish within five ticks, but even with optimal continuations the first costs 24 ticks over all six targets and the second costs 23.
+
+For equally likely targets minimize the sum of leaf costs, the binary case of [Varn's unequal-letter-cost problem](https://scholar.afit.edu/facpub/493/). Read the leaves in order to assign the targets. Expanding a leaf whose answers so far cost $s$ replaces $s$ by $s+a$ and $s+b$, adding $s+a+b$ to the sum. Take the $n-1$ cheapest prefixes in the infinite answer tree: all their ancestors are strictly cheaper, so the choice is feasible, with ties free.
+
+The full tree at budget $t$ expands **every** prefix costing at most $t-b$, and no others: these are exactly the places where another test fits. Its leaf count is $C(t)$ by the same recurrence. At this size the expanded set is forced for either objective. For $C(t-1)<n\le C(t)$, every mean optimum takes all the earlier prefixes and fills just enough of the ties at $t-b$. Thus it also meets the least worst-case budget $t$, and adding the $n$th leaf costs $t+a$ in the sum. The example uses this increment rather than storing the tree.
+
+To make the cut, take $t=W(n)$. Split two candidates 1:1. Otherwise $t>b$; keep each child between its previous and current full sizes:
+
+$$C(t-1-a)\le k\le C(t-a),\qquad C(t-1-b)\le n-k\le C(t-b).$$
+
+These bounds are necessary and sufficient with mean-optimal continuations. At a lower endpoint the previous full subtree is forced; above it the child's least budget is exactly $t$ minus the answer price, so only its last layer is optional. The lower bounds sum to $C(t-1)$ and the upper bounds to $C(t)$. Hence `joint_cut` can always take **$k=\min(C(t-a),n-C(t-1-b))$**. At size six the dear side needs its previous two leaves, not just one.
+
+Replay: `cargo test --locked --offline --example cost_cut capacity`.
 
 ## The limiting share
 
@@ -73,24 +89,46 @@ The whole five-station family $r^3=1+qr$ is a cost equation. For a charge $q\ge 
 
 ## Rounding the share: exact at the stations, and where that ends
 
-The fixed-share rule cuts every range of $n$ at the whole number nearest to $n x^a$. Let the **remainder** at budget $t\ge b$ be $d(t)=x^aC(t)-C(t-a)$: how far the forced cut at a full size sits from the share. Since $x^a+x^b=1$, also $x^bC(t)-C(t-b)=-d(t)$.
+**Theorem 4.** Reduce $a:b$ by their greatest common divisor, which only rescales the bill. Round $np$ to nearest for $p=x^a$ and clamp to $[1,n-1]$ at every cut. The following are equivalent:
 
-**Theorem 4.** If $|d(t)|<\tfrac12$ at every budget $t\ge b$, the fixed-share rule attains $W(n)$ at every size.
+1. The rule attains $W(n)$ for every size.
+2. It minimizes mean cost for every size under a uniform prior.
+3. $a+b\le6$: the ratios are **1:1, 1:2, 1:3, 2:3, 1:4 and 1:5**.
 
-*Proof.* Take $n\ge2$ and $t=W(n)$, so $C(t-1)<n\le C(t)$, and let $k$ be the nearest whole number to $nx^a$. Then $nx^a\le C(t)x^a=C(t-a)+d(t)<C(t-a)+\tfrac12$, so $k\le C(t-a)$. Also $n-k\le nx^b+\tfrac12\le C(t-b)-d(t)+\tfrac12<C(t-b)+1$, so $n-k\le C(t-b)$. Both parts are nonempty, because each cap is at most $C(t-1)<n$. By Theorem 1 the parts can be settled within $t-a$ and $t-b$, and by induction on the size the rule does so. $\blacksquare$
+The cutoff, uniform-mean consequence and setup example come from *When a fixed split is optimal* (independent search audit, 21 December 2026). The proof below needs only one extra root, not a complete count.
 
-The remainder obeys the capacity recurrence and has no part along $g$, because $x^ag^t-g^{t-a}=0$. It is carried entirely by the **other** roots.
+**Why full sizes decide both questions.** At $n=C(t)$ with $t\ge b$ both objectives force $k=C(t-a)$. Conversely, suppose the issued cut agrees there for every $t$. Both child sizes are nondecreasing in $n$: each increment adds one to exactly one child, including at the clamp. Thus between full sizes each count lies in the [two required intervals](#which-cut-minimizes-both-bills). Induct on $n$. Equal prices give halving with either tie direction. For $a<b$, $p$ is irrational: it solves the monic integer equation $p^b-(1-p)^a=0$ and lies strictly between zero and one.
+
+**Why a larger sum fails.** Put $C(t)=0$ for negative indices and $d(t)=pC(t)-C(t-a)$. A discrepancy strictly below half a unit in magnitude suffices for the forced cut. Multiplying the capacity series by the recurrence polynomial gives
+
+$$ (1-z^a-z^b)\sum_{t\ge0}d(t)z^t=(p-z^a)(1+z+\cdots+z^{a-1}). $$
+
+When $a+b>6$, there is a root $w$ of $1-z^a-z^b$ with $x<|w|<1$. To see it, for $x\le r\le1$ form the triangle
+
+$$r^a e^{i\alpha}+r^b e^{-i\beta}=1.$$
+
+The lengths satisfy $|r^a-r^b|<1\le r^a+r^b$. Take the nonnegative angles continuously by the cosine rule. Both start at zero and end at $\pi/3$. Thus $b\alpha+a\beta$ reaches $2\pi$ strictly inside the interval. Pick integers $u,v$ with $av-bu=1$. Then $\theta=(\alpha+2\pi u)/a=(-\beta+2\pi v)/b$ gives $w=r e^{i\theta}$. Compare the full count in [Drungilas, Jankauskas and Junevičius, Proposition 3](https://doi.org/10.3390/math12081129).
+
+If $d$ were bounded the series would converge at $w$, but the right side is nonzero: $|w|^a>p$ and $|w|<1$. So the discrepancy is unbounded. Both forced branches grow without bound; eventually neither is at a clamp endpoint. The rule therefore misses arbitrarily large full sizes.
+
+**Why the six ratios work.** For unequal costs the growth term cancels from $d$ because $x^ag^t=g^{t-a}$. The remaining roots give the following bounds.
 
 - **Costs 1 and 2.** Binet's formula gives $d(t)=(-1/\varphi)^t/\varphi$, so $|d(t)|=\varphi^{-(t+1)}\le\varphi^{-3}=0.2361$.
 - **Costs 2 and 3, and 1 and 3.** The other roots are one complex pair with product $1/g$ and sum $\sigma-g$, where $\sigma$ is 0 and 1 respectively. So $d(t+2)=s\,d(t+1)-m\,d(t)$ with $s=\sigma-g$ and $m=1/g$, and the form $E(t)=d(t+1)^2-s\,d(t+1)d(t)+m\,d(t)^2$ satisfies $E(t+1)=mE(t)$ exactly. Completing the square, $d(t)^2\le E(t)/(m-s^2/4)$. From the first budget on, $|d(t)|\le\sqrt{E(3)/(m-s^2/4)}$, which is **0.4359** for the plastic pair ($d(3)=d(4)=2x^2-1$) and **0.4008** for the supergolden pair ($d(3)=2x-1$, $d(4)=3x-2$).
 
-So for the three station pairs the rounded share cut has the optimal worst case **at every size**. A test checks the Binet value, the invariant $E(t+1)=mE(t)$ and both envelopes.
+- **Costs 1 and 4, and 1 and 5.** Here the series is $(x-z)/(1-z-z^b)$. Each simple root $w\ne x$ contributes $B_w w^{-t}$ by partial fractions, where $B_w=(x-w)/(b-(b-1)w)$. For a conjugate pair write $q=2\Re w$, $s=|w|^2$. Then
+
+$$|B_w|^2=\frac{x^2-xq+s}{b^2-b(b-1)q+(b-1)^2s},\qquad |1/w|=1/\sqrt{s}.$$
+
+For **1:4** the other real root is $-y$, $y^4-y=1$. The pair has $(q,s)=(y-x,1/(xy))$ by sum and product. Bracket $x,y$ by substitution in intervals of width $10^{-7}$ starting at $0.7244919,1.2207440$ respectively. These give $|B_w|<0.255$ for all three roots, including $(x+y)/(4+3y)$ for the negative root. Thus $|d(t)|\le0.255(0.820^t+2\cdot0.941^t)<0.471$ for $t\ge5$, and $d(4)=2x-1<0.449$.
+
+For **1:5**, $1-z-z^5=(1-z+z^2)(1-z^2-z^3)$. The pairs have $(q,s)=(1,1)$ and $(-1-x,1/x)$. With $0.7548776<x<0.7548777$ their coefficients have magnitudes below $0.198$ and $0.200$ respectively. Thus $|d(t)|\le0.396+0.400\cdot0.870^t<0.496$ for $t\ge10$. At $t=6,\ldots,9$ the capacities $3,4,5,6$ give $|d(t)|<0.471$. At $t=5$, $2x>1.5$: rounding alone would leave an empty side. **Clamping** gives the forced 1:1. $\blacksquare$
 
 The all-size proof is for rounding the **real** share. `Weights::ends` rounds the exact product of the integer size and a **represented** binary64 cut; an error of $\epsilon$ in the cut changes that product by $n\epsilon$. The demo checks the implemented worst-case costs against capacity for every size through 1,000,000. It does not certify a larger binary64 horizon. The rounding rule also matters: rounding the golden share down first costs more than the optimum at size 3, rounding up at size 5.
 
-### What is observed, not proved
+### Where does rounding first lose?
 
-**At prices 3:4, the rounded cut first loses at 32 candidates.** A budget of 19 leaves room for $C(16)=17$ candidates after the cheap answer and $C(15)=15$ after the dear one. Rounding gives the cheap side 18, one too many. The search now needs 20 units in the worst case. Compare sizes 31 and 32 with `cargo run --locked --offline --release --example cost_cut -- table 3 4 40`.
+**At prices 3:4, the rounded cut first loses at 32 candidates.** A budget of 19 leaves room for $C(16)=17$ candidates after the cheap answer and $C(15)=15$ after the dear one. Even the exact share gives 18:14: $35/64<p<9/16$ by substitution in $p^4=(1-p)^3$. The worst bill rises to 20. The sum increases by one even with optimal continuations: moving a candidate saves one tick at the root but adds $W(18)-W(15)=17-15=2$ in the subtrees. Compare sizes 31 and 32 with `cargo run --locked --offline --release --example cost_cut -- table 3 4 40`.
 
 The sweep compares the worst bill with capacity and the mean bill with the tree grown by splitting its cheapest leaf. It checks the latter construction exhaustively at small sizes. A miss in the rounding bound need not mean a loss in the search, as 1:5 shows:
 
@@ -102,9 +140,7 @@ every other pair of coprime costs up to 8, sizes 2..=1000000
   2:5 divides by 1.236506: worst case above the best at 32356 sizes from 120, most 1.0000 at 120; mean above the best at 60559 sizes from 120, most 0.0083 at 120; forced cut half a unit or more from the share at 96 of 129 budgets, first budget 25 (size 120)
 ```
 
-At a full size $n=C(t)$, compare the **issued cut** to the forced cut $C(t-a)$. A different cut cannot settle the range within budget $t$. The issued cut rounds to nearest (ties to even) and clamps to $[1,n-1]$. A remainder over half a unit makes the unadjusted nearest integer wrong; clamping can still restore the forced cut. At exactly half a unit the tie rule decides. A forced root cut alone does not certify the rule's choices deeper in the tree. The `first budget` and `worst case above the best` fields distinguish these two tests.
-
-That is the same three-way split as in the [exchange note](../phase/salem/exchange.md). The remainder **shrinks** when every other root lies inside the unit circle, which makes $g$ a Pisot number: the golden, supergolden and plastic factors, and the factor for costs 1:4 above. It **turns without shrinking** for costs 1:5, where $X^5-X^4-1=(X^2-X+1)(X^3-X-1)$ carries the plastic factor beside two roots on the unit circle; the smallest full size illustrates why clamping matters. It **grows** when another root lies outside. For a factor below the [Pisot lower bound](../handbook/scales.md#pisot), another root lies on or outside the circle. The scan is not a proof that every such pair misses.
+These are **finite binary64 measurements**. The `first budget` field checks the raw discrepancy, not the clamped cut or the decisions deeper in the tree. In the language of the [exchange note](../phase/salem/exchange.md), the remaining growth factors shrink for 1:4, include a persistent turn for 1:5 and include growth for 3:4.
 
 To guarantee the least worst-case cost at any positive whole tariff, take $t$ to be the first budget with $C(t)\ge n$. For $n\ge2$, any nonempty split with $k\le C(t-a)$ and $n-k\le C(t-b)$ is then optimal if its branches use their budgets. At a larger $t$ the same inequalities only promise that the split fits. With prices 2 and 3 and three candidates, either first split fits budget 6, but budget 5 requires putting two candidates on the cheap side.
 
@@ -156,12 +192,13 @@ The saving is in the **guarantee**. In the limit the worst case falls by 28.0%, 
 
 At the three unequal station tariffs, the corresponding cut ties the proven optimum: zero excess, the ideal bill. Halving is a different comparator. There is no saving to claim over an optimum that the cut attains.
 
-**One search or a guarantee?** In the [field records](../../../examples/support/snapshot/field-records.txt), ask whether the first $m$ lines contain `calibration checkpoint`. A miss costs one and a match two. Both rules find line 221. The golden cut pays 13 rather than 17. Plant the boundary at every possible line instead: the worst bills are 15 and 19. Only the first reaches the capacity bound.
+**One search or a guarantee?** In the [field records](../../../examples/support/snapshot/field-records.txt), ask whether the first $m$ lines contain `calibration checkpoint`. A miss costs one and a match two. The rounded and integer capacity cuts tie on both aggregate bills but pay differently to find line 221.
 
-```text run=2 from="examples/support/snapshot/field-records.txt:" rows=0-3
+```text run=2 from="examples/support/snapshot/field-records.txt:" rows=0-4
 examples/support/snapshot/field-records.txt: 846 lines, first line containing "calibration checkpoint"; costs 1:2
   share cut: line 221 after 5 cheap and 4 dear tests, cost 13, lines requested 1996, inspected 1862; over every possible line: worst 15, mean 14.1123
   halving  : line 221 after 3 cheap and 7 dear tests, cost 17, lines requested 2556, inspected 2195; over every possible line: worst 19, mean 14.4835
+  capacity : line 221 after 6 cheap and 4 dear tests, cost 14, lines requested 1946, inspected 1926; over every possible line: worst 15, mean 14.1123
   least possible worst case for 846 lines: 15
 ```
 
@@ -176,6 +213,10 @@ the wrong rule for the costs, size 1000000: worst case / mean
   true costs 2:3: unity 59/49.81; golden 58/49.55; plastic 51/49.24; supergolden twice 71/51.17
   true costs 1:3: unity 58/39.76; golden 45/36.91; plastic 49/37.75; supergolden twice 38/36.33
 ```
+
+**Setup on every probe can reverse the choice.** Try all 1,024 possible first failures once. At 1:2 the golden cut saves 536 ticks in total against halving but asks 461 more questions. Add $s$ ticks to **both** answers without changing either tree: its saving becomes $536-461s$. At five setup ticks the frozen golden rule pays 86 worst and $68{,}329/1{,}024$ on average; halving pays 70 and 65. Rebuild the capacity table at **6:7** and the worst bill falls to **68**. A one-time setup would cancel. These are model prices, not measured build times.
+
+Replay: `cargo test --locked --offline --example cost_cut repeated_setup`.
 
 ### What if the expensive answer swaps sides?
 
@@ -219,7 +260,7 @@ recent-heavy prior over 256 places, costs 1:2: expected cost best 10.0584; share
 
 **Work outside the tariff.** In the file result, `lines requested` totals the prefix lengths; `inspected` stops early on a match. Neither includes file loading, validation or planted boundaries. Optimal answer cost gives no guarantee about either line count.
 - **Unreliable answers.** One wrong answer discards the true candidate for good. The search has no redundancy; repeated tests and a stopping rule are a different problem, in the [evidence example](../../../examples/evidence.rs).
-- **Costs off the stations.** A rounded share can miss even in the worst case, as the coprime-cost examples show. The capacity table does not.
+- **Other whole prices.** Outside the six reduced ratios, prefer the integer cut for an all-size guarantee. A particular size can still tie.
 
 ## When does changing the cut pay?
 
@@ -300,4 +341,4 @@ would already settle it.
 
 ## Does the library need anything?
 
-No. `CubicStep` supplies the base of the cost equation, `split::shares` the two shares, `Weights::ends` the nearest whole cut, and `Partition::locate` the place that holds a given unit of probability mass. Nearest rounding, which `Weights::ends` already does, is the rounding the proof needs.
+No. `CubicStep` supplies the named station factors, `split::shares` the two shares, `Weights::ends` the nearest whole cut for the represented share, and `Partition::locate` the place that holds a given unit of probability mass. The integer fallback needs only the capacity table.

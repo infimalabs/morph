@@ -1,6 +1,9 @@
 //! Opt-in experiment: materialize only a pinned, disposable source tree.
 use std::{fs, path::Path, process::Command};
 
+#[path = "../support/checkout.rs"]
+mod checkout;
+
 const PIN: &str = "51b79dc9972c2654c6c4e36691608b2bbe5a9747";
 const ROOT: &str = "tests/research_witnesses.rs";
 const MAIN: &str = "tests/research_witnesses/main.rs";
@@ -350,9 +353,8 @@ fn parallel_edits() {
     let scratch = Scratch(dir);
     let dir = &scratch.0;
     let archive = dir.join("source.tar");
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     run(
-        root,
+        checkout::root(),
         "git",
         &[
             "--no-replace-objects",

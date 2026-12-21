@@ -20,10 +20,53 @@ fn trying_every_cut_agrees_with_capacity_and_cheapest_leaf() {
         (1, 7),
         (5, 5),
     ] {
-        let (all, proved) = (tried(pair(cheap, dear), 600), best(pair(cheap, dear), 600));
+        let c = pair(cheap, dear);
+        let (all, proved) = (tried(c, 600), best(c, 600));
+        let full = capacity(c, 600);
+        let joint = bill(c, 600, |n| joint_cut(c, &full, n));
+        assert_eq!(joint.worst, all.worst, "{cheap}:{dear}");
+        assert_eq!(joint.sum, all.sum, "{cheap}:{dear}");
         assert_eq!(all.worst, proved.worst, "{cheap}:{dear}");
         assert_eq!(all.sum, proved.sum, "{cheap}:{dear}");
     }
+}
+
+#[test]
+fn filling_to_capacity_can_waste_a_cheaper_split() {
+    let c = pair(1, 2);
+    let full = capacity(c, 6);
+    let fill = |n: usize| {
+        let t = full.partition_point(|&count| count < n as u128);
+        (full[t - c.cheap] as usize).min(n - 1)
+    };
+    let joint = |n| joint_cut(c, &full, n);
+    let (a, b) = (bill(c, 6, fill), bill(c, 6, joint));
+    assert_eq!((fill(6), joint(6)), (5, 4));
+    assert_eq!((a.worst[6], b.worst[6]), (5, 5));
+    assert_eq!((a.sum[6], b.sum[6]), (24, 23));
+}
+
+#[test]
+fn repeated_setup_reverses_the_frozen_golden_advantage() {
+    const N: usize = 1024;
+    let golden = share_rule(branch_masses(pair(1, 2)));
+    let totals = |c| {
+        let (g, h) = (bill(c, N, &golden), bill(c, N, halving));
+        (g.sum[N], h.sum[N], g.worst[N], h.worst[N])
+    };
+    let (g, h, gw, hw) = totals(pair(1, 2));
+    let (g_tests, h_tests, _, _) = totals(pair(1, 1));
+    assert_eq!((h - g, g_tests - h_tests), (536, 461));
+    assert_eq!((gw, hw), (16, 20));
+
+    let c = pair(6, 7);
+    assert_eq!(totals(c), (68_329, 66_560, 86, 70));
+    let full = capacity(c, N as u128);
+    let repriced = bill(c, N, |n| joint_cut(c, &full, n));
+    assert_eq!(repriced.worst[N], 68);
+    let optimum = tried(c, N);
+    assert_eq!(repriced.worst, optimum.worst);
+    assert_eq!(repriced.sum, optimum.sum);
 }
 
 #[test]
@@ -982,19 +1025,19 @@ fn plastic_and_supergolden_remainders_stay_under_a_shrinking_envelope() {
         let form = |t: usize| d[t + 1] * d[t + 1] - s * d[t + 1] * d[t] + m * d[t] * d[t];
         let envelope = (form(0) / (m - s * s / 4.0)).sqrt();
         assert!(envelope < 0.44, "{cheap}:{dear} {envelope}");
-        for t in 0..40 {
+        for (t, value) in d[..40].iter().enumerate() {
             assert!(
                 (form(t + 1) - m * form(t)).abs() < 1e-9,
                 "{cheap}:{dear} {t}"
             );
-            assert!(d[t].abs() <= envelope);
+            assert!(value.abs() <= envelope);
         }
     }
 }
 
 #[test]
-fn station_share_cuts_are_optimal_at_every_size_to_fifty_thousand() {
-    for (cheap, dear) in [(1, 1), (1, 2), (2, 3), (1, 3)] {
+fn rounded_cuts_at_the_six_ratios_match_both_optima_to_fifty_thousand() {
+    for (cheap, dear) in [(1, 1), (1, 2), (2, 3), (1, 3), (1, 4), (1, 5)] {
         let c = pair(cheap, dear);
         let (rule, proved) = (
             bill(c, 50_000, share_rule(branch_masses(c))),
@@ -1030,6 +1073,9 @@ fn a_growing_remainder_misses_at_the_first_full_size_half_a_unit_off() {
         let (rule, proved) = (bill(c, 200, share_rule(branch_masses(c))), best(c, 200));
         let wrong = (2..=200).find(|&n| rule.worst[n] != proved.worst[n]);
         assert_eq!(wrong, Some(miss as usize));
+        let mean_miss = (2..=200).find(|&n| rule.sum[n] != proved.sum[n]);
+        assert_eq!(mean_miss, wrong);
+        assert_eq!(rule.sum[miss as usize] - proved.sum[miss as usize], 1);
     }
 }
 

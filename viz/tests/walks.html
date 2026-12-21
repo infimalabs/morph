@@ -105,7 +105,7 @@ try {
     await next();
     return win.morph.state();
   };
-  const path = 'chart=ball&to=disk&dots=128&compose=0';
+  const path = 'chart=ball&via=sphere&to=disk&dots=128&compose=1';
   await open(`${path}&bend=0.25&ortho=0`);
   set('direction', '1');
   set('elapsed_ms', '1000');
@@ -120,7 +120,7 @@ try {
      && settings.get('ortho') === '0', 'Did not share the model inputs and lens');
   check(bend.value === '0.25' && sample.bend === '→ 0.75', 'Moved the start instead of sampling');
   const manual = await open(`${path}&bend=0.75`);
-  check(sample.points === 128 && String(sample.sample) === String(manual.sample), 'Changed stage');
+  check(sample.points === 128 && String(sample.sample) === String(manual.sample), 'Changed leg');
   const bad = await open(`${path}&pace=6&elapsed_ms=1000`);
   check(bad.points === 0 && bad.summary.includes('direction'), 'Guessed a direction');
   const replay = await open(timed);
@@ -278,6 +278,23 @@ try {
     const state = win.morph.state();
     check(field('neighbors').value.startsWith('8.'), 'Lost arrival 8 across sphere');
     if (progress === '0.5') check(String(state.sample) === String(sphere.sample), 'Missed sphere');
+  }
+  {
+    const chord = win.morph.state();
+    set('compose', '1');
+    await next();
+    const blended = win.morph.state();
+    const savedSweep = win.location.hash;
+    check(!sameCloud(blended, chord) && field('via').value === 'sphere',
+      'Method did not change the blend independently of Via');
+    const leg = await open('chart=sphere&to=cube&dots=64&compose=1&bend=0.5');
+    const restored = await open(savedSweep);
+    check(sameCloud(leg, blended) && sameCloud(restored, leg)
+      && field('compose').value === '1' && field('via').value === 'sphere',
+      'Saved sweep did not follow its explicit second leg');
+    set('compose', 'straight');
+    await next();
+    check(sameCloud(win.morph.state(), chord), 'Switching back changed the straight leg');
   }
   const stops = field('stops');
   field('waypoints').querySelector('select').value = 'line';

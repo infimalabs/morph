@@ -608,16 +608,11 @@ pub enum Bends {
     /// On the shells of `experimental::bend::cantor`, a round set of
     /// dimension 2½. No bend reaches it: the dots are placed there outright.
     Cantor,
-    /// Laid out by `experimental::bend` along the library's shortest route
-    /// of bends from the Chart to this one, at progress t: every frame is
-    /// one bend's placement, with every share held or, on a bend that
-    /// thickens, the fraction of the next chart it has filled stated.
-    Route(Chart),
     /// One direct sweep of the retained shares, without intermediate charts.
     Together(Chart),
     /// Constant-speed tracks between the same labels in a common frame.
     Straight(Chart),
-    /// Straight legs through the user's ordered intermediate charts.
+    /// Apply one direct method to each pair of explicitly chosen stops.
     Via(waypoints::Waypoints),
 }
 
@@ -629,7 +624,7 @@ impl Default for Bends {
 }
 
 impl Bends {
-    /// The To and Path controls; `none` stays on the Chart.
+    /// The To and Method controls; `none` stays on the Chart.
     pub fn parse(to: &str, path: &str) -> Option<Self> {
         if to == "none" {
             return Some(Self::Stay);
@@ -644,7 +639,6 @@ impl Bends {
         match path {
             "straight" => Some(Self::Straight(to)),
             "1" => Some(Self::Together(to)),
-            "0" => Some(Self::Route(to)),
             _ => None,
         }
     }
@@ -826,11 +820,9 @@ impl Lab {
         )
     }
 
-    /// The equal parts of the bends' progress and what one is called: the
-    /// legs of a route run in turn, else the one sweep.
+    /// Only explicit stops divide Progress into equal legs.
     pub fn parts(&self) -> (usize, &'static str) {
         match self.bends {
-            Bends::Route(_) => (self.active().0.legs().len().max(1), "leg"),
             Bends::Via(path) => (path.ends().len(), "leg"),
             _ => (1, "sweep"),
         }
@@ -839,7 +831,7 @@ impl Lab {
     pub(crate) fn progress_moves(&self) -> bool {
         match self.bends {
             Bends::Stay | Bends::Cantor => false,
-            Bends::Straight(to) | Bends::Route(to) | Bends::Together(to) => to != self.chart,
+            Bends::Straight(to) | Bends::Together(to) => to != self.chart,
             Bends::Via(path) => path.ends().iter().any(|&to| to != self.chart),
             Bends::Mirrors => true,
         }
@@ -866,7 +858,7 @@ impl Lab {
         };
         let to = match self.bends {
             Bends::Via(path) => return path.at(self.chart, share),
-            Bends::Straight(to) | Bends::Route(to) | Bends::Together(to) => routed(to),
+            Bends::Straight(to) | Bends::Together(to) => routed(to),
             Bends::Stay | Bends::Mirrors | Bends::Cantor => from,
         };
         (from.route(to), 0, share)

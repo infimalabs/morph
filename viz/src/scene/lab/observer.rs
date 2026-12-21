@@ -217,11 +217,10 @@ fn lifting_a_golden_disk_needs_the_arrival_even_when_the_next_step_ties() {
         scene.build(&p).unwrap();
         let ball = core::mem::take(&mut scene.points);
         for direct in [true, false] {
-            p.lab.bends = if direct {
-                Bends::Together(Chart::Disk)
-            } else {
-                Bends::Route(Chart::Disk)
-            };
+            p.lab.bends = Bends::Together(Chart::Disk);
+            if !direct {
+                p.lab.via("sphere").unwrap();
+            }
             p.lab.share = 1.;
             scene.build(&p).unwrap();
             let mut arrival = 0;
@@ -238,8 +237,8 @@ fn lifting_a_golden_disk_needs_the_arrival_even_when_the_next_step_ties() {
             assert_eq!(pin.initial_reach(), Some(0.));
             assert_eq!(pin.others, [8, 16, 24, 32, 40, 48, 56, 64]);
 
-            // One arrow back. Direct already uses the volume share;
-            // the route still bends only the surface.
+            // One arrow back. Only the direct blend already reads depth;
+            // the explicit sphere → disk leg still bends a surface.
             for t in [0.99, 0.25, 0.] {
                 p.lab.share = t;
                 scene.build(&p).unwrap();

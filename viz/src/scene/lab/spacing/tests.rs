@@ -730,7 +730,7 @@ fn changing_the_golden_deal_at_the_disk_invalidates_its_spacing() {
     assert_eq!(scene.points.len(), 128 * STRIDE);
     assert!(scene.summary.contains("angle: turn · area: order"));
 
-    p.lab.bends = Bends::Route(Chart::Ball);
+    p.lab.bends = Bends::Together(Chart::Ball);
     scene.build(&p).unwrap();
     let by_rests = scene.measure_spacing().unwrap();
     assert!(scene.summary.contains("angle: turn · area: height"));
@@ -860,7 +860,10 @@ fn crowded_on_arrival_at_the_square_keeps_the_three_coordinate_marks() {
     p.steps = crate::scene::parse_steps("2 2f");
     p.lab.transport = 0.6;
     let mut scene = Scene::default();
-    for bends in [Bends::Route(Chart::Square), Bends::Together(Chart::Square)] {
+    for bends in [
+        Bends::Straight(Chart::Square),
+        Bends::Together(Chart::Square),
+    ] {
         p.lab.bends = bends;
         scene.build(&p).unwrap();
         let dots = scene.points.chunks_exact(STRIDE);

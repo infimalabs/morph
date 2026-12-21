@@ -10,7 +10,7 @@ const STOPS: &[(&str, &str)] = &[
     ),
     (
         "#source=golden&chart=ball&to=disk&bend=1&compose=1&dots=128&pose=top&neighbors=0.8.16.24.32.40.48.56.64~0~0~0~0~0~0~0~0",
-        "Radius test · Set Progress to 0.99. One sweep and In stages both keep 8/8. Only One sweep leaves a gap between the farthest gold dot and the nearest outsider.",
+        "Radius test · Set Progress to 0.99. Add sphere under Via. Both paths keep 8/8, but only the direct path leaves a gap between the farthest gold dot and the nearest outsider.",
     ),
     (
         "#source=golden&chart=disk&to=sphere&bend=1&compose=1",
@@ -21,7 +21,7 @@ const STOPS: &[(&str, &str)] = &[
     ),
     (
         "#source=golden&chart=disk&to=torus&bend=0.5&compose=1",
-        "halfway from disk to torus · switch Path from One sweep to In stages",
+        "halfway from disk to torus · switch Method from One sweep to Straight",
     ),
     (
         "#source=plastic&chart=square&to=none",

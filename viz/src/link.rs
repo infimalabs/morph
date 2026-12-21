@@ -108,6 +108,9 @@ fn pairs(fragment: &str) -> impl Iterator<Item = Result<(&str, String), String>>
     })
 }
 
+const STAGED: &str =
+    "Automatic stages were removed. Choose Straight or One sweep and add stops with Via.";
+
 /// Check sampled and waypoint routes before the DOM can substitute defaults.
 /// Ordinary addresses keep their existing permissive restoration.
 #[cfg(any(target_arch = "wasm32", test))]
@@ -118,7 +121,11 @@ pub(crate) fn restore(fragment: &str) -> Result<Vec<(&str, String)>, String> {
             Some("elapsed_ms" | "direction" | "via")
         )
     }) {
-        return Ok(read(fragment).collect());
+        let listed: Vec<_> = read(fragment).collect();
+        if setting(&listed, "compose") == Some("0") {
+            return Err(STAGED.into());
+        }
+        return Ok(listed);
     }
     let mut listed = Vec::new();
     controls::open(fragment, &mut listed, true)?;
