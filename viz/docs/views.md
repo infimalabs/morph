@@ -302,6 +302,13 @@ With fixed weights, forgetting every balance repeats the original opening.
 Try `#view=credit&weights=1+1&total=2`: after one grant keeping credit pays
 cell 1, while forgetting it pays cell 0 again.
 
+Choose **Open turns** in Credit, or open `#view=credit&credit-turn=cut`.
+Step from **At the cut** through **Cancel turn 1** and **Next offer**.
+Both histories reach the same balances with the same recipients, but undoing
+an open turn uses its original terms. The [recipe and replay](../../docs/proofs/recipes.md#corerecipeentitle--resume-an-account-after-demand-changes)
+show what the caller must keep. The address selects a step in the generated
+example; it does not save an account.
+
 With widths `5 3 1 1` on a grid of 10, the first unit goes to the first
 cell. Its balance falls to −0.5; the others are owed 0.3, 0.1 and 0.1.
 The sum stays zero. Each turn `credit::serve` adds the represented shares,

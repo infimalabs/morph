@@ -94,6 +94,37 @@ try {
     await nextFrame(win);
     return String(win.morph.state().camera);
   };
+  const credit = 'view=credit&weights=1+1&total=2';
+  const field = id => win.document.getElementById(id);
+  const text = id => field(id).textContent;
+  const step = async (id, address) => {
+    field(id).click();
+    await nextFrame(win);
+    check(win.location.hash.includes(`credit-turn=${address}`), `Open-turn step did not save ${address}`);
+  };
+  const balances = () => ['a', 'b'].map(side => text(`open-credit-${side}-balance`)).join(' / ');
+  await navigate(credit);
+  check(field('open-credit').hidden && field('grant-keep').querySelector('b').textContent === 'c1' &&
+    field('grant-reset').querySelector('b').textContent === 'c0', 'Old Credit link lost the fixed-share contrast');
+  field('next-grant').click();
+  await nextFrame(win);
+  check(text('grant-next').includes('same recipient'), 'Old Credit step did not advance');
+  await edit('credit-turn', 'cut');
+  check(balances() === '(-4, 4) / (-4, 4)' && field('open-credit-picks').hidden &&
+    text('open-credit-a-issues') === '9:1 → cell 0\n7:3 → cell 0' &&
+    text('open-credit-b-issues') === '7:3 → cell 0\n9:1 → cell 0', 'Missing the identical cut with different original terms');
+  await step('credit-turn-next', 'cancel');
+  const cancelled = win.location.hash;
+  check(balances() === '(-3, 3) / (-1, 1)', 'Cancellation ignored the first turn’s terms');
+  await step('credit-turn-next', 'next');
+  check(!field('open-credit-picks').hidden && text('open-credit-a-pick') === 'Cell 1' &&
+    text('open-credit-b-pick') === 'Cell 0', 'The same offer did not separate the histories');
+  await step('credit-turn-back', 'cancel');
+  check(balances() === '(-3, 3) / (-1, 1)' && field('open-credit-picks').hidden, 'Back did not restore the cancellation');
+  await step('credit-turn-back', 'cut');
+  check(balances() === '(-4, 4) / (-4, 4)', 'Back did not restore the cut');
+  await navigate(cancelled);
+  check(balances() === '(-3, 3) / (-1, 1)', 'Opening the intermediate address lost the comparison');
   const comparisons = stops.filter(stop => stop.hash.includes('neighbors='));
   check(comparisons.length === 1, 'Expected one Radius test');
   const [radius] = comparisons;
