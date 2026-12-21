@@ -51,7 +51,7 @@ The [two-source control](../../../checkout/tests/page/forms.rs) refuses a 150-by
 
 The [reader](../../../checkout/tests/page/reader.rs) lists 2,029 tracked addresses at `51b79dc` without reading all their bodies. A continuation binds the snapshot, ordered view and policy, first withheld record and limits. A record that does not fit closes the page; do not measure the suffix or silently substitute a thinner form. Reopen the named snapshot, not the same offset in changed text. Explicit requests still control; widen or use named export if the handles do not fit. Neither a continuation nor missing evidence grants permission to read or act.
 
-Set `MORPH_RUNNER_SOURCE` to a local repository containing `558b1af` with cached dependencies, or set `MORPH_RUNNER_VENDOR` to the vendor directory for that lockfile. The disposable build checks the pinned `wire/src/output.rs` and atomic export:
+Set `MORPH_RUNNER_SOURCE` to a local Spice repository containing `558b1af`. Cache its dependencies or set `MORPH_RUNNER_VENDOR` to the vendor directory for that lockfile. The disposable build checks the pinned `wire/src/output.rs` and atomic export:
 
 ```sh
 cargo test --locked --offline -p morph-checkout --test page -- --ignored --nocapture
