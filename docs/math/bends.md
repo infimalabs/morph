@@ -1073,7 +1073,7 @@ The all-pairs replay carries four names, a generation, four root
 indices and one byte holding at most three answer bits. Restoring scans
 the slots once; a lookup compares two roots and, if equal, two bits.
 
-Contract the known components. At one read per permitted comparison,
+Contract the $c$ observed components. At one read per permitted comparison,
 a named pair needs a shortest path between its components. Without
 such a path the component flip still works. All pairs need $c-1$
 bridges forming a tree, impossible if the permitted graph is disconnected.
