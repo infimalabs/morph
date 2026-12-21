@@ -5,10 +5,14 @@
 //! squared speed for roll, cap and fill. Fill already travels straight.
 //! The fan resting on its inner edge costs more by both measures.
 
+#[path = "travel/band_floor.rs"]
+mod band_floor;
 #[path = "motions/geometry.rs"]
 mod geometry;
 #[path = "travel/labelled_turn.rs"]
 mod labelled_turn;
+#[path = "travel/rebound.rs"]
+mod rebound;
 #[path = "travel/rim_pace.rs"]
 mod rim_pace;
 #[path = "travel/solids.rs"]

@@ -3,11 +3,13 @@ use crate::camera::Pose;
 use crate::pace::{FULL, Pace};
 use crate::scene::corner_clock::CornerClock;
 use crate::scene::detector::Detector;
+use crate::scene::sweep_clock::{self, BandTable, SweepClock};
 use crate::scene::{
     Bends, Chart, Lab, PALETTE, Paint, Params, Refusal, Source, View, parse_steps, parse_total,
     parse_weights,
 };
 use crate::slider;
+use std::rc::Rc;
 
 /// One stopped Progress sample. The signed rate is outgoing, in legs or
 /// sweeps per second. A camera turn does not change the measured centres.
@@ -29,7 +31,7 @@ impl Sample {
         elapsed: &str,
         direction: &str,
         pace: &str,
-        corner: Option<CornerClock>,
+        clock: Option<&SweepClock>,
     ) -> Result<Self, &'static str> {
         let elapsed_ms = elapsed
             .parse::<u32>()
@@ -51,12 +53,12 @@ impl Sample {
         let stages = lab.parts().0;
         let start = lab.share;
         let (progress, rate) = if let Some(pace) = Pace::at(stop) {
-            let at = corner.map_or(start, |clock| clock.elapsed(start).unwrap());
+            let at = clock.map_or(start, |clock| clock.elapsed(start));
             let (next, rate) = pace.sample(at, stages, direction, elapsed_ms);
             let progress = if next == at {
                 start
             } else {
-                corner.map_or(next, |clock| clock.progress(next).unwrap())
+                clock.map_or(next, |clock| clock.progress(next))
             };
             (progress, rate)
         } else {
@@ -105,6 +107,7 @@ pub(crate) fn lab_field(id: &str) -> bool {
             | "via"
             | "hold"
             | "shell-clock"
+            | "sweep-limit"
             | "bend"
             | "warp"
             | "steps"
@@ -145,14 +148,8 @@ pub(super) fn open<'a>(
     let count = fields.count()?;
     let mut lab = fields.geometry()?;
     let selector = fields.route(&mut lab, count)?;
-    let corner = match fields.get("shell-clock") {
-        None | Some("progress") => None,
-        Some("corner") => Some(
-            CornerClock::for_lab(&lab).ok_or("Corner travel requires a direct cube–ball sweep")?,
-        ),
-        _ => return Err("shell-clock: expected progress or corner".into()),
-    };
-    let sample = fields.sample(&mut lab, selector, browser, corner)?;
+    let clock = fields.clock(&lab, browser)?;
+    let sample = fields.sample(&mut lab, selector, browser, clock.as_ref())?;
     let detector = fields.detector(&lab)?;
     Ok((fields.params(lab, count)?, detector, sample))
 }
@@ -289,12 +286,39 @@ impl LabFields<'_, '_> {
         Ok(selector)
     }
 
+    fn clock(&self, lab: &Lab, browser: bool) -> Result<Option<SweepClock>, &'static str> {
+        let corner = match self.get("shell-clock") {
+            None | Some("progress") => None,
+            Some("corner") => Some(SweepClock::Corner(
+                CornerClock::for_lab(lab)
+                    .ok_or("Corner travel requires a direct cube–ball sweep")?,
+            )),
+            _ => return Err("shell-clock: expected progress or corner"),
+        };
+        let Some(text) = self.get("sweep-limit") else {
+            return Ok(corner);
+        };
+        if !sweep_clock::band_available(lab) {
+            return Err("sweep-limit requires a direct circle–sphere sweep");
+        }
+        // The browser consumes the fields, not this sample. Its panel
+        // prepares the clock and shows any refusal without losing the input.
+        if browser {
+            return Ok(None);
+        }
+        let table = BandTable::under(sweep_clock::limit(text)?)?;
+        Ok(Some(SweepClock::Band(
+            Rc::new(table),
+            lab.chart == Chart::Sphere,
+        )))
+    }
+
     fn sample(
         &self,
         lab: &mut Lab,
         selector: &str,
         browser: bool,
-        corner: Option<CornerClock>,
+        clock: Option<&SweepClock>,
     ) -> Result<Option<Sample>, String> {
         let elapsed = self.get("elapsed_ms");
         let direction = self.get("direction");
@@ -306,7 +330,7 @@ impl LabFields<'_, '_> {
                 elapsed.unwrap_or_default(),
                 direction.unwrap_or_default(),
                 pace.unwrap_or_default(),
-                corner,
+                clock,
             )?))
         } else {
             Ok(None)
@@ -391,6 +415,10 @@ mod tests {
             "chart=cube&to=ball&compose=1&shell-clock=bad",
             "chart=cube&to=ball&compose=0&shell-clock=corner",
             "chart=cube&to=ball&compose=1&source=plastic-disk&shell-clock=corner",
+            "chart=circle&to=sphere&compose=1&sweep-limit=NaN",
+            "chart=circle&to=sphere&compose=0&sweep-limit=0.8",
+            "chart=circle&to=sphere&compose=1&sweep-limit=0.65",
+            "chart=circle&to=sphere&compose=1&sweep-limit=0.706631",
             "bend=2",
             "pose=no",
             "detector=depth",
@@ -453,6 +481,28 @@ mod tests {
             );
             assert_eq!(setting(&fields, "ortho"), Some("0"));
         }
+    }
+
+    #[test]
+    fn a_saved_band_clock_retraces_the_same_geometric_progress() {
+        let sample = |route, start, direction, ms, limit| {
+            lab(&format!(
+                "{route}&compose=1&bend={start}&pace=6&direction={direction}&elapsed_ms={ms}{limit}"
+            ))
+            .unwrap()
+            .0
+            .lab
+            .share
+        };
+        let forward = "chart=circle&to=sphere";
+        let reverse = "chart=sphere&to=circle";
+        let cap = "&sweep-limit=0.8";
+        let p = sample(forward, 0, 1, 500, cap);
+        assert!(p < sample(forward, 0, 1, 500, ""));
+        assert!((p + sample(reverse, 0, 1, 500, cap) - 1.).abs() < 1e-15);
+        assert_eq!(sample(forward, 0, 1, 1000, cap), 1.);
+        assert_eq!(sample(forward, 1, -1, 1000, cap), 0.);
+        assert_eq!(sample(forward, 0, 1, 0, cap), 0.);
     }
 
     #[test]

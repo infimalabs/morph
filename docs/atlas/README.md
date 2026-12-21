@@ -2,11 +2,10 @@
 
 With record ends 3, 5 and 6, byte 4 is in record 1 at offset 1 (zero-based).
 [CORE.PARTITION][partition-card] recovers the byte number and refuses byte 6.
-The cards ship with the library archive; enable the `experimental` Cargo
-feature to read them offline in `morph::experimental::atlas`. The toolbox,
-some linked evidence, and the executable checks need the
-[matching source checkout](https://github.com/infimalabs/morph/blob/HEAD/README.md#full-source-checkout). There,
-find a card in the [toolbox by job][toolbox] and [run its check](#run-it).
+The cards ship as Markdown; `experimental` also exposes them in
+`morph::experimental::atlas`. For a runnable client use the [Rust guide](../rust.md).
+The [toolbox by job][toolbox], some evidence and [card checks](#run-it)
+need the [matching checkout](../../README.md#full-source-checkout).
 
 ## Run it
 

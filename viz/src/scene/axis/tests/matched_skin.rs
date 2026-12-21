@@ -1,4 +1,8 @@
+mod clock;
+mod collapse;
+
 use super::{Chart, Frame, PI, Route, Shape, apply, held, squared, view};
+use crate::scene::sweep_clock::BandRate;
 use core::f64::consts::FRAC_PI_2;
 use morph::experimental::bend::Bend;
 
@@ -264,24 +268,21 @@ fn sampled_shape(steps: u32, dots: usize) -> [f64; 2] {
 fn shape_quadrature(steps: u32) -> [f64; 2] {
     let mut sum = [0.; 2];
     for i in 0..steps {
-        let (s, c) = (FRAC_PI_2 * midpoint(i, steps)).sin_cos();
-        let l = (A * c).hypot(R2.sqrt() * s);
-        let l_prime = FRAC_PI_2 * (R2 - A * A) * s * c / l;
-        let k = R2.sqrt() * s / l;
-        let k_prime = FRAC_PI_2 * R2.sqrt() * A * A * c / l.powi(3);
+        let rate = BandRate::at(midpoint(i, steps));
+        let BandRate {
+            l,
+            l_prime,
+            k,
+            k_prime,
+        } = rate;
         let k2 = k * k;
         let e = 2. * k2 / (3. - k2);
         let e_prime = 12. * k * k_prime / (3. - k2).powi(2);
-        let belt = if k < 0.01 {
-            1. / 3. + k2 / 5. + k2 * k2 / 7.
-        } else {
-            (k.atanh() - k) / k.powi(3)
-        };
         // The omitted sum is smaller than integral_128^infinity x^-3 dx.
         let power = (1..=128)
             .map(|m| (f64::from(m) + e / 2.).powi(-3))
             .sum::<f64>();
-        sum[0] += l_prime.powi(2) + (l * k_prime).powi(2) * belt;
+        sum[0] += rate.mean_square();
         sum[1] += l_prime.powi(2) + (l * e_prime).powi(2) * power / (4. * e);
     }
     sum.map(|x| x / f64::from(steps))
@@ -302,3 +303,5 @@ fn matched_skin_prices_shape_without_charging_rigid_motion() {
     assert!(fine[1] > fine[0] + 0.08);
     println!("centered shape action: {coarse:.6?} → {fine:.6?}; quadrature {integral:.6?}");
 }
+
+mod least_band;

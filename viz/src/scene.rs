@@ -34,6 +34,8 @@ pub mod mixer;
 mod neck;
 #[cfg(any(target_arch = "wasm32", test))]
 pub(crate) mod neighbors;
+#[cfg(any(target_arch = "wasm32", test))]
+pub(crate) mod open_credit;
 mod paid;
 #[cfg(any(target_arch = "wasm32", test))]
 pub(crate) mod register;
@@ -46,6 +48,7 @@ mod spin;
 #[path = "../../examples/support/splitmix64.rs"]
 mod splitmix64;
 mod stream;
+pub(crate) mod sweep_clock;
 #[cfg(any(target_arch = "wasm32", test))]
 pub(crate) mod timing;
 pub mod tree;

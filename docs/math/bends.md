@@ -494,6 +494,171 @@ exceeds one, so the middle bound is strict. The same infimum remains:
 using tangents to radius $1<a<2$ gives length
 $2\sqrt{4-a^2}+a(\pi-2\arccos(a/2))\to L$ as $a\downarrow1$.
 
+### Can the group shrink and rebound without aiming for a shape?
+
+**Yes.** Release six equal masses from rest. Join neighbors in a cycle
+by unit springs of zero rest length, with no fixed support. Each site
+uses just two displacements:
+$$
+\ddot x_j=(x_{j-1}-x_j)+(x_{j+1}-x_j).
+$$
+The wiring, inertia, units of time and initial arrangement are inputs.
+No one measures a radius to decide when to turn around.
+
+Start with a regular hexagon of radius one in the plane and add height
+$(-1)^j$ at site $j$. The planar neighbors sum to the planar position;
+the two neighboring heights sum to minus twice the height. Thus the
+planar coordinates acquire a factor $\cos t$, the heights $\cos 2t$.
+A flat start would stay flat. Without coupling the initial rest lasts
+forever. Using the same right side as **velocity** instead gives the
+decaying factors $e^{-t},e^{-4t}$, with no rebound.
+
+Let $I$ be mean squared distance to the centroid. Put $u=\cos 2t$:
+$$
+I=\cos^2 t+\cos^2 2t=(u+1/4)^2+7/16.
+$$
+The first minimum is at $t_*=\frac12\arccos(-1/4)$, before any
+collision: the projected hexagon has distinct vertices until $\pi/2$.
+The minimum is strict, so the opposite trends on either side persist
+under sufficiently small changes of the start by continuous dependence
+of this linear system. Yet the squared gap between sites 0 and 2 is
+$3\cos^2 t$. From $t_*$ to $\pi/3$ it drops from $9/8$ to $3/4$ while
+$I$ rises to $1/2$. A chosen minimum gap of one now **fails**. These
+two sites meet at $\pi/2$. Check their range, not just the rebound.
+
+**What has to survive a restart?** For $n$ equal masses write $K$ for
+mean squared velocity relative to the centroid and $E$ for mean squared
+edge length. Pair forces cancel, so the centroid drifts uniformly.
+For positions or velocities the centered mean square equals the sum
+of squared pair differences over unordered pairs divided by $n^2$.
+Differentiating $I$ twice gives
+$$
+I''=2(K-E):
+$$
+each edge contributes minus its squared length when its endpoint forces
+are dotted with the centered positions and added. Likewise the power
+of the two forces cancels the derivative of half that squared length,
+so $(K+E)/2$ stays constant.
+
+At $t_*$ the edge mean is $\cos^2 t_*+4\cos^2 2t_*=5/8$ and $K+E=5$.
+Keep velocities and $I''=15/2$; erase them and $I''=-5/4$. Every
+position and $I'=0$ agree. The first case expands and the second
+contracts. Neither result requires an endpoint or implies that a
+particular motion minimizes cost.
+
+On a frozen snapshot with known size and reliable oriented forwarding,
+send each velocity in common axes and one outgoing squared length once
+around the ring. After $n-1$ hops each recipient can subtract the
+squared mean velocity from the mean squared speed and compare with $E$.
+One missing velocity matters if total momentum is not known. Starting
+from the stopped state, give just the unseen site velocity $4(-y,x,0)$
+in the original centered axes. It leaves $I'=0$, but its squared speed
+is six and $K=5/6$, making $I''=5/12$. This is an alternative restart,
+not a kick needed to start the original motion.
+
+The [local replay](../../tests/travel/rebound.rs) checks the formulas
+with decreasing time steps, a perturbed vertex, moving origins and
+rotated axes. The finite steps check the examples, not all starting
+arrangements.
+
+```sh
+cargo test --locked --offline --features experimental --test bend_travel rebound
+```
+
+### How fast can a band open without shrinking below a floor?
+
+**A limit of 0.652 allows the centered, aligned Circle → Sphere band
+to shrink and open in one unit of time, but not if the enclosing
+radius must stay at least its starting value.** This is a bound on each
+label, not on RMS speed. Keep the [Lab sweep's endpoint radii](#can-matching-the-tilt-hide-dots-beyond-the-band),
+$a=1/\pi$ and $R=1/\sqrt\pi$, fixed longitude and signed area rank
+$q\in[-1,1]$. Change neither pose nor center. The supplied *What Morph
+can carry through a change* (§5) proposes the unrestricted chord of
+the band edge; a radius floor uses the same obstacle argument as the
+[label exchange above](#what-if-only-the-size-of-the-cloud-is-fixed).
+
+Write the positive outer edge as $(x,z)$ in the nonnegative
+quadrant, launching at $(a,0)$ and ending at $(0,R)$. The
+enclosing radius is $L=\operatorname{hypot}(x,z)$ and a rank has
+parallel radius $r_q=\operatorname{hypot}(x,z\sqrt{1-q^2})$ and
+height $qz$. At positive opening the area element on the sphere is
+$L\,d\phi\,d(qz)$, so the shares still give uniform area, totaling
+$4\pi Lz$. At fixed longitude the displacement norm between any two
+frames is at most the edge displacement: the difference of the two
+norms defining $r_q$ is at most the norm of the difference of their
+arguments, and adding the squared height difference restores the
+missing factor $q^2$ of the squared $z$ difference. The two rim ranks
+$q=\pm1$ attain equality. Even if they are excluded, taking
+$|q|\uparrow1$ in every two-frame inequality gives the same edge speed
+limit. A finite sample does not establish that limit.
+
+Let the caller require $0\le b\le a$ for the radius floor. A floor above
+$a$ fails at launch. The edge chord has clearance
+$b_* = aR/\operatorname{hypot}(a,R)$. For $b\le b_*$, including grazing,
+the chord attains the endpoint lower bound on length. Above $b_*$,
+set $\alpha=\arccos(b/a)$ and $\beta=\pi/2-\arccos(b/R)$, so
+$\alpha<\beta$. Take the tangent from $(a,0)$ to angle $\alpha$,
+the radius-$b$ arc to $\beta$, then the tangent to $(0,R)$. Its length is
+
+$$D_b=\sqrt{a^2-b^2}+b(\beta-\alpha)+\sqrt{R^2-b^2}.$$
+
+Any admissible path crosses those rays in order at least once.
+From the start to the first $\alpha$ crossing, the perpendicular
+distance to its ray is $\sqrt{a^2-b^2}$, attained at radius $b$.
+The same argument from the $\beta$ ray to the finish costs
+$\sqrt{R^2-b^2}$. Between crossings $|d(x,z)|\ge b\,|d\theta|$;
+backtracking cannot reduce the angular variation below $\beta-\alpha$.
+This proves the lower bound without assuming a monotone opening.
+At $b=a$ the first tangent has length zero: the arc starts at launch
+and the final tangent moves out. The optimum has nondecreasing radius
+then, but for every $b<a$ it first shrinks: equality in the chord
+bound fixes the segment, and equality above grazing forces passage
+through the tangent contacts. Its minimum radius is $\max(b,b_*)$.
+
+For unit duration the least possible peak is the path length. A
+speed budget below it cannot cover the length; constant distance per
+unit time attains equality, with matching one-sided velocity at both
+tangencies. Reverse the distance clock to return with the same bound.
+The fixed centered sweep is instead a quarter ellipse. Even its best
+clock for peak speed must pay the ellipse length, strictly longer than
+the path outside the radius-$a$ disk. The unchanged sweep reaches peak
+$R\pi/2$ and has mean action about 0.170.
+
+Protection is not mean optimization. Along the free edge chord put
+$v=(a(1-t),Rt\sqrt{1-q^2})$, so $r_q=|v|$. The terms discarded by moving
+only the norm of $v$ rather than the whole vector integrate to
+$(aR\sqrt{1-q^2})\pi/2$: the angle turns by $\pi/2$ and
+$v\times\dot v$ is constant. Including height, then averaging over
+uniform $q$, gives chord mean action $a^2+R^2-\pi^2 aR/8$.
+This corrects the supplied investigation's estimate of 0.35909 for
+that path; it is still higher than the original sweep.
+
+The replay integrates squared displacements over 1,024 time intervals
+and 1,024 fixed midpoint latitudes in a hemisphere:
+
+| Shape and clock | Smallest radius | Peak speed | Mean action |
+|---|---:|---:|---:|
+| Edge chord at constant speed | 0.277231 | 0.647789 | 0.198074 |
+| Floor $(a+b_*)/2$ at constant edge speed | 0.297770 | 0.649703 | 0.183439 |
+| Floor $a$ at constant edge speed | 0.318310 | 0.656632 | 0.173306 |
+| Original ellipse, unchanged clock | 0.318310 | 0.886227 | 0.169677 |
+
+Retiming the same ellipse can lower its peak to about 0.706631.
+The table's sampled actions and ellipse length are numerical estimates.
+
+The [native caller](../../tests/travel/band_floor.rs) prepares at most
+two tangent lengths and two angles, stores a fixed-size record and
+evaluates each frame with one segment interpolation or one sine/cosine
+pair, then one square root and one hypotenuse per rank. It needs neither
+a path table nor per-label state. It sets aside a narrow floating-point
+tie region instead of claiming an exact threshold comparison; its
+polygon brackets and sample refinements are independent numerical
+checks, not directed-rounding certificates.
+
+```sh
+cargo test --locked --offline --features experimental --test bend_travel band_floor -- --nocapture
+```
+
 **Can four safe frames hide a violation?** Move $\pm e_x$ to $\pm e_y$
 in one second. Require distance at least $3/2$ and point speed at most
 $3/2$. At $t=0,1/4,3/4,1$ the chord and the unit circle both clear the
@@ -714,6 +879,96 @@ the layers during the bend; its endpoints no longer supply this cost.
 Replay [the placed tracks](../../viz/src/scene/axis.rs) with
 `cargo test --locked --offline -p morph-viz --lib whole_turn`.
 
+### Can the circle open faster without rushing the last parallel?
+
+**Keep the frames. Give each angle at least the time its polar edge
+needs, and split the remaining freedom by population RMS speed.**
+Simply equalizing RMS speed gives the limiting pole **infinite** integrated
+squared speed. That failure belongs to the new clock, not to Lab.
+
+*What Morph can carry through a change* (§5, supplied investigation,
+20 December 2026) suggests trying the RMS clock before changing the band.
+Here we add a limit $V$ for **every** rank. Take Lab’s Circle to Sphere
+[One sweep](../../viz/src/scene/belt.rs), subtract its moving center and
+undo its tilt. Keep longitude and area share fixed; average over independent
+uniform shares. Time lasts one unit. With $a=1/\pi$, $R=1/\sqrt\pi$,
+geometric progress $p=2\theta/\pi$ and $q=2v-1$, set
+
+$$x=a\cos\theta,\quad z=R\sin\theta,\qquad
+(r,h)=(\|(x,z\sqrt{1-q^2})\|,zq).$$
+
+Taking the norm cannot increase speed. Thus the two ranks $q=\pm1$
+moving on quarter ellipses attain the speed envelope per radian
+$P=\sqrt{a^2\sin^2\theta+R^2\cos^2\theta}$. The minimum possible peak
+is their arc length $S=\int_0^{\pi/2} P\,d\theta$, not their chord.
+At $V=S$ use constant polar speed; below it refuse. Lab’s original
+linear progress peaks at $\pi R/2$ at launch.
+
+Write $L=\|(x,z)\|$, $k=z/L$. In a meridian the latitude is
+$\arcsin(kq)$, so size and latitude contribute orthogonally. With
+primes denoting angle derivatives, population RMS speed per radian is
+
+$$M^2=L'^2+L^2k'^2\int_0^1\frac{q^2\,dq}{1-k^2q^2},\qquad
+k'=Ra^2\cos\theta/L^3.$$
+
+For $V>S$ choose elapsed time density
+$$w=dt/d\theta=\max(P/V,cM),\qquad \int_0^{\pi/2} w\,d\theta=1.$$
+The integral starts below one and increases strictly once the second
+term wins on a set of positive length. It grows without bound. At each
+angle this choice minimizes $M^2/w+w/c^2$ above the floor. Integrating
+proves least mean action $\int M^2/w$ among monotone clocks: waiting
+or other time spent at zero progress speed cannot help, since then the
+moving density integrates to less than one. Equivalently, multiply the
+pointwise inequality by the forward angular speed and integrate in
+time, including stops. This is the continuous version of the
+[straight-leg rule](#can-one-clock-keep-every-dot-under-a-speed-limit).
+
+Without a ceiling take $w=M/\int M$, costing $(\int M)^2$. At remaining
+angle $u=\pi/2-\theta$ we have $1-k$ of order $u^2$. The integral in
+$M^2$ equals $(\operatorname{atanh}k-k)/k^3$ and grows logarithmically.
+Hence $M$ is of order $u\sqrt{\log(1/u)}$ while $P$ tends to $a$.
+The polar cost $\int P^2/w$ diverges like
+$\int_0 du/(u\sqrt{\log(1/u)})$. A midpoint deal omits both poles.
+
+**Does a lookup table keep that promise?** On equal progress cells of
+width $\Delta p$ use linear interpolation between elapsed times. The
+needed duration is at least $\Delta p\,(\pi/2)P_{\rm left}/V$ because
+$P$ decreases. Even **exact** polar arc times miss that floor between
+knots at equality. The [sweep clock](../../viz/src/scene/sweep_clock.rs)
+bounds the left speed $\sqrt{1+(\pi-1)\cos^2\theta}/2$ from above
+using the alternating cosine series through degree twelve with outward
+rounding. It pairs this bound with a midpoint RMS estimate, both scaled
+by cell width, in [`leg_durations`](../../src/experimental/bend/pace.rs).
+It checks the stored time differences against the bounds. On refusal, a
+downward-rounded right sum can prove the cap is below the polar arc; near
+the arc the table can withhold without proving impossibility. The bound
+covers the real interpolant, not pixel motion or rounded placements.
+
+The native replay finds $S\approx0.706631$. With the example limit
+$V=0.8$, quadrature gives these mean actions:
+
+| Timing on the same frames | Mean action | Fits the limit? |
+| --- | ---: | --- |
+| Original | 0.169679 | No, peak about 0.886 |
+| Constant polar speed | 0.155229 | Yes |
+| Constant population RMS speed | 0.144381 | No, unbounded peak |
+| Least action under the limit | 0.151905 | Yes |
+
+At 1,024 cells the table costs about 0.151910, also found by stepping
+actual aligned Lab points. Maximum sampled progress error against finer
+quadrature with scalar bisection is below 0.00009, not a uniform error
+bound. Building $N$
+cells takes $N$ rate pairs, one index sort and linear scratch. Keep
+$N$ doubles (8 KiB at 1,024 cells). Each frame needs one binary search
+and interpolation, not one per point. A saved $p$ gives elapsed time
+by direct indexing; subtract from one for reverse playback. If meeting
+the cap is all that matters, constant polar speed already does it; the
+table pays preparation and storage to reduce mean action. Lab's
+[opt-in control](../../viz/docs/lab.md#what-does-bend-keep) caches one
+table per selected limit and keeps uniform Progress by default.
+
+`cargo test --locked --offline -p morph-viz --lib matched_skin::clock -- --nocapture`
+
 ### Can matching the tilt hide dots beyond the band?
 
 **Yes. Count dots beyond the belt’s latitude cutoff in the centered, unturned frame.**
@@ -795,6 +1050,185 @@ observable, not a faster implementation.
 ```sh
 cargo test --locked --offline -p morph-viz --lib matched_skin -- --nocapture
 ```
+
+### What can two readers recover after going idle?
+
+**Keep one bit per independent comparison, plus evidence that the same
+assignments continue.** Suppose each reader pins one of two immutable
+versions. The next request asks whether two readers can share a copy;
+all other reuse conditions hold. While idle neither reports a version.
+If A differs from B and B differs from C, then A and C can share, even
+if nobody recorded *which* version. Let C silently switch while idle.
+The same names and empty replies now lead to the opposite answer.
+Without a guarantee covering the gap, compare again or withhold.
+
+[The comparison proof](../proofs/acquisition.md#which-comparisons-need-to-survive)
+sizes the payload by the **requested** pairs. Differences on A–B and B–C
+determine A–C. If A–C is the only promised query, keep one bit; B is then
+an isolate in the query graph, even though it helped supply the evidence.
+Returning A–B as well needs another bit. A report that A differs from C
+would contradict two reported differences on A–B and B–C. A reader D outside
+the observed component can flip its version unnoticed; decline A–D.
+The all-pairs replay carries four names, a generation, four root
+indices and one byte holding at most three answer bits. Restoring scans
+the slots once; a lookup compares two roots and, if equal, two bits.
+
+Contract the $c$ observed components. At one read per permitted comparison,
+a named pair needs a shortest path between its components. Without
+such a path the component flip still works. All pairs need $c-1$
+bridges forming a tree, impossible if the permitted graph is disconnected.
+These bounds hold even adaptively: the edges actually bought must
+connect the requested endpoints. In the example a saved record answers
+A–C without a new read. Starting cold just for A–C, read it directly
+once rather than buy both links and maintain the record. If only A–B
+and B–C are offered, a one-read budget cannot settle it.
+
+**On the opening band**, compare hemispheres rather than versions.
+Given the [unsigned heights](#can-matching-the-tilt-hide-dots-beyond-the-band)
+$h,k$ and longitude separation $\phi$, the parallel radii are
+$a=\sqrt{L^2-h^2}$ and $b=\sqrt{L^2-k^2}$. The squared range is
+
+$$
+(a-b)^2+4ab\sin^2(\phi/2)+
+\begin{cases}(h-k)^2 & \text{same side},\\
+(h+k)^2 & \text{opposite sides}.\end{cases}
+$$
+
+No common pose or choice of north enters. With exact predictors and
+absolute error at most $e$ on the **squared** range, the two reply
+intervals overlap exactly when $4hk\le 2e$. At equality their shared
+midpoint cannot decide. At zero height even exact ranges cannot
+distinguish the alternatives; a finer chart of the circle cannot help.
+
+For example, choose one longitude and two absolute ranks $|2v-1|=1/2$.
+At progress $1/16$ the possible squared gaps are zero and
+$\sin^2(\pi/32)/\pi$. They straddle a chosen minimum of $0.001$
+but admit the same midpoint report at $e=0.002$. A comparison kept
+from the closing sweep decides immediately **if the labels and sides
+persist**. Otherwise wait: at progress $1/4$ the intervals separate.
+This is not a measurement of screen pixels.
+
+The [native replay](../../viz/src/scene/axis/tests/matched_skin/collapse.rs)
+enumerates assignments independently to check restored comparisons and
+the fixed-tree versus late-menu counts, then checks the range predictions
+against placements in both directions.
+
+```sh
+cargo test --locked --offline -p morph-viz --lib matched_skin::collapse
+```
+
+### How much does changing the band buy beyond changing the clock?
+
+**Retiming alone buys about 93% of the available saving, but the best
+mean is not a speed guarantee.** For Circle → Sphere in unit time,
+subtract the centroid and hold the axes fixed. Keep longitude and area
+rank, with uniform independent shares. Price the integral of population
+mean squared speed. The [native replay](../../viz/src/scene/axis/tests/matched_skin/least_band.rs)
+compares four different freedoms:
+
+| Allowed motion | Action (approximately) |
+| --- | ---: |
+| Free individual chords | 0.13754 |
+| Any uniform spherical band | 0.14255 |
+| Lab’s bands in order, best timing | 0.14438 |
+| Lab’s original One sweep timing | 0.16968 |
+
+The chord costs $C=a^2+R^2-\pi aR/2$ since the mean final parallel
+radius is $\pi R/4$. The [original sweep](#how-much-does-the-whole-turn-save)
+costs $\pi^2 C/8$. Its best timing costs the square of its integrated
+RMS speed, by constant speed in the space of labelled clouds. The
+fraction above divides the saving from timing by the saving from freeing
+both controls, **not** by the saving from moving individuals independently.
+
+**Free radius and opening.** Follow the supplied *What Morph can carry
+through a change* §5. Allow absolutely continuous radius $L>0$ and
+opening $0\le k\le1$ from $(a,0)$ to $(R,1)$ with finite mean action.
+At signed rank $q=2v-1$ use height $Lkq$ and parallel radius
+$L\sqrt{1-k^2q^2}$. Equal height increments give equal areas.
+The [belt metric](#can-matching-the-tilt-hide-dots-beyond-the-band)
+gives the squared line element
+
+$$dL^2+L^2 g(k)\,dk^2,\qquad
+g(k)=\int_0^1\frac{q^2\,dq}{1-k^2q^2}
+=\frac{\operatorname{atanh}k-k}{k^3},\quad g(0)=1/3.$$
+
+Use angle $\psi(k)=\int_0^k\sqrt g\,ds$ and $B=\psi(1)$.
+Since $g(k)\le1/[3(1-k^2)]$, $B\le\pi/(2\sqrt3)<\pi$.
+This is a plane sector. The straight segment
+$Z(t)=(1-t)a+tR e^{iB}$ misses zero and its angle increases
+($L^2\,d\arg Z/dt=aR\sin B$). Thus $L=|Z|$ and
+$k=\psi^{-1}(\arg Z)$ attain the squared chord lower bound
+$a^2+R^2-2aR\cos B$. This chord is in the auxiliary plane, not in
+the picture. At half time the area $4\pi L^2k$ is about **1.58**
+instead of **2.30**. For paths touching closure the angular integral
+is understood by truncating the metric and taking the increasing limit;
+finite action bounds the angular length since $L$ stays away from zero.
+
+**If the quarter turn is required**, allow an absolutely continuous
+unwrapped tilt $\alpha$ about the same fixed transverse axis. Longitude
+averaging cancels the mixed term and adds $L^2j\,d\alpha^2$, where
+$j=1/2+k^2/6$. This cancellation need not hold for a particular finite
+deal. For $0<p<1/\sqrt2$ the differential
+
+$$\sqrt{g(1-p^2/j)}\,dk+p\,d\alpha$$
+
+has unit dual norm for the angular metric. Its integral depends only
+on endpoints, so bounds angular length even with backtracking. Equality
+holds going forward with $d\alpha/dk=p\sqrt{g/[j(j-p^2)]}$. Choose $p$
+so the integral of this slope is $\pi/2$: it increases strictly from
+zero to infinity (the limiting integrand grows as $1/k$ at zero).
+Now use angular distance $\int_0^k\sqrt{gj/(j-p^2)}\,ds$ in place of
+$\psi$. Its final value is less than $\pi$ even by opening first and
+turning last, which costs at most $\pi/(2\sqrt3)+(\pi/2)\sqrt{2/3}$
+in angular length. For any competitor scale its accumulated angular
+length down to this minimum final angle, keeping its radius history.
+That cannot increase action and puts it in the same sector, proving the
+chord bound again.
+
+Here $p\approx0.640$, the angle is about $1.36$ and the radius initially
+**decreases** ($R\cos B_p<a$, with $B_p$ the new angle). Adding the same
+linear centroid motion, $(R-a)^2$, gives about **0.4051** against
+**0.4860** for the original sweep with Auto tilt. Neither a radius floor
+nor a screen-space objective was imposed.
+
+**What the mean misses.** For either optimum, at $\delta=1-k$ small,
+angular length remaining and time remaining are both of order
+$\delta\sqrt{\log(1/\delta)}$. The polar parallel radius is of order
+$\sqrt\delta$ with derivative in $\delta$ of order $1/\sqrt\delta$
+(the radius derivative contributes only $O(\sqrt{\delta\log(1/\delta)})$).
+Its action therefore dominates a positive multiple of
+$\int_0 d\delta/(\delta\sqrt{\log(1/\delta)})$, which diverges.
+A meridian along the tilt axis keeps this component through the turn.
+The mean permits these zero-mass exceptions. This is **not** a failure
+of the shipped sine sweep.
+
+For $N\ge2$ midpoint latitudes replace the integral in $g$ by their
+average $g_N$ and recompute the aligned chord with angle $B_N$.
+The same sector bound follows since the midpoint average of $q^2$
+is at most $1/3$. At arrival the radial and transverse speeds in the
+sector are $R-a\cos B_N$ and $a\sin B_N$. The outer rank
+$q_*=1-1/N$ therefore arrives with squared speed
+
+$$(R-a\cos B_N)^2+
+(a\sin B_N)^2\frac{q_*^2}{(1-q_*^2)g_N(1)}.$$
+
+Partial fractions of $1/(1-q^2)$ give
+$g_N(1)=\sum_{i=0}^{N-1}1/(2i+1)-1$. The sector bound also dominates
+the angular integrands, so $B_N\to B$ while outer arrival speed grows
+as $\sqrt{N/\log N}$. An example **arrival** limit of one admits
+64 dots (about 0.85) but not 256 (about 1.41). Passing at arrival
+does not certify the whole trip.
+
+```sh
+cargo test --locked --offline -p morph-viz --lib least_band -- --nocapture
+```
+
+The replay brackets the turn parameter by bisection on midpoint
+quadrature, clustering cells at closure. It checks action and recovered
+interior controls under refinement from 1,024 to 4,096 cells (change
+below $10^{-6}$), and steps actual placements on a separate time and
+latitude grid. The four integrated comparisons agree within $0.0002$
+on the finer grid. These are numerical checks, not interval certificates.
 
 ### How fast must a quarter turn get?
 

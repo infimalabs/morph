@@ -1,6 +1,8 @@
 # Morph
 
-Morph is a Rust library for dividing whole units, locating them and carrying credit between allocations.
+Morph is a Rust library for dividing whole units and continuing a decision when its inputs change. What can you reuse, and what must you check again?
+
+[Choose by decision](docs/rust.md) or [try two short examples](#try-it).
 
 ## Who gets the next unit after a restart?
 
@@ -37,7 +39,28 @@ Save `bits()` with the recipient order, unit and position in the requests. [`owe
 
 ### Try it
 
-With Rust 1.97.1 or newer, run `cargo add --path ../morph-0.1.0` in your crate, using the path to your unpacked crate or checkout. Add `--no-default-features` to use Morph without `std` or an allocator. Paste either Rust example here into `src/main.rs` and run `cargo run --locked --offline`.
+Use Rust and Cargo 1.97.1 or newer. The decision APIs and arithmetic kernel ship in one `morph` crate. A registry dependency such as `morph = "0.1.0"` does not select this repository.
+
+**Local trial.** In your application, run `cargo add --offline --path ../morph-0.1.0` with the path to a trusted unpacked archive or checkout. A lockfile does not freeze the bytes at a local path.
+
+**Shared application.** Pin an accessible Git source to a full revision you reviewed. In your application's `Cargo.toml`, replace `REVIEWED_COMMIT` with that commit ID:
+
+```toml
+[dependencies]
+morph = { git = "https://github.com/infimalabs/morph", rev = "REVIEWED_COMMIT", default-features = false }
+```
+
+Use `default-features = false` (or `--no-default-features` with `cargo add`) for core-only use, without `std` or an allocator. Omit it for the default `std` support. The experimental APIs are opt-in and neither example needs them.
+
+Keep the application's `Cargo.lock`. Use `cargo fetch` for the first Git resolution and `cargo fetch --locked` to refill its cache. Check the resolved target graph (`TARGET` is the `host:` from `rustc -vV` for a native run):
+
+```sh
+cargo tree --locked --offline --target TARGET -e normal --format '{p} features=[{f}]'
+```
+
+Check the resolved path or Git source and the full revision after `#` in the Git lock entry. Another normal dependency on the same source can enable `std`; check the tree, not just the dependency line.
+
+Once source and features match, paste either Rust example here into `src/main.rs` and run `cargo run --locked --offline --target TARGET`. The dependency check does not validate an earlier commitment or grant permission to act.
 
 ## Which record owns this byte?
 
@@ -67,28 +90,17 @@ The [3:1 example](src/lib.rs) uses one set of weights for both jobs. Keep the bo
 
 What if the missing information was never recorded? Two routes are equally likely. A wrong turn costs four, so guessing costs two on average. Would you pay one for a truthful reply that arrives in time on half the attempts, independently of the route?
 
-**Decline the tie.** You pay one even on timeout. Half the time you still have to guess, adding another `½ × 2 = 1` on average. [`paid_read::price_read`](src/paid_read.rs) recommends buying only when the saving exceeds the fee. [Why it matters which replies arrive late](docs/proofs/acquisition.md#is-a-separating-read-still-worth-buying-if-it-can-arrive-late)
-
-For more worked examples and their limits, open the [Atlas](docs/atlas/README.md). Its cards ship with the crate.
-
-The [Rust decision guide](docs/rust.md) runs all eight Spice-facing decisions against the unpacked library, without the research checkout.
+**Decline the tie.** You pay one even on timeout. Half the time you still have to guess, adding another `½ × 2 = 1` on average. [Run the paid-read comparison](docs/rust.md#paid-read) or [check the deadline calculation](docs/proofs/acquisition.md#is-a-separating-read-still-worth-buying-if-it-can-arrive-late).
 
 ## Full source checkout
 
-The library archive includes the [Atlas cards](docs/atlas/README.md) for offline reading. The toolbox, some proof pages, the viewer, examples, integration tests, and benchmark need the [Morph source repository](https://github.com/infimalabs/morph). For the matching source, check out the commit recorded as `git.sha1` in the unpacked archive’s `.cargo_vcs_info.json`.
+Use the [Rust guide](docs/rust.md) and [Atlas](docs/atlas/README.md) from the resolved source. The viewer and checkout replays need the matching checkout. Archive metadata `.cargo_vcs_info.json`, if present, locates it by `git.sha1` but does not verify the archive. `HEAD` links are for discovery.
 
-Run `cargo fetch --locked` once at the checkout root. Run the commands below from that root.
-
-- [Run the viewer](https://github.com/infimalabs/morph/blob/HEAD/viz/README.md) to compare a picture with its numbers.
-- [Find a proof or experiment](https://github.com/infimalabs/morph/blob/HEAD/docs/README.md) by the question it answers. See [recording sources and terms](https://github.com/infimalabs/morph/blob/HEAD/docs/README.md#replay-recordings) for the replay data.
-
-The [tour](https://github.com/infimalabs/morph/blob/HEAD/docs/examples/README.md) runs Markdown recipes through `/bin/sh` and checks quoted results. Use `cargo run --locked --offline --release --example tour -- --list` to list them without running them. For a priced forecast and the case where it loses, start with the [three-minute notice replay](https://github.com/infimalabs/morph/blob/HEAD/docs/examples/README.md#when-is-a-forecast-worth-sending).
+In that checkout, run `cargo fetch --locked`. Open local `docs/README.md` for decisions about changed inputs, missing approvals and direct alternatives, or `viz/README.md` to run the viewer.
 
 ### Recorded inputs
 
-Recordings are not stored in the checkout. Builds and generated examples do not need them.
-
-Use the [recording guide](https://github.com/infimalabs/morph/blob/HEAD/docs/README.md#replay-recordings) to prepare only what a replay reads. `cargo run --locked --offline --example corpus -- list` shows sources, sizes, hashes and terms. Only `sync ROOT NAME` fetches; `path ROOT NAME` verifies a cached recording offline and prints its directory. Cargo’s `--offline` does not restrict the downloader.
+Builds and generated examples need no recordings. For a recorded replay, follow **Replay recordings** in the matching checkout's `docs/README.md`. `corpus sync` downloads even under Cargo's `--offline`; `corpus path` only checks the local cache.
 
 <details><summary>Rennes: set dir and replay three voltages in both orders</summary>
 

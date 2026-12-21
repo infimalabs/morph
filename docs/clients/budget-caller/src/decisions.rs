@@ -1,0 +1,285 @@
+// These fixtures keep the approved host state separately. A shape check
+// alone cannot authenticate a resumed scan or reservation book.
+use morph::credit::{ReservationError, Reservations};
+use morph::partition::{Partition, RankSpan, SpanError, ordered};
+use morph::price::{
+    Alternative::{Ready, Unpriced},
+    Price, Refusal, select,
+};
+use morph::search::{Cursor, Order, Pause, Probe, Scope, Step, UnchangedPrefix};
+
+#[test]
+fn price_boundary() {
+    let menu = [
+        Ready {
+            benefit: 7,
+            units: 2,
+        },
+        Ready {
+            benefit: 3,
+            units: 0,
+        },
+    ];
+    let price = |points| Price {
+        points,
+        units: 1.try_into().unwrap(),
+    };
+    let cached = select(&menu, price(1)).unwrap();
+    for fee in [1, 2, 3] {
+        let score = 7 - 2 * fee;
+        let direct = usize::from(score < 3);
+        let next = if cached.wins(price(fee)) {
+            cached
+        } else {
+            select(&menu, price(fee)).unwrap()
+        };
+        assert_eq!(next.index, direct);
+    }
+    assert!(!cached.strict(price(2))); // tie goes to the first eligible offer
+    assert_eq!(
+        select(&[menu[0], Unpriced], price(1)),
+        Err(Refusal::Unpriced(1))
+    );
+}
+
+#[test]
+fn grouping() {
+    use ordered::{CountError, Cut, by_count, minimize};
+    let mut scratch = [Cut::default(); 9];
+    let plans = by_count(3, 3, &mut scratch, |i| super::spans(i, Some(0))).unwrap();
+    assert_eq!(plans.cost(1), Err(CountError::NoCover));
+    // Every k-group cover pays the same extra k * fee. No new span reads.
+    for (cap, fee) in [(3, 3), (3, 2), (3, 1), (2, 1)] {
+        let (bill, k) = (2..=cap)
+            .map(|k| (plans.cost(k).unwrap() + k as u128 * fee, k))
+            .min()
+            .unwrap(); // prefer fewer groups at a tie
+        // All covers, longest first: 2+1, 1+2, 1+1+1.
+        let choices = [(&[2, 3][..], 4 + 1), (&[1, 3], 1 + 4), (&[1, 2, 3], 3)];
+        let (ends, base) = choices
+            .into_iter()
+            .filter(|(e, _)| e.len() <= cap)
+            .min_by_key(|(e, cost)| cost + e.len() as u128 * fee)
+            .unwrap();
+        assert_eq!(bill, base + ends.len() as u128 * fee);
+        assert!(
+            plans
+                .ranges(k)
+                .unwrap()
+                .map(|r| r.end)
+                .eq(ends.iter().copied())
+        );
+    }
+    assert_eq!(
+        minimize(3, &mut scratch, |i| super::spans(i, None)).unwrap_err(),
+        ordered::Error::Unknown { start: 2, end: 3 }
+    );
+}
+
+#[test]
+fn search() {
+    let scope = Scope {
+        view: 1,
+        rule: 1,
+        len: 3,
+    };
+    let first: [Probe<u8>; 3] = [Probe::NoMatch, Probe::Unknown, Probe::NoMatch];
+    let Step::Paused(first_only, Pause::Unknown) =
+        Cursor::<1>::new(scope, Order::First).inspect(scope, 3, |i| first[i])
+    else {
+        panic!("first must wait at B")
+    };
+    assert_eq!(first_only.position(), 1);
+    let Step::Paused(cursor, Pause::Unknown) =
+        Cursor::<1>::new(scope, Order::Any).inspect(scope, 3, |i| first[i])
+    else {
+        panic!("one slot is still unresolved")
+    };
+    let mut gaps = cursor.deferred();
+    let approved = (scope, Order::Any, cursor.position(), [gaps.next().unwrap()]);
+    let restore = |image| {
+        let (view, order, next, slots) = approved;
+        (image == approved).then(|| Cursor::<1>::restore(view, order, next, &slots).unwrap())
+    };
+    assert!(Cursor::<1>::restore(scope, Order::Any, 3, &[0]).is_some());
+    assert!(restore((scope, Order::Any, 3, [0])).is_none()); // wrong gap
+    let len = ['A', 'B', 'C']
+        .into_iter()
+        .zip(['A', 'B', 'D'])
+        .take_while(|(a, b)| a == b)
+        .count();
+    let changed = Scope { view: 2, ..scope };
+    for (current, fresh, expected_probes) in [
+        (
+            changed,
+            [Probe::NoMatch, Probe::NoMatch, Probe::Match(9)],
+            &[1, 2][..],
+        ),
+        (
+            Scope { rule: 2, ..changed },
+            [Probe::Match(7), Probe::NoMatch, Probe::NoMatch],
+            &[0][..],
+        ),
+    ] {
+        let Step::Stale(mut scan) = restore(approved)
+            .unwrap()
+            .recheck::<u8>(current, 1, |_| panic!("no stale probe"))
+        else {
+            panic!()
+        };
+        // The fixture certifies that old definitive rejections still hold
+        // under this same rule. Matching IDs alone cannot certify a new rule.
+        if current.rule == scope.rule {
+            scan.transfer(UnchangedPrefix {
+                from: scope,
+                to: current,
+                order: Order::Any,
+                len,
+            })
+            .unwrap();
+        } else {
+            scan = Cursor::new(current, Order::Any);
+        }
+        let mut calls = expected_probes.iter().copied();
+        let Step::Found(hit) = scan.recheck(current, fresh.len(), |i| {
+            assert_eq!(Some(i), calls.next());
+            fresh[i]
+        }) else {
+            panic!("identity-only reuse would miss the newly eligible A")
+        };
+        let direct = fresh
+            .into_iter()
+            .enumerate()
+            .find_map(|(i, answer)| match answer {
+                Probe::Match(value) => Some((i, value)),
+                _ => None,
+            });
+        assert_eq!(Some((hit.slot, hit.evidence)), direct);
+        assert_eq!((hit.scope, calls.next()), (current, None));
+    }
+}
+
+#[test]
+fn settle() {
+    let mut winners = [0; 2];
+    for (i, widths) in [[9, 7], [7, 9]].into_iter().enumerate() {
+        let mut owed = [0, 0];
+        let mut live = Reservations::new(i as u64, 10.try_into().unwrap(), 2, [[0; 2]; 2]).unwrap();
+        let tickets = widths.map(|w| {
+            live.issue(&mut owed, Partition::from_ends(&[w, 10]).unwrap(), None, 1)
+                .unwrap()
+        });
+        assert_eq!(tickets.map(|t| t.recipient()), [0, 0]);
+        assert_eq!(owed, [-4, 4]); // same balances, same recipients
+        let receipt = tickets[0].parts();
+        let saved = {
+            let mut rows = live.open();
+            core::array::from_fn(|_| rows.next().unwrap())
+        };
+        let approved = (live.header(), saved, owed);
+        let reopen = |image: (
+            morph::credit::ReservationHeader,
+            [Option<morph::credit::OpenReservation<'_>>; 2],
+            [i64; 2],
+        )| {
+            let (header, open, balances) = image;
+            (image == approved).then(|| {
+                (
+                    Reservations::restore(header, open, [[0; 2]; 2]).unwrap(),
+                    balances,
+                )
+            })
+        };
+        let mut altered = saved;
+        altered[0].as_mut().unwrap().widths = saved[1].unwrap().widths;
+        assert!(Reservations::restore(live.header(), altered, [[0; 2]; 2]).is_ok());
+        assert!(reopen((live.header(), altered, owed)).is_none());
+        let (mut book, mut balance) = reopen(approved).unwrap();
+        let first = book.ticket(receipt).unwrap();
+        let current = Partition::from_ends(&[7, 10]).unwrap();
+        assert_eq!(
+            book.issue(&mut balance, current, None, 1),
+            Err(ReservationError::Full)
+        );
+        book.correct(&mut balance, first, 0).unwrap(); // cancel the first turn
+        // Independent live continuation for comparison, not a second posting.
+        live.correct(&mut owed, tickets[0], 0).unwrap();
+        assert_eq!(balance, owed);
+        // Only the second turn remains: A received ten and earned widths[1].
+        let debt = 10 - widths[1] as i64;
+        assert_eq!(balance, [-debt, debt]);
+        winners[i] = book
+            .issue(&mut balance, current, None, 1)
+            .unwrap()
+            .recipient();
+        assert_eq!(winners[i], usize::from(7 - debt < 3 + debt));
+        let post_pick = balance;
+        assert_eq!(book.ticket(receipt), Err(ReservationError::Ticket));
+        assert_eq!(
+            book.correct(&mut balance, first, 0),
+            Err(ReservationError::Ticket)
+        );
+        assert_eq!(balance, post_pick);
+    }
+    assert_eq!(winners, [1, 0]);
+    suspension();
+}
+
+fn suspension() {
+    let mut account = Reservations::new(2, 10.try_into().unwrap(), 2, [[0; 2]; 2]).unwrap();
+    let mut balances = [0, 0];
+    let ticket = account
+        .issue(
+            &mut balances,
+            Partition::from_ends(&[7, 10]).unwrap(),
+            None,
+            1,
+        )
+        .unwrap();
+    assert_eq!(ticket.recipient(), 0);
+    account.correct(&mut balances, ticket, 2).unwrap();
+    let settled = [2 * (7 - 10), 2 * 3]; // actual earnings minus A's charge
+    assert_eq!(balances, settled);
+
+    let offers = Partition::from_ends(&[10, 10]).unwrap();
+    let scores = [settled[0] + 10, settled[1]];
+    let suspended = &[true, false][..];
+    for (mut book, mask) in [(account.clone(), None), (account, Some(suspended))] {
+        let mut next = balances;
+        let winner = usize::from(mask.is_none() && scores[1] > scores[0]);
+        let bill = book.issue(&mut next, offers, mask, 1).unwrap();
+        assert_eq!(bill.recipient(), winner);
+        assert_eq!(
+            next,
+            core::array::from_fn(|i| scores[i] - 10 * i64::from(i == winner))
+        );
+        if mask.is_none() {
+            // Suspend B while its bill is open. A takes this whole offer;
+            // it does not change the balance, nor does it cancel B's bill.
+            let before = next;
+            assert_eq!(
+                book.issue(&mut next, offers, Some(suspended), 1)
+                    .unwrap()
+                    .recipient(),
+                0
+            );
+            assert_eq!(next, before);
+            book.correct(&mut next, bill, 2).unwrap();
+            assert_eq!(next, [before[0] + 10, before[1] - 10]);
+        }
+    }
+}
+
+#[test]
+fn address() {
+    let old = Partition::from_ends(&[3, 6]).unwrap();
+    let ranks = old.range(1).unwrap(); // keep the interval, not an invented byte
+    let saved = RankSpan::new(old.total(), ranks.clone()).unwrap();
+    let repacked = Partition::from_ends(&[2, 2, 6]).unwrap();
+    let (cell, offsets) = saved.locate(repacked).unwrap();
+    let direct = [0, 0, 2, 2, 2, 2];
+    assert!(ranks.clone().all(|i| direct[i as usize] == cell));
+    assert_eq!((offsets.ranks(), offsets.exact()), (1..4, None));
+    let split = Partition::from_ends(&[4, 6]).unwrap();
+    assert_eq!(saved.locate(split), Err(SpanError::Split { cut: 4 }));
+}

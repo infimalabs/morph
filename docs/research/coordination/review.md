@@ -1,9 +1,9 @@
 # What can a review predict?
 
-**A finding warrants a response. It doesn't tell you whether to shrink
-a file.** Deleting a necessary test and removing duplication can produce
-the same size change. A review records a verdict on a contract, not the
-benefit of changing a particular file or the reviewer's surprise.
+**The same 1,495 lines can pass a 1,500-line check or fail a latched
+1,000-line limit.** Keep the [measurement](#when-is-a-prepared-edit-cheap-enough-to-preview),
+not the verdict. A finding warrants a response, not necessarily a cut:
+deleting a necessary test and removing duplication can save the same space.
 
 **A lower bound on prediction errors.** Group reviews by the input
 available at prediction time. A deterministic rule gives one verdict
@@ -209,7 +209,195 @@ accepted reconciliation. Preserve explicit caller limits and all
 integrity, selection and verification rules. Without independently
 observed repeated costs, prefer no new advisory rule.
 
-### Which edit would repay a change of layout?
+## When is a prepared edit cheap enough to preview?
+
+**Compose once and keep the bytes unless a cheaper check can rule an
+edit out.** Reject early only if a lower bound strictly exceeds an active
+line or byte ceiling. Equality doesn't exclude a fit. Compose on overlap
+or missing evidence; check the actual selected bytes.
+
+| What changed? | What still counts? |
+| --- | --- |
+| Rule or latch only | Reuse a raw count for identical bytes and parser. Apply the current rule; missing authority gives no verdict. |
+| Arbitrary text edit | A quote requires the exact base, path, edit and policy. A rename or same-size substitution is no proof. Insertions can coalesce, edits conflict and newline counts change at a join. |
+| Independent block elsewhere | With the proof below, use **current** total minus old block plus replacement. Never credit a pending trim. |
+| Slot, dependency, boundary or partition changed or unverified | Discard the affected quote. Check directly. |
+
+**When counts add.** The [structured replay](../../../checkout/tests/preview/transport.rs)
+uses stable ordered slots of complete LF-terminated UTF-8 blocks without
+NUL. Even CRLF stays inside one block. Revalidate the path, partition
+revision, edit identity and bytes, old slot, separate enable flag and
+both neighboring guards. An equal-length edit outside that footprint
+can leave the quote valid. In six **generated** orders this predicts
+both second-step crossings at 1,507 lines. Direct incremental counting
+skips the same work without saving the old quote.
+
+**What a clean merge doesn't prove.** Exact-base forecasts gave no
+answer at either crossing in the separate [historical replay](../../../checkout/tests/preview.rs).
+The four local Git objects in order are
+[`0638192`](https://github.com/infimalabs/spice/blob/06381929a990aca641a31bbbb12683140f3ea5a5/windows/src/bin/windows-hosted/main.rs),
+[`170f914`](https://github.com/infimalabs/spice/blob/170f9146fc752ae718d9ffb9c4aaa9627389c929/windows/src/bin/windows-hosted/main.rs),
+[`ac8fbd1`](https://github.com/infimalabs/spice/blob/ac8fbd1dca1bf3b356c7566aa38df0c9e8daf574/windows/src/bin/windows-hosted/main.rs)
+and [`b97c3ef`](https://github.com/infimalabs/spice/blob/b97c3ef422aa9cddc53aa9e28b887b78ab161925/windows/src/bin/windows-hosted/main.rs).
+All six hypothetical orders apply each original before/after pair.
+All 18 merges were clean; every order reproduced the fourth blob byte
+for byte. With an initially clear latch and limits of 1,500 lines and
+120,000 bytes, only ACB and CAB crossed, both at the second edit
+(1,507 lines, 59,230 bytes). All five available forecasts fell below
+flex. This tests neither historical readiness nor buildability nor the
+actual latch at the time.
+
+[Gate at `c25bf71`](https://github.com/infimalabs/spice/tree/c25bf71e88ebf659222fbf8ebaeed2cf8ffb00d6/gate)
+checks the actual postimages with its [file parser](https://github.com/infimalabs/spice/blob/c25bf71e88ebf659222fbf8ebaeed2cf8ffb00d6/gate/src/metrics/parser/file.rs)
+and [bound binding](https://github.com/infimalabs/spice/blob/c25bf71e88ebf659222fbf8ebaeed2cf8ffb00d6/gate/src/metrics/state_binding.rs).
+The opening example assumes a clear latch and in-bound committed image
+for flex. A prior latch or a changed measurement inheriting an above-flex
+image imposes the base limit. Controls distinguish equality, line-only
+and byte-only crossings, healing and invalid text. Nothing is published.
+
+**What has to pay.** Scan identical ordered offers through the first
+fit. In the congested generated queue, skipping two compositions and
+file checks must pay for measuring three prepared pairs and checking
+three base identities. The third edit still needs checking. One fitting
+offer saves nothing; stale evidence adds preparation to all three
+compositions, rebases and checks.
+
+The four structured methods start with the same snapshots and offers.
+Charge block validation, preparation, identity comparisons, peak storage
+and retries against work avoided. Count bytes parsed before and after
+composition, an upper bound on identity bytes compared, bytes sent to Git
+where applicable, compositions, rebases, checks and invalidations.
+These are logical counts, not disk reads or elapsed time; shared fixture
+construction and language/build checks are excluded.
+
+Generated controls need no consumer checkout:
+
+```sh
+cargo test --locked --offline -p morph-checkout --test preview -- --nocapture
+```
+
+For the opt-in replay, `MORPH_RUNNER_SOURCE` names a read-only Spice Git
+repository that already has all five pins. Cache its Rust dependencies or
+set `MORPH_RUNNER_VENDOR` to its prepared offline vendor directory. Nothing
+is fetched by the replay or stored in Morph except generated test code.
+
+```sh
+cargo test --locked --offline -p morph-checkout --test preview -- --ignored --nocapture
+```
+
+## Can a prepared edit wait without making the same failed attempt?
+
+**An admissible next edit is not an admissible schedule.** With headroom
+of one line and ten bytes, the deltas `(1, 10)`, `(1, -20)`, `(-1, 20)`
+allow the first edit but leave neither of the others admissible. Starting
+with the second and then taking the third allows all three.
+
+**Wait for the fact that can change the answer.** Start at 1,486 lines
+with a hard cap of 1,500. Commit `+13` and withdraw `−12`: `+8` now
+needs seven lines of committed relief or a new authoritative limit.
+Changing preference doesn't help. Distinguish nothing ready, a scan
+paused for more probes and an exhausted scan with reasons to wait.
+A pause doesn't prove infeasibility; don't repeat a blocked scan unchanged.
+
+The [generated queue](../../../checkout/tests/edit_queue/main.rs)
+tests these three changes in all six priority orders (*What Morph can
+carry through a change*, §8, 20 December 2026). Each edit replaces an
+exact independent LF-bounded section. The control composes whole files,
+counts newlines and bytes and compares every attempt, ready queue and
+commit. Preparation takes a tick; at most one edit integrates per tick.
+The temporary advisory target is 1,486 on ticks 1–3.
+
+| Policy | Elapsed ticks, steady / temporary | Size checks, steady / temporary | Failed checks in each run | Probes, steady / temporary | Exposure, steady / temporary |
+|---|---:|---:|---:|---:|---:|
+| FIFO | 20 / 20 | 20 / 20 | 2 | 0 / 0 | 84 / 240 |
+| First predicted fit | 18 / 18 | 18 / 18 | 0 | 20 / 20 | 70 / 198 |
+| Trim first | 18 / 18 | 18 / 18 | 0 | 20 / 18 | 70 / 150 |
+| Reserve positive lines | 18 / 30 | 18 / 18 | 0 | 28 / 42 | 0 / 49 |
+
+Each policy prepares 18 edits per column. Trim first reads 36 extra
+signs under the temporary target. Count only switches seen before
+completion (two per full pulse). Exposure sums positive outstanding
+work above target each tick. Reserve blocks new positive preparations
+above target, at the cost of 12 ticks without an integration attempt
+under the pulse versus none steady. Only steady reserve avoids exposure
+throughout. Tightening below existing commitments needs a separate
+transition; no policy revokes them.
+
+**Use a direct scan for this small, complete queue.** It retains the
+same rejected prefix and reasons and spends the same probes as
+[`Cursor`](../../../src/search.rs) without constructing one. After
+preparing three section pairs and their deltas, steady first-fit saves
+two failed size checks for twenty probes. For those checks alone a
+probe must cost less than a tenth of a failure. This excludes build,
+deployment and other admission work; ticks aren't elapsed time.
+
+**After restart**, bind the approved image to the immutable batch:
+section IDs, before and after text and prerequisites. Check base, path,
+holder, permit epoch and latch. After a lost acknowledgement retire a
+pending edit only if an independent receipt matches revisions, removed
+text and prerequisites **and** the committed section matches. Neither
+an equal-size replacement nor a missing prerequisite passes. Each write
+uses the original edit and checks current exclusive permission, inputs,
+prerequisites and both hard limits.
+
+Only the partially read preview saves a probe; two other restart cuts
+save none. Each successful restore costs an image comparison and fresh
+fence, plus a receipt check if the base advanced. The in-memory ledger
+assumes the host durably publishes the current checkpoint and commit
+record, binds candidate evidence and excludes old writers.
+
+```sh
+cargo test --locked --offline -p morph-checkout --test edit_queue -- --nocapture
+```
+
+## What makes a release recommendation complete?
+
+**A and B both clear is different from A clearing twice.** Require a
+trusted roster and one current final clearance per independent obligation.
+Silence cannot close an unknown roster. A final negative can veto early;
+conflicting finals mean inconsistent evidence, not “latest wins”. Wait
+for resolution.
+
+**What must survive.** Apply the [decision test](../../proofs/acquisition.md#sensefiberm)
+to every possible continuation. For a fixed roster of $n$ irrevocable
+positive checks, every subset can occur out of order. Take two different subsets
+$A,B$ and exchange them if necessary so that some $i$ belongs to $A$ but
+not $B$. Deliver precisely the complement of $A$ to both recipients.
+The one that had $A$ can recommend; the other still lacks $i$. Thus
+$2^n$ distinguishable states require at least $n$ bits and a set of seen
+members attains the bound. If the sender instead guarantees an ordered
+prefix, an $n+1$-position cursor names the next missing check. A trusted
+end marker can suffice for completion alone under that stronger promise.
+None of these counts includes roster identity, revisions, the check
+result, contradictory evidence, or a fence.
+
+**What survives a change?** Bind each report to its check, independent
+origin, dependency, base, path, ordered edits, proposed bytes,
+prerequisites, rules, latch, debt and review epoch. Keep only reports
+the current roster revision certifies as unaffected. A different
+proposal, even a same-size sibling, needs fresh reports. Resume only
+from the host's current approved image.
+
+**Recommendation is not publication.** Both arms independently compose
+and admit the selected edit under current exclusive authority, scope
+and prerequisites. The [generated replay](../../../checkout/tests/release/main.rs)
+checks every small message prefix against all compatible final answers,
+then attempts writes across restarts and scope changes. It assumes
+trusted origins and atomic host operations, not a storage or authentication
+scheme.
+
+At equal deadlines and availability, reacquiring available results versus
+requesting only missing checks costs **5 vs 2 checks** on repeat requests
+and **5 vs 4** after selective revision. Check directly on quiet (2 vs 2)
+or expired (3 vs 3) requests: retention saves nothing to pay for
+verification, roster revision, scope storage or recovery. These bills
+measure work, not network latency.
+
+```sh
+cargo test --locked --offline -p morph-checkout --test release -- --nocapture
+```
+
+## Which edit would repay a change of layout?
 
 [`interference::advise`](../../../checkout/tests/support/interference_policy.rs) compares
 the same ordered pair on legal layouts. Bind each arm to its transformed
@@ -248,6 +436,44 @@ disposable project. The admission check is a local build, not publication.
 
 ```sh
 cargo test --locked --offline -p morph-checkout --test interference -- --ignored --nocapture
+```
+
+## When is the next review check worth buying?
+
+**Knowing just the first target or just the second leaves the same
+risk but calls for opposite next reads.** Buy the missing one, not a
+duplicate. In the [generated batch](../../../checkout/tests/review_reads/main.rs)
+two edits independently choose between two blocks with equal probability.
+Prepare for shared or separate blocks. A wrong choice costs eight;
+waiting costs four. Neither target alone changes the odds.
+
+| Offered evidence | Decision at the example prices |
+| --- | --- |
+| Two timely reads at one each, direct composition at five | Buy both in order. Two beats stopping at four. Fixed order buys the same evidence with fewer evaluations than adaptive choice. |
+| Half the second replies arrive late | Both fees remain due. Expected cost $2+4/2=4$ ties waiting; stop. |
+| Composition at one | Compose once and keep the bytes. The chooser gets the same bytes but does more work. |
+| Missing mandatory approval | Withhold the write at **any** price. |
+
+Build loss columns only for legal choices at each observed history,
+under the same purse, order and deadline. An independent control
+enumerates complete two-stage policies and plays out their branches.
+Count loss cells, comparisons, trees and branches separately from fees,
+losses, compositions and scope checks. Against the five-unit direct route,
+extra work must cost **less than three**; these are assumptions, not
+measured savings.
+
+Bind each approval to its proposal and check the shared prerequisite
+against both. A veto, missing report or equal-size substitution leaves
+the file untouched. Compose only the selected route unless already composed.
+
+Restore the accepted scope, attempt and debit, **not** a fresh deadline.
+An obsolete or unverified reply cannot complete a purchase; changed base
+or roster invalidates it. Expiry follows the modeled timeout without a
+second debit. The host supplies the current accepted image, monotone
+review identity and authoritative time.
+
+```sh
+cargo test --locked --offline -p morph-checkout --test review_reads -- --nocapture
 ```
 
 ## Should the next edit carry a repair?

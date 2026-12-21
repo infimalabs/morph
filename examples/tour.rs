@@ -40,10 +40,11 @@ use checks::{CHECKS, Check};
 use pages::PAGES;
 
 /// The runnable menu and the pages that continue it, read as one text.
-const MENUS: [&str; 3] = [
+const MENUS: [&str; 4] = [
     "docs/examples/README.md",
     "docs/examples/experiments.md",
     "docs/examples/returns.md",
+    "docs/examples/thread-pool.md",
 ];
 
 /// Each level-two entry states one status and replays its figures.

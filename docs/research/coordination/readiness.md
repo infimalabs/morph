@@ -1,6 +1,9 @@
 # Did a readiness signal earn a start?
 
-**Pay for the signal, not just the timing gain.** Compare one worker starting on demand, fixed retention and a gap preview. A preview can save waiting while costing more than starting on demand. The bill through shutdown and the number of missed deadlines are separate checks.
+**An early task receipt doesn't guarantee a ready worker.** It can
+justify keeping one, not promising a slot. Compare missed deadlines
+and the full bill through shutdown: a preview can save waiting and
+still lose to starting on demand.
 
 ```sh
 cargo run --locked --offline --features experimental --example readiness
@@ -10,28 +13,65 @@ The [replay](../../../examples/readiness.rs) applies the [task-arrival model](ta
 
 ## Decision and clock
 
-At a minute opening the optional adviser sees modeled readiness after any external eviction and release counts from **completed** minutes strictly before the opening. A bin covers `[t,t+1)`; an offer in the bin is not a forecast feature at `t`. Reactive dispatch subsequently sees that bin's offers, serves up to one FIFO job if a worker was ready, and must request a worker when there is demand. An idle request may start or retain one worker; a new start cannot serve until the next tick. End-of-bin backlog is charged even during warm-up. Moves count actual starts and stops on the modeled path, including external removal and final shutdown, not the number of recommendations. This is an assumed service at discrete times, not a measured latency within a minute.
+At minute $t$ the adviser sees readiness after eviction and only
+**completed** release bins. Dispatch sees offers in $[t,t+1)$, requests a
+worker for demand and serves at most one FIFO job if ready. An idle
+request can retain or start one worker. A start serves no earlier than
+$t+1$; charge end-of-bin backlog even during warm-up. Count actual moves,
+including eviction and shutdown, not requests.
 
-Six generated workloads start cold with empty history and queue: isolated offer, burst, reversal, delayed feed, empty, and external removal before service at tick 4. Drain with no discretionary preparation. In the delayed case the signal-dependent policies abstain on a stale marker; dispatch still sees actual offers. No policy may drop an offer. Empty blocks have zero misses and report p95 as zero by convention.
+| Rule | What can trigger preparation? |
+| --- | --- |
+| On demand / band-1 | Both start only for work; band-1 keeps the ready worker. |
+| Timeout | Start on demand. Release after `2p+2` empty minutes from the [isolated-gap calculation](task-arrivals.md#keep-the-last-worker-for-a-finite-time). |
+| Gap preview | Keep after an occupied bin. From cold, scan that horizon for the last two occupied bins; prepare if their spacing predicts work next tick. |
+| Oracle bound | With free foreknowledge minimize common dispatch and physical costs. At fixed time only `(held, backlog)` matters: FIFO job-minutes add without age prices. Keep the cheapest prefix per pair. This bound ignores service floors. |
 
-* Fixed bands: on-demand starts only for work; band-1 retains an existing ready worker and never starts a spare. Timeout adds hysteresis: start on demand, release when no offer falls in the last `2p+2` minutes. The horizon comes from the [isolated-gap derivation](task-arrivals.md#keep-the-last-worker-for-a-finite-time), not the held-out bill.
-* Candidate: retain when the previous bin was occupied; from cold, inspect up to the same horizon for the last two occupied bins. Prepare if repeating their separation would predict an occupied bin **next tick**. Scanning past counts has a price.
-* The oracle bound minimizes the common dispatch and physical costs over both permitted choices at every opening, with free foreknowledge. Dynamic programming keeps the cheapest prefix per `(held, backlog)` at a fixed time: futures have the same options, FIFO job-minutes add, and the bill has no age-specific weight. At drain, only mandatory service/release remains. This is not a causal contender or a floor-constrained optimum.
-* Price one worker-minute or waiting job-minute at 16 ledger units, a movement at 16 or 256, and each modeled read and decision test at one. These are posted prices, not CPU measurements. All policies pay one common read/test per tick through drain; signal rules pay for their freshness decision and each inspected bin/test; the fixed band pays one readiness test. The gate requires p95 wait (nearest rank) and count waiting longer than one minute no worse than on-demand, **and** a bill within 10% of the cheapest causal rival in every block. Replacing every future bin after the midpoint with more offers, a different eviction and lag leaves all earlier recommendations identical in the executable.
+Start cold with empty history and queue for isolated, burst, reversal,
+delayed, empty and tick-four eviction cases. Never drop work; drain
+without discretionary preparation. Stale signals silence the adviser,
+not dispatch. Replacing future offers, lag and eviction after the
+midpoint leaves earlier recommendations unchanged.
 
-Per-block output gives component totals through drain, the drain portion of the bill, wait tail and misses. To interpret a real readiness signal, join a timestamped eligible worker and preparation action to its ready-by-deadline receipt and actual use.
+Price worker- and waiting job-minutes at 16, moves at 16 or 256, reads
+and tests at one each. Charge the common dispatch read and test through
+drain, plus freshness, each inspected bin and test, or the band's
+readiness test. Require both nearest-rank p95 wait and misses (wait over
+one minute) no worse than on demand, and a bill within 10% of the cheapest
+causal rival in **every** block. Empty p95 and misses are zero. The replay
+reports components and drain separately; these aren't CPU or subminute
+latency measurements.
 
 ## Can a due task receipt qualify one ready worker at release?
 
-**Live evidence: NOT RUN.** The test below is a deterministic shadow replay, not a Celery recording. It does not connect to a worker, alter shrink decisions, retain a child or authorize a paired live trial.
+**An early receipt can dispatch late; a late receipt can dispatch on
+time.** Only the former can inform this release. This generated comparison
+holds no real worker and supplies no live evidence or authority.
 
 **What the pinned sources expose.** In Celery 5.5.3 the [worker strategy](https://docs.celeryq.dev/en/v5.5.3/_modules/celery/worker/strategy.html) emits `task_received` at the **parent consumer** after its initial revoke/expiry check; ETA tasks can go to a timer and rate-limit staging rather than immediately to `task_reserved`. ETA means not before, not observed dispatch. The [event-loop autoscaler](https://docs.celeryq.dev/en/v5.5.3/_modules/celery/worker/autoscale.html) compares reserved requests with pool size and checks keepalive before calling shrink. The [prefork binding](https://github.com/celery/celery/blob/v5.5.3/celery/concurrency/prefork.py) delegates the operation to its pool. [Billiard 4.2.1](https://github.com/celery/billiard/blob/v4.2.1/billiard/pool.py) `shrink` visits inactive children, where `_worker_active` checks cached job assignments; that test alone does not establish readiness. Celery's [asynchronous pool](https://github.com/celery/celery/blob/v5.5.3/celery/concurrency/asynpool.py) admits a child's input queue when the parent handles its `WORKER_UP`. A receipt does not name that child, and none of these sources measures their joined timing.
 
-**Recorder contract at a serialized release boundary.** Record the stock would-stop candidate without changing the selected child or issuing any command. Use only an isolated single-candidate pool for this join: match parent instance, queue and clock epoch on the consumer receipt; match PID **and start generation** on ready-up and the selected child. In the same snapshot independently require ready-up received, no assigned/in-flight work, no shutdown, and the actual stock shrink selection under the configured floor and keepalive. Do not infer those facts from an inactive PID or from a pool total. Capture the current and next review marks, nominal ETA and expiry, any observed revoke, receipt intake and coverage, and subsequent dispatch, child identity, readiness, starts/stops and waits. Producer deadlines need a calibrated conversion into the recorder's monotonic clock with uncertainty intervals; a missing conversion or a journal gap is unknown. The fixture takes those normalized intervals and the snapshot as inputs; it is not a collector or clock calibrator.
+At a serialized release boundary in an isolated single-candidate pool,
+observe the stock selection without intervening. Require both:
 
-A receipt is timely only when it is visible and known received **strictly before** the boundary, and its ETA interval falls entirely after it and no later than the next review, with expiry strictly after the latest ETA. Cancelled and expired receipts cannot qualify. Timestamps straddling a cutoff abstain. A receipt read only after release is a *late* receipt in retrospective scoring; it contributes no information to the earlier decision. Silence is admissible only with complete coverage and does not rule out a task delivered later. A qualified receipt still need not dispatch at ETA or to the same process if the pool configuration changes.
+* **Worker:** match PID and start generation to ready-up and the child
+  selected under the configured floor and keepalive. In that snapshot
+  require ready-up received, no assigned or in-flight work and no shutdown.
+* **Task:** match parent instance, queue and clock epoch. Receipt and
+  visibility must both precede release strictly. The entire ETA interval
+  must follow release and end by the next review, before expiry. Exclude
+  cancelled or expired tasks.
 
-**Model only.** Fork the existing single-worker ledger at the same one-ready, idle release opening in each of nine trials. Charge one worker-tick, waiting job-tick and move at 16 units each; a read and predicate at one each. All arms pay common dispatch work through shutdown. The due arm pays one extra joined read and classifier invocation at each eligible opening, even when it gets no evidence. The blind arm always holds for the same one-review window on that eligibility, not on inactive/unready children. The arrivals include an on-time receipt whose actual dispatch is late and a late receipt whose dispatch is on time. The service floor is all jobs served and none waiting more than one tick. It is met in all three arms; stricter same-tick service would distinguish them.
+Use calibrated monotonic intervals; abstain on a missing conversion,
+coverage gap or straddled cutoff. Even complete silence doesn't rule out
+later delivery. Score dispatch, child identity, readiness, moves and waits
+afterward, never as predictors. A changed pool need not use the same child.
+
+Nine generated openings supply the normalized times and one ready idle
+candidate. Hold for one review either blindly or on timely evidence.
+Charge 16 per worker-tick, waiting job-tick or move, one per read or test,
+including common dispatch through shutdown. The due rule pays even for
+inconclusive checks. All jobs meet the one-tick wait limit; same-tick
+service differs.
 
 | Model arm | Holds | Same-tick jobs | Reads / predicate calls | Bill |
 | --- | ---: | ---: | ---: | ---: |
@@ -39,7 +79,12 @@ A receipt is timely only when it is visible and known received **strictly before
 | Blind hold | 9 | 2 | 55 / 55 | 1,086 |
 | Due receipt | 2 | 1 | 64 / 64 | 1,056 |
 
-The 14-unit improvement over release buys no license to change policy: both hit rates and prices are fixture inputs. Excluding the priced observation, the due arm saves 32 units against release, so at nine eligible boundaries it ties when the extra read/decision pair costs \(32/9\) units; decline on a tie or if a service floor fails. Real qualification needs the matched pre-boundary receipt **and** the independent ready/idle selection on an authorized capture, including negative and failed joins. Replay: `cargo test --locked --offline --features experimental --example readiness due_receipt`.
+Before nine additional checks the due rule saves 32 units against release.
+At two per read/test pair it saves 14. Decline at or above $32/9$ per
+pair or if a service floor fails. Prices and hit rates belong to this
+fixture; real evaluation needs independent worker and receipt records,
+including failed joins.
+Run `cargo test --locked --offline --features experimental --example readiness due_receipt`.
 
 ## What decides a preview on longer records
 
@@ -120,6 +165,134 @@ one wide cost and status per selected date instead of $k+1$ byte
 costs in the small specialized replay. Direct assignment keeps the
 old job windows instead; it handles old windows with holes as well.
 
+## Can a group check deviations without choosing an exemplar?
+
+**One row is not enough.** For equal weights, `00` sees disagreements
+`(0,1,1)` against both `00,01,01` and `00,01,10`. Its squared distance
+to the mean is $4/9$ or $2/9$: the first fails a $1/3$ limit, the second
+fits even at $2/9$. Without the other pair's comparison, withhold.
+
+Count disagreements on the same named binary checks. This **already is**
+squared distance $D_{ij}$. For positive weights $w_i$ and $W=\sum_i w_i$,
+each member forms $S_i=\sum_j w_jD_{ij}$. Share $B=\sum_i w_i S_i/2$:
+
+$$
+V=B/W^2,\qquad \|x_i-m\|^2=S_i/W-V,\qquad m=\sum_i w_i x_i/W.
+$$
+
+Expand about $m$: the centered linear term vanishes. The
+[squared-loss identity](../../math/bends.md#which-members-set-the-limit-for-one-moving-origin)
+makes $m$ the unique mean-square minimizer, not necessarily a member or
+minimax center. All three members of `00,01,10` fit within squared
+distance $5/9$ of their mean; no member covers all three at that limit.
+Agreement proves neither correctness nor permission.
+
+**Bind the snapshot, roster, checks, metric and weights.** Doubling
+the weight of `00` in the first group changes its deviation to $1/4$:
+reuse the comparisons, not the reduction. Splitting that weight across
+identical copies leaves deviations unchanged. Equal roster size alone
+doesn't certify coverage.
+
+**Prefer a known exemplar** if that is the question: one comparison
+per member. Choosing one instead costs the same gather as the mean:
+take the least $S_i$ (break ties by identity) and broadcast that member's
+ID instead of $B$. To change exemplar without rereading, keep up to
+$n-1$ comparisons per member versus one row total for mean queries.
+
+For $n$ members, compare $n(n-1)/2$ pairs of $k$ checks (here three
+pairs of two). Comparing at one endpoint costs one scalar delivery per
+pair to share rows. Both reductions take $n-1$ weighted terms per row,
+$n-1$ tree deliveries to gather and $n-1$ to broadcast. Neither takes
+raw results. Charge any vector transport separately at $k$ bits per
+vector, plus scope and framing.
+
+**When is the reference also a sphere center?** The weighted center is
+equidistant exactly when the $S_i$ are all equal. For an arbitrary
+common sphere, pick a temporary algebraic anchor, not a member to use
+as the reference. Its relative Gram matrix follows from the ranges:
+$G_{ij}=(D_{0i}+D_{0j}-D_{ij})/2$. With $v_i=x_i-x_0$, solve
+$2\langle c,v_i\rangle=D_{0i}$ in the span of the $v_i$ and check
+every remaining row. A solution in that span is unique; inconsistency
+means no sphere, even in a larger ambient space. Otherwise every
+ambient center adds an arbitrary perpendicular displacement to that
+solution, increasing the squared radius by its squared length. A
+balanced planar circle has the same weighted and in-plane centers;
+biased weights move the former but not the latter. A flat four-point
+set can be inconsistent rather than merely nonunique in the ambient
+space. None of these readings supplies an origin or handedness.
+
+Three unit anchors $(\pm1,0,0),(0,1,0)$ and the fourth point
+$(0,-1-\delta,\epsilon)$ give center height
+$((1+\delta)^2+\epsilon^2-1)/(2\epsilon)$ for $\epsilon>0$. For
+$0<\epsilon\le1/16$, $\delta=0$ and $\delta=\epsilon$ straddle
+sphere radius $5/4$ although the midpoint of their squared-range tables
+fits both under error $(4\epsilon+\epsilon^2)/2$ per entry. The
+equal-weight spread changes by only $(8\epsilon+3\epsilon^2)/16$.
+More generally, a per-entry squared-range error at most $e$ changes
+$V$ by at most $e/2$ at fixed weights. Withhold a sphere verdict when
+feasible completions disagree.
+
+Run `cargo test --locked --offline --test research_witnesses shared_deviation`.
+The [generated witness](../../../tests/research_witnesses/shared_deviation.rs)
+checks the range-only decisions with independent coordinate calculations,
+including a stale reduction, weight splitting, relabeling and a reflected
+translation. The [sphere solve](../../../tests/research_witnesses/shared_deviation/sphere.rs)
+uses integer Gram determinants and checks all defining equations before
+reporting a radius; it assumes the supplied ranges are Euclidean.
+
+## What does one withheld comparison test?
+
+**Test the shape, not just the fit to the known pairs.** Three
+noncollinear unit-circle anchors and two sites at squared distances
+$5$ and $5/4$ from each anchor give nine exact ranges. Predict the
+tenth before measuring it:
+
+| Last distance (not squared) | What the ten exact ranges permit |
+| --- | --- |
+| $5/2$ | A common sphere in three dimensions |
+| $3/2$ | Three dimensions, but no common sphere |
+| $2$ | A fourth independent direction is necessary |
+| Above $5/2$ | No Euclidean realization |
+
+From squared anchor distances $a,b,c$ the area formula gives
+$r^2=abc/(4ab-(a+b-c)^2)$. Both sites project to the circumcenter.
+Subtract $r^2$ from their squared ranges for squared heights $h^2,k^2$.
+Distinct positive heights along one normal allow only $|h-k|$ or $h+k$;
+two normal directions fill that closed interval by varying the angle.
+For a sphere in three dimensions with center at signed height $z$,
+axial intersections solve $t^2-2zt-r^2=0$. Their product is $-r^2$,
+so $hk=r^2$ and only the far endpoint fits. Agreement permits the
+model, not a conclusion about how the readings arose.
+
+**When to buy a side check.** Take two anchors distance two apart.
+The other sites have squared ranges $(h^2,4+h^2)$ and $(2,2)$ for
+$h\ge0$. Subtracting each pair of squared ranges fixes projections
+at zero and one along the baseline. Under a planar promise, the final
+squared distance can only be $1+(h-1)^2$ or $1+(h+1)^2$.
+At $h=2$ these are $2$ and $10$; a reading of $6$ fits neither,
+but a third direction allows it. Without the planar promise, an
+intermediate value need not mean a faulty instrument.
+
+**For a link limit alone, measure the link.** One exact range at squared
+limit $2+h^2$ separates the planar pair for $h>0$ without five anchor
+readings, but cannot test their consistency.
+
+For relative side, the five readings leave both answers. One independent
+cross measurement with squared-distance error bounded by $e$ guarantees
+separation iff $2e<4h$: the two closed bands are then disjoint. Their
+midpoint fits both at equality. Withhold on overlap; a copy with the
+same unknown bias need not help. Reject the planar model if neither fits.
+At $h=0$ the site on the baseline has no side.
+
+Run `cargo test --locked --offline --test research_witnesses holdout`.
+The [replay](../../../tests/research_witnesses/shared_deviation/holdout.rs)
+checks both families against the completed Gram matrix above. Positive
+pivots count independent directions; a negative pivot or a zero
+diagonal with a nonzero remaining row rules out a Euclidean fit.
+Conversely a positive semidefinite Gram matrix factors into vectors
+realizing those distances. Its rank is the **minimum** affine
+dimension, not a reading of ambient dimension or orientation.
+
 ## What can be issued without scheduling authority?
 
 The [dry-run adapter](../../../examples/readiness_advisory.rs) applies the [HOST.ADV.M/G projection and version checks](../../proofs/advisory.md). It displays one valid receipt two ticks after observation and refuses missing, stale, superseded and disabled readings. It has no interface for starting or moving a worker.
@@ -132,3 +305,102 @@ This separate synthetic replay changes only the menu of hold lengths. One arm co
 All arms start from the tariff’s break-even hold and learn only after an offer closes a positive gap. Each tape has nine cold 120-minute blocks. One stays at five empty minutes between scheduled offers; the other shifts to nineteen for its middle three blocks and returns to five. Boundary bursts exercise the shared FIFO drain. The output separates service and waiting from the cost of collecting evidence, updating the ledger and choosing a hold. The cheapest fit to past gaps does not by itself pay for those operations or guarantee a future deadline.
 
 **Keep the fixed grid on these tapes.** On the steady tape, observed breakpoints and every third golden rung served the same jobs with nine deadline misses, but the total bills were 30,866 and 27,994. On shift-and-return, observed breakpoints cut the service bill from 22,266 to 21,555. Updating and selecting them raised the total from 27,196 to 29,641, and misses rose from nine to twelve. These are modeled tariff units, not CPU timings.
+
+## How far should neighbors redistribute?
+
+**Try the moves directly on a short menu.** Swapping two loads below
+reverses the preferred step without changing spread or even the ordered
+edge magnitudes. The price comparison applies **only to feasible moves**.
+
+On a six-site cycle transfer fraction $s$ of each opening load difference
+from higher to lower simultaneously. Compare holding, $1/20$ and $3/5$.
+Require whole units, enough opening load for **all** outgoing transfers
+without spending receipts, and room at every site afterward. The fixture
+charges one per unit moved plus the change in summed squared deviations.
+
+### Which measurement changes the recommendation?
+
+Let $x$ be the opening loads, $\bar x$ their mean, and
+$(Lx)_i=2x_i-x_{i-1}-x_{i+1}$ with cyclic indices. Define
+$I=\operatorname{mean}(x_i-\bar x)^2$,
+$E=\operatorname{mean}(x_i-x_{i+1})^2$ and
+$F=\operatorname{mean}((Lx)_i)^2$. Every edge debits and credits the
+same amount, so the mean is fixed. Expanding the squared norm after
+$x'=x-sLx$ gives $I'-I=-2sE+s^2F$: the cross term becomes $E$ by
+collecting the two ends of each edge. Set $d_i=x_i-x_{i+1}$. Since
+$(Lx)_i=d_i-d_{i-1}$, and $x_{i-1}-x_{i+1}=d_{i-1}+d_i$,
+$$
+F=4E-H,\qquad H=\operatorname{mean}(x_{i-1}-x_{i+1})^2 .
+$$
+The second read uses the same neighboring values at the site; it is a
+different comparison, not a new scale or a second sensor round.
+
+| Opening in cycle order | $6E$ | $6F$ | Small change in squared deviation sum | Large change | Choice with transfer bill |
+|---|---:|---:|---:|---:|---|
+| 60, 40, 40, 60, 20, 40 | 3,200 | 9,600 | −296 | −384 | Large |
+| 60, 40, 40, 20, 60, 40 | 3,200 | 11,200 | −292 | +192 | Small |
+
+Both total 260 and move six or 72 units for the small or large step.
+Even site zero's local loads agree. Only site five's two-hop square
+differs (by 1,600, numbering from zero). In the first opening a cap of
+45 at site two rules out the large move despite the better aggregate.
+Small still fits.
+
+### What can a caller retain?
+
+Bind reports to source and a common opening, ordered cycle, limits
+and menu. Each site sends its forward-edge magnitude and square and
+locally feasible moves, then optionally the two-hop square. Forward one
+hop per round even after choosing: five hops cover the oriented cycle.
+Duplicates don't count. On restart keep four summary fields, two source
+bitmaps and scope, not peer loads. Unknown membership, changed links or
+stale scope invalidate coverage. Recheck the opening and limits before
+moving; reports aren't permission.
+
+With complete first reports but partial second reports,
+$0\le F\le4E-H_{\rm seen}$, dividing the received sum by **six**.
+Each feasible bill is affine in $F$. Take a common winner at both ends
+(earlier choice on ties); otherwise wait or try directly. Without site
+five's square the two openings still agree on all reports but need
+opposite choices. With the large move barred, the first can choose small
+without that square.
+
+Both methods read neighbors and test local feasibility per enabled move.
+Compare logical traffic including source and scope, not elapsed time:
+
+| Method | Local work | Sends | Words |
+| --- | --- | ---: | ---: |
+| Direct, one wave | Per move: difference of squares and edge bill, plus feasibility mask | 30 | 120 for one nonzero move, 150 for two |
+| Summary with both waves | Two squared comparisons per site | 60 | 240 |
+
+Direct scoring needn't retain trial allocations. Prefer it here unless
+an existing scoped summary saves a read. The [independent check](../../../tests/research_witnesses/arrangement.rs)
+advances each edge and verifies the full allocations and next decision.
+
+### When does the same summary predict later moves?
+
+The cycle modes $e^{2\pi\mathrm{i}ki/6}$ give eigenvalues
+$2-2\cos(2\pi k/6)$, namely 0, 1, 3 and 4. The zero mode is the mean.
+For the powers $p_1,p_3,p_4$ in the three remaining eigenspaces,
+$(I,E,F)=\sum_{\lambda\in\{1,3,4\}}p_\lambda(1,\lambda,\lambda^2)$.
+The three distinct eigenvalues make this system invertible. Under
+another ideal linear step only the power changes: multiply
+$p_\lambda$ by $(1-s\lambda)^2$. In particular $0\le s\le1/2$ cannot
+increase dispersion on this cycle. This is not an authorization to
+round transfers or assume the new topology or individual positions from
+old powers. The witness includes rotations that move different named
+workers, rewiring that separates identical old powers, and two equal-power
+openings for which rounding each edge down changes only one allocation.
+
+Choosing the sufficient measurement is not choosing its notation. For
+two equal intervals from radii 1 to 2, the sum of squared radial steps
+is minimized at $r=3/2$. In the chart $u=r^2$ the step length is
+$|\sqrt{u_2}-\sqrt{u_1}|$, so the same midpoint is $u=9/4$.
+Charging squared steps in $u$ instead chooses $u=5/2$: a different
+objective, not another reading. Discarding calibrated scale is not
+an invertible chart change; proportional loads have the same
+normalized moments but can straddle an absolute dispersion limit.
+
+```sh
+cargo test --locked --offline -p morph-checkout --test research_witnesses arrangement::
+```
