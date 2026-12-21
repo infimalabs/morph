@@ -94,7 +94,7 @@ Neither route avoids verifying the source. Compare with literal width walks:
 
 ### Machine-checked address model
 
-The [Lean list walk](../../proofs/lean/PartitionAddress.lean) proves both
+The [Lean list walk](lean/PartitionAddress.lean) proves both
 inverses and `locate` success exactly below the total on nondecreasing
 natural-number ends. `rank` succeeds exactly when the cell exists and
 the offset fits its width; that domain lemma needs no ordering premise.
@@ -104,12 +104,12 @@ With [Elan](https://github.com/leanprover/elan) installed, run from the
 checkout root:
 
 ```sh
-(cd proofs/lean && lean -DwarningAsError=true PartitionAddress.lean)
+(cd docs/proofs/lean && lean -DwarningAsError=true PartitionAddress.lean)
 ```
 
 The command prints the axioms of the two inverse and two refusal theorems:
 only Lean's standard `propext`, `Quot.sound`, and `Classical.choice` are used.
-Elan reads the [Lean 4.24.0 pin](../../proofs/lean/lean-toolchain) from
+Elan reads the [Lean 4.24.0 pin](lean/lean-toolchain) from
 the working directory, not from the proof’s path. The subshell leaves
 you at the checkout root for subsequent Cargo commands. Cargo does not
 run Lean.

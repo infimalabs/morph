@@ -17,7 +17,7 @@ pub fn mount(root: &Path, modules: &[&str]) -> String {
     use std::fmt::Write as _;
     let host = root.join("host");
     fs::create_dir(&host).unwrap();
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/support");
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("support");
     let mut declarations = String::new();
     for name in modules {
         let file = format!("{name}.rs");

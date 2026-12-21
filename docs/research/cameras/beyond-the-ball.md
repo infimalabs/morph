@@ -77,12 +77,12 @@ reading the other bit separates both. Repeating the first bit fails for
 both groups. The Rust replay above compares the exact reports, not pixels;
 rendering a known scene is not an additional measurement.
 
-The [standalone Lean proof](../../../proofs/lean/AdaptiveViews.lean) checks
+The [standalone Lean proof](../../proofs/lean/AdaptiveViews.lean) checks
 both directions for arbitrary deterministic reports on all observed groups.
 From the checkout root:
 
 ```sh
-(cd proofs/lean && lean -DwarningAsError=true AdaptiveViews.lean)
+(cd docs/proofs/lean && lean -DwarningAsError=true AdaptiveViews.lean)
 ```
 
 The proof checks exact identification, not the price of making the choice,

@@ -223,7 +223,7 @@ or missing evidence; check the actual selected bytes.
 | Independent block elsewhere | With the proof below, use **current** total minus old block plus replacement. Never credit a pending trim. |
 | Slot, dependency, boundary or partition changed or unverified | Discard the affected quote. Check directly. |
 
-**When counts add.** The [structured replay](../../../checkout/tests/preview/transport.rs)
+**When counts add.** The [structured replay](../../../tests/preview/transport.rs)
 uses stable ordered slots of complete LF-terminated UTF-8 blocks without
 NUL. Even CRLF stays inside one block. Revalidate the path, partition
 revision, edit identity and bytes, old slot, separate enable flag and
@@ -233,7 +233,7 @@ both second-step crossings at 1,507 lines. Direct incremental counting
 skips the same work without saving the old quote.
 
 **What a clean merge doesn't prove.** Exact-base forecasts gave no
-answer at either crossing in the separate [historical replay](../../../checkout/tests/preview.rs).
+answer at either crossing in the separate [historical replay](../../../tests/preview.rs).
 The four local Git objects in order are
 [`0638192`](https://github.com/infimalabs/spice/blob/06381929a990aca641a31bbbb12683140f3ea5a5/windows/src/bin/windows-hosted/main.rs),
 [`170f914`](https://github.com/infimalabs/spice/blob/170f9146fc752ae718d9ffb9c4aaa9627389c929/windows/src/bin/windows-hosted/main.rs),
@@ -299,7 +299,7 @@ Changing preference doesn't help. Distinguish nothing ready, a scan
 paused for more probes and an exhausted scan with reasons to wait.
 A pause doesn't prove infeasibility; don't repeat a blocked scan unchanged.
 
-The [generated queue](../../../checkout/tests/edit_queue/main.rs)
+The [generated queue](../../../tests/edit_queue/main.rs)
 tests these three changes in all six priority orders (*What Morph can
 carry through a change*, §8, 20 December 2026). Each edit replaces an
 exact independent LF-bounded section. The control composes whole files,
@@ -380,7 +380,7 @@ from the host's current approved image.
 
 **Recommendation is not publication.** Both arms independently compose
 and admit the selected edit under current exclusive authority, scope
-and prerequisites. The [generated replay](../../../checkout/tests/release/main.rs)
+and prerequisites. The [generated replay](../../../tests/release/main.rs)
 checks every small message prefix against all compatible final answers,
 then attempts writes across restarts and scope changes. It assumes
 trusted origins and atomic host operations, not a storage or authentication
@@ -399,7 +399,7 @@ cargo test --locked --offline -p morph-checkout --test release -- --nocapture
 
 ## Which edit would repay a change of layout?
 
-[`interference::advise`](../../../checkout/tests/support/interference_policy.rs) compares
+[`interference::advise`](../../../tests/support/interference_policy.rs) compares
 the same ordered pair on legal layouts. Bind each arm to its transformed
 tree and both edits to one ancestor and site generation. Save the arm and
 its ordered outcomes together. A retry needs a previous content overlap;
@@ -429,7 +429,7 @@ same-list traffic. Formatting the short dispatch costs four instead of
 ten. Dividing the long disjoint body costs four instead of two. These
 are projected bills at the example prices, not measured elapsed times.
 
-Run the [paired trial](../../../checkout/tests/interference.rs) with
+Run the [paired trial](../../../tests/interference.rs) with
 `MORPH_RUNNER_SOURCE` pointing to a local consumer repository containing
 `558b1af`. It compiles that revision's merge and footprint checks in a
 disposable project. The admission check is a local build, not publication.
@@ -442,7 +442,7 @@ cargo test --locked --offline -p morph-checkout --test interference -- --ignored
 
 **Knowing just the first target or just the second leaves the same
 risk but calls for opposite next reads.** Buy the missing one, not a
-duplicate. In the [generated batch](../../../checkout/tests/review_reads/main.rs)
+duplicate. In the [generated batch](../../../tests/review_reads/main.rs)
 two edits independently choose between two blocks with equal probability.
 Prepare for shared or separate blocks. A wrong choice costs eight;
 waiting costs four. Neither target alone changes the odds.
@@ -478,7 +478,7 @@ cargo test --locked --offline -p morph-checkout --test review_reads -- --nocaptu
 
 ## Should the next edit carry a repair?
 
-**Keep the file and slow-check preview.** In a [generated comparison](../../../checkout/tests/repair.rs)
+**Keep the file and slow-check preview.** In a [generated comparison](../../../tests/repair.rs)
 two repairs in different files can share a build the next edit already
 needs. A third repair in the first file needs a different build. Grouping
 by that reach and reserving one review for a registry split does as well

@@ -62,7 +62,7 @@ that bound since $\lfloor t+1\rfloor=\lfloor t\rfloor+1$. Equality is
 safe. But positions $4/4,7/4$ reported as $3/4,8/4$ land in cells 0
 and 2. Counting only one error would admit the pair.
 
-The [integer proof](../../../proofs/lean/GridNeighbours.lean) clears
+The [integer proof](../../proofs/lean/GridNeighbours.lean) clears
 a common denominator for nonnegative rational positions and bounds.
 The [search](../../../src/closest.rs) needs only half the nonzero offsets:
 in base three the digits $0,1,2$ mean steps $-1,0,1$. Reversing a pair
@@ -87,7 +87,7 @@ not the rounded minimum. A side-one pass can miss even the only pair
 at $0.75$ and $2$ from a fixed origin of zero; widen the grid or compare all pairs. The distance
 calculation and its fallback when squares lose range are separate.
 From the checkout root, replay
-`(cd proofs/lean && lean -DwarningAsError=true GridNeighbours.lean)`
+`(cd docs/proofs/lean && lean -DwarningAsError=true GridNeighbours.lean)`
 and `cargo test --locked --offline --lib closest::tests`.
 
 ## A cover dealt by index keeps every pair's distance

@@ -191,11 +191,11 @@ the same cost. Even a point on the chord can cost extra if the visit
 comes too early. Going from 0 through 1 to 2 in one second costs $16/3$
 if the visit to 1 is at a quarter second instead of 4 at halfway.
 
-[`Waypoint.lean`](../../proofs/lean/Waypoint.lean) checks the signed
+[`Waypoint.lean`](../proofs/lean/Waypoint.lean) checks the signed
 integer polynomial behind the merge after clearing $a+b$. The expansion
 holds over the reals by distributivity; the positive-duration and
 finite-subdivision argument is above. From the checkout root, run
-`(cd proofs/lean && lean -DwarningAsError=true Waypoint.lean)`.
+`(cd docs/proofs/lean && lean -DwarningAsError=true Waypoint.lean)`.
 Run `cargo test --locked --offline --features experimental --test bend_motions middle::`
 for the finite Rust examples, not rounding guarantees or the renderer.
 
