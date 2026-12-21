@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | Has a different offer won? | Compare two scores directly. For repeated prices, `price::select` gives the winning interval and tie rule. | Outside it, rerank. A changed rival, order or eligibility invalidates support; a missing eligible quote refuses the ranking. |
 | Which adjacent jobs fit together? | `partition::ordered::minimize` for one bill; `by_count` keeps best cuts by exact count for a new cap or common fee. | Rebuild on new order, legality or base costs. Unknown spans aren't free. Bind issued cuts to the exact input. |
-| Can I start more work? | `menu::single` for one menu; `menu::Table` for independent menus sharing a ceiling. Keep offers and live range, option and spend. | Subtract live spend; drain if overcommitted. Rebuild for changed prices or eligibility. A quote doesn't release work. |
+| Can I start more work? | Enumerate a few offers directly. Use `menu::single` for one menu or `menu::Table` for independent menus sharing a ceiling. Keep ordered offers and the live commitment. | Withhold if current live spend is unverified; drain if it exceeds the ceiling. Rebuild changed offers before pruning. A quote doesn't release work. |
 | Can I skip failed candidates? | Index or `find` for a cheap scan. Save `search::Cursor` position and gaps with scope and order. | Restart on a changed view unless you can certify a prefix. Revalidate a witness before acting. |
 | Who gets the next turn after a correction? | `credit::settle` for one charge; `credit::Reservations` for overlapping turns. Save header, ordered slots and balances together; match each ticket. | Reject a different account image or spent ticket. The host owns roster lineage, cost evidence and one durable commit. |
 | Can I open a repacked record? | For the same source and units use `partition::Partition` with an exact rank, `RankSpan` with an interval. | Equal length doesn't establish identity. If split, seek evidence; even a common cell needn't give an exact offset. Check access separately. |
@@ -33,7 +33,7 @@ edition = "2024"
 morph = { path = "../morph-0.1.0", default-features = false }
 ```
 
-Save as `src/lib.rs`. Each job group costs its length squared plus a setup fee. The two selected ranges then compete for seats; waiting spends none.
+Save as `src/lib.rs`. Each job group costs its length squared plus a setup fee. The two selected ranges compete for seats. Each menu has an explicit wait and two possible starts.
 
 ```rust
 #![no_std]
@@ -63,20 +63,20 @@ pub fn ranges() -> [Range; 2] {
     ranges
 }
 
-pub fn propose(
-    ranges: [Range; 2], live: Option<Range>, ceiling: usize, fresh: bool, tariff: u32,
-) -> Result<[Option<usize>; 2], Error> {
-    let held = live.map_or(0, |(a, b)| b - a);
-    let offer = |i: usize, saving, units: u64| {
+pub fn menu(
+    ranges: [Range; 2], live: Option<usize>, eligible: [[bool; 2]; 2], tariff: u32,
+) -> Result<Table<2, 4>, Error> {
+    let leaf = |i: usize, terms: [(u64, u64); 2]| {
         let (a, b) = ranges[i];
-        (fresh && live != Some(ranges[i])).then_some(Offer {
-            spend: b - a, saving, transition: units * u64::from(tariff), ..Offer::default()
-        })
+        let offer = |j: usize| {
+            let (saving, units) = terms[j];
+            (live != Some(i) && eligible[i][j]).then_some(Offer {
+                spend: b - a, saving, transition: units * u64::from(tariff), ..Offer::default()
+            })
+        };
+        Table::leaf(i, 0, &[Some(Offer::default()), offer(0), offer(1)])
     };
-    let wait = Some(Offer::default());
-    let first = Table::<2, 4>::leaf(0, 0, &[wait, offer(0, 8, 2), offer(0, 5, 0)])?;
-    let second = Table::leaf(1, 0, &[wait, offer(1, 5, 1)])?;
-    Ok(first.join(&second)?.select(ceiling, held, |_| true)?.plan.selected)
+    leaf(0, [(8, 2), (5, 0)])?.join(&leaf(1, [(5, 1), (3, 1)])?)
 }
 ```
 
@@ -254,11 +254,15 @@ fn paid_read() {
 }
 ```
 
-Save as `src/main.rs`. Here `std` belongs to the executable, not to its library client or Morph. The two processes share a host-written commitment; they do not serialize a Morph value.
+Save as `src/main.rs`. Here `std` belongs to the executable, not to its library client or Morph. `start` writes the fixture's one host commitment; the other processes only reopen it. The receipt and current readings stand in for verified host facts, not an authenticated format. Nothing launches or settles work.
 
 ```rust
-use budget_caller::{check, propose, ranges};
+use budget_caller::{check, menu, ranges};
+use morph::menu::Table;
 use std::{env, fs, io::Write};
+
+const FRESH: [[bool; 2]; 2] = [[true; 2]; 2];
+const STALE: [[bool; 2]; 2] = [[false; 2]; 2];
 
 fn main() {
     match env::args().nth(1).as_deref() {
@@ -272,12 +276,24 @@ fn main() {
 
 fn start() {
     let ranges = ranges();
-    let pick = propose(ranges, None, 2, true, 1).unwrap();
+    let table = menu(ranges, None, FRESH, 1).unwrap();
+    let plan = table.select(2, 0, |_| true).unwrap().plan;
+    let pick = plan.selected;
     let i = pick.iter().position(|&id| id != Some(0)).unwrap();
     let (a, b) = ranges[i];
     let mut receipt = fs::File::create_new("commitment").unwrap();
-    writeln!(receipt, "proof-v1 1 {a} {b} {}", pick[i].unwrap()).unwrap();
+    writeln!(receipt, "proof-v1 seats-v1 {a} {b} {} {}", pick[i].unwrap(), plan.offer.spend).unwrap();
     println!("start {pick:?}: {a}..{b}");
+}
+
+fn quote(label: &str, table: &Table<2, 4>, ceiling: usize, held: Option<usize>) {
+    match held {
+        None => println!("{label} unverified exposure; no new launch"),
+        Some(spend) => {
+            let pick = table.select(ceiling, spend, |_| true).map(|pick| pick.plan.selected);
+            println!("{label} {pick:?}");
+        }
+    }
 }
 
 fn resume(current_input: &str) {
@@ -288,19 +304,42 @@ fn resume(current_input: &str) {
         println!("different proof input; no new launch");
         return;
     }
+    let issued_basis = fields.next().unwrap();
     let mut saved = fields.map(|n| n.parse::<usize>().unwrap());
-    let stamp = saved.next().unwrap();
     let live = (saved.next().unwrap(), saved.next().unwrap());
-    let option = saved.next().unwrap(); // stable within this range's menu
+    let option = saved.next().unwrap();
+    let issued_spend = saved.next().unwrap();
     let ranges = ranges();
-    assert!(ranges.contains(&live));
+    let i = ranges.iter().position(|&range| range == live).unwrap();
     println!("reopened {a}..{b} option {option}", a = live.0, b = live.1);
-    println!("drain {:?}", propose(ranges, Some(live), 1, false, 1));
-    // Restart at epoch 2: the old reading is stale; the grant is not.
-    println!("stale {:?}", propose(ranges, Some(live), 3, stamp == 2, 1).unwrap());
-    println!("fresh {:?}", propose(ranges, Some(live), 3, true, 1).unwrap());
+
+    let fresh = menu(ranges, Some(i), FRESH, 1).unwrap();
+    // The host attests the current basis and supplies any verified conversion.
+    for (label, current_basis, mapped) in [
+        ("compatible", "seats-v1", None),
+        ("unmapped", "seats-v2", None),
+        ("mapped", "seats-v2", Some(3)),
+    ] {
+        let held = if current_basis == issued_basis { Some(issued_spend) } else { mapped };
+        quote(label, &fresh, 3, held);
+    }
+
+    let stale = menu(ranges, Some(i), STALE, 1).unwrap();
+    quote("drain", &stale, 1, Some(issued_spend));
+    quote("stale", &stale, 3, Some(issued_spend));
+
+    // Separate case: the host verifies one live seat for the same receipt.
+    let one_seat = Some(1);
+    quote("before withdrawal", &fresh, 3, one_seat);
+    quote("ceiling only", &fresh, 2, one_seat);
+    println!("fallback in old rows: {}", fresh.plans().iter().any(|row| row.selected[1] == Some(2)));
+    let mut eligible = FRESH;
+    eligible[1][0] = false;
+    let revised = menu(ranges, Some(i), eligible, 1).unwrap();
+    quote("after withdrawal", &revised, 2, one_seat);
+    quote("below live spend", &stale, 0, one_seat);
     // Separate quote on an idle account at a new tariff, not a release.
-    println!("repriced {:?}", propose(ranges, None, 2, true, 4).unwrap());
+    quote("repriced", &menu(ranges, None, FRESH, 4).unwrap(), 2, Some(0));
 }
 ```
 
@@ -315,9 +354,11 @@ cargo run --locked --offline --quiet -- reordered
 cargo run --locked --offline --quiet -- resume
 ```
 
-The tree has only the client and the unpacked `morph`, with no Morph features. The two-seat start keeps `0..2` and option 1. At ceiling one it is overcommitted: admit no new start. At ceiling three an old reading still admits nothing; a fresh one admits the second range. The idle quote at tariff four prefers option 2 in the first range. Rebuild the table from the original offers when repricing; a formerly dominated offer can disappear from a retained table.
+The tree has only the client and the unpacked `morph`, with no Morph features. The start records range `0..2`, option 1 and two issued seats. At ceiling three, compatible accounting leaves room for one fresh start. An unmapped basis withholds the quote; a verified mapping to three leaves no headroom. Stale offers wait, and a ceiling below the live spend reports `Overcommitted` even if no offers remain.
 
-With `reordered`, the cut has the same endpoints but would name a different proof input. The caller withholds a launch and leaves the old commitment untouched.
+When the host verifies one live seat, lowering the ceiling from three to two still leaves room for the preferred offer on `2..3`. Withdraw only that offer: the old rows have already pruned option 2 at the same spend and demand, so filtering them cannot recover it. Rebuild from the ordered offers before joining. Option 2 now wins over waiting. Repricing likewise starts from the original offers: at tariff four the separate idle quote takes option 2 on `0..2`.
+
+With `reordered`, the same endpoints name a different proof input. Withhold without modifying the receipt. A dependency revision change alone establishes neither compatible accounting nor release; the host verifies the receipt, current units, eligibility and settlement.
 
 ## Standard-library client
 
