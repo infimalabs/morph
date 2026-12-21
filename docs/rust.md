@@ -7,11 +7,11 @@
 | Has a different offer won? | Compare two scores directly. For repeated prices, `price::select` gives the winning interval and tie rule. | Outside it, rerank. A changed rival, order or eligibility invalidates support; a missing eligible quote refuses the ranking. |
 | Which adjacent jobs fit together? | `partition::ordered::minimize` for one bill; `by_count` keeps best cuts by exact count for a new cap or common fee. | Rebuild on new order, legality or base costs. Unknown spans aren't free. Bind issued cuts to the exact input. |
 | Can I start more work? | `menu::single` for one menu; `menu::Table` for independent menus sharing a ceiling. Keep offers and live range, option and spend. | Subtract live spend; drain if overcommitted. Rebuild for changed prices or eligibility. A quote doesn't release work. |
-| Can I skip failed candidates? | Index or `find` for a cheap scan. Save `search::Cursor` position and gaps with scope and order. | Restart on a changed view unless you can certify a prefix. Revalidate a witness before acting. |
-| Who gets the next turn after a correction? | `credit::settle` for one charge; `credit::Reservations` for overlapping turns. Save header, ordered slots and balances together; match each ticket. | Reject a different account image or spent ticket. The host owns roster lineage, cost evidence and one durable commit. |
+| Can I skip failed candidates? | Index or `find` for a cheap scan. Save `search::Cursor` position and gaps with scope and order. | Transfer only a prefix with the same ordered identities and still-valid definitive rejections. A gap is not a rejection. Revalidate a match before acting. |
+| Who gets the next turn after a correction? | `credit::reserve` then `settle` if settlement precedes the next pick; `credit::Reservations` if picks overlap open turns. | Bind ordered roster, units and tickets. Save header, slots and balances together. Zero width still ranks on credit; explicit suspension excludes a pick, not an old bill. |
 | Can I open a repacked record? | For the same source and units use `partition::Partition` with an exact rank, `RankSpan` with an interval. | Equal length doesn't establish identity. If split, seek evidence; even a common cell needn't give an exact offset. Check access separately. |
-| Should I buy one more answer? | Use a trusted answer directly. `paid_read::price_read` quotes once; `prepare_read` saves a reply map for fee changes; `ReadMenu` compares rival channels. | Fix action order, mass, deadline and losses. Rebuild for model changes. A timeout can be modeled; an unverifiable reply cannot stand in for one. |
-| Can I continue under new commands? | Look up a known row. Otherwise keep the issuing table and class; use `machine::Machine::migrate` or `carry` all possible openings. | Verify the shared row domain. On a split, don't guess the start or execute the diagnostic word. Require agreement for the proposed step. |
+| Should I buy one more answer? | Use a trusted answer directly. `paid_read::price_read` quotes once; `prepare_read` saves a reply map to reprice an unissued read. `ReadMenu` compares channels. | Rebuild for a changed model, including ordered reply meanings, action order, mass, deadline or losses. A timeout can be modeled; an unverifiable reply cannot stand in for one. |
+| Can I continue under new commands? | Look up a known row. Otherwise keep the issuing table and class; use `machine::Machine::migrate` or `carry` all possible openings. | Verify the shared row domain and admit each ordered effect once. On a split, don't guess the start or execute the diagnostic word. Require agreement for the proposed step. |
 
 These operations don't grant authority. Verify identities, freshness, permissions and delivery independently. In particular, a required clearance isn't an optional purchase. For multi-step review and direct alternatives see the [checkout comparisons](../README.md#full-source-checkout).
 
@@ -136,6 +136,9 @@ fn grouping() {
 fn search() {
     let scope = Scope { view: 1, rule: 1, len: 3 };
     let first: [Probe<u8>; 3] = [Probe::NoMatch, Probe::Unknown, Probe::NoMatch];
+    let Step::Paused(first_only, Pause::Unknown) = Cursor::<1>::new(scope, Order::First)
+        .inspect(scope, 3, |i| first[i]) else { panic!("first must wait at B") };
+    assert_eq!(first_only.position(), 1);
     let Step::Paused(cursor, Pause::Unknown) = Cursor::<1>::new(scope, Order::Any)
         .inspect(scope, 3, |i| first[i]) else { panic!("one slot is still unresolved") };
     let mut gaps = cursor.deferred();
@@ -146,21 +149,33 @@ fn search() {
     };
     assert!(Cursor::<1>::restore(scope, Order::Any, 3, &[0]).is_some());
     assert!(restore((scope, Order::Any, 3, [0])).is_none()); // wrong gap
-    let changed = Scope { view: 2, ..scope };
-    let Step::Stale(mut scan) = restore(approved).unwrap()
-        .recheck::<u8>(changed, 1, |_| panic!("no stale probe")) else { panic!() };
-    // The last candidate changed. Compare identities in order; the rule
-    // and the rejection of A still hold, while B can now answer.
     let len = ['A', 'B', 'C'].into_iter().zip(['A', 'B', 'D']).take_while(|(a, b)| a == b).count();
-    scan.transfer(UnchangedPrefix { from: scope, to: changed, order: Order::Any, len }).unwrap();
-    let fresh = [Probe::NoMatch, Probe::NoMatch, Probe::Match(9u8)];
-    let mut calls = [1, 2].into_iter();
-    let Step::Found(hit) = scan.recheck(changed, 2, |i| {
-        assert_eq!(Some(i), calls.next()); // deferred B, then new D
-        fresh[i]
-    }) else { panic!() };
-    let direct = fresh.iter().position(|p| matches!(p, Probe::Match(_))).unwrap();
-    assert_eq!((hit.slot, hit.evidence, calls.next()), (direct, 9, None));
+    let changed = Scope { view: 2, ..scope };
+    for (current, fresh, expected_probes) in [
+        (changed, [Probe::NoMatch, Probe::NoMatch, Probe::Match(9)], &[1, 2][..]),
+        (Scope { rule: 2, ..changed }, [Probe::Match(7), Probe::NoMatch, Probe::NoMatch], &[0][..]),
+    ] {
+        let Step::Stale(mut scan) = restore(approved).unwrap()
+            .recheck::<u8>(current, 1, |_| panic!("no stale probe")) else { panic!() };
+        // The fixture certifies that old definitive rejections still hold
+        // under this same rule. Matching IDs alone cannot certify a new rule.
+        if current.rule == scope.rule {
+            scan.transfer(UnchangedPrefix { from: scope, to: current, order: Order::Any, len }).unwrap();
+        } else {
+            scan = Cursor::new(current, Order::Any);
+        }
+        let mut calls = expected_probes.iter().copied();
+        let Step::Found(hit) = scan.recheck(current, fresh.len(), |i| {
+            assert_eq!(Some(i), calls.next());
+            fresh[i]
+        }) else { panic!("identity-only reuse would miss the newly eligible A") };
+        let direct = fresh.into_iter().enumerate().find_map(|(i, answer)| match answer {
+            Probe::Match(value) => Some((i, value)),
+            _ => None,
+        });
+        assert_eq!(Some((hit.slot, hit.evidence)), direct);
+        assert_eq!((hit.scope, calls.next()), (current, None));
+    }
 }
 
 fn settle() {
@@ -209,6 +224,37 @@ fn settle() {
         assert_eq!(balance, post_pick);
     }
     assert_eq!(winners, [1, 0]);
+    suspension();
+}
+
+fn suspension() {
+    let mut account = Reservations::new(2, 10.try_into().unwrap(), 2, [[0; 2]; 2]).unwrap();
+    let mut balances = [0, 0];
+    let ticket = account.issue(&mut balances, Partition::from_ends(&[7, 10]).unwrap(), None, 1).unwrap();
+    assert_eq!(ticket.recipient(), 0);
+    account.correct(&mut balances, ticket, 2).unwrap();
+    let settled = [2 * (7 - 10), 2 * 3]; // actual earnings minus A's charge
+    assert_eq!(balances, settled);
+
+    let offers = Partition::from_ends(&[10, 10]).unwrap();
+    let scores = [settled[0] + 10, settled[1]];
+    let suspended = &[true, false][..];
+    for (mut book, mask) in [(account.clone(), None), (account, Some(suspended))] {
+        let mut next = balances;
+        let winner = usize::from(mask.is_none() && scores[1] > scores[0]);
+        let bill = book.issue(&mut next, offers, mask, 1).unwrap();
+        assert_eq!(bill.recipient(), winner);
+        assert_eq!(next, core::array::from_fn(|i| scores[i] - 10 * i64::from(i == winner)));
+        if mask.is_none() {
+            // Suspend B while its bill is open. A takes this whole offer;
+            // it does not change the balance, nor does it cancel B's bill.
+            let before = next;
+            assert_eq!(book.issue(&mut next, offers, Some(suspended), 1).unwrap().recipient(), 0);
+            assert_eq!(next, before);
+            book.correct(&mut next, bill, 2).unwrap();
+            assert_eq!(next, [before[0] + 10, before[1] - 10]);
+        }
+    }
 }
 
 fn address() {
@@ -230,7 +276,13 @@ fn paid_read() {
     let slow = [[0, 4], [4, 0], [4, 4]];
     let plan = prepare_read::<2, 3>(&slow, 4).unwrap();
     let (state, map) = plan.checkpoint();
-    let restored = ReadPlan::<3>::restore(state, map, 2).unwrap();
+    // The caller binds the model ID to the ordered replies, actions and losses,
+    // including the deadline and mass. Restore checks shape, not that binding.
+    let issuing_model = 1;
+    let restore = |current_model| {
+        (current_model == issuing_model).then(|| ReadPlan::<3>::restore(state, map, 2).unwrap())
+    };
+    let restored = restore(issuing_model).unwrap();
     assert_eq!(ReadPlan::<3>::restore(state, &[2], 2), Err(ReadError::InvalidCheckpoint));
     let tie = restored.at_fee(1).unwrap();
     assert_eq!(price_read(&slow, 4, 1), Some(tie.quote()));
@@ -242,6 +294,19 @@ fn paid_read() {
     assert_eq!(cheaper.act(|| Some(1)), Some(1));
     assert_eq!(cheaper.act(|| Some(2)), Some(0)); // modeled timeout
     assert_eq!(cheaper.act(|| None), None); // unverified reply, not timeout
+
+    // The new model swapped the timely reply meanings. The quote did not change.
+    let reordered = [slow[1], slow[0], slow[2]];
+    let current_model = 2;
+    assert!(restore(current_model).is_none());
+    let rebuilt = prepare_read::<2, 3>(&reordered, 4).unwrap();
+    let priced = rebuilt.at_fee(0).unwrap();
+    assert_eq!(priced.quote(), cheaper.quote());
+    let reply = 0; // independently verified in current_model
+    let [a, b] = reordered[reply];
+    let direct = usize::from(b < a);
+    assert_ne!(map[reply], direct); // the shape-valid old map would choose wrongly
+    assert_eq!(priced.act(|| Some(reply)), Some(direct));
 
     // Same losses before reading. The faster channel always answers.
     let fast = [[0, 8], [8, 0]];
@@ -333,7 +398,7 @@ edition = "2024"
 morph = { path = "../morph-0.1.0", default-features = false, features = ["std"] }
 ```
 
-Save as `src/main.rs`. Preflight now distinguishes two formerly identical rows. Switching rows is still possible from either. A delayed answer identifies the **opening**, not the current row.
+Save as `src/main.rs`. Preflight distinguishes two formerly identical rows. A delayed opening answer identifies the **opening**, not the current row. A switch receipt instead reports an effect: verify its issuing stream, command and position before advancing. Here the stream has ordered effects and can repeat delivery. Do not treat two `pending` reports as either two effects or a duplicate based on their text.
 
 ```rust
 use morph::machine::{Error, Machine, Migration, Observation, Prediction, Probe};
@@ -357,26 +422,43 @@ fn main() {
     }
     let preflight = Probe::Command(0);
     let switch = Probe::Command(1);
-    let mut possible = old.carry(saved, &new, 2).unwrap();
-    assert!(matches!(possible.predict(preflight), Ok(Prediction::Disagreement(_))));
-    assert_eq!(possible.predict(switch), Ok(Prediction::Common(Observation::Read(&"pending"))));
-    // Record an independently authorized switch, not the separating command.
-    possible.observe(switch, Observation::Read(&"pending")).unwrap();
-    assert_eq!(possible.unique_class(), None);
-    let request = 5;
-    for (id, opening) in [(4, 1), (5, 0)] {
-        if id != request { // stale reply: don't narrow the possibilities
-            assert!(matches!(possible.predict(preflight), Ok(Prediction::Disagreement(_))));
-            continue;
+    for (delivered, effects) in [([1, 1], 1), ([1, 2], 2)] {
+        let mut possible = old.carry(saved, &new, 2).unwrap();
+        assert!(matches!(possible.predict(preflight), Ok(Prediction::Disagreement(_))));
+        assert_eq!(possible.predict(switch), Ok(Prediction::Common(Observation::Read(&"pending"))));
+        let mut next_effect = 1;
+        for position in delivered {
+            // The host already verified each receipt's stream and command.
+            // A second delivery of effect 1 cannot advance the candidates.
+            if position == next_effect {
+                possible.observe(switch, Observation::Read(&"pending")).unwrap();
+                next_effect += 1;
+            }
         }
-        possible.retain_openings(|i| i == opening).unwrap();
-        let current = new_rows[opening].1[1].unwrap();
-        assert_eq!(possible.unique_class(), Some(new.classes()[current]));
-        assert_eq!(possible.predict(preflight), Ok(Prediction::Common(Observation::Read(&"pending"))));
-        let next = new.step(new.classes()[current], 0).unwrap().unwrap();
-        assert_eq!(new.migrate(next, &old, 0), Ok(Migration::Ready(saved)));
+        assert_eq!(next_effect - 1, effects);
+        assert_eq!(possible.unique_class(), None);
+        let request = 5;
+        for (id, opening) in [(4, 1), (5, 0)] {
+            if id != request {
+                assert!(matches!(possible.predict(preflight), Ok(Prediction::Disagreement(_))));
+                continue;
+            }
+            possible.retain_openings(|i| i == opening).unwrap();
+            let current = (0..effects).fold(opening, |row, _| new_rows[row].1[1].unwrap());
+            assert_eq!(possible.unique_class(), Some(new.classes()[current]));
+            let direct = new_rows[current].1[0]
+                .map_or(Observation::Refused, |row| Observation::Read(&new_rows[row].0));
+            assert_eq!(possible.predict(preflight), Ok(Prediction::Common(direct)));
+            // A table lookup is a forecast, not executing preflight.
+            let after = new.step(new.classes()[current], 0).unwrap();
+            assert_eq!(after, new_rows[current].1[0].map(|row| new.classes()[row]));
+            if let Some(next) = after {
+                assert_eq!(new.migrate(next, &old, 0), Ok(Migration::Ready(saved)));
+            }
+            let decision = if after.is_some() { "allowed" } else { "refused" };
+            println!("{effects} switch effect(s): opening {opening}, row {current}; preflight {decision}");
+        }
     }
-    println!("opening 0 switched to row 1; preflight now agrees");
 }
 ```
 
