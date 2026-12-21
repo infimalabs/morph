@@ -14,19 +14,19 @@ const BC_ONLY: Step = [2, 1, 1];
 const CAP: Step = [2, 2, 2];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-struct Scope {
-    tick: u64,
-    labels: [usize; 2],
+pub(super) struct Scope {
+    pub(super) tick: u64,
+    pub(super) labels: [usize; 2],
 }
 
 #[derive(Clone, Copy)]
-struct Reply<T> {
-    scope: Scope,
-    value: T,
+pub(super) struct Reply<T> {
+    pub(super) scope: Scope,
+    pub(super) value: T,
 }
 
 impl<T> Reply<T> {
-    fn for_scope(self, scope: Scope) -> Option<T> {
+    pub(super) fn for_scope(self, scope: Scope) -> Option<T> {
         (self.scope == scope).then_some(self.value)
     }
 }
@@ -125,7 +125,7 @@ fn acquire(
     }
 }
 
-fn unique_pair(step: Step) -> Option<[usize; 2]> {
+pub(super) fn unique_pair(step: Step) -> Option<[usize; 2]> {
     let mut equal = PAIRS.into_iter().filter(|&[a, b]| step[a] == step[b]);
     let pair = equal.next()?;
     equal.next().is_none().then_some(pair)

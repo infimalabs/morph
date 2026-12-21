@@ -1,7 +1,14 @@
 //! One trip, three labels. Measure the actual placements independently of
 //! the whole-interval speed and action formulas in docs/math/bends.md.
-use super::{Point, distance, leg_durations};
-use morph::experimental::bend::CloudMotion;
+use super::{
+    Point,
+    acquisition::{Reply, Scope, unique_pair},
+    distance, leg_durations,
+};
+use morph::experimental::{
+    bend::CloudMotion,
+    evidence::{Verdict, decide},
+};
 
 fn on_line(x: f64) -> Point {
     [x, 0., 0.]
@@ -37,6 +44,120 @@ fn check(motion: CloudMotion<'_>, progress: impl Fn(f64) -> f64, expected: [f64;
         assert!((got - want).abs() < 1e-7, "{got} vs {want}");
     }
     measured
+}
+
+fn check_destination_read(
+    matched: &[(Point, Point, f64); 3],
+    swapped: &[(Point, Point, f64); 3],
+    paced: impl Fn(f64) -> f64,
+) {
+    let rows = [matched, swapped].map(|marks| marks.map(|(p, q, _)| q[0] - p[0]));
+    assert_eq!(rows, [[4., -2., -2.], [4., -10., 6.]]);
+    let equal = |[a, b]: [usize; 2]| {
+        u64::from(rows[0][a] == rows[0][b]) | (u64::from(rows[1][a] == rows[1][b]) << 1)
+    };
+    let pairs = [[0, 1], [0, 2], [1, 2]];
+    assert_eq!(pairs.map(equal), [0, 0, 0b01]);
+    let cold = pairs
+        .into_iter()
+        .find(|&pair| matches!(equal(pair), 0b01 | 0b10))
+        .unwrap();
+    let warm = unique_pair([2, 1, 1]).unwrap();
+    assert_eq!(cold, warm);
+
+    let scope = Scope {
+        tick: 1,
+        labels: warm,
+    };
+    let quarter = |scope: Scope, reply: Option<Reply<bool>>, fixed_size: bool| {
+        let mut possible = 0b11;
+        if let Some(value) = reply.and_then(|r| r.for_scope(scope)) {
+            let same = equal(scope.labels);
+            possible &= if value { same } else { !same };
+        }
+        // This bit names the matched assignment, not the feasible assignment.
+        let Verdict::Action(matches) = decide(possible, 0b01, None, scope.tick, scope.tick) else {
+            return Ok(None);
+        };
+        let marks = if matches { matched } else { swapped };
+        let required = marks
+            .iter()
+            .map(|(p, q, _)| distance(*p, *q))
+            .fold(0., f64::max);
+        if required > 4. {
+            return Err(required);
+        }
+        let direct = CloudMotion::new(marks).unwrap();
+        let t = 0.25;
+        let mut points = if fixed_size {
+            direct.with_linear_radius().unwrap().at(paced(t)).unwrap()
+        } else {
+            direct.at(t).unwrap()
+        };
+        Ok(Some([(); 3].map(|_| points.next().unwrap()[0])))
+    };
+
+    // A stale or wrong-pair positive may look exactly like today's answer.
+    for fixed_size in [false, true] {
+        assert_eq!(quarter(scope, None, fixed_size), Ok(None));
+        for bad in [
+            Scope { tick: 0, ..scope },
+            Scope {
+                labels: pairs[0],
+                ..scope
+            },
+        ] {
+            assert_eq!(
+                quarter(
+                    scope,
+                    Some(Reply {
+                        scope: bad,
+                        value: true
+                    }),
+                    fixed_size
+                ),
+                Ok(None)
+            );
+        }
+        let ab = Scope {
+            labels: pairs[0],
+            ..scope
+        };
+        assert_eq!(
+            quarter(
+                ab,
+                Some(Reply {
+                    scope: ab,
+                    value: false
+                }),
+                fixed_size
+            ),
+            Ok(None)
+        );
+        assert_eq!(
+            quarter(
+                scope,
+                Some(Reply {
+                    scope,
+                    value: false
+                }),
+                fixed_size
+            ),
+            Err(10.)
+        );
+
+        let got = quarter(scope, Some(Reply { scope, value: true }), fixed_size)
+            .unwrap()
+            .unwrap();
+        let want = if fixed_size {
+            [-1., (1. + 73_f64.sqrt()) / 2., (1. - 73_f64.sqrt()) / 2.]
+        } else {
+            [-1., 4.5, -3.5]
+        };
+        for (got, want) in got.into_iter().zip(want) {
+            assert!((got - want).abs() < 1e-13, "{got} vs {want}");
+        }
+    }
 }
 
 #[test]
@@ -101,7 +222,11 @@ fn one_member_sets_the_clock() {
                 assert!(distance(point, place(x)) < 1e-13);
             }
         }
+        // Same unlabelled target, but now every displacement reverses a mark.
+        let mut swapped = marks;
+        (swapped[1].1, swapped[2].1) = (marks[2].1, marks[1].1);
         if b == 4. {
+            check_destination_read(&marks, &swapped, paced);
             for (name, [mean, high, speed]) in [("direct", chord), ("size", even), ("cap", capped)]
             {
                 println!(
@@ -110,9 +235,7 @@ fn one_member_sets_the_clock() {
             }
         }
 
-        // Same unlabelled target, but now every displacement reverses a mark.
-        let mut swapped = marks;
-        (swapped[1].1, swapped[2].1) = (marks[2].1, marks[1].1);
+        // The geometry also refuses the swapped arc's undetermined plane.
         let other = CloudMotion::new(&swapped).unwrap();
         assert!(other.with_linear_radius().is_none());
         assert!(distance(swapped[1].0, swapped[1].1) > 4.);

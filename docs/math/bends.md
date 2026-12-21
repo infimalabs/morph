@@ -547,6 +547,17 @@ feasibility. Independently free endpoint poses give a different
 [fitting problem](#which-way-should-one-inserted-frame-turn).
 Neither a fit nor a clock identifies the marks.
 
+If A’s destination is known and the only two possible assignments swap B
+and C, a current equality of their **requested signed displacements**
+distinguishes $(-2,-2)$ from $(-10,6)$. Equality of A with B or C does not.
+A remembered pair can suggest that query but cannot answer it. Without the
+current answer, withhold even though one assignment is feasible. A fresh
+negative identifies the ten-unit trip and refuses it under cap 4. A fresh
+positive permits the chord unless fixed size is required. At quarter time
+B is at $9/2$ on the chord and $(1+\sqrt{73})/2$ on the retimed arc, while
+A is at $-1$ on both. The reply binds endpoints; it says nothing about
+equal instantaneous velocities on the arc.
+
 The [replay](../../tests/travel/cloud_clock.rs) measures successive
 placements, not the derivatives used for the bounds. It also varies the
 initial half-separation of the last two marks and changes the common
