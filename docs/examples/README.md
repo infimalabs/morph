@@ -1,32 +1,20 @@
-# Run the experiments
+# Run a comparison
 
-Run from the checkout root; `cargo fetch --locked` once if needed. The examples are separate from the [library guarantees](../proofs/README.md).
+From the [prepared checkout](../../README.md#full-source-checkout), run the generated grant-packet example. It needs no recording or optional Cargo feature. Before running it, predict what happens when only the receiver's grant history changes.
 
-**Try one packet.** A earned four grants. Can you tell a receiver when the third one happened without sending the tick? [Send the grant number instead](#send-the-address-not-the-event-log), then change only the receiver’s history. Which tick does the same packet name now?
-
-The [tour](../../README.md#full-source-checkout) [runs selected Markdown recipes through `/bin/sh`](../../examples/tour.rs). Use a trusted checkout: `--offline` restricts Cargo, not the shell. Append `-- --list` to run the tour but only print the selectable commands, including those cited only in research.
-
-The full tour includes measured replays; prepare the [recordings](../README.md#replay-recordings) first. A selected constructed example needs no recording.
-
-```sh
-cargo run --locked --offline --release --example tour
+```text
+cargo run --locked --offline --release --example tour -- 'packet()'
 ```
 
-Pass part of a listed command as `-- TEXT` to replay it. Try `-- 'packet()'` for the grant. The tour exits nonzero on an empty selection, failed command or mismatched output. The [menu checks](../../examples/tour/checks.rs) cover quoted figures, not timings or unlisted variations. The tour also runs every fenced recipe on the [identity pages](../math/identities/README.md). Each entry must give exactly one status and at least one replay.
+The tour checks both histories. [Read the packet recipe, its result and the wrong-history control](#send-the-address-not-the-event-log). Use a trusted checkout: the tour runs recipes through `/bin/sh`; Cargo's `--offline` does not restrict the shell.
 
-For [research pages](../../examples/tour/cited.rs), a fenced block marked `text run=N from="ANCHOR"` quotes the page’s Nth distinct recipe in order. An ordinary `cargo run` is one recipe. Use a `sh replay` fence when setup, failure checks, or cleanup must run with the command: its entire body counts as one recipe and runs together. The [packed clock replay](../research/recursive/clock/packet.md#try-it) is run 4, after three ordinary commands.
+Choose a capability in the [library guide](../README.md). For more runs, replace `-- 'packet()'` with `-- --list`, then pass part of a listed command. An empty selection, failed recipe or mismatched quote exits nonzero. Running without a filter also checks [recorded replays](../README.md#replay-recordings), which need separate setup. [Recipe and quote rules](../tour.md#write-a-checked-recipe).
 
-`from` names the unique first output line; optional `rows=0-2,5` selects offsets instead of consecutive lines. The tour compares each quoted row at its offset, word for word. It does not check prose, external facts or calculations on quoted figures.
+For another domain, see the [scalar handout](session.md), [pool comparisons](thread-pool.md), [geometry](../math/README.md), or [coordination studies](../research/coordination/review.md#when-is-the-next-review-check-worth-buying). The [pump trial](../math/pump.md#is-another-reading-worth-buying) prices measurements for that plant, not for arbitrary reviews.
 
-`cargo test --locked --offline --example tour` checks recipe selection and matching, without rebuilding the examples or replaying their experiments. Use `cargo run` above to check the published figures against fresh output.
+## What does a complete cell read cost?
 
-The default runs the recipes in parallel and reports each verdict in menu order once the recipes before it have finished. `-- --notices` delivers the same results to a local reader in batches; a failure or the end of the tour flushes the batch. [What this costs and how to compare the two deliveries](../tour.md#batching-verdicts).
-
-**Is another measurement worth buying?** Run `cargo run --locked --offline --features experimental --example pump_entry -- --battery`. Two pump histories give the same first reading but need opposite routes. See [where the decision survives error and price changes](../math/pump.md#is-another-reading-worth-buying). The separate [forecast-to-service battery](../research/recursive/notice.md#from-a-forecast-to-eight-service-slots) follows recorded arrivals instead.
-
-**What does a complete cell read cost?** On macOS, build the
-[reader probe](../../examples/cell_work.rs) for the host, then time the
-executable directly. This excludes Cargo and bypasses any configured runner:
+On macOS, build the [reader probe](../../examples/cell_work.rs) for the host and time the executable directly, excluding Cargo and any configured runner:
 
 ```text
 host=$(rustc -vV | sed -n 's/^host: //p')
@@ -46,11 +34,7 @@ is not a pass threshold or a cost for the cell arithmetic alone.
 
 ## What can you still change after restart?
 
-Run `cargo run --locked --offline --release --example tour -- '--clock-repair /dev/stdin'`
-to check all three decisions below, or run the commands separately.
-They share a question, not a data pipeline. The host chooses the command
-menu, the last safe issue tick and the price of a miss. These policies
-are examples, not guarantees of the allocation library.
+Select `-- '--clock-repair /dev/stdin'` in the tour to check all three independent decisions. The host supplies the command menu, issue deadline and price of a miss.
 
 ```sh
 cargo run --locked --offline --features experimental --example session -- --clock-repair /dev/stdin <<'CLOCK'
@@ -66,303 +50,39 @@ BELT
 cargo run --locked --offline --features experimental --example paid_read -- --guarded-dispatch
 ```
 
-1. **Repair a [clock checkpoint](session.md#can-a-warm-checkpoint-accept-a-newly-legal-command).**
-   At Q the old record kept `x`, not the parities needed by the expanded
-   menu. The source sealed those bits under the same checkpoint ID.
-   With `ok@6`, the newly legal A runs: `reads=[(P, 2)]`. Change only
-   the arrival to `ok@7`: `hold=Some(A)`. Even a late reply counts:
-   **13 wire bytes versus 4 upfront** for each independent replay.
-2. **Divert a [weighed tote](experiments.md#which-load-evidence-should-travel-to-the-diversion-belt).**
-   Approval under limit 2 cannot certify limit 1. At delay 3 the two
-   endpoint bytes arrive in time: `Bounds: Release(4) load=Safe issue=5`.
-   At delay 4, `Bounds: Hold`, but packing the same endpoints gives
-   `Packed: Release(4) load=Safe issue=5`. At delay 5 even `Packed: Hold`.
-   The deadline is for issue, not settlement.
-3. **[Limit the cost of a trial](../proofs/acquisition.md#can-that-cap-govern-more-than-one-read).**
-   Compare the two guarded B/A/B runs. Before the first send, raising
-   the permitted excess over never buying from 3 to 27 changes phase 0
-   from `Never (prefix cap)` to `Side (buy)`. Keep credit, outstanding
-   deliveries and receipts: a read can change the next phase’s first
-   grant. At cap 3, summed over the declared tapes, **fixed wins**:
-   `guarded=526, cheapest fixed=-288` in excess cost.
+1. [Clock checkpoint](session.md#can-a-warm-checkpoint-accept-a-newly-legal-command): the saved word lacks parities now needed by A. `ok@6` gives `reads=[(P, 2)]`; push the same receipt to `ok@7` and get `hold=Some(A)`. Each replay costs **13 wire bytes versus 4 upfront**, late or not.
+2. [Weighed tote](experiments.md#which-load-evidence-should-travel-to-the-diversion-belt): approval at limit 2 does not prove limit 1. At delay 3, `Bounds: Release(4) load=Safe issue=5`; at 4, `Bounds: Hold` but `Packed: Release(4) load=Safe issue=5`; at 5, even `Packed: Hold`. The deadline is for issue, not settlement.
+3. [Guarded trial](../proofs/acquisition.md#can-that-cap-govern-more-than-one-read): on B/A/B, raising cap 3 to 27 changes phase 0 from `Never (prefix cap)` to `Side (buy)`. Carry credit, outstanding deliveries and receipts into the next grant. At cap 3 the fixed rule wins on the declared tapes: `guarded=526, cheapest fixed=-288`.
 
 ## What can one stream predict?
 
-For the two unaided exercises, start with the [sample handout](session.md) before reading the results below.
+Use the [independent handout](session.md) for scalar counts. To test when two coordinates need a joint model, run `cargo run --locked --offline --example stream_closure`. Watch a line acquire a direction, split into independently updated coordinates, lose that split while remaining in the same plane, then earn a smaller chart on fresh data. Compare adaptive, rank-two, rank-one and persistence on the same tape; support error and forecast error answer different questions.
 
-Run `cargo run --locked --offline --release --features experimental --example session` to score generated streams. Append `-- UNIT CADENCE FILE [FILE ...]` to inspect your streams. Each file is a separate source: at most 512 fixed ticks, one signed 64-bit count per tick (`?` is missing; `0` is measured). Quantize before ingestion. Detailed mode flushes each forecast before reading its target, then reports the signed residual. Prediction (or zero on refusal) plus residual recovers the measurement, not a hidden source. Insert `--score` before `UNIT` for a summary: it loads each bounded file first, but still computes every forecast from earlier slots only.
+Append `-- --stdin` to supply exact signed `TICK X Y` counts (at most 16 retained receipts). Only adjacent completed pairs fit a transition. Older or duplicate ticks are refused; missing, skipped or expired receipts are not zeros. Insufficient, singular or exhausted arithmetic refuses rather than rounding. Splitting requires distinct rational invariant directions, recomposition in observed coordinates and a fresh joint check. Fitted rank and blocks describe observed support, not physical sources. The declared laws do not depend on a named numerical root. Reported work is counted, not timed.
 
-**Frozen comparison.** IDs 0, 1 and 2 propose constant, period-two and linear-trend continuations. The [session](../../examples/session.rs) checks them with `rank::Reader` on the last eight contiguous readings; a gap resets history. `compared` counts the historical targets shared by all three: zero means no comparison, not three perfect fits. Ranked loss is not a source probability, and a lower bound on recurrence order is not a forecast. To infer an unknown exact law instead of testing this bank, use [`realign`](../../examples/realign.rs). To estimate component amplitudes, the [tone replay](../research/recursive/spectral.md#which-harmonies-does-a-sampled-beam-identify) needs declared frequencies and calibrated gains.
+### Which fresh observation changes the forecast?
 
-**What every `stream_closure` mode shares.** Each receipt names its exact
-tick. A missing, skipped or expired receipt is not a zero, and a gap breaks
-the transition history. Fitting and forecasting are exact; printed losses
-are approximate sums in observed units. Work is counted in the units each
-report names, not timed. Fitted rank and block count describe observed
-support, not how many physical sources exist. The fixture laws are
-declared; no golden, plastic or other named root sets them, and a fitted
-period is neither a growth factor nor a new timestamp.
+- **Support exit or changed law?** Append `-- --signals`. The raw miss also alarms on an in-line change of law; an affine exit alarms on both the true lift and a single impulse. Fit on four consecutive exact pairs; require two later correct targets, both outside old support for a lift. An exact smaller fit needs later confirmation too. `(-y,x)` changes the camera, not the motion; missing coordinates break the fit, and a contradictory bound suspends prediction. The precision comparison separates midpoint collinearity, rejection of the old line, and rejection of *every* affine line. A same-tick exact reread costs two; paying one to repeat the same deterministic band cannot narrow it. [Interval witness](../math/sensing/fits.md#can-bounded-marker-readings-rule-out-every-line).
+- **Another row or another tick?** `cargo run --locked --offline --features experimental --example stream_closure -- --confirm-rank` gives each arm three slots, at most one optional row per slot. With `x` compulsory, `x+2y` distinguishes a real excursion from the old line, but an impulse and a lift coincide at the edge; `2x` is an alias. Compare fixed wait, fixed purchase and the priced choice (equal model weights, six per refused next-`y` forecast and six of decision credit per required support check). Charge stale reads but require two fresh out-of-line targets for promotion. No outlier frequency is inferred.
+- **Another coordinate or just the requested target?** `cargo run --locked --offline --features experimental --example stream_closure -- --fragments` calibrates on eight complete points and allows at most two scalar reads per point. Pull the next-coordinate question back through the fitted law; buy a cross-row only if it can distinguish unresolved answers. Reject mismatched stamps or units and impossible integer pairs (`x`, `x+2y` cannot differ by an odd number). Adaptive and fixed-cross both hit two targets, miss the final law change and abstain four times; skipping a redundant cross-read for next `x` costs 13 instead of 14 reads. Fixed echo and stop get the same rights; the full-vector oracle and future scorer do not use the sensor budget.
 
-**Can two observed coordinates evolve as smaller parts?** Run
-`cargo run --locked --offline --example stream_closure`. The replay fits
-only adjacent, completed pairs and prints the next prediction before scoring
-it. Watch a line acquire a second direction, the plane split into two
-independently updated coordinates, a same-plane change revoke that split, and
-a later line earn a smaller chart on a fresh receipt. The replay reports
-support residuals separately from forecast residuals, and compares adaptive,
-rank-two only, rank-one only and persistence forecasts on the same tape.
+### Does a better description help on the next tick?
 
-Append `-- --stdin` to supply `TICK X Y` rows with exact signed coordinate
-counts and a shared tick. The example keeps at most 16 receipts. Duplicate
-or older ticks are refused.
-Singular or insufficient evidence does not identify an update, and arithmetic
-exhaustion refuses rather than rounding. A split requires two distinct
-rational invariant directions in the fitted transition; its blocks must
-recompose to the joint observation and pass a fresh joint test.
+- `cargo run --locked --offline --release --example stream_closure -- --taps` compares a backwards fit with inverting a forward fit. Both recover a withheld predecessor on the invertible segment, neither after a clamp to zero. Both detect the return at tick 24; the backwards fit locates it at 24 rather than 23, but takes six ticks to reacquire instead of five. On an isolated outlier it avoids a false lift at the cost of one more abstention. Rereading cannot revise an issued alarm.
+- `cargo run --locked --offline --release --example stream_closure -- --tail` fits the actual signed error after issuing a head forecast. A gap or replacement head clears the tail; no forecast does not mean zero error. After its offset, the alternating residual has multiplier −1. Filled error drops from 413/425 to 49/61; fixed rank two still wins overall by issuing earlier and ties on common targets. A shock gives no tail benefit. Consecutive Fibonacci words close jointly by `(a,b) → (a+b,a)` but one word cannot close at rank one; [plastic requires a third lag](../math/recurrences/separation.md#can-a-mixed-beam-identify-its-own-recurrence). The replay also compares persistence, last residual and unsplit adaptive rank with separate retention and fit counts.
 
-**Does a bad prediction mean more rank?** Append `-- --signals` to
-compare a raw forecast-miss alarm, an affine-support-exit alarm, and
-admission after fresh confirmation. All three see the same declared coordinate
-requests and share the same issued forecast; this compares diagnostic cues,
-not independently tuned learners. In exact coordinate counts, the fixture’s
-line follows `(x,y) → (x+1,0)` on `y=0`; its moving-plane law is
-`(x,y) → (x+1,-y)`, with `y=±2`. An in-line shift changes the law to
-`x → x+2`, not the support. The camera control changes the observation
-to `(-y,x)` at a declared epoch, not the motion.
+### Can this port distinguish the clocks?
 
-Fit at most one chart per tick on four consecutive exact pairs of coordinates
-(three completed transitions). Keep a candidate only after it predicts two
-later exact targets; a lift also needs both outside the last admitted support.
-A true lift and one bad point initially deliver identical readings, so one
-exit cannot tell them apart. A contraction needs an exact smaller fit plus
-later confirmation, not a missing second coordinate. An interval can rule
-out a forecast or a chart without furnishing an exact point to fit. A
-contradictory bound suspends prediction; a camera change discards the old
-chart. Partial and bounded receipts interrupt the fit history without
-themselves establishing a new rank. The replay prints alarm and admission
-delays, false lifts, error in coordinate counts and evidence work. It
-does not establish error rates on naturally noisy data.
+- `cargo run --locked --offline --release --example stream_closure -- --cadences`: under $(E^p-I)c=0$, counts add but even reads cannot see an odd pulse. With period at most six and 24 retained receipts, four reads per eight ticks can reach both odd phases. Issue only on candidate agreement; the first off-grid mark need not identify the whole law. Adaptive targets a disagreement or falls back to fixed rotation. After even-only warm-up, on a held-out phase slip both issue without error; steering saves two refusals and three units of filled loss for 8,096 extra visits including lookahead. Three arrivals every tick make both refuse and tie. Recovery is the first of eight correct calls. [Block-clock aliasing](../math/sensing/fits.md#what-survives-another-block-cut).
+- `cargo run --locked --offline --release --example stream_closure -- --clock-consensus`: OR hides the difference between one even pulse and two alternating even pulses on *every* tick. A positive phase-2 mark can reject one pulse; a zero need not certify it. An off-grid OR can instead detect a new odd pulse. Each arm predicts before reading, with one compulsory OR every four ticks and five optional units per twelve; off-grid OR costs one, marked reads two. Keep the newest per residue and port for sixteen ticks. On birth/return, set-valued arms miss 3 issued targets, filled loss 10, versus 9/16 and 17/26 for fixed one/two-clock arms; they pay 45 versus 33/40 and confirm after 11/15 ticks (four correct predictions with the true singleton). On the alias, a present mark cuts filled loss 19 to 16 for seven extra units; when absent, twelve extra units buy nothing. One clock wins on target loss and work on both aliases, without certifying count.
+- `cargo run --locked --offline --release --example stream_closure -- --clock-count`: sharing a period remainder is not sharing phase. Give three labeled binary ports the same attempts and at most 24 retained receipts each; two fresh confirmations admit a unique law, 24 measured zeros confirm quiet. An unread hidden clock remains unknown despite identical observed receipts. Independent and adaptive calls agree on all 236 targets; adaptive saves 35 remainder evaluations and adds 342 routing visits. The third clock takes 20 ticks to admit, survives eight misses and takes 21 ticks from quiet to retire. One shared period issues 44 versus 106 joint calls and loses 262 versus 180 with persistence filling refusals; smaller issued loss alone would select the wrong rival.
 
-The final `Precision` rows compare three questions on the same finite readings:
-are the midpoints collinear, does the old line `y=0` still fit, and does
-**any** affine line fit? An exact same-tick reread costs two extra credits;
-repeating the coarse read costs one and cannot narrow its deterministic band.
-The [interval witness and its limits](../math/sensing/fits.md#can-bounded-marker-readings-rule-out-every-line)
-explain why rejecting an old chart does not by itself certify another direction.
+### Does the result transfer to future targets?
 
-**When does a fragment justify another read?** Run
-`cargo run --locked --offline --features experimental --example stream_closure -- --fragments`.
-Calibrate the same closure model on eight complete points, then give each
-policy at most two scalar reads of the current point. To forecast a named
-coordinate at the next tick, carry its question back through the fitted
-update. If the question is constant over all integer states consistent
-with the current read, forecast without claiming to know the state.
-Otherwise buy a row that varies along the unresolved direction, or
-abstain. Repeating the first row does not help.
+The next two runs need the [prepared Google trace](../research/recursive/replay.md#the-data). Fixed class pairs 0/1 and 2/3 are not inferred sources.
 
-Each receipt shows its original tick, calibration, units, row and value.
-A stale, differently calibrated or differently scaled read does not join
-the packet. Even a fresh cross-read must be in the integer image: for
-example, `x` and `x + 2y` cannot differ by an odd number. Keep the rejected
-receipt rather than forcing it into the chart. The fixed echo and cross
-policies have the same read grant as the adaptive policy; the no-extra
-control always stops after the first read. The full-vector oracle and the
-future scorer are outside the sensor budget. A final change in dynamics
-refutes even a uniquely identified forecast; exact reconstruction is not
-evidence that a learned transition still holds.
-
-On the seven targets, adaptive and fixed cross both get two right, miss
-the final change, and abstain four times. Adaptive buys 13 scalar reads
-instead of 14: it skips the cross-read when predicting the next `x`.
-
-**Can a second view confirm a rank change?** Run
-`cargo run --locked --offline --features experimental --example stream_closure -- --confirm-rank`.
-After an unexplained alert, compare three explicit hypotheses in exact counts:
-the old line (`y=0`), one nonzero impulse that returns to the line next
-tick, and a lifted plane with `y → −y`. All advance `x → x+1` per tick.
-All receive `x`; the optional `x+2y` row can distinguish an erroneous view
-from a real nonzero excursion immediately, but an impulse and a lasting
-lift give identical readings at the edge, even with both coordinates.
-The alternate row `2x` is an alias and leaves all three explanations open.
-
-Every arm gets three slots with at most one optional row per slot. Fixed
-wait skips the optional edge read; fixed row always buys it. The priced arm
-groups the remaining hypotheses by candidate row response before buying,
-using equal model weights, a charge of six units per refused next-`y`
-forecast and six units of decision credit per required fresh support check.
-It reports read and refusal charges separately from evidence and confirmation
-lag. A forecast can agree across multiple models, but promotion requires
-two later stamped targets outside the old line. A stale row is charged and
-cannot count. This trial does not estimate the probability of an outlier.
-
-Run `cargo run --locked --offline --release --example stream_closure -- --taps` to compare fitting a window backwards with inverting the forward fit. Both reconstruct the withheld predecessor on the invertible segment; neither can recover a unique predecessor after the queue clamps to zero. Rereading history cannot move an earlier forecast or its alarm. On the shift-and-return fixture every reader detects the return at tick 24. The backward reader locates it exactly but takes six ticks to issue and check a correct active forecast; the forward scan puts the edge one tick early and takes five. On the isolated outlier the backward reader avoids a temporary rank increase, at the cost of one more abstention.
-
-**Does the forecast error carry another law?** Run
-`cargo run --locked --offline --release --example stream_closure -- --tail`.
-The head sees the first coordinate; the tail sees the signed error of a
-forecast already issued in the original coordinates. Missing forecasts
-do not deliver zero errors. When the head is revoked or replaced, or a
-tick is missing, the tail discards its old evidence. Each arm uses the same
-marked observations and pays separately for retained vectors and fits.
-Compare no correction, the last residual, an exact rank-one residual fit,
-an unsplit fit at fixed rank two, an unsplit adaptive rank, and persistence.
-
-An alternating residual has multiplier minus one after its offset is
-removed; the observed phase is not a latent source. The golden control
-instead exposes both consecutive Fibonacci words: `(a,b) → (a+b,a)`
-closes in two coordinates with law \(x^2-x-1\). A rank-one head on just one
-word cannot close that law; lack of a head forecast is not evidence for
-a tail. [Plastic's law](../math/recurrences/separation.md#can-a-mixed-beam-identify-its-own-recurrence)
-needs a third lag and is outside this matched rank-two comparison.
-
-The learned tail cut the filled error on the two oscillating streams to
-49 and 61, versus 413 and 425 for the head alone. The fixed two-coordinate
-chart did better over the whole stream, issuing earlier; on targets both
-rank-two methods forecast, their errors were identical. The tail did
-not help on a one-off shock. It reduced error when the previously quiet
-residual started to oscillate, but that change was not predictable from
-the shared prefix. Keep the simpler head when the tail buys nothing.
-
-**Can one count port tell two clocks apart?** Run
-`cargo run --locked --offline --release --example stream_closure -- --cadences`.
-The port reports a single integer count on a paid physical tick. Compare one
-periodic clock (one or two simultaneous counts), an optional second clock,
-and the last paid count. Period and phase are inferred, never supplied.
-Each clock obeys $(E^p-I)c=0$, where $E$ advances one physical tick;
-paired counts add and obey the product of the two operators. The same law is
-applied at two cadences. In this finite bank the maximum period is six,
-and 24 paid receipts bound the fitting history. A candidate that fits all
-receipts votes for its next count; issue only on unanimous agreement.
-
-If an extra pulse occurs only on odd ticks, even reads cannot detect it.
-Replace two even reads in each eight-tick block with two odd reads, at the
-same total read budget, to give both odd phases a chance to disagree.
-The sparse arms all buy four reads per eight ticks. After 24 warm-up
-ticks, score every physical tick, including those a policy cannot read. The first
-off-grid receipt distinguishes the planted pair, not necessarily all
-other candidate rhythms; do not label unseen sources from merged counts.
-
-The adaptive arm buys one of each pair of ticks. It uses the earliest
-mark at which surviving laws predict different counts, without seeing
-either count first. With no such mark it usually keeps the even read and
-rotates an odd exploration slot. An even-only port cannot reach the odd
-mark: all available readings still agree on the two planted histories.
-The chooser's lookahead work is reported separately from forecasting
-and checking the paid receipts. Compare the sparse arms before crediting
-extra clocks or extra work with a real benefit.
-
-The fixed rotation uses exactly the adaptive arm's fallback marks, including
-the rotating odd slot, but ignores forecast disagreement. Both arms get the
-same even-only warm-up, one read per pair and the same candidate laws. The
-held-out phase slip moves a period-four pulse one tick without telling either
-policy. The paired report lists actual tick substitutions and differences
-in issued loss, refusals, filled loss and mixture-bank visits (including
-lookahead). It calls the rotation no worse only when none of these outcomes
-favors steering.
-On the phase slip, both issue with zero error; steering buys two fewer
-refusals and three fewer filled-loss units for 8,096 extra candidate visits.
-With three arrivals every tick, no candidate fits either arm; both refuse
-and the read marks and candidate work tie.
-
-The replay reports coverage, issued error, loss with persistence filling
-refusals, and work for receipt and forecast checks separately. Recovery is
-dated at the first of eight consecutive correct calls after a switch; the
-reader was not told when to switch. A native oscillator period is not a
-read stride. See the
-[block-clock aliasing controls](../math/sensing/fits.md#what-survives-another-block-cut).
-
-`cargo run --locked --offline --release --example stream_closure -- --clock-consensus`
-compares period-2 and period-4 pulses using occurrence OR, not a physical
-oscillator count. A single even pulse and two alternating even-residue
-pulses agree on the entire OR stream, not just paid ticks. A separately
-priced phase-2 mark of period four can rule out the single pulse when
-positive; a zero mark need not certify it. In contrast, a read at the
-first odd residue can distinguish a new odd-residue pulse from the
-unchanged phase-zero pulse. The count set reports model compatibility, while a
-particular target is issued only when all surviving models agree on it.
-
-All arms predict before buying a receipt. They get one compulsory OR
-read every four ticks and five optional units every twelve ticks; off-grid
-OR reads cost one and marked reads cost two. One newest receipt per residue
-and port is retained for at most sixteen ticks. The single-clock,
-two-clock, set-valued OR
-and set-valued marked arms score every tick with last paid OR as the
-fallback (zero at cold start). Confirmations are timed at the fourth
-consecutive correct prediction with the true singleton count set. The replay
-prints count-set changes, per-tick calls, read charges, and candidate visits.
-On the birth-and-return tape, the set-valued arms miss 3 issued targets
-and have filled loss 10, versus 9/16 for one clock and 17/26 for two.
-They buy 45 units versus 33 and 40, and confirm birth and retirement
-after 11 and 15 ticks. On the full-stream alias with the marked pulse
-present, using the mark lowers filled loss from 19 to 16 and costs seven
-additional units. With it absent, marked reads add twelve units without
-improving any target. Both alias tapes favor the simpler one-clock
-forecaster for target loss and work, even though it cannot certify count.
-
-`cargo run --locked --offline --release --example stream_closure -- --clock-count`
-compares one shared period, three separately evaluated port clocks, and
-sharing only the periods that the observations support. Each labeled
-binary port fits $s_{t+p}=s_t$ with one pulse per period; it retains at
-most 24 completed receipts and needs two fresh receipts confirming the
-same unique law. Quiet needs a complete run of 24 measured zeros before
-confirmation. Two ports can share a remainder $t\bmod p$ even when their
-fitted phases differ. A physical tick is common to all forecasts.
-
-All three rules pay for the same attempted ports. A fixed invertible
-chart recombines the binary streams; loss is absolute error in that
-chart, with whole-vector persistence filling refusals. The comparison
-reports fit visits, routing visits, phase remainder evaluations and
-coverage separately. Affine support rank uses up to 24 complete observed
-words; it is not the three-dimensional carrier or the number of admitted
-periods. The hidden-clock pair has identical receipt histories and
-different true values at unread ticks, so a third clock remains unknown.
-
-On the mixed tape the adaptive count goes $0\to1\to2\to3\to2\to1$.
-The third clock is admitted 20 ticks after the planted lift and survives
-eight missing reads. It retires 21 ticks after the first quiet-regime
-tick, once there is a complete measured-zero run. On the three
-independent evaluations and adaptive evaluations, all 236 issue/refusal
-decisions, calls and losses match. Adaptive saves 35 phase remainders but
-adds 342 routing visits; that is not evidence of a lower total CPU cost.
-The single shared period has lower coverage (44 versus 106 joint
-forecasts) and higher filled loss (262 versus 180), so its lower issued
-loss is not an improvement on matched targets.
-
-These two reports need the [prepared Google trace](../research/recursive/replay.md#the-data).
-
-`cargo run --locked --offline --release --example stream_closure -- --recorded` tests whether splitting improves the **next minute’s** forecasts on the four recorded Google scheduling classes. Classes 0/1 and 2/3 are fixed pairs for every arm, not inferred sources. The first day initializes the readers; the next six days score every class in its original job counts. A pair that abstains uses the last observed counts for its bill. The report separates those filled-in forecasts from forecasts the model actually issued, and compares split, unsplit and persistence on the same receipts.
-
-On the 8,640 scored minutes, **no split was admitted**. Allowing splits and forbidding them gave identical delivered forecasts throughout. The exact model issued forecasts on only 4 minutes for classes 0/1 and 529 for classes 2/3. With persistence filling the gaps, both arms accumulated 100,489.167 jobs of absolute error, versus 100,364 for persistence alone. This test found no predictive gain from splitting these pairs; it does not establish that the arrivals lack other structure.
-
-`cargo run --locked --offline --release --example stream_closure -- --horizons`
-commits forecasts one, two, four, and eight ticks ahead. It reuses the same
-recorded class pairs and adds two mixed component laws, a camera change, and
-a concealed direction with an identical observed prefix. Planted directions
-and edge times are scorer-only. Forecasts use the observations and chart
-available at their origin, not a fit updated between origin and target.
-
-Compare split and unsplit with persistence, the last-increment trend,
-and the first validated full-rank chart held fixed. At each horizon the
-report distinguishes retrospective support reconstruction, exact issued
-predictions, and loss on all targets after filling abstentions with the
-origin's last observation. Transition scores cover the first eight target
-ticks after a planted edge. A change of basis alone cannot improve a
-forecast for the same exact law.
-
-The synthetic report also gives a ceiling: start with the generator’s native
-state and advance its declared law, including any scheduled change of camera
-or activation of a hidden direction. It counts forecasts issued **before**
-an edge that land on or after it. This reference knows which continuation
-was planted; the fitted arms do not. It enters neither model selection nor
-the work comparison. The recorded Google counts have no known generator.
-
-Both exact representations transfer to new seeds without refitting. In
-the rolling comparison they issued the same forecasts at equal rank.
-They both missed all eight eight-tick-ahead forecasts at the camera
-switch, despite exact retrospective reconstruction whenever the plane
-was identified. No split was admitted on either recorded pair at any
-horizon. These results support testing for changes in the observed
-dynamics, not treating a coordinate split as new predictive information.
+- `cargo run --locked --offline --release --example stream_closure -- --recorded`: after one warm-up day, score 8,640 minutes. No split is admitted; split and unsplit match (only 4 and 529 issued minutes on the two pairs). With persistence filling refusals, both lose 100,489.167 jobs versus 100,364 for persistence alone.
+- `cargo run --locked --offline --release --example stream_closure -- --horizons`: fix predictions at their origin for 1, 2, 4 and 8 ticks; compare persistence, last trend and the first validated full chart. The synthetic native-state oracle knows planted changes and new seeds; it neither selects a fit nor counts as comparable work. Exact split and unsplit laws transfer to new seeds and agree at equal rank, yet both miss all eight eight-tick forecasts crossing the camera change despite retrospective reconstruction. No split is admitted at any recorded horizon; no generator is assumed for those data.
 
 ### When a moving parent hides a change of rank
 
@@ -701,75 +421,9 @@ switch tick, period or phase is an input to the reader.
 
 ### Scalar session controls
 
-**Scalar session scoring.** The first 16 slots warm each reader. Score each later measurement by absolute error capped at 16; abstaining costs 8. Compare persistence and a trend that uses the last increment only when the last two increments agree (otherwise persistence). For size, encode **all** slots, including warmup and gaps. The replay decodes the model, raw64 and delta payloads and checks each against the input. Their bills include byte padding and the same modeled header (12 bytes plus the source, unit and cadence strings); that header is not serialized. A win requires strictly lower loss than both forecasting controls **and** fewer bits than both coding controls. Otherwise keep the simpler winner or report a tie.
+Run the [scalar session controls](session.md#scalar-session-controls) for changed forecasts, unequal acquisition, stale meter replies, restart and action-dependent readings.
 
-Throughput times forecast and update, including ranking and gap resets, not setup, I/O or scoring. Lag counts ticks from a planted switch to the first correct forecast; only the scorer knows the switch locations.
-
-On the switch-and-return control, the bank took eight ticks to recover each time and paid 118 loss units versus 480 for persistence. That win does not choose either a predictor or an encoding for a new stream. Use the [paired synthetic controls](session.md#can-the-better-forecast-take-more-bits) to see decisions that disagree.
-
-**Optional acquisition.** The [host replay](../../examples/session/probe.rs) starts with two zero sums from the same source. Another total cannot distinguish alternating `+3,−3` from silence; at both two- and four-tick scales they coincide. A fine-slot request specifies the source, tick, unit, aggregation span, deadline and price; a matching receipt enters a separate session on the original clock. A missing reading leaves both possibilities open. At the requested slot, measured `0` selects silence, `3` selects alternation, and `7` contradicts both. Without a host, with no budget, or after expiry, the coarse evidence stands. Equal fine histories still cannot distinguish their latent generators. Neither a fitted model nor a request authorizes an external read.
-
-**Paired meter counts and a fine-slot alarm.** Run
-`cargo run --locked --offline --features experimental --example session -- --meter`
-or append a file with one signed count or `?` per line, up to 65,536
-slots in one epoch. Longer inputs are rejected before replay. The sender reports
-the exact sum of each aligned pair. The pair alarm asks whether that sum
-exceeds 8; the fine alarm asks whether a selected slot exceeds 4. The
-built-in tape switches from `1,5` to `3,3` and back. Both pairs total 6,
-but the second slot changes its answer. A pair of signed `i64` counts
-can sometimes settle the fine alarm: intersect the word range with the
-possible complements of the known sum. If both answers remain possible,
-the desk asks only for the selected slot, not its sibling.
-
-This [wire replay](../../examples/session/meter_wire.rs) sends a five-byte
-epoch/slot/span address in each request, and repeats it with a one-byte
-value tag in each reply. Ordinary counts and sums use eight payload bytes;
-out-of-word pair sums use sixteen and missing values use none. Each
-four-slot built-in phase sends 56 bytes for native readings, 28 for
-totals only, or 66 for totals with both requested fine answers. The
-last policy loses to native transmission at this demand rate. These
-are bytes in the example's serialized packets, not network framing costs.
-
-The host supplies the source identity, count unit, current epoch, fine-read
-permission and arrival times. Before both slots have been sampled there
-is no pair to send; an odd final slot can still be requested directly.
-No forecast is assumed to survive an unannounced change. The receiver
-starts with no reading for each address; a missed deadline, incompatible
-stamp or absent sample is not a measured zero, and a reply cannot revise
-an issued alarm. Replay the stamped cases with
-`cargo test --locked --offline --features experimental --example session meter_`.
-
-For a fixed menu of sum and contrast alarms, [keep the answers instead
-of the counts](session.md#which-alarms-survive-after-the-meter-closes).
-
-**What does it cost to stay ready for change?** Run `cargo run --locked --offline --release --features experimental --example session -- --recovery`. Three synthetic streams share 24 fours. The next 24 stay quiet, alternate 12 and 4, or rise from 5 to 28; the final 24 return to four. Slot 38 is missing and every policy misses the deadline at slot 54. No policy sees a change label, gets a free training prefix, or buys another reading.
-
-Compare persistence, a zero fallback, a fixed two-tick lag, the causal trend and the existing law bank. Three switchers toggle between persistence and lag-two on a published miss: **hot** retains the second word, **restart** collects it again, and **salvage** reuses the previous persistence word when switching. Every slot pays capped absolute error or 8 for missing, late or withheld service, never twice. By default each distinct prior word retained for a decision costs another sixteenth; `--recovery 0` removes that charge without changing forecasts. The word count is not a byte or runtime measurement.
-
-The report counts fresh observations to the first contradiction of the old continuation and to two consecutive exact, on-time predictions. These are different clocks; refusal is not recovery. It prints each phase’s excess bill over persistence, retained word-slots, quiet false switches, and the change prevalence at which keeping a second word pays. Prevalence is a sensitivity parameter, not estimated from three fixtures. A separate [36-tick handoff](../math/sensing/fits.md#when-can-a-sensor-shorten-its-forecast) checks the cost of withholding using its original tariff.
-
-**When an action changes the next sample.** Run `cargo run --locked --offline --features experimental --example session -- --feedback`. The [paired plant](../../examples/session/feedback.rs) forks after the same three marked readings. Both policies face one two-unit actuation budget and the same unseen disturbance tape. Hold never writes; the responsive arm buys one reduction when its causal forecast reaches four. Each branch generates its own future readings. With an effect of two, the bills are **6 for hold and 4 for responsive**; copying the acted-on receipts into the hold arm falsely gives hold a bill of 2. The first conditional forecast misses by one in both arms: forecast error is not the action's payoff. With zero action effect the readings coincide and hold wins 6 to 8. A historical log with only one arm refuses comparison; the constructed plant is not a claim about real interventions.
-
-The passive receipts `[3,5]` cannot tell the two plants apart, even if the
-caller has both ticks. At budget 2, holding costs 6 in either plant, but
-acting costs 4 in one and 8 in the other. Any rule using only those receipts
-must make the same choice for both; neither choice is always cheapest. At
-budget 1 the fee rules out acting altogether. That settles what the caller
-can do, not what acting would have saved.
-
-[Arora, Dekel and Tewari, §§2–3](https://arxiv.org/abs/1206.6400) likewise
-score a comparator on its own action history in policy regret. Their
-batching bound (Theorem 2) compares against constant actions. It needs
-losses in $[0,1]$ and a nondecreasing regret bound against adaptive losses
-for the base algorithm. A batch must exceed $m$ rounds, where each loss
-depends only on the current action and the last $m$ actions. A queue with one pending job
-can keep a longer memory: let an early command remove that job in one
-branch, with no service in either branch for the rest of the window.
-Every later action can match while the cost of the pending job still
-differs. The paired replay supports its own comparison; it supplies
-neither a queue memory bound nor a guarantee for batching.
-
-## Start here: measure a file, transmit the summary, recover it
+## Recover cell sums without the original bytes
 
 ```sh
 cargo build --locked --offline --release --example clock_packet --example summary_basis &&
@@ -783,23 +437,7 @@ Try any file of at least 64 bytes. Swapping bytes inside one cell leaves its sum
 
 ## Control a pool, then try to break it
 
-```sh
-cargo run --offline --release --example branch_capacity -- 30
-cargo run --offline --release --example branch_capacity -- 13
-cargo run --offline --release --example governor
-cargo run --offline --release --example common_dial -- 2
-cargo run --offline --release --example common_dial -- 8
-```
-
-1. Three branches request `[8,24,4]` while retaining `[6,6,2]`. At capacity 30 they receive `[7,20,3]`; at 13 the 14 committed slots cannot fit. Under a fixed cap two branches can exchange all four slots forever. [Admission](../research/handbook/capacity.md)
-2. At 64 active slots the widths are `[32,16,16]`; at 128 they are `[111,14,3]`. Waiting to observe each move cuts overshoot from 9.7% to 1.2%. Proportional control settles faster (13 versus 33 ticks). Reverse the response and every policy reaches the wrong output of 24 against a target of 64. [Plant and scores](../research/recursive/governor.md)
-3. A common scale can send `[16,4]` to `[64,16]` yet send `[2,8]` to `[8,32]` with the same measured error. Change the sensing delay from `2` to `8` and watch the critical gain fall. [Stability and uncontrollable ratios](../research/recursive/common-dial.md)
-
-**Can two workers start with overlapping requests?** Run
-`cargo run --locked --offline --example nested_slots -- --late`.
-On targets with 64-bit atomics, the ten-slot split also shows
-[which slots each worker wins and which it can retry](../research/handbook/capacity.md#can-both-workers-start-before-they-agree-on-the-middle).
-Use `--help` instead of `--late` to choose another replay.
+Use the [pool guide](thread-pool.md#control-a-pool-then-try-to-break-it) to check admission, control and delay on generated inputs before trying a recording.
 
 ## Replay a real week of job arrivals
 
@@ -1132,11 +770,7 @@ cargo run --offline --release --example flux -- --sessions
 
 Let jobs keep their workers. With a mean of four ticks, the best once-sized pool beat the rule on **both fixed and uneven sessions**. The worst gap to a fixed band was **+5.10%**. The recommended measured governor did no better: on fixed sessions it paid **10.75% more** than the pool sized for day one's busiest hour. Knowing every arrival in advance, the oracle pays **32,420** for one-tick jobs, exactly, against the rule's 39,045. For fixed four-tick sessions it pays **at least 175,539** against 243,308. [What the unfinished-job count hides](../research/recursive/live.md#when-a-session-keeps-its-worker) · [what the oracle knows](../research/recursive/live.md#what-if-the-scheduler-knew-tomorrows-arrivals).
 
-```sh
-cargo run --locked --release --example flux -- --grow-shrink
-```
-
-Watch real worker threads take on a day with four times the usual arrivals, then shrink the pool when the surge ends. With no settings to enter, the measured rule held **22.0, 85.4, then 26.3 workers** on average before, during and after the surge. Its bill was **3.24% above** the cheapest comparison known afterwards; the built-in rule paid **16.58% above**. [Read the hourly chart and the bill](thread-pool.md#follow-a-surge-and-recovery) Then read [what the governor trials found](../research/recursive/governor-account.md): what held, what was dropped and which governor to use.
+For a live executor replay use the [thread-pool surge and recovery](thread-pool.md#follow-a-surge-and-recovery).
 
 ## Keep serving instead of emptying the queue
 
@@ -1220,9 +854,9 @@ For the full week:
 cargo run --offline --release --example notice
 ```
 
-With no separate threshold to tune, the loop sends when its balance reaches the notice price. On the recorded week it bills **242192** bits at a price of 1 against 300662 never sending and 250909 always, with 1006 notices for 10060 revisions. But at a price of 4096 one notice after the first day bills 259386 against the loop's 265547. This is a proxy in bits, not a measurement of any agent's surprise. [Comparisons](../research/recursive/notice.md) · [Class reversals](../research/recursive/notice.md#what-the-command-prints) · [Host and receiver bills](../research/recursive/notice.md#who-pays-less-for-a-better-forecast).
+With no separate threshold to tune, the loop sends when its balance reaches the notice price. On the recorded week it bills **242192** bits at a price of 1 against 300662 never sending and 250909 always, with 1006 notices for 10060 revisions. This is a proxy in bits, not a measurement of any agent's surprise. [Class reversals](../research/recursive/notice.md#what-the-command-prints) · [Host and receiver bills](../research/recursive/notice.md#who-pays-less-for-a-better-forecast).
 
-Can the receiver learn when to send? At 4096 bits a notice, following competing thresholds costs **265289 bits against 259386 for sending once**. The recorded-week receiver kept 13 shadows and changed leaders five times. [Threshold replay and bookkeeping](../research/recursive/notice.md#does-following-several-thresholds-fix-the-expensive-notice)
+[Can several thresholds beat sending once when notices are expensive?](../research/recursive/notice.md#does-following-several-thresholds-fix-the-expensive-notice) The replay checks the fixed rival and the extra bookkeeping as well as the threshold bill.
 
 ## Pick a number with nothing known and see how badly it can miss
 
