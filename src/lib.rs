@@ -3,8 +3,9 @@
 #![warn(missing_docs)]
 
 //! Divide whole units, choose under a budget and resume after an input changes.
-//! The [Rust decision guide][guide] compares direct code with saved state.
-//! For the matching offline clients use `docs/rust.md` in your crate.
+//! In the dependency you resolved, start with `README.md` to check its source
+//! and features, then use `docs/rust.md` to compare direct code with saved state.
+//! The [upstream Rust guide][guide] follows `HEAD` and may differ from this build.
 //!
 #![doc = concat!("[guide]: ", env!("CARGO_PKG_REPOSITORY"), "/blob/HEAD/docs/rust.md")]
 //!

@@ -39,7 +39,28 @@ Save `bits()` with the recipient order, unit and position in the requests. [`owe
 
 ### Try it
 
-With Rust 1.97.1 or newer, run `cargo add --path ../morph-0.1.0` in your crate, using the path to your unpacked crate or checkout. Add `--no-default-features` to use Morph without `std` or an allocator. Paste either Rust example here into `src/main.rs` and run `cargo run --locked --offline`.
+Use Rust and Cargo 1.97.1 or newer. The decision APIs and arithmetic kernel ship in one `morph` crate. A registry dependency such as `morph = "0.1.0"` does not select this repository.
+
+**Local trial.** In your application, run `cargo add --offline --path ../morph-0.1.0` with the path to a trusted unpacked archive or checkout. A lockfile does not freeze the bytes at a local path.
+
+**Shared application.** Pin an accessible Git source to a full revision you reviewed. In your application's `Cargo.toml`, replace `REVIEWED_COMMIT` with that commit ID:
+
+```toml
+[dependencies]
+morph = { git = "https://github.com/infimalabs/morph", rev = "REVIEWED_COMMIT", default-features = false }
+```
+
+Use `default-features = false` (or `--no-default-features` with `cargo add`) for core-only use, without `std` or an allocator. Omit it for the default `std` support. The experimental APIs are opt-in and neither example needs them.
+
+Fetch with `cargo fetch` on the first Git resolution and keep the application's `Cargo.lock`. On another machine, use `cargo fetch --locked` to fill the cache from that lock. Before running, inspect the resolved packages for the application's target (`TARGET` below; use the `host:` value from `rustc -vV` for a native run):
+
+```sh
+cargo tree --locked --offline --target TARGET -e normal --format '{p} features=[{f}]'
+```
+
+Check that Morph resolves to the intended path or Git source. For Git, compare the full commit after `#` in the Morph entry's `source` in `Cargo.lock` with the reviewed revision. Check the features in the tree, not just the dependency line: another normal dependency on the same source can enable `std`.
+
+Once source and features match, paste either Rust example here into `src/main.rs` and run `cargo run --locked --offline --target TARGET`. The dependency check does not validate an earlier commitment or grant permission to act.
 
 ## Which record owns this byte?
 
@@ -73,9 +94,9 @@ What if the missing information was never recorded? Two routes are equally likel
 
 ## Full source checkout
 
-The crate includes the Rust guide and [Atlas cards](docs/atlas/README.md). The viewer, examples, tests, benchmarks and some linked evidence require a checkout. Links to `HEAD` show current upstream, not necessarily your version. For matching evidence use `git.sha1` from the archive’s `.cargo_vcs_info.json` in the [source repository](https://github.com/infimalabs/morph).
+Use the [Rust guide](docs/rust.md) and [Atlas cards](docs/atlas/README.md) in the archive or checkout you selected. The viewer, examples, tests, benchmarks and some linked evidence require a full checkout. Links to `HEAD` show current upstream, not necessarily your version. For checkout-only evidence, `git.sha1` in the archive's `.cargo_vcs_info.json`, when present, locates a revision in the [source repository](https://github.com/infimalabs/morph); it does not verify the archive's contents.
 
-From that root run `cargo fetch --locked` once. Open [`docs/README.md`](https://github.com/infimalabs/morph/blob/HEAD/docs/README.md) to check what survives a changed input, which approvals are missing or when direct work costs less. These comparisons are not library permissions. [Run the viewer](https://github.com/infimalabs/morph/blob/HEAD/viz/README.md) to compare a picture with its numbers.
+From the matching checkout, run `cargo fetch --locked` once. Open [`docs/README.md`](https://github.com/infimalabs/morph/blob/HEAD/docs/README.md) to check what survives a changed input, which approvals are missing or when direct work costs less. These comparisons are not library permissions. [Run the viewer](https://github.com/infimalabs/morph/blob/HEAD/viz/README.md) to compare a picture with its numbers.
 
 ### Recorded inputs
 
