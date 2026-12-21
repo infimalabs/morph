@@ -190,7 +190,7 @@ fn machine_recipe(scratch: &Scratch, archive: &Path, section: &str) {
     verify_resolution(&project, archive, "machine-caller", "std");
     assert_eq!(
         run(caller_cargo(&project).args(["run", "--locked", "--offline", "--quiet"])),
-        "preflight refused from old class; verified row admits it\n"
+        "opening 0 switched to row 1; preflight now agrees\n"
     );
 
     fs::create_dir(project.join("tests")).unwrap();
@@ -209,16 +209,6 @@ fn machine_recipe(scratch: &Scratch, archive: &Path, section: &str) {
             "workflow_preflight"
         ]))
     );
-}
-
-fn section<'a>(guide: &'a str, heading: &str) -> &'a str {
-    guide
-        .split_once(heading)
-        .unwrap()
-        .1
-        .split_once("\n## ")
-        .unwrap()
-        .0
 }
 
 #[test]
@@ -251,10 +241,10 @@ fn documented_consumer_builds_from_the_archive() {
     assert!(!archive.join("checkout").exists());
     assert!(!archive.join("control").exists());
     let guide = fs::read_to_string(archive.join("docs/rust.md")).unwrap();
-    core_recipe(&scratch, &archive, section(&guide, "## Core client\n"));
-    machine_recipe(
-        &scratch,
-        &archive,
-        section(&guide, "## Standard-library client\n"),
-    );
+    let mut clients = guide
+        .split("\n## ")
+        .filter(|section| blocks(section, "toml").next().is_some());
+    core_recipe(&scratch, &archive, clients.next().unwrap());
+    machine_recipe(&scratch, &archive, clients.next().unwrap());
+    assert!(clients.next().is_none());
 }
