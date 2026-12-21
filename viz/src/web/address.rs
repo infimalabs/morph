@@ -199,15 +199,18 @@ fn mark(window: &Window, fitted: bool) {
     }
 }
 
-/// Set the controls as a fragment lists them and the rest to their
-/// defaults, each change announced as the input a hand would make.
+/// Set the controls as a fragment lists them and the rest to their defaults.
 fn obey(fields: &[Field], listed: &[(&str, String)]) -> Result<(), JsValue> {
     for field in fields {
         let id = field.element().id();
         let wanted = link::setting(listed, &id).map_or_else(|| field.default(), str::to_owned);
         if field.value() != wanted {
             field.set(&wanted);
-            field.element().dispatch_event(&Event::new("input")?)?;
+            // Editing the limit rebases a sample on the displayed frame.
+            // A link supplies its own start and elapsed time; follow rebuilds it.
+            if id != "sweep-limit" {
+                field.element().dispatch_event(&Event::new("input")?)?;
+            }
         }
     }
     Ok(())

@@ -65,12 +65,13 @@ fn bind_inputs(app: &Rc<RefCell<App>>, controls: &Controls) -> Result<(), JsValu
             schedule(&app);
         })?;
     }
-    for target in [
-        EventTarget::from(controls.motion.shell_clock.clone()),
-        EventTarget::from(controls.motion.sweep_limit.clone()),
-    ] {
+    let clocks: [(EventTarget, &str); 2] = [
+        (controls.motion.shell_clock.clone().into(), "change"),
+        (controls.motion.sweep_limit.clone().into(), "input"),
+    ];
+    for (target, event) in clocks {
         let clock = app.clone();
-        listen(&target, "change", move |_: Event| {
+        listen(&target, event, move |_: Event| {
             {
                 let mut app = clock.borrow_mut();
                 if let Some(Ok(sample)) = app.read.get().and_then(|read| read.sample.as_ref()) {
