@@ -198,7 +198,18 @@ try {
   const at = 'pace=6&direction=1&elapsed_ms=500';
   const uniform = await open(`${band}&${at}`);
   check(uniform.bend === '→ 0.50' && text().includes('Uniform progress peaks'), 'Lost uniform timing');
-  set('sweep-limit', '0.8');
+  const limit = field('sweep-limit');
+  const typeLimit = async value => {
+    limit.focus();
+    limit.value = value;
+    limit.dispatchEvent(new win.Event('input', {bubbles: true}));
+    await next();
+    check(win.document.activeElement === limit, 'Limit lost focus before commit');
+  };
+  await typeLimit('0.8');
+  check(sameCloud(uniform, win.morph.state()) && text().includes('Bounded'),
+    'Typing a limit changed the sampled frame or left uniform timing');
+  limit.dispatchEvent(new win.Event('change', {bubbles: true}));
   await next();
   check(sameCloud(uniform, win.morph.state()) && field('elapsed_ms').value === '0'
     && text().includes('both polar edges'), 'Cap changed the selected frame or hid the limiting ranks');
@@ -213,6 +224,7 @@ try {
   check(sameCloud(await open(`${savedBand}&pose=front`), uniform), 'Cap link reopened a different frame');
 
   const capped = `${band}&sweep-limit=0.8`;
+  await open(`${band}&${at}`);
   const forwardBand = await open(`${capped}&${at}`);
   check(Number(forwardBand.bend.slice(2)) < 0.5 && !sameCloud(uniform, forwardBand)
     && text().includes('Elapsed fraction 0.500') && !field('turn-cost').textContent,
@@ -225,7 +237,10 @@ try {
     check(sameCloud(await open(`${capped}&${timed}`), still), `Bounded walk missed endpoint ${end}`);
   }
   await open(`${capped}&bend=0.25`);
-  set('sweep-limit', '0.65');
+  await typeLimit('0.65');
+  check(text().includes('below the polar arc') && !text().includes('Bounded'),
+    'Kept the old speed verdict while editing the limit');
+  limit.dispatchEvent(new win.Event('change', {bubbles: true}));
   set('pace', '6');
   await idle('Refused limit kept walking');
   check(bend.value === '0.25' && text().includes('below the polar arc'), 'No distinct impossible limit refusal');
