@@ -6,12 +6,12 @@
 | --- | --- | --- |
 | Has a different offer won? | Compare two scores directly. For repeated prices, `price::select` gives the winning interval and tie rule. | Outside it, rerank. A changed rival, order or eligibility invalidates support; a missing eligible quote refuses the ranking. |
 | Which adjacent jobs fit together? | `partition::ordered::minimize` for one bill; `by_count` keeps best cuts by exact count for a new cap or common fee. | Rebuild on new order, legality or base costs. Unknown spans aren't free. Bind issued cuts to the exact input. |
-| Can I start more work? | Enumerate a few offers directly. Use `menu::single` for one menu or `menu::Table` for independent menus sharing a ceiling. Keep ordered offers and the live commitment. | Withhold if current live spend is unverified; drain if it exceeds the ceiling. Rebuild changed offers before pruning. A quote doesn't release work. |
+| Can I start more work? | Enumerate a few offers directly. For one menu, pass only eligible offers that fit verified headroom to `menu::single`, keeping `None` slots. Use `menu::Table` for independent menus sharing a ceiling. | Withhold if current live spend is unverified; drain if it exceeds the ceiling. Rebuild changed offers before pruning. Include wait only if legal. A quote doesn't release work. |
 | Can I skip failed candidates? | Index or `find` for a cheap scan. Save `search::Cursor` position and gaps with scope and order. | Transfer only a prefix with the same ordered identities and still-valid definitive rejections. A gap is not a rejection. Revalidate a match before acting. |
 | Who gets the next turn after a correction? | `credit::reserve` then `settle` if settlement precedes the next pick; `credit::Reservations` if picks overlap open turns. | Bind ordered roster, units and tickets. Save header, slots and balances together. Zero width still ranks on credit; explicit suspension excludes a pick, not an old bill. |
 | Can I open a repacked record? | For the same source and units use `partition::Partition` with an exact rank, `RankSpan` with an interval. | Equal length doesn't establish identity. If split, seek evidence; even a common cell needn't give an exact offset. Check access separately. |
-| Should I buy one more answer? | Use a trusted answer directly. `paid_read::price_read` quotes once; `prepare_read` saves a reply map to reprice an unissued read. `ReadMenu` compares channels. | Rebuild for a changed model, including ordered reply meanings, action order, mass, deadline or losses. A timeout can be modeled; an unverifiable reply cannot stand in for one. |
-| Can I continue under new commands? | Look up a known row. Otherwise keep the issuing table and class; use `machine::Machine::migrate` or `carry` all possible openings. | Verify the shared row domain and admit each ordered effect once. On a split, don't guess the start or execute the diagnostic word. Require agreement for the proposed step. |
+| Should I buy one more answer? | Use a trusted answer directly. `paid_read::price_read` quotes once; `prepare_read` saves a reply map to reprice an unissued read. `ReadMenu` compares channels. | Rebuild an unissued plan if the model changes. For a verified reply already bought, if only legal actions shrink, keep the winner if legal or compare the surviving losses in that reply's row. Without a verified reply or permitted action, withhold. |
+| Can I continue under new commands? | Look up a verified current row. Otherwise keep the issuing table and class; use `machine::Machine::migrate` or `carry` all possible openings. | Verify a complete ordered effect prefix through the decision point, not just individual receipts. On a split, don't guess the start or execute the diagnostic word. Require agreement for the proposed step. |
 
 These operations don't grant authority. Verify identities, freshness, permissions and delivery independently. In particular, a required clearance isn't an optional purchase. For multi-step review and direct alternatives see the [checkout comparisons](../README.md#full-source-checkout).
 
@@ -316,6 +316,34 @@ fn paid_read() {
         else { panic!() };
     assert_eq!((channel, read.act(|| Some(1))), (1, Some(1)));
     assert_eq!(menu.select([Some(1), None], 1), Ok(ReadChoice::Stop(0)));
+
+    // These models price the read identically and agree on every original
+    // winner, but their second-best choices differ on reply zero.
+    let left = [[0, 1, 2], [6, 0, 0], [0, 6, 6]];
+    let right = [[0, 2, 1], [6, 0, 0], [0, 6, 6]];
+    let issued = prepare_read::<3, 3>(&left, 3).unwrap();
+    let rival = prepare_read::<3, 3>(&right, 3).unwrap();
+    assert_eq!(issued.checkpoint(), rival.checkpoint());
+    assert!(issued.at_fee(1).unwrap().quote().buy);
+    let (_, original) = issued.checkpoint();
+    // verified_reply is supplied only after binding the receipt to its
+    // issuing model. Equal checkpoint payloads do not establish that binding.
+    let choose = |losses: &[[u64; 3]], verified_reply: Option<usize>, legal: [bool; 3]| {
+        let reply = verified_reply?;
+        let winner = original[reply];
+        if legal[winner] { return Some(winner); }
+        (0..legal.len()).filter(|&i| legal[i]).min_by_key(|&i| losses[reply][i])
+    };
+    for (losses, fallback) in [(&left, 1), (&right, 2)] {
+        let reply = Some(0);
+        let row = losses[0];
+        let direct = if row[1] <= row[2] { 1 } else { 2 };
+        assert_eq!(direct, fallback);
+        assert_eq!(choose(losses, reply, [true, false, true]), Some(0));
+        assert_eq!(choose(losses, reply, [false, true, true]), Some(direct));
+        assert_eq!(choose(losses, reply, [false; 3]), None);
+        assert_eq!(choose(losses, None, [false, true, true]), None);
+    }
 }
 ```
 
@@ -439,7 +467,7 @@ edition = "2024"
 morph = { path = "../morph-0.1.0", default-features = false, features = ["std"] }
 ```
 
-Save as `src/main.rs`. Preflight distinguishes two formerly identical rows. A delayed opening answer identifies the **opening**, not the current row. A switch receipt instead reports an effect: verify its issuing stream, command and position before advancing. Here the stream has ordered effects and can repeat delivery. Do not treat two `pending` reports as either two effects or a duplicate based on their text.
+Save as `src/main.rs`. A delayed opening answer identifies the **opening**, not the current row. A switch receipt instead reports an effect: verify stream, command and position before advancing. Redelivery does not advance the row. A later position exposes a gap; even contiguous receipts may omit a tail. Withhold preflight until the host verifies completeness through the decision point. If the host already knows the current row, look it up directly.
 
 ```rust
 use morph::machine::{Error, Machine, Migration, Observation, Prediction, Probe};
@@ -463,20 +491,36 @@ fn main() {
     }
     let preflight = Probe::Command(0);
     let switch = Probe::Command(1);
-    for (delivered, effects) in [([1, 1], 1), ([1, 2], 2)] {
+    for (delivered, tip, expected) in [
+        (&[1, 1][..], Some(1), Some(true)),
+        (&[1, 2], Some(2), Some(false)),
+        (&[2, 3], Some(3), None),
+        (&[1, 2], Some(3), None),
+        (&[1, 2], None, None),
+        (&[1, 2, 3], Some(3), Some(true)),
+    ] {
+        // The host supplies the authoritative effect tip, not max(delivered).
+        let Some(tip) = tip else {
+            assert_eq!(expected, None);
+            println!("preflight withheld: unknown effect tip");
+            continue;
+        };
         let mut possible = old.carry(saved, &new, 2).unwrap();
         assert!(matches!(possible.predict(preflight), Ok(Prediction::Disagreement(_))));
         assert_eq!(possible.predict(switch), Ok(Prediction::Common(Observation::Read(&"pending"))));
-        let mut next_effect = 1;
-        for position in delivered {
+        let mut applied = 0;
+        for &position in delivered {
             // The host already verified each receipt's stream and command.
-            // A second delivery of effect 1 cannot advance the candidates.
-            if position == next_effect {
-                possible.observe(switch, Observation::Read(&"pending")).unwrap();
-                next_effect += 1;
-            }
+            if position <= applied { continue; }
+            if position != applied + 1 || position > tip { break; }
+            possible.observe(switch, Observation::Read(&"pending")).unwrap();
+            applied += 1;
         }
-        assert_eq!(next_effect - 1, effects);
+        if applied != tip {
+            assert_eq!(expected, None);
+            println!("preflight withheld: verified {applied} of {tip} effects");
+            continue;
+        }
         assert_eq!(possible.unique_class(), None);
         let request = 5;
         for (id, opening) in [(4, 1), (5, 0)] {
@@ -485,7 +529,7 @@ fn main() {
                 continue;
             }
             possible.retain_openings(|i| i == opening).unwrap();
-            let current = (0..effects).fold(opening, |row, _| new_rows[row].1[1].unwrap());
+            let current = (0..tip).fold(opening, |row, _| new_rows[row].1[1].unwrap());
             assert_eq!(possible.unique_class(), Some(new.classes()[current]));
             let direct = new_rows[current].1[0]
                 .map_or(Observation::Refused, |row| Observation::Read(&new_rows[row].0));
@@ -493,11 +537,12 @@ fn main() {
             // A table lookup is a forecast, not executing preflight.
             let after = new.step(new.classes()[current], 0).unwrap();
             assert_eq!(after, new_rows[current].1[0].map(|row| new.classes()[row]));
+            assert_eq!(Some(after.is_some()), expected);
             if let Some(next) = after {
                 assert_eq!(new.migrate(next, &old, 0), Ok(Migration::Ready(saved)));
             }
             let decision = if after.is_some() { "allowed" } else { "refused" };
-            println!("{effects} switch effect(s): opening {opening}, row {current}; preflight {decision}");
+            println!("{tip} switch effect(s): opening {opening}, row {current}; preflight {decision}");
         }
     }
 }

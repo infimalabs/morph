@@ -34,8 +34,25 @@ fn independent_menus_and_a_single_stream() {
         .join(&Table::leaf(1, 0, &right).unwrap()).unwrap();
     let pick = joint.select(2, 0, |_| true).unwrap();
     assert_eq!((pick.plan.selected, pick.first, pick.last), ([Some(2), Some(0)], 2, 2));
-    assert_eq!(single(left), Some((2, a)));
-    assert_eq!(single([None, Some(b), Some(b)]), Some((1, b)));
+    let offers = [wait, None, Some(a), Some(b), Some(b)];
+    assert_eq!(single(offers), Some((2, a))); // infeasible without the caller's filter
+    let held = 2;
+    for (ceiling, may_wait, expected) in [
+        (3, true, Some(3)),
+        (2, true, Some(0)),
+        (2, false, None),
+    ] {
+        let room = ceiling - held;
+        let direct = offers.into_iter().enumerate()
+            .filter_map(|(i, entry)| entry.map(|offer| (i, offer)))
+            .filter(|&(i, offer)| (i != 0 || may_wait) && offer.spend <= room)
+            .min_by_key(|&(i, offer)| (i128::from(offer.transition) - i128::from(offer.saving), i));
+        let feasible = core::array::from_fn::<_, 5, _>(|i| {
+            offers[i].filter(|offer| offer.spend <= room && (i != 0 || may_wait))
+        });
+        assert_eq!(direct.map(|(i, _)| i), expected);
+        assert_eq!(single(feasible), direct);
+    }
 }
 
 #[test]
@@ -222,6 +239,10 @@ fn machine_recipe(scratch: &Scratch, archive: &Path, section: &str) {
         concat!(
             "1 switch effect(s): opening 0, row 1; preflight allowed\n",
             "2 switch effect(s): opening 0, row 0; preflight refused\n",
+            "preflight withheld: verified 0 of 3 effects\n",
+            "preflight withheld: verified 2 of 3 effects\n",
+            "preflight withheld: unknown effect tip\n",
+            "3 switch effect(s): opening 0, row 1; preflight allowed\n",
         )
     );
 
