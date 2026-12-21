@@ -4,11 +4,14 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+#[path = "../../examples/support/checkout.rs"]
+mod checkout;
+
 pub(super) const PIN: &str = "558b1af6255e423fd98383be15fa2d9896adc1c3";
 
 #[allow(dead_code)]
 pub fn kernel() -> &'static Path {
-    Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap()
+    checkout::root()
 }
 
 /// Copy only the host source these generated targets exercise.
@@ -17,7 +20,7 @@ pub fn mount(root: &Path, modules: &[&str]) -> String {
     use std::fmt::Write as _;
     let host = root.join("host");
     fs::create_dir(&host).unwrap();
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("support");
+    let source = Path::new("support");
     let mut declarations = String::new();
     for name in modules {
         let file = format!("{name}.rs");
