@@ -16,8 +16,6 @@ use morph::cubic::{CubicStep, Orientation};
 use morph::partition::Partition;
 use morph::split::{self, Weights};
 use probe_share::{Costs, branch_masses, halving, share_rule};
-use std::cmp::Reverse;
-use std::collections::BinaryHeap;
 use std::error::Error;
 
 #[cfg(test)]
@@ -81,21 +79,26 @@ fn capacity(c: Costs, reach: u128) -> Vec<u128> {
     }
 }
 
-/// The optimum without trying cuts: the first budget whose capacity reaches
-/// the size, and the tree grown by always splitting its cheapest leaf.
+/// Fill the cheap side only after reserving the dear side's previous full tree.
+/// `full` covers the initial size; each surviving size gets its own least budget.
+fn joint_cut(c: Costs, full: &[u128], n: usize) -> usize {
+    let t = full.partition_point(|&count| count < n as u128);
+    let reserve = full[(t - c.dear).saturating_sub(1)]; // one candidate at t = dear
+    full[t - c.cheap].min(n as u128 - reserve) as usize
+}
+
+/// The nth leaf expands a cheapest prefix at cost budget − dear. The two
+/// new edges therefore increase the sum of costs by budget + cheap.
 fn best(c: Costs, top: usize) -> Bill {
     let full = capacity(c, top as u128);
     let (mut worst, mut sum) = (vec![0u32; top + 1], vec![0u64; top + 1]);
-    let mut leaves = BinaryHeap::from([Reverse(0u64)]);
     let mut budget = 0;
     for n in 2..=top {
         while full[budget] < n as u128 {
             budget += 1;
         }
         worst[n] = budget as u32;
-        let Reverse(leaf) = leaves.pop().unwrap();
-        leaves.extend([c.cheap, c.dear].map(|step| Reverse(leaf + step as u64)));
-        sum[n] = sum[n - 1] + leaf + (c.cheap + c.dear) as u64;
+        sum[n] = sum[n - 1] + (budget + c.cheap) as u64;
     }
     Bill { worst, sum }
 }
@@ -333,8 +336,13 @@ fn find(path: &str, needle: &str, c: Costs) -> Result<(), Box<dyn Error>> {
         c.cheap, c.dear
     );
     let share = share_rule(branch_masses(c));
-    let rules: [(&str, &dyn Fn(usize) -> usize); 2] =
-        [("share cut", &share), ("halving", &halving)];
+    let full = capacity(c, size as u128);
+    let joint = |n| joint_cut(c, &full, n);
+    let rules: [(&str, &dyn Fn(usize) -> usize); 3] = [
+        ("share cut", &share),
+        ("halving", &halving),
+        ("capacity", &joint),
+    ];
     for (name, kept) in rules {
         let (mut requested, mut inspected) = (0, 0);
         let (found, passes, fails) = search(size, kept, |m| {
@@ -368,7 +376,7 @@ fn find(path: &str, needle: &str, c: Costs) -> Result<(), Box<dyn Error>> {
     }
     println!(
         "  least possible worst case for {size} lines: {}",
-        best(c, size).worst[size]
+        full.len() - 1
     );
     Ok(())
 }

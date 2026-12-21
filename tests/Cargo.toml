@@ -119,6 +119,7 @@ test = true
 name = "cost_cut"
 path = "../examples/cost_cut.rs"
 required-features = ["std"]
+test = true
 
 [[example]]
 name = "coupled_turns"
