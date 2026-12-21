@@ -1,13 +1,39 @@
 # Coordination studies
 
-| Decision | What to compare |
-|---|---|
-| [Inspect a growing file](review.md) | A change of share, a review finding and a useful intervention are different observations. |
-| [Prepare a worker](task-arrivals.md) | Price the hint before crediting the wait it saves. |
-| [Price a readiness signal](readiness.md) | Compare a priced preview with on-demand and fixed hold on the same generated queue. |
-| [Keep a worker](hold/README.md) | Bill the hold, the checks and the switches against the same jobs. |
-| [Give a queue the next slot](activity-counts.md) | A smaller count error need not serve more work. |
-| [Route with partial feedback](learned-router.md) | Distinguish an unseen alternative from an observed loss. |
+For the next action, start with the [checkout decisions](../../README.md#what-should-i-do-next). These comparisons retain their own inputs and cost boundaries. A replay checks the named decision, not a live host.
+
+## How do I decide after a command set changes?
+
+The [workflow replay](../../../checkout/tests/support/workflow_preflight.rs) changes the command table while the opening phase is uncertain. It uses generated flows and [Spice's adjacent- and final-phase rules at `c25bf71`](https://github.com/infimalabs/spice/blob/c25bf71e88ebf659222fbf8ebaeed2cf8ffb00d6/board/src/phase.rs#L29-L87), not claims from a live board. Compare with direct phase tests when the opening is known, or the [session's parity rule](../../examples/session.md#can-useful-commands-run-while-repair-is-in-flight) for its fixed menu. The [ring election replay](../recursive/ring/election.md) shows the opposite limit: some equal infinite readings leave the role unknown.
+
+The workflow tables use 13 state readings and 13 or 52 destinations. Compile with two temporary index arrays and at most 13 refinement rounds per table. Reopening scans old class indices at most twice and saves two words per compatible opening. Prediction and application each take a pass over survivors; a delayed reply takes one more pass **by opening**, without replaying command history. A separating word shows that openings can disagree, not which one is real. The host must verify request identity, scope and order before submitting a delayed reply. See [`machine`](../../../src/machine.rs) for table binding, observations and refusals.
+
+```sh
+cargo test --locked --offline -p morph --lib machine::
+cargo test --locked --offline -p morph-checkout --features experimental --example session clock_repair
+cargo test --locked --offline -p morph-checkout --test checkout_consumer documented_consumer_builds_from_the_archive -- --ignored
+```
+
+## How do I resume an eligibility search?
+
+In the [sparse scan](../../../src/search/tests.rs), a witness at slot 16 costs 17 predicate calls with a cursor across two-call stops, 89 with prefix replay and 18 with no progress when position is forgotten. Uninterrupted `find` also costs 17; if eligibility is known, direct indexing needs no probe. The same witness needs no new probe on the same decision; changing the rule to reject all slots needs 17 and reversing the order puts the witness first. The replay's ARM64 cursor without gaps and witness with one ordinal occupy 56 and 40 native bytes, not a storage format. The generated [phase exchange](../../../examples/phase_read/fixture.rs) and [pulse tap](../../../examples/pump_entry/salem/carrier.rs) supply their own order and evidence; neither a missing donor nor equal predictions buys work.
+
+### What can I keep when the candidate list changes?
+
+Use [`Cursor::transfer`](../../../src/search.rs) only when old coverage is still justified by the ordered identities, rule and authority. Bind the exact saved image through a host-owned channel. The [standalone replay](../../../checkout/tests/search_transfer.rs) passes approved bytes separately to a new process, then checks scope and image shape. It rejects substitution of a valid `First` image with less coverage, or a valid `Any` image with the same frontier but different gaps, before probing. The rightful `First` images resume at different slots; rightful gap queues `[1, 0]` and `[0]` leave an unknown and prove absence, respectively. This is not authentication by path or by the shape of the image.
+
+The generated dispatcher uses the [offer order at `c25bf71`](https://github.com/infimalabs/spice/blob/c25bf71e88ebf659222fbf8ebaeed2cf8ffb00d6/board/src/next.rs#L526-L556); the room case finds the first owed row of a [validated snapshot](https://github.com/infimalabs/spice/blob/c25bf71e88ebf659222fbf8ebaeed2cf8ffb00d6/spice/src/rooms/catch_up.rs#L87-L139). Append costs six literal prefix comparisons and two new probes instead of eight from zero. After suffix replacement the room checks four ordering edges in both arms, then spends five prefix comparisons and one probe instead of five probes. A trusted edit boundary could remove those literal comparisons. With the same cut, [direct gap repair](../../../checkout/tests/search_transfer/host.rs) matches the new probes and checks both saved gaps; it needs scratch to rebuild the retained gap. Transfer keeps it in place and skips the gap walk when the old frontier survives.
+
+Both arms pay the full approved-image comparison (a two-gap text image is 15 bytes). The replay builds once and starts one save and three resume processes, including two substitution controls; that setup is not in either repair count. Use a plain scan when the predicate is cheaper than establishing and reopening the retained coverage.
+
+```sh
+cargo test --locked --offline -p morph --lib search::tests -- --nocapture
+cargo test --locked --offline -p morph-checkout --test search_transfer -- --nocapture
+```
+
+## Other host comparisons
+
+[Worker arrivals](task-arrivals.md), [readiness](readiness.md), [holds](hold/README.md), [queue counts](activity-counts.md), [routing with partial feedback](learned-router.md), and the [pinned dispatcher comparison](../recursive/governor-account.md) have separate source evidence and prices.
 
 ## Two rulers on one order
 
@@ -15,57 +41,21 @@ Assign each title one unit to count titles, or its UTF-8 length to budget payloa
 
 In the [three-title recipe](../../proofs/recipes.md#corerecipenavigate--read-a-byte-without-admitting-a-partial-title), six bytes admit only `red`, but byte 6 belongs to `green` at offset 3. A whole-record prefix may stop before the byte budget; a lookup can enter the next record. The two partitions recover the byte rank and the record ID from the full address, not from the seat alone.
 
-### Can a small answer keep the counterexample?
-
-**Keep the ordinary default.** At a chosen 768-byte record budget the joint choice sent fewer bytes than fixed excerpts across three held-out questions, but sent one qualification by reference. Reading the original cost 24,091 more source bytes. At 1,024 bytes both methods delivered all the evidence in three pages instead of four for uniform clipping. With ordinary limits the joint choice saved just 28 bytes over fixed excerpts and priced 3,594 extra bytes of JSON. No price for that work or the extra visit is assumed.
-
-In the [page replay](../../../checkout/tests/page.rs) the reader names three passages in order: the decision, its qualification and a way to check it. Each has a required prefix and optional context. The reader knows the passages, not whether an arbitrary extract is a good summary. Missing evidence is marked by offset, required length and withheld bytes. Do not act on an incomplete answer until the original has been checked.
-
-The [choice](../../../checkout/tests/page/questions.rs) compares a uniform clip, the longest ordered prefix of protected passages that fits with references for the rest, fixed protected excerpts, and a joint choice. Only the last pairs the decision with its qualification: show both complete or refer to both. Independently choose a replay. Maximize the number of complete passages, then minimize encoded bytes. One more complete passage is worth one byte more than the whole ceiling. Charge the actual JSON fields, including escaping and omitted lengths; a complete field can be cheaper than a cut with a notice. The [same spending operation](../handbook/capacity.md) combines those two menus. This plans one record against a fresh page, not against its remaining tail. A subsequent record that does not fit closes the page even if a thinner version could squeeze in.
-
-The [reader](../../../checkout/tests/page/reader.rs) pages all 2,029 tracked paths at `51b79dc` as source addresses by role, not as a second copy of the content. It reads bodies only for the declared questions. A continuation names the snapshot, ordered view including policy, first withheld index and limits. The host charges encoded rows; the reader also counts the surrounding reply, including the variable-length continuation. Explicit text requests always control. Reopen the same snapshot rather than applying the offset to a newer text. If even the handles do not fit, widen or use named export within its ceiling. No reference substitutes for a missing object.
-
-Prepare the read-only consumer at `558b1af` with dependencies cached. Set `MORPH_RUNNER_SOURCE` to its repository and, for an isolated dependency store, `MORPH_RUNNER_VENDOR` to the vendor directory for its lockfile. Run `cargo test --locked --offline -p morph-checkout --test page -- --ignored --nocapture`. The disposable build uses its `wire/src/output.rs` contract and atomic export. Compare restart and posted price first; reserve calendar holes, hold lengths and byte addresses for the unchanged rules. The bill counts whole blobs read on construction (including refused rows), another visit per incomplete answer, encoded page bytes, measurement work and storage separately. Independent audit reads, Git internals and compilation are outside the bill. Fewer visible bytes alone do not justify a new default.
-
 ### When is another page cheaper than reopening a source?
 
-**Price the missing source, not the missing passage.** At 768 bytes the
-earlier joint rule sends 2,564 reply bytes across the three held-out
-questions but reopens a 24,091-byte blob for the missing qualification.
-The [priced replay](../../../checkout/tests/page/questions.rs) sends 2,986
-reply bytes and no reopen, using one offered wider continuation. Its
-422 extra wire bytes avoid one visit and one whole read. These policies
-take three pages each. At equal page prices any avoided source bill above
-422 reply-byte units favors widening on this trace. Fixed protected
-excerpts take the same three pages and five construction reads, send
-3,020 bytes with no reopen, and avoid the 6,228 pricing bytes.
+**Price the missing qualification, not just the visible excerpt.** In the [page replay](../../../checkout/tests/page.rs), the reader names a decision, its qualification and a check. Only the [joint choice](../../../checkout/tests/page/questions.rs) shows the decision and qualification both complete or refers to both. It chooses the check separately and prefers more complete passages, then fewer encoded bytes; a cut with an omission field can cost more than a complete passage. Compare with clipping, a direct ordered prefix, and fixed excerpts. An incomplete passage names its offset, required length and withheld bytes; a reference cannot replace a missing source.
 
-The [replay's selector](../../../checkout/tests/support/evidence_policy.rs) scans host-encoded
-alternatives, including their omission fields, without building a table.
-The host couples the claim and qualification and supplies a visit identity
-for each source that must still be read. One visit may supply several
-passages; several actual visits must have separate identities, even when
-they read the same source. Unpriced and unavailable visits cannot beat a
-known offer. A form includes the bytes spent and slack under its exact
-limit. The replay fixes prices at one per source byte, 32 per source visit
-and 256 for an advertised wider request in the triple comparison. These
-are chosen charges; actual wire and pricing bytes are counted separately.
+At a 768-byte record cap the joint minimum sends 2,564 reply bytes across three held-out questions but leaves one qualification that costs an extra visit and a 24,091-byte read. The priced arm takes an offered wider continuation: 2,986 reply bytes, no reopen. Both use three pages, so at equal page prices the avoided visit and read must repay 422 extra reply bytes **plus** the wider request and any extra pricing work. Fixed excerpts send 3,020 on three pages without the reopen or the 6,228 bytes of pricing work. At 1,024 bytes both joint and fixed choices cover all the evidence in three pages versus four for uniform clipping. At ordinary limits the joint choice saves only 28 wire bytes against fixed excerpts and prices 3,594 extra bytes of JSON. Keep fixed excerpts or a direct prefix if they already answer the question.
 
-The [two-source replay](../../../checkout/tests/page/forms.rs) refuses a
-150-byte row at 149 bytes and checks the exact continuation before
-admitting the full row. It charges the 321-byte refusal to the wider
-form and compares it to direct visits. When the bodies contain only the
-required passages, paying two visits plus 23 source bytes beats the same
-wider row at the same price. The wire still controls UTF-8 clipping,
-explicit limits, the first withheld record and export. No later rows
-are measured after the first refusal. Changed source or ordered view
-invalidates a continuation or reference; a zero-row response does not
-authorize reading its sources.
+The [two-source control](../../../checkout/tests/page/forms.rs) refuses a 150-byte row at 149 bytes, charges the 321-byte refusal, then checks the wider continuation. When sources contain just 23 required bytes, reading the two instead can win. The [selector](../../../checkout/tests/support/evidence_policy.rs) prices only legal offers with known charges. Count each actual visit once even if it supplies several passages. The three-question fixture prices a source byte at one, a visit at 32 and a wider request at 256; those are chosen prices, not measured effort. Count whole blobs read in preparation and follow-up, including refused construction rows, and charge encoded rows, omission fields, escaping, reply envelopes, continuations, pricing work and retained storage separately. Independent audit reads, Git internals and build time are outside that bill.
 
-Keep fixed excerpts or the direct prefix when they already answer the
-question. The measured 34-byte saving over protected excerpts at 768
-does not earn the pricing work or a default change. The import is useful
-when the host actually has differently priced, explicitly legal routes.
+The [reader](../../../checkout/tests/page/reader.rs) lists 2,029 tracked addresses at `51b79dc` without reading all their bodies. A continuation binds the snapshot, ordered view and policy, first withheld record and limits. A record that does not fit closes the page; do not measure the suffix or silently substitute a thinner form. Reopen the named snapshot, not the same offset in changed text. Explicit requests still control; widen or use named export if the handles do not fit. Neither a continuation nor missing evidence grants permission to read or act.
+
+Set `MORPH_RUNNER_SOURCE` to a local repository containing `558b1af` with cached dependencies, or set `MORPH_RUNNER_VENDOR` to the vendor directory for that lockfile. The disposable build checks the pinned `wire/src/output.rs` and atomic export:
+
+```sh
+cargo test --locked --offline -p morph-checkout --test page -- --ignored --nocapture
+```
 
 ### Should an unknown stream use the same cut as an index?
 
@@ -203,9 +193,7 @@ With `MORPH_RUNNER_SOURCE` and optional `MORPH_RUNNER_VENDOR` as above, run
 
 ## What the library promises
 
-[Partition](../../proofs/partition.md) states and proves the cut and the address used above. Order validation is linear once. A whole-record prefix or rank lookup is a binary search; a cell's range and the reverse address take constant time. The library neither copies the ends nor allocates result records. A caller building ends from sizes must use checked sums. A streaming scan over an unknown population needs no index.
-
-The unit, order and version belong to the caller. Refit the topics or change one width and a cached seat/offset can point somewhere else. Persist a source identity, not a transient rank. A byte offset is not necessarily a Unicode character boundary. A cosine is not a probability or a number of worker slots. `LogScale` and `split::shares` can express a preference between two sides; they cannot make the resulting fractional cut a legal place to stop. There is no privileged ratio in this probe.
+See [Partition](../../proofs/partition.md) for address and cut guarantees. A caller chooses the unit, order and version. Changing width or order can give an old rank a different owner; persist the source identity. A byte offset need not be a character boundary. If the stream is unknown, the direct loop above does not need an index. A fractional preference does not make a whole-record cut legal.
 
 ### Can the same address survive a smaller index?
 
