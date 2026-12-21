@@ -148,6 +148,8 @@ fn scalar_pair([a, b, c]: Step) -> Option<[usize; 2]> {
 struct Saved {
     x: Step,
     previous: Option<(u64, [usize; 2])>,
+    // A labelled endpoint owed at the end of the pending unit leg.
+    owed: Option<(usize, i32)>,
 }
 
 impl Saved {
@@ -161,9 +163,15 @@ impl Saved {
         self.previous = reading.step.and_then(select).map(|pair| (tick, pair));
         if let Some(step) = reading.step {
             assert!(step.into_iter().zip(CAP).all(|(d, cap)| d.abs() <= cap));
+            if let Some((label, end)) = self.owed
+                && self.x[label] + step[label] != end
+            {
+                return;
+            }
             for (x, d) in self.x.iter_mut().zip(step) {
                 *x += d;
             }
+            self.owed = None;
         }
     }
 }
@@ -252,6 +260,51 @@ fn a_saved_pair_changes_the_bill_not_the_motion() {
     assert_eq!(chain, 112);
 }
 
+fn check_unusable_reply(live: Saved, restored: Saved) {
+    let expected = Saved {
+        previous: None,
+        ..live
+    };
+    for deliver in [
+        (|_: Reply<bool>| None) as fn(Reply<bool>) -> Option<Reply<bool>>,
+        |mut r| {
+            r.scope.tick -= 1;
+            r.value = true;
+            Some(r)
+        },
+        |mut r| {
+            r.scope.labels = BC;
+            r.value = true;
+            Some(r)
+        },
+    ] {
+        // With time for direct reads, an unusable reply does not block recovery.
+        assert_eq!(
+            acquire(&mut ports(BC_ONLY, 4), restored.probe(4), deliver),
+            Reading {
+                equality: None,
+                step: Some(BC_ONLY)
+            }
+        );
+        for mut stopped in [live, restored] {
+            let mut short = Ports {
+                individual_limit: 2,
+                ..ports(BC_ONLY, 4)
+            };
+            let reading = acquire(&mut short, stopped.probe(4), deliver);
+            assert_eq!(
+                reading,
+                Reading {
+                    equality: None,
+                    step: None
+                }
+            );
+            stopped.advance(4, reading, unique_pair);
+            assert_eq!(stopped, expected);
+        }
+    }
+}
+
 #[test]
 fn restart_keeps_the_probe_choice_but_still_checks_the_reply() {
     let advance = |saved: &mut Saved, tick, hidden| {
@@ -267,10 +320,34 @@ fn restart_keeps_the_probe_choice_but_still_checks_the_reply() {
     for tick in 0..4 {
         advance(&mut live, tick, AB_ONLY);
     }
+    let owed = Some((0, 6));
+    live.owed = owed;
     let mut restored = Saved {
         x: live.x,
         previous: live.previous,
+        owed: live.owed,
     };
+
+    // The next leg owes A an endpoint distinct from its checkpoint position.
+    // Both tape alternatives are within the cap; only one satisfies that debt.
+    let checkpoint = [4, 4, 8];
+    for (hidden, expected_x, expected_owed) in
+        [(AB_ONLY, checkpoint, owed), (BC_ONLY, [6, 5, 9], None)]
+    {
+        let mut uninterrupted = live;
+        let mut resumed = restored;
+        advance(&mut uninterrupted, 4, hidden);
+        advance(&mut resumed, 4, hidden);
+        let mut direct = live;
+        let reading = acquire(&mut ports(hidden, 4), None, Some);
+        assert_eq!(reading.step, Some(hidden));
+        direct.advance(4, reading, scalar_pair);
+        assert_eq!((direct.x, direct.owed), (expected_x, expected_owed));
+        assert_eq!(resumed, direct);
+        assert_eq!(uninterrupted, direct);
+    }
+
+    check_unusable_reply(live, restored);
     for (tick, hidden, expected) in [
         (4, BC_ONLY, (Some(AB), Some(false), 13)),
         (5, BC_ONLY, (Some(BC), Some(true), 9)),
@@ -282,6 +359,7 @@ fn restart_keeps_the_probe_choice_but_still_checks_the_reply() {
         assert_eq!(restored, live);
     }
     assert_eq!(restored.x, [10, 8, 14]);
+    assert_eq!(restored.owed, None);
 
     for (history, expected) in [
         ([AB_ONLY, BC_ONLY], (Some(BC), Some(false), 13)),
@@ -295,45 +373,6 @@ fn restart_keeps_the_probe_choice_but_still_checks_the_reply() {
         assert_eq!(advance(&mut saved, 2, AB_ONLY), expected);
     }
 
-    let owed = restored.x;
-    for deliver in [
-        (|_: Reply<bool>| None) as fn(Reply<bool>) -> Option<Reply<bool>>,
-        |mut r| {
-            r.scope.tick -= 1;
-            r.value = true;
-            Some(r)
-        },
-        |mut r| {
-            r.scope.labels = BC;
-            r.value = true;
-            Some(r)
-        },
-    ] {
-        // There is time to recover directly, but no inferred current equality.
-        assert_eq!(
-            acquire(&mut ports(BC_ONLY, 8), restored.probe(8), deliver),
-            Reading {
-                equality: None,
-                step: Some(BC_ONLY)
-            }
-        );
-        let mut short = Ports {
-            individual_limit: 2,
-            ..ports(BC_ONLY, 8)
-        };
-        let reading = acquire(&mut short, restored.probe(8), deliver);
-        assert_eq!(
-            reading,
-            Reading {
-                equality: None,
-                step: None
-            }
-        );
-        let mut stopped = restored;
-        stopped.advance(8, reading, unique_pair);
-        assert_eq!(stopped.x, owed);
-        assert_eq!(stopped.probe(9), None);
-    }
     assert_eq!(restored.probe(9), None); // An unobserved tick is not wear-in.
     for hidden in [[1; 3], [0, 1, 2]] {
         advance(&mut restored, 8, hidden);
