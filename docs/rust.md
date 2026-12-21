@@ -6,7 +6,7 @@
 | --- | --- | --- | --- |
 | Has a different offer won? | Compare two scores directly. For repeated prices, `price::select` gives the winning interval and tie rule. | Outside it, rerank. A changed rival, order or eligibility invalidates support; a missing eligible quote refuses the ranking. | [Core test](#core-client) `price_boundary` |
 | Which adjacent jobs fit together? | `partition::ordered::minimize` for one bill; `by_count` keeps best cuts by exact count for a new cap or common fee. | Rebuild on new order, legality or base costs. Unknown spans aren't free. Bind issued cuts to the exact input. | [Core test](#core-client) `grouping` |
-| Can I start more work? | Enumerate a few offers directly. For one menu, pass only eligible offers that fit verified headroom to `menu::single`, keeping `None` slots. Use `menu::Table` for independent menus sharing a ceiling. | Withhold if current live spend is unverified; drain if it exceeds the ceiling. Rebuild changed offers before pruning. Include wait only if legal. A quote doesn't release work. | [Admission](#admission) |
+| Can I start more work? | Enumerate a few offers directly. For one menu, pass only eligible offers that fit verified headroom to `menu::single`, keeping `None` slots. Use `menu::Table` to choose one joint plan under a shared ceiling. | Withhold if current live spend is unverified; drain if it exceeds the ceiling. Rebuild changed offers before pruning. Include wait only if legal. A quote doesn't release work. | [Admission](#admission) |
 | Can I skip failed candidates? | Index or `find` for a cheap scan. Save `search::Cursor` position and gaps with scope and order. | Transfer only a prefix with the same ordered identities and still-valid definitive rejections. A gap is not a rejection. Revalidate a match before acting. | [Core test](#core-client) `search` |
 | Who gets the next turn after a correction? | `credit::reserve` then `settle` if settlement precedes the next pick; `credit::Reservations` if picks overlap open turns. | Bind ordered roster, units and tickets. Save header, slots and balances together. Zero width still ranks on credit; explicit suspension excludes a pick, not an old bill. | [Core test](#core-client) `settle` |
 | Can I open a repacked record? | For the same source and units use `partition::Partition` with an exact rank, `RankSpan` with an interval. | Equal length doesn't establish identity. If split, seek evidence; even a common cell needn't give an exact offset. Check access separately. | [Core test](#core-client) `address` |
@@ -45,15 +45,18 @@ Run `decisions::price_boundary`, `decisions::grouping`, `decisions::settle` or `
 
 ### Paid read
 
-Copy [the paid-read test](clients/budget-caller/tests/paid_read.rs) from the matching source to `tests/paid_read.rs` in your application if it is not already there. Use an unused test target name if that file exists, and use that name after `--test`. With the already verified feature graph and its cached lock, run:
+Copy [the paid-read test](clients/budget-caller/tests/paid_read.rs) from the matching source to `tests/paid_read.rs` in your application if it is not already there. If that file exists, use an unused test target name and pass it after `--test`. Keep the reviewed dependency and cached lock. The normal application graph omits dev edges; inspect the test graph and run the comparison with the same package, target (`TARGET`) and feature flags:
 
 ```sh
-cargo test --locked --offline --test paid_read paid_read -- --exact
+cargo tree --locked --offline --target "$TARGET" -e normal,dev --format '{p} features=[{f}]'
+cargo test --locked --offline --target "$TARGET" --test paid_read paid_read -- --exact
 ```
 
-Use the same Cargo target as in your dependency check. This runs one test, not admission or any receipt-writing process. It checks the fee tie, reply meanings, rival channels and what to do when an action is withdrawn after a verified reply.
+`cargo tree` diagnoses feature resolution; the actual compiler invocation establishes which features a build used. A pass with `std` is valid, but not a core-only check. Use the [disposable core client](#run-either-client) for core-only evidence without changing your application's pin or features. The named test checks the fee tie, reply meanings, rival channels and withdrawal of an action after a verified reply; it does not run admission or write a receipt.
 
 ### Admission
+
+One feasible joint plan does not make every independent choice safe. For additive use at aligned stages, check each stage against simultaneous live use plus the sum of each group's largest allowed use at that stage, directly or with [`menu::shortfall`](../src/menu.rs). Keep outstanding choices in the check until the host verifies release; only put mutually exclusive alternatives in the same group. The worst excesses at different stages can come from different combinations. Zero excess does not authorize a start.
 
 Run `cargo test --locked --offline --test independent independent_menus_and_a_single_stream -- --exact` for the independent one-menu and shared-ceiling comparisons. For admission across processes, run from the disposable `budget-caller`:
 
