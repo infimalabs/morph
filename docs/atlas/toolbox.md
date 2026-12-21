@@ -1,20 +1,12 @@
 # Find a mechanism by the job it does
 
-Find a job, then follow the card for its domain, limits and proof.
-`cargo run --locked --offline --features experimental --example atlas -- --card ID`
-runs the card's **Witness**. A listed library call may be only a building
-block.
+This is a locator for named mechanism cards. The card states the domain, limits and proof; its **Witness** is a checked case, not a claim of general applicability.
 
-**What can you predict?** A [hidden target](../research/recursive/recommend.md)
-needs external observations; fewer mistakes can cost more bits and updates.
-A [known command sequence](../research/phase/pump/clearing.md#forecast-the-end-of-a-clearing-sequence)
-lets you pull back its final predicate, not predict a changed command.
-Replay a shadow estimate only with evidence available at the decision;
-forking memory neither delivers a result nor refunds acquisition.
+```sh
+cargo run --locked --offline --features experimental --example atlas -- --card ID
+```
 
-**Does a midpoint reading pay?** [The same correction](../research/recursive/response.md#what-the-extra-points-and-grades-bought)
-helps on a lasting step and hurts on alternating halves before charging for reads.
-The recorded half-minutes are reconstructions from minute totals.
+For caller choices use the [Rust guide](../rust.md); for comparisons use the [checkout map](../README.md#what-should-i-do-next).
 
 ## Predict the next observation or the consequence of a command
 
@@ -24,8 +16,6 @@ The recorded half-minutes are reconstructions from minute totals.
 - [DIAL.CYCLE](dial.md#dialcycle--three-rests-that-one-formula-permutes) — `pump::hold` finds the starting rest; the [cycle witness](../../examples/atlas/dial.rs) permutes the three charge-3 roots.
 - [HARM.STRIDE](harm.md#harmstride--reading-every-few-steps) — The [stride witness](../../examples/atlas/harm.rs) restores skipped integer states for strides 1–6; divisibility can reject, but cannot certify the received value was intact.
 
-**Open questions:** Do golden or plastic bucket widths beat other exact-merge rules? Do forecast gains on substitution sequences carry over to real arrivals? Forking a known recurrence supplies no such arrivals.
-
 ## Try an action before committing
 
 - [DIAL.ENTRY](dial.md#dialentry--is-the-first-move-safe) — Use `pump::{entry,margin,tick}` to guard the first move, not promise eventual recovery.
@@ -33,8 +23,6 @@ The recorded half-minutes are reconstructions from minute totals.
 - [LOCAL.REACH](local.md#localreach--what-a-few-edits-can-reach) — Enumerate legal settings with `LogScale::{compose,factor}`; compare the cost with ordinary settings.
 - [HOST.HOLDOUT](host.md#hostholdout--a-choice-must-survive-records-it-was-not-made-on) — Compare `Work::bill` on completed windows; distinguish a moving shadow from a held decision.
 - [SENSE.VALUE](sense.md#sensevalue--what-a-reading-is-worth) — `paid_read::price_read` prices a reply before acquisition; the quote grants no rights.
-
-**Open questions:** Should attention cost more under load? Where do [freely learned limits settle](../research/recursive/soaked.md#do-independently-learned-limits-settle-between-plastic-and-golden) when they can actually change commands? To score a live document probe, count missed obligations independently of which pages the probe chose.
 
 ## Undo, restore or transport a state
 
@@ -45,8 +33,6 @@ The recorded half-minutes are reconstructions from minute totals.
 - [BRIDGE.PAIR](frame.md#bridgepair--moving-state-and-reader-together-changes-nothing) — `bridge::separate` distinguishes transport of both state and reader from moving just the state.
 - [BRIDGE.TAGS](frame.md#bridgetags--what-a-cross-reading-must-carry) — `Reading::from_f64_ticks` and `bridge::separate` check precision and alignment, not whether provenance is true.
 - [FRAME.REG](frame.md#framereg--a-six-slot-register-for-two-rulers) — `frame::SixRegister::from_plastic_pair` restores six coordinates from related triples; changing the held probe can lose the old sign.
-
-**Open questions:** Does a returning mark alone advance a clock by a fixed nonzero phase? When does migrating a saved policy beat a warm restart after charging for storage and lookup?
 
 ## Decide whether to act, hold or ask
 
@@ -59,9 +45,7 @@ The recorded half-minutes are reconstructions from minute totals.
 - [SENSE.ODDS](sense.md#senseodds--evidence-multiplies-odds) — Use `split::{from_weights,shares}` and `LogScale::compose`; two independent 2:1 steps give 4:1, a duplicate does not.
 - [CORE.PROMISE](core.md#corepromise--four-kinds-of-promise-and-the-rule-for-keeping-a-mechanism) — Keep the offset with `Partition::locate` and carry with `Credit::grant`; totals do not restore either.
 
-**Thresholds by track record.** At 4,096 bits per notice, [following the cheapest threshold so far](../research/recursive/notice.md#does-following-several-thresholds-fix-the-expensive-notice) saved 258 bits over the single threshold on the recorded week but still cost 5,903 more than sending once after day one.
-
-**Open questions:** Can several decisions share one price for surprise? When should a pump pay for an independent gain reading?
+For a charged policy comparison rather than a mechanism card, see [fixed and learned notice thresholds](../research/recursive/notice.md#does-following-several-thresholds-fix-the-expensive-notice).
 
 ## Split a quantity and allocate scarce units
 
@@ -76,8 +60,6 @@ The recorded half-minutes are reconstructions from minute totals.
 - [HOST.TREE](host.md#hosttree--grants-down-a-tree) — Use `Credit::grant` and `Weights::ends` to divide the actual parent grant, not its expectation.
 - [HOST.CAPS](host.md#hostcaps--several-limits-at-once) — Fit a remainder with `Weights::ends` after reserving floors; check capacities jointly.
 
-**Open questions:** Does a changed allocation shrink or grow as it passes down a chain? Can retuning a reserve or switching cuts online save enough to pay for the extra decisions and moves?
-
 ## Pack, address or refine without losing identity
 
 - [CORE.PARTITION](core.md#corepartition--the-exact-address-of-a-unit) — `Partition::{rank,locate,range}` exchange a rank for its part and offset; owner alone is insufficient.
@@ -86,8 +68,6 @@ The recorded half-minutes are reconstructions from minute totals.
 - [LOCAL.LIFT](local.md#locallift--an-average-and-a-difference-that-return-the-pair) — The `lift` example keeps tagged detail as well as the total; exact round trips do not establish compression.
 - [LOCAL.REFINE](local.md#localrefine--refining-without-moving-an-owner) — Refine with `Partition::{locate,range}` while preserving the parent owner; pooled and worst-profile counts can disagree.
 - [LOCAL.DIGITS](local.md#localdigits--digits-in-a-base-below-two) — `frame::SixRegister::golden_step` uses redundant low-base digits; ordinary base 1.3 won the compared mean worst error.
-
-**Open questions:** Can independently measured interior sums locate a bad count? How many extra bytes recover separate tracks from a mixed preview? Exact lifting alone answers neither.
 
 ## Order service or sample before an unknown stop
 
@@ -99,9 +79,7 @@ The recorded half-minutes are reconstructions from minute totals.
 - [HARM.NULL](harm.md#harmnull--how-many-directions-can-expand) — The [blade witness](../../examples/atlas/harm_null.rs) distinguishes zero squared length from zero exterior product; signature bounds dimension, not growth rate.
 - [HOST.QUEUE](host.md#hostqueue--a-queue-is-a-shift-with-a-floor) — Compose a first-come summary with floored shifts; changing priority changes the rule.
 
-**Which intervals can you recover after an unknown stop?** Compare [three aligned schedules at the same live-counter budget](../research/handbook/scales.md#which-intervals-can-you-recover-after-an-unknown-stop).
-
-**Interrupted scans.** Full sweeps of the same mounts tie on coverage. Stop after eight reads in golden order and [a wave tailored to those mounts](../research/recursive/plastic-selector.md#can-an-interrupted-scan-miss-a-field-tailored-to-its-mounts) vanishes at every reading despite mean square $1/2$ over the field. Each tested order has such a blind spot. That does not rank them on unseen fields.
+See the [interrupted scan counterexample](../research/recursive/plastic-selector.md#can-an-interrupted-scan-miss-a-field-tailored-to-its-mounts) for why equal final coverage need not settle a prefix question.
 
 ## Estimate a scale, price, orientation or invariant
 
@@ -123,8 +101,6 @@ The recorded half-minutes are reconstructions from minute totals.
 - [SENSE.ALIGN](sense.md#sensealign--what-two-records-share) — Keep cross-energy as well as marginals; a raw joint table can tie the labelled reader.
 - [HOST-COST-1](host.md#host-cost-1--work-adds-and-prices-read-it) — `readiness::Work::{join,bill}` prices counts in common units; a bill does not reveal the tail of waiting times.
 - [HOST.STAKE](host.md#hoststake--growth-is-a-geometric-mean) — `LogScale::{fraction,compose,factor}` aggregates growth under declared odds, not decisions without a supplied loss.
-
-**Open questions:** What decision uses the settling of a Salem sequence? When does the three-ball loop earn its measurement cost? Can readings already held by separate pools reveal a shared change?
 
 ## When the state or the reader is complex
 
