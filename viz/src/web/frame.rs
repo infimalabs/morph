@@ -438,6 +438,7 @@ impl App {
                     "no"
                 },
             ),
+            ("data-band", if read.band_visible { "yes" } else { "no" }),
         ];
         for ((name, value), kept) in marks.into_iter().zip(&mut self.marks) {
             if kept != value {
@@ -526,12 +527,35 @@ impl App {
             && CornerClock::available(&params.lab)
             && !matches!(&read.sample, Some(Err(_))))
         .then(|| {
-            let elapsed = read.corner.map_or(params.lab.share, |(_, elapsed)| elapsed);
+            let elapsed = read
+                .sweep
+                .as_ref()
+                .map_or(params.lab.share, |(_, elapsed)| *elapsed);
             format!("Elapsed fraction {elapsed:.3}")
         });
+        let band = if read.band_visible {
+            match read.band {
+                Some(Err(reason)) => reason.to_owned(),
+                Some(Ok(())) if matches!(&read.sample, Some(Err(_))) => String::new(),
+                Some(Ok(())) => {
+                    let (_, at) = read.sweep.as_ref().unwrap();
+                    format!(
+                        "Elapsed fraction {at:.3}. Bounded at both polar edges. Rate moves only Progress."
+                    )
+                }
+                None => format!(
+                    "Elapsed fraction {:.3}. Uniform progress peaks at {:.3} at the circle, on both polar edges.",
+                    params.lab.share,
+                    core::f64::consts::PI.sqrt() / 2.,
+                ),
+            }
+        } else {
+            String::new()
+        };
         self.output
             .corner_out
             .show(elapsed.as_deref().unwrap_or(""));
+        self.output.band_out.show(&band);
         self.output.count_out.show(&params.count.to_string());
         self.output.turns_out.show(&params.turns.to_string());
         for (out, value) in [
@@ -647,7 +671,10 @@ impl App {
             if !read.walks[slot] || (slot == 2 && !self.transport_moves) {
                 return None;
             }
-            if slot == 0 && !params.lab.progress_moves() {
+            if slot == 0 && (!params.lab.progress_moves() || matches!(read.band, Some(Err(_)))) {
+                return None;
+            }
+            if slot != 0 && read.band.is_some() {
                 return None;
             }
             let (slider, shown, (parts, unit)) = amounts[slot];
@@ -678,10 +705,12 @@ impl App {
             return false;
         };
         let elapsed = last.map_or(0.0, |last| (now - last).min(LATE));
-        let corner = self.read().corner;
         for walk in walks {
-            let clock = if walk.slot == 0 { corner } else { None };
-            let shown = clock.map_or(walk.shown, |(_, elapsed)| elapsed);
+            let shown = if walk.slot == 0 {
+                self.read().sweep.as_ref().map_or(walk.shown, |(_, at)| *at)
+            } else {
+                walk.shown
+            };
             // In units from the end the walk is leaving; a value a rounding
             // away from a whole unit is that unit.
             let mut at = shown / walk.size;
@@ -703,7 +732,14 @@ impl App {
             }
             let value = at * walk.size;
             if value != shown {
-                let progress = clock.map_or(value, |(clock, _)| clock.progress(value).unwrap());
+                let progress = if walk.slot == 0 {
+                    self.read()
+                        .sweep
+                        .as_ref()
+                        .map_or(value, |(clock, _)| clock.progress(value))
+                } else {
+                    value
+                };
                 walk.slider.set_value_as_number(progress);
                 self.stale = true;
             }

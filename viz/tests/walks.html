@@ -193,6 +193,61 @@ try {
     check(sameCloud(reverse, win.morph.state()) && field('elapsed_ms').value === '0',
       'Switching clocks jumped from a sampled frame');
   }
+  const band = 'chart=circle&to=sphere&compose=1&dots=128';
+  const text = () => field('band-out').textContent;
+  const at = 'pace=6&direction=1&elapsed_ms=500';
+  const uniform = await open(`${band}&${at}`);
+  check(uniform.bend === '→ 0.50' && text().includes('Uniform progress peaks'), 'Lost uniform timing');
+  set('sweep-limit', '0.8');
+  await next();
+  check(sameCloud(uniform, win.morph.state()) && field('elapsed_ms').value === '0'
+    && text().includes('both polar edges'), 'Cap changed the selected frame or hid the limiting ranks');
+  const savedBand = win.location.hash;
+  check(savedBand.includes('sweep-limit=0.8') && savedBand.includes('bend=0.5'), 'Lost cap or frame in link');
+  set('to', 'disk');
+  await next();
+  check(!field('sweep-limit').getClientRects().length && !win.location.hash.includes('sweep-limit='), 'Cap leaked onto disk');
+  set('to', 'sphere');
+  await next();
+  check(field('sweep-limit').value === '0.8' && sameCloud(uniform, win.morph.state()), 'Returning lost cap or frame');
+  check(sameCloud(await open(`${savedBand}&pose=front`), uniform), 'Cap link reopened a different frame');
+
+  const capped = `${band}&sweep-limit=0.8`;
+  const forwardBand = await open(`${capped}&${at}`);
+  check(Number(forwardBand.bend.slice(2)) < 0.5 && !sameCloud(uniform, forwardBand)
+    && text().includes('Elapsed fraction 0.500') && !field('turn-cost').textContent,
+    'Equal elapsed time did not change the frame, or an old tilt bill survived');
+  const reverseBand = await open(`${capped}&bend=1&pace=6&direction=-1&elapsed_ms=500`);
+  check(sameCloud(reverseBand, forwardBand), 'Reverse walk missed its corresponding frame');
+  for (const end of ['0', '1']) {
+    const still = await open(`${band}&bend=${end}`);
+    const timed = `pace=6&elapsed_ms=1000&direction=${end === '1' ? '1' : '-1'}&bend=${1 - Number(end)}`;
+    check(sameCloud(await open(`${capped}&${timed}`), still), `Bounded walk missed endpoint ${end}`);
+  }
+  await open(`${capped}&bend=0.25`);
+  set('sweep-limit', '0.65');
+  set('pace', '6');
+  await idle('Refused limit kept walking');
+  check(bend.value === '0.25' && text().includes('below the polar arc'), 'No distinct impossible limit refusal');
+  set('sweep-limit', '0.706631');
+  await idle('Unresolved clock kept walking');
+  check(text().includes('cannot certify') && !text().includes('Elapsed fraction'), 'Mesh refusal reused an earlier clock');
+  set('sweep-limit', '0.8');
+  await next();
+  await next();
+  check(Number(bend.value) > 0.25, 'Certified limit did not resume live Progress');
+  set('pace', '0');
+  const rest = bend.value;
+  await idle('Pausing the bounded walk did not stop it');
+  check(bend.value === rest, 'Paused bounded walk changed Progress');
+  for (const width of ['360', '1100']) {
+    frame.width = width;
+    await next();
+    await next();
+    const report = field('band-out');
+    check(report.getClientRects().length && report.scrollWidth <= report.clientWidth + 1,
+      `Aligned speed report clipped at ${width}px`);
+  }
   for (const [to, name] of [['disk', 'Low energy'], ['ball', 'Constant angular speed']]) {
     await open(`chart=circle&to=${to}&compose=1&dots=128&pace=6&direction=-1&elapsed_ms=500`);
     check(field('steady').value === 'auto' && field('turn-note').textContent.includes(`Auto uses ${name}`), 'Wrong Auto turn');

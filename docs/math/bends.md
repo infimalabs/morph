@@ -934,14 +934,15 @@ $\int_0 du/(u\sqrt{\log(1/u)})$. A midpoint deal omits both poles.
 width $\Delta p$ use linear interpolation between elapsed times. The
 needed duration is at least $\Delta p\,(\pi/2)P_{\rm left}/V$ because
 $P$ decreases. Even **exact** polar arc times miss that floor between
-knots at equality. The [native replay](../../viz/src/scene/axis/tests/matched_skin/clock.rs)
+knots at equality. The [sweep clock](../../viz/src/scene/sweep_clock.rs)
 bounds the left speed $\sqrt{1+(\pi-1)\cos^2\theta}/2$ from above
 using the alternating cosine series through degree twelve with outward
 rounding. It pairs this bound with a midpoint RMS estimate, both scaled
 by cell width, in [`leg_durations`](../../src/experimental/bend/pace.rs).
-It checks the stored time differences against the bounds and withholds
-the table if unresolved. This protects the real interpolant, not pixel
-motion or finite differences of rounded placements.
+It checks the stored time differences against the bounds. On refusal, a
+downward-rounded right sum can prove the cap is below the polar arc; near
+the arc the table can withhold without proving impossibility. The bound
+covers the real interpolant, not pixel motion or rounded placements.
 
 The native replay finds $S\approx0.706631$. With the example limit
 $V=0.8$, quadrature gives these mean actions:
@@ -960,8 +961,11 @@ bound. Building $N$
 cells takes $N$ rate pairs, one index sort and linear scratch. Keep
 $N$ doubles (8 KiB at 1,024 cells). Each frame needs one binary search
 and interpolation, not one per point. A saved $p$ gives elapsed time
-by direct indexing; subtract from one for reverse playback. Lab itself
-keeps its clock.
+by direct indexing; subtract from one for reverse playback. If meeting
+the cap is all that matters, constant polar speed already does it; the
+table pays preparation and storage to reduce mean action. Lab's
+[opt-in control](../../viz/docs/lab.md#what-does-bend-keep) caches one
+table per selected limit and keeps uniform Progress by default.
 
 `cargo test --locked --offline -p morph-viz --lib matched_skin::clock -- --nocapture`
 

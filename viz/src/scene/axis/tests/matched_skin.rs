@@ -2,6 +2,7 @@ mod clock;
 mod collapse;
 
 use super::{Chart, Frame, PI, Route, Shape, apply, held, squared, view};
+use crate::scene::sweep_clock::BandRate;
 use core::f64::consts::FRAC_PI_2;
 use morph::experimental::bend::Bend;
 
@@ -261,40 +262,6 @@ fn sampled_shape(steps: u32, dots: usize) -> [f64; 2] {
         }
     }
     cost.map(|x| x * f64::from(steps) / dots as f64)
-}
-
-fn belt_metric(k: f64) -> f64 {
-    if k < 0.01 {
-        let k2 = k * k;
-        1. / 3. + k2 / 5. + k2 * k2 / 7.
-    } else {
-        (k.atanh() - k) / k.powi(3)
-    }
-}
-
-struct BandRate {
-    l: f64,
-    l_prime: f64,
-    k: f64,
-    k_prime: f64,
-}
-
-impl BandRate {
-    // Per unit geometric progress, at interior quadrature nodes.
-    fn at(progress: f64) -> Self {
-        let (s, c) = (FRAC_PI_2 * progress).sin_cos();
-        let l = (A * c).hypot(R2.sqrt() * s);
-        Self {
-            l,
-            l_prime: FRAC_PI_2 * (R2 - A * A) * s * c / l,
-            k: R2.sqrt() * s / l,
-            k_prime: FRAC_PI_2 * R2.sqrt() * A * A * c / l.powi(3),
-        }
-    }
-
-    fn mean_square(&self) -> f64 {
-        self.l_prime.powi(2) + (self.l * self.k_prime).powi(2) * belt_metric(self.k)
-    }
 }
 
 // Integrate speeds by differentiating the population laws instead of stepping dots.
