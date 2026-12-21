@@ -934,9 +934,3 @@ path = "wake.rs"
 [[test]]
 name = "wake_choice"
 path = "wake_choice.rs"
-
-[[bench]]
-name = "kernel"
-path = "../benches/kernel.rs"
-required-features = ["std"]
-harness = false
