@@ -17,10 +17,20 @@ equality and don't invoke the read. Buying still needs host permission;
 act only on a verified reply index. A modeled timeout has a row; an
 unmodeled reply supplies no action.
 
-Rebuild if the joint losses, total mass, ordered action identities, or
-reply meanings or order change. A restart checks the identity before
-restoring; matching scalar risks do not establish that two mappings
-agree. Don't reprice a purchase already issued under the old fee.
+Rebuild an unissued plan if the joint losses, total mass, ordered action
+identities, or reply meanings or order change. A restart checks the
+identity before restoring; matching scalar risks do not establish matching
+action maps.
+
+**After a verified reply, don't price the read again.** If only the
+legal set shrinks, with the surviving losses and tie order unchanged,
+the old first minimizer, if still legal, precedes every remaining
+competitor in the same loss and tie order. If it was removed, minimize
+over the surviving entries of the original reply row. The saved winner
+and loss totals don't in general encode the runner-up: the [archive
+client](../rust.md#core-client) has equal checkpoints with opposite
+fallbacks. Withhold if the reply cannot be bound to its issuing model
+or no action remains legal.
 
 With \(R\) replies and \(A\) actions, preparation visits \(RA\) loss
 cells, using \(A\) temporary column totals. The saved model state is
