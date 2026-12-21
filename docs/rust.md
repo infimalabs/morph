@@ -1,8 +1,23 @@
 # Run a Morph decision from Rust
 
-Use the unpacked Morph library with Rust and Cargo 1.97.1 or newer. The two clients below work offline against that exact source, with no registry dependencies, research checkout, or Spice installation. They are generated examples, not deployed Spice policies. Keep the [Apache-2.0 license](../LICENSE).
+**What changed?** Start with a direct lookup or scan if it already answers the question. Keep state only for a later choice that would otherwise require more work or information. Imports below start at `morph::`. The first seven rows use the [core client](#core-client) without `std` or an allocator; only the last needs the [standard-library client](#standard-library-client).
 
-From a prepared Morph checkout, `cargo package --locked --offline -p morph` builds and verifies the archive. Unpack `target/package/morph-0.1.0.crate` with `tar -xf` into an empty directory. Put `budget-caller` and `machine-caller` beside the unpacked `morph-0.1.0`, not inside it. If given the archive already, start at unpacking. Each client is its own project and has its own feature resolution.
+| Decision | Smallest operation → what to keep | When to rebuild or withhold |
+| --- | --- | --- |
+| Has a different offer won? | Compare two scores directly. For repeated prices, `price::select` gives the winning interval and tie rule. | Outside it, rerank. A changed rival, order or eligibility invalidates support; a missing eligible quote refuses the ranking. |
+| Which adjacent jobs fit together? | `partition::ordered::minimize` for one bill; `by_count` keeps best cuts by exact count for a new cap or common fee. | Rebuild on new order, legality or base costs. Unknown spans aren't free. Bind issued cuts to the exact input. |
+| Can I start more work? | `menu::single` for one menu; `menu::Table` for independent menus sharing a ceiling. Keep offers and live range, option and spend. | Subtract live spend; drain if overcommitted. Rebuild for changed prices or eligibility. A quote doesn't release work. |
+| Can I skip failed candidates? | Index or `find` for a cheap scan. Save `search::Cursor` position and gaps with scope and order. | Restart on a changed view unless you can certify a prefix. Revalidate a witness before acting. |
+| Who gets the next turn after a correction? | `credit::settle` for one charge; `credit::Reservations` for overlapping turns. Save header, ordered slots and balances together; match each ticket. | Reject a different account image or spent ticket. The host owns roster lineage, cost evidence and one durable commit. |
+| Can I open a repacked record? | For the same source and units use `partition::Partition` with an exact rank, `RankSpan` with an interval. | Equal length doesn't establish identity. If split, seek evidence; even a common cell needn't give an exact offset. Check access separately. |
+| Should I buy one more answer? | Use a trusted answer directly. `paid_read::price_read` quotes once; `prepare_read` saves a reply map for fee changes; `ReadMenu` compares rival channels. | Fix action order, mass, deadline and losses. Rebuild for model changes. A timeout can be modeled; an unverifiable reply cannot stand in for one. |
+| Can I continue under new commands? | Look up a known row. Otherwise keep the issuing table and class; use `machine::Machine::migrate` or `carry` all possible openings. | Verify the shared row domain. On a split, don't guess the start or execute the diagnostic word. Require agreement for the proposed step. |
+
+These operations don't grant authority. Verify identities, freshness, permissions and delivery independently. In particular, a required clearance isn't an optional purchase. For multi-step review and direct alternatives see the [checkout comparisons](../README.md#full-source-checkout).
+
+## Run either client
+
+Use Rust and Cargo 1.97.1 or newer. Unpack `morph-0.1.0.crate` with `tar -xf` in an empty directory. Create each client directory and its `src` beside the unpacked `morph-0.1.0`, outside any workspace. No registry dependencies or experimental features are needed. Keep the [license](../LICENSE).
 
 ## Core client
 
@@ -18,41 +33,34 @@ edition = "2024"
 morph = { path = "../morph-0.1.0", default-features = false }
 ```
 
-The library in `src/lib.rs` uses only `core`. It groups ordered jobs, then offers independent menus for the resulting ranges. Waiting is an explicit offer; a stale measurement or occupied range admits no new start.
+Save as `src/lib.rs`. Each job group costs its length squared plus a setup fee. The two selected ranges then compete for seats; waiting spends none.
 
 ```rust
 #![no_std]
 use morph::menu::{Error, Offer, Table};
-use morph::partition::ordered::{self, Cut, Span, minimize};
+use morph::partition::ordered::{Cut, Span, minimize};
 
 mod decisions;
 pub use decisions::check;
 
 pub type Range = (usize, usize);
 
-fn cover(setup: Option<u128>) -> Result<(u128, [u64; 3], usize), ordered::Error> {
-    let mut scratch = [Cut::default(); 3];
-    let plan = minimize(3, &mut scratch, |start| move |end| {
+fn spans(start: usize, fee: Option<u128>) -> impl Fn(usize) -> Span {
+    move |end| {
         let n = (end - start) as u128;
-        if n > 2 {
-            Span::End
-        } else {
-            setup.map_or(Span::Unknown, |fee| Span::Cost(fee + n * n))
-        }
-    })?;
-    let mut ends = [0; 3];
-    let mut count = 0;
-    for r in plan.ranges() {
-        ends[count] = r.end as u64;
-        count += 1;
+        if n > 2 { Span::End } else { fee.map_or(Span::Unknown, |f| Span::Cost(f + n * n)) }
     }
-    Ok((plan.cost(), ends, count))
 }
 
 pub fn ranges() -> [Range; 2] {
-    let (_, [cut, end, _], count) = cover(Some(3)).unwrap();
-    assert_eq!(count, 2);
-    [(0, cut as usize), (cut as usize, end as usize)]
+    let mut scratch = [Cut::default(); 3];
+    let mut groups = minimize(3, &mut scratch, |i| spans(i, Some(3))).unwrap().ranges();
+    let ranges = core::array::from_fn(|_| {
+        let r = groups.next().unwrap();
+        (r.start, r.end)
+    });
+    assert_eq!(groups.next(), None);
+    ranges
 }
 
 pub fn propose(
@@ -72,14 +80,14 @@ pub fn propose(
 }
 ```
 
-Save as `src/decisions.rs`. The assertions compare the next action against small controls that do not use the corresponding solver.
+Save as `src/decisions.rs`. The host models trusted storage by keeping the approved values separately. Shape checks can't authenticate a saved search or book.
 
 ```rust
 use morph::credit::{ReservationError, Reservations};
-use morph::paid_read::{ReadError, ReadPlan, prepare_read};
+use morph::paid_read::{ReadChoice, ReadError, ReadMenu, ReadPlan, prepare_read, price_read};
 use morph::partition::{Partition, RankSpan, SpanError, ordered};
 use morph::price::{Alternative::{Ready, Unpriced}, Price, Refusal, select};
-use morph::search::{Cursor, Order, Pause, Probe, Scope, Step};
+use morph::search::{Cursor, Order, Pause, Probe, Scope, Step, UnchangedPrefix};
 
 pub fn check() {
     price_boundary();
@@ -105,21 +113,24 @@ fn price_boundary() {
 }
 
 fn grouping() {
-    // Exhaust all legal covers of three jobs with at most two jobs per action.
-    let possible = [([2, 3, 0], 2), ([1, 3, 0], 2), ([1, 2, 3], 3)];
-    for setup in [3, 1] {
-        let bill = |(ends, count): ([u64; 3], usize)| {
-            ends[..count].iter().scan(0, |start, &end| {
-                let width = u128::from(end - *start);
-                *start = end;
-                Some(setup + width * width)
-            }).sum::<u128>()
-        };
-        let expected = possible.into_iter().min_by_key(|&cuts| bill(cuts)).unwrap();
-        let (cost, ends, count) = super::cover(Some(setup)).unwrap();
-        assert_eq!((cost, ends, count), (bill(expected), expected.0, expected.1));
+    use ordered::{CountError, Cut, by_count, minimize};
+    let mut scratch = [Cut::default(); 9];
+    let plans = by_count(3, 3, &mut scratch, |i| super::spans(i, Some(0))).unwrap();
+    assert_eq!(plans.cost(1), Err(CountError::NoCover));
+    // Every k-group cover pays the same extra k * fee. No new span reads.
+    for (cap, fee) in [(3, 3), (3, 2), (3, 1), (2, 1)] {
+        let (bill, k) = (2..=cap).map(|k| {
+            (plans.cost(k).unwrap() + k as u128 * fee, k)
+        }).min().unwrap(); // prefer fewer groups at a tie
+        // All covers, longest first: 2+1, 1+2, 1+1+1.
+        let choices = [(&[2, 3][..], 4 + 1), (&[1, 3], 1 + 4), (&[1, 2, 3], 3)];
+        let (ends, base) = choices.into_iter().filter(|(e, _)| e.len() <= cap)
+            .min_by_key(|(e, cost)| cost + e.len() as u128 * fee).unwrap();
+        assert_eq!(bill, base + ends.len() as u128 * fee);
+        assert!(plans.ranges(k).unwrap().map(|r| r.end).eq(ends.iter().copied()));
     }
-    assert_eq!(super::cover(None), Err(ordered::Error::Unknown { start: 2, end: 3 }));
+    assert_eq!(minimize(3, &mut scratch, |i| super::spans(i, None)).unwrap_err(),
+               ordered::Error::Unknown { start: 2, end: 3 });
 }
 
 fn search() {
@@ -127,39 +138,77 @@ fn search() {
     let first: [Probe<u8>; 3] = [Probe::NoMatch, Probe::Unknown, Probe::NoMatch];
     let Step::Paused(cursor, Pause::Unknown) = Cursor::<1>::new(scope, Order::Any)
         .inspect(scope, 3, |i| first[i]) else { panic!("one slot is still unresolved") };
-    assert_eq!(cursor.position(), first.len());
     let mut gaps = cursor.deferred();
-    let saved = [gaps.next().unwrap()];
-    assert_eq!(gaps.next(), None);
-    let restore = || Cursor::<1>::restore(scope, Order::Any, first.len(), &saved).unwrap();
+    let approved = (scope, Order::Any, cursor.position(), [gaps.next().unwrap()]);
+    let restore = |image| {
+        let (view, order, next, slots) = approved;
+        (image == approved).then(|| Cursor::<1>::restore(view, order, next, &slots).unwrap())
+    };
+    assert!(Cursor::<1>::restore(scope, Order::Any, 3, &[0]).is_some());
+    assert!(restore((scope, Order::Any, 3, [0])).is_none()); // wrong gap
     let changed = Scope { view: 2, ..scope };
-    assert!(matches!(restore().recheck::<u8>(changed, 1, |_| panic!("no stale probe")), Step::Stale(_)));
-    let fresh = [Probe::NoMatch, Probe::Match(9u8), Probe::NoMatch];
-    let Step::Found(witness) = restore().recheck(scope, 1, |i| {
-        assert_eq!(i, 1); // previously rejected slots are not read again
+    let Step::Stale(mut scan) = restore(approved).unwrap()
+        .recheck::<u8>(changed, 1, |_| panic!("no stale probe")) else { panic!() };
+    // The last candidate changed. Compare identities in order; the rule
+    // and the rejection of A still hold, while B can now answer.
+    let len = ['A', 'B', 'C'].into_iter().zip(['A', 'B', 'D']).take_while(|(a, b)| a == b).count();
+    scan.transfer(UnchangedPrefix { from: scope, to: changed, order: Order::Any, len }).unwrap();
+    let fresh = [Probe::NoMatch, Probe::NoMatch, Probe::Match(9u8)];
+    let mut calls = [1, 2].into_iter();
+    let Step::Found(hit) = scan.recheck(changed, 2, |i| {
+        assert_eq!(Some(i), calls.next()); // deferred B, then new D
         fresh[i]
-    }) else { panic!("the deferred work now has evidence") };
+    }) else { panic!() };
     let direct = fresh.iter().position(|p| matches!(p, Probe::Match(_))).unwrap();
-    assert_eq!((witness.slot, witness.evidence), (direct, 9));
+    assert_eq!((hit.slot, hit.evidence, calls.next()), (direct, 9, None));
 }
 
 fn settle() {
-    let mut owed = [0, 0];
-    let mut book = Reservations::new(7, 4.try_into().unwrap(), 2, [[0; 2]; 2]).unwrap();
-    let before = Partition::from_ends(&[3, 4]).unwrap();
-    let after = Partition::from_ends(&[1, 4]).unwrap();
-    let a = book.issue(&mut owed, before, None, 2).unwrap();
-    let b = book.issue(&mut owed, after, None, 1).unwrap();
-    assert_eq!([a.recipient(), b.recipient()], [0, 1]);
-    assert_eq!(book.issue(&mut owed, after, None, 1), Err(ReservationError::Full));
-    book.correct(&mut owed, a, 1).unwrap();
-    // Full ledger: A earns 3 + 1 and pays 4; B earns 1 + 3 and pays 4.
-    assert_eq!(owed, [3 + 1 - 4, 1 + 3 - 4]);
-    let next = book.issue(&mut owed, after, None, 1).unwrap();
-    assert_eq!(next.recipient(), 1); // current scores before this pick: 1 vs 3
-    let post_pick = owed;
-    assert_eq!(book.correct(&mut owed, a, 1), Err(ReservationError::Ticket));
-    assert_eq!(owed, post_pick);
+    let mut winners = [0; 2];
+    for (i, widths) in [[9, 7], [7, 9]].into_iter().enumerate() {
+        let mut owed = [0, 0];
+        let mut live = Reservations::new(i as u64, 10.try_into().unwrap(), 2, [[0; 2]; 2]).unwrap();
+        let tickets = widths.map(|w| {
+            live.issue(&mut owed, Partition::from_ends(&[w, 10]).unwrap(), None, 1).unwrap()
+        });
+        assert_eq!(tickets.map(|t| t.recipient()), [0, 0]);
+        assert_eq!(owed, [-4, 4]); // same balances, same recipients
+        let receipt = tickets[0].parts();
+        let saved = {
+            let mut rows = live.open();
+            core::array::from_fn(|_| rows.next().unwrap())
+        };
+        let approved = (live.header(), saved, owed);
+        let reopen = |image: (morph::credit::ReservationHeader,
+                              [Option<morph::credit::OpenReservation<'_>>; 2], [i64; 2])| {
+            let (header, open, balances) = image;
+            (image == approved).then(|| {
+                (Reservations::restore(header, open, [[0; 2]; 2]).unwrap(), balances)
+            })
+        };
+        let mut altered = saved;
+        altered[0].as_mut().unwrap().widths = saved[1].unwrap().widths;
+        assert!(Reservations::restore(live.header(), altered, [[0; 2]; 2]).is_ok());
+        assert!(reopen((live.header(), altered, owed)).is_none());
+        let (mut book, mut balance) = reopen(approved).unwrap();
+        let first = book.ticket(receipt).unwrap();
+        let current = Partition::from_ends(&[7, 10]).unwrap();
+        assert_eq!(book.issue(&mut balance, current, None, 1), Err(ReservationError::Full));
+        book.correct(&mut balance, first, 0).unwrap(); // cancel the first turn
+        // Independent live continuation for comparison, not a second posting.
+        live.correct(&mut owed, tickets[0], 0).unwrap();
+        assert_eq!(balance, owed);
+        // Only the second turn remains: A received ten and earned widths[1].
+        let debt = 10 - widths[1] as i64;
+        assert_eq!(balance, [-debt, debt]);
+        winners[i] = book.issue(&mut balance, current, None, 1).unwrap().recipient();
+        assert_eq!(winners[i], usize::from(7 - debt < 3 + debt));
+        let post_pick = balance;
+        assert_eq!(book.ticket(receipt), Err(ReservationError::Ticket));
+        assert_eq!(book.correct(&mut balance, first, 0), Err(ReservationError::Ticket));
+        assert_eq!(balance, post_pick);
+    }
+    assert_eq!(winners, [1, 0]);
 }
 
 fn address() {
@@ -178,11 +227,13 @@ fn address() {
 fn paid_read() {
     // Each state has two units of mass: one timely label and one timeout.
     // The fee is paid even on timeout.
-    let plan = prepare_read::<2, 3>(&[[0, 4], [4, 0], [4, 4]], 4).unwrap();
+    let slow = [[0, 4], [4, 0], [4, 4]];
+    let plan = prepare_read::<2, 3>(&slow, 4).unwrap();
     let (state, map) = plan.checkpoint();
     let restored = ReadPlan::<3>::restore(state, map, 2).unwrap();
     assert_eq!(ReadPlan::<3>::restore(state, &[2], 2), Err(ReadError::InvalidCheckpoint));
     let tie = restored.at_fee(1).unwrap();
+    assert_eq!(price_read(&slow, 4, 1), Some(tie.quote()));
     assert_eq!((tie.quote().stop, tie.quote().informed), (4 + 4, 0 + 0 + 4));
     assert!(!tie.quote().buy);
     assert_eq!(tie.act(|| panic!("stop must not read")), Some(0));
@@ -191,6 +242,15 @@ fn paid_read() {
     assert_eq!(cheaper.act(|| Some(1)), Some(1));
     assert_eq!(cheaper.act(|| Some(2)), Some(0)); // modeled timeout
     assert_eq!(cheaper.act(|| None), None); // unverified reply, not timeout
+
+    // Same losses before reading. The faster channel always answers.
+    let fast = [[0, 8], [8, 0]];
+    let menu = ReadMenu::<2, 3>::prepare([&slow, &fast], 4).unwrap();
+    // At fee one: slow costs 4 + 4, fast costs 0 + 4, stopping costs 8.
+    let ReadChoice::Buy { channel, read, .. } = menu.select([Some(1); 2], 1).unwrap()
+        else { panic!() };
+    assert_eq!((channel, read.act(|| Some(1))), (1, Some(1)));
+    assert_eq!(menu.select([Some(1), None], 1), Ok(ReadChoice::Stop(0)));
 }
 ```
 
@@ -273,14 +333,14 @@ edition = "2024"
 morph = { path = "../morph-0.1.0", default-features = false, features = ["std"] }
 ```
 
-Save as `src/main.rs`. Both original rows deny preflight. The new policy admits only one; an old class is no longer enough to choose the next action.
+Save as `src/main.rs`. Preflight now distinguishes two formerly identical rows. Switching rows is still possible from either. A delayed answer identifies the **opening**, not the current row.
 
 ```rust
-use morph::machine::{Error, Machine, Migration};
+use morph::machine::{Error, Machine, Migration, Observation, Prediction, Probe};
 
 fn main() {
     let old_rows = [("pending", [None]), ("pending", [None])];
-    let new_rows = [("pending", [None]), ("pending", [Some(0)])];
+    let new_rows = [("pending", [None, Some(1)]), ("pending", [Some(0), Some(0)])];
     let old = Machine::new(7, old_rows.to_vec()).unwrap();
     let new = Machine::new(7, new_rows.to_vec()).unwrap();
     let saved = old.classes()[1];
@@ -295,11 +355,28 @@ fn main() {
     for (i, admitted) in starts.into_iter().zip(accepts) {
         assert_eq!(new.step(new.classes()[i], word[0]).unwrap().is_some(), admitted);
     }
-    // A separately verified reading identifies row 1. Do not assume that row
-    // from Split, or execute the separating word to acquire a permission.
-    let next = new.step(new.classes()[1], 0).unwrap().unwrap();
-    assert_eq!(new.migrate(next, &old, 0), Ok(Migration::Ready(saved)));
-    println!("preflight refused from old class; verified row admits it");
+    let preflight = Probe::Command(0);
+    let switch = Probe::Command(1);
+    let mut possible = old.carry(saved, &new, 2).unwrap();
+    assert!(matches!(possible.predict(preflight), Ok(Prediction::Disagreement(_))));
+    assert_eq!(possible.predict(switch), Ok(Prediction::Common(Observation::Read(&"pending"))));
+    // Record an independently authorized switch, not the separating command.
+    possible.observe(switch, Observation::Read(&"pending")).unwrap();
+    assert_eq!(possible.unique_class(), None);
+    let request = 5;
+    for (id, opening) in [(4, 1), (5, 0)] {
+        if id != request { // stale reply: don't narrow the possibilities
+            assert!(matches!(possible.predict(preflight), Ok(Prediction::Disagreement(_))));
+            continue;
+        }
+        possible.retain_openings(|i| i == opening).unwrap();
+        let current = new_rows[opening].1[1].unwrap();
+        assert_eq!(possible.unique_class(), Some(new.classes()[current]));
+        assert_eq!(possible.predict(preflight), Ok(Prediction::Common(Observation::Read(&"pending"))));
+        let next = new.step(new.classes()[current], 0).unwrap().unwrap();
+        assert_eq!(new.migrate(next, &old, 0), Ok(Migration::Ready(saved)));
+    }
+    println!("opening 0 switched to row 1; preflight now agrees");
 }
 ```
 
@@ -311,21 +388,9 @@ cargo tree --locked --offline --prefix none --format '{p} features=[{f}]'
 cargo run --locked --offline --quiet
 ```
 
-The tree must now report `std` on Morph and nothing else. `machine` owns its input table and a row-to-class map. Split witnesses need a bounded search over class pairs. The other seven decisions need neither a heap nor `std`; their scratch, rows, capacities and persistent storage are the caller's.
+The tree must report only `std` on Morph. Migration bounds the search for a separating word by class pairs; `carry` instead budgets one pair per compatible opening.
 
-## What should Spice keep?
+## Verify from a checkout
 
-| Host question and public import | Keep for the next decision | Invalidate or withhold when |
-| --- | --- | --- |
-| Is a changed disruption charge worth switching for? `price::{select, Support}` | Winning support, ordered eligible menu identity, comparable price units. Within its winning interval reuse the index, including the tie rule. | A rival's terms or eligibility changed, or the price crossed the interval: rerank the full menu. A missing eligible quote refuses the ranking; the price does not fund the winner. |
-| Which launches fit after a capacity change? `menu::{Table, Offer}` | Full offers, their stable order and retained resource rows; live commitments by range and option. Reuse a table for a ceiling-only change, subtracting still-live spend. | Rebuild at new prices or eligibility. No proposed launch makes a lease or releases a commitment. For one menu use `menu::single`; use direct code if there is no ranking. |
-| Which adjacent proof targets belong in one action? `partition::ordered::{minimize, Cut, Span}` | Exclusive cuts with ordered target, input, legality and pricing identity. Scratch is one slot per target; it is not a checkpoint. | New costs can change the best cuts, and unknown spans are not free. Recompute a quote; preserve the exact cuts and identity of any already-issued action. Spice chooses compatibility, mandatory coverage, and proof keys. |
-| May I use a witness after pausing? `search::{Cursor, Scope, Order}` | View and rule stamps, next ordinal, order and deferred slots; retain the evidence with any witness. | A changed order or definitive answer invalidates coverage. Unresolved is not rejected. Direct indexing suffices for all-eligible inputs; `find` suffices for a complete cheap scan. |
-| How do I correct a provisional charge after the weights change? `credit::{Reservations, Ticket}` | Keep one authoritative book, its balances, and open tickets together. Open slots retain issue widths, recipient, sequence and provisional cost; future picks use current weights. | Reject closed or foreign tickets. A saved launch commitment alone cannot reconstruct the private book. There is no serialized book format here; the example keeps the book in memory. The host owns durable accounting, roster lineage, measured cost and concurrency. |
-| Can a source still be addressed after a repack? `partition::{Partition, RankSpan}` | Frozen source identity, units, ordered boundaries, and exact rank or possible interval. EOF is separate. A common cell may still have an unknown offset. | Don't open a guessed byte when possible ranks split; keep the interval or seek more evidence. Same length does not prove same source. The host must validate source access and any redaction. |
-| Should I pay for another observation? `paid_read::{prepare_read, ReadPlan}` | Model identity, action and reply order, risks and reply-to-action map. A fee-only revision reuses the map before buying. | Rebuild on new losses, mass, interpretation or order. Stop on ties. An unverified reply grants no action; a modeled timeout is not an unverified response. A one-off quote without a carried action map can use `price_read`. |
-| Can I resume workflow preflight under a new command set? `machine::{Machine, Migration}` | Class ID with exact issuing table and an independently verified common row domain. Retain the table for migration. | A split needs additional authorized evidence, not a guessed start. Incomplete tables, mismatched domains, or exhausted workspace cannot certify a migration. A single known row with no reuse can use direct lookup. |
-
-These are decisions over host-supplied inputs, not authorization. Spice must collect current observations, validate identities and scopes, and commit against current authority before dispatch or delivery. Locking and validating proof receipts, checking privacy, and accounting inbox delivery stay in Spice. The separate [pinned dispatcher comparison](https://github.com/infimalabs/morph/blob/HEAD/docs/research/recursive/governor-account.md) and [coordination studies](https://github.com/infimalabs/morph/blob/HEAD/docs/research/coordination/README.md) are checkout simulations, not dependencies of either client. No runtime or deployment change follows from running the guide.
-
-The Morph checkout regression `cargo test --locked --offline -p morph-checkout --test checkout_consumer -- --ignored --nocapture` packages a fresh archive, reads these recipes from it, and verifies the two resolved paths and feature sets. A user with only the archive can run both recipes without that regression harness.
+`cargo package --locked --offline -p morph` creates `target/package/morph-0.1.0.crate`.
+`cargo test --locked --offline -p morph-checkout --test checkout_consumer -- --ignored --nocapture` extracts and runs these clients from a fresh package.

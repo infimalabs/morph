@@ -31,7 +31,7 @@ uses the stop column or one indexed lookup. If the caller only needs a
 single quote, `price_read` stores no action map. If a valid reply
 already settles the action there is no need to save a plan at all.
 
-The [independent consumer](../../tests/paid_read_plan.rs) checks steady
+The [independent consumer](https://github.com/infimalabs/morph/blob/HEAD/tests/paid_read_plan.rs) in the [matching checkout](../../README.md#full-source-checkout) checks steady
 fees, a rise to the stop tie, and a return after restart. It swaps
 columns without changing either scalar risk; the saved reply action
 would now pick the wrong column. The calibration and battery examples
@@ -41,7 +41,7 @@ keep their own reply checks and use the same planner. Replay with
 ### Which one of several observations should I buy?
 
 **Buy the cheapest way to settle the action, not necessarily the exact
-address.** In the [two generated readers](../../tests/paid_read_plan/locations.rs)
+address.** In the checkout’s [two generated readers](https://github.com/infimalabs/morph/blob/HEAD/tests/paid_read_plan/locations.rs)
 the old cell says that one unknown byte or target is in `2..6`. This
 is not a request for four bytes. Repacking puts it in `1..7`, at offsets
 `1..5`. A child boundary at offset three asks whether the original rank
@@ -80,7 +80,7 @@ charge the containing frame before decode, as in the
 [tape reader](https://github.com/infimalabs/spice/blob/c25bf71/tape/src/read.rs#L151-L192).
 The coarse hint is upstream of that contract, not a replacement for it.
 
-Replay the [enumerated decisions](../../tests/paid_read_plan/choices.rs),
+Replay the checkout’s [enumerated decisions](https://github.com/infimalabs/morph/blob/HEAD/tests/paid_read_plan/choices.rs),
 storage and accesses with
 `cargo test --locked --offline -p morph-checkout --no-default-features --test paid_read_plan -- --nocapture`.
 

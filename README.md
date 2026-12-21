@@ -1,6 +1,8 @@
 # Morph
 
-Morph is a Rust library for dividing whole units, locating them and carrying credit between allocations.
+Morph is a Rust library for dividing whole units and continuing a decision when its inputs change. What can you reuse, and what must you check again?
+
+[Choose by decision](docs/rust.md) before writing code. The guide runs two offline clients against the unpacked crate, from repricing a group of jobs to resuming a search with missing answers. For two short examples, [try the code below](#try-it).
 
 ## Who gets the next unit after a restart?
 
@@ -67,22 +69,13 @@ The [3:1 example](src/lib.rs) uses one set of weights for both jobs. Keep the bo
 
 What if the missing information was never recorded? Two routes are equally likely. A wrong turn costs four, so guessing costs two on average. Would you pay one for a truthful reply that arrives in time on half the attempts, independently of the route?
 
-**Decline the tie.** You pay one even on timeout. Half the time you still have to guess, adding another `½ × 2 = 1` on average. [`paid_read::price_read`](src/paid_read.rs) recommends buying only when the saving exceeds the fee. [Why it matters which replies arrive late](docs/proofs/acquisition.md#is-a-separating-read-still-worth-buying-if-it-can-arrive-late)
-
-For more worked examples and their limits, open the [Atlas](docs/atlas/README.md). Its cards ship with the crate.
-
-The [Rust decision guide](docs/rust.md) runs all eight Spice-facing decisions against the unpacked library, without the research checkout.
+**Decline the tie.** You pay one even on timeout. Half the time you still have to guess, adding another `½ × 2 = 1` on average. [Compare prices and rival channels](docs/rust.md#core-client) or [check the deadline calculation](docs/proofs/acquisition.md#is-a-separating-read-still-worth-buying-if-it-can-arrive-late).
 
 ## Full source checkout
 
-The library archive includes the [Atlas cards](docs/atlas/README.md) for offline reading. The toolbox, some proof pages, the viewer, examples, integration tests, and benchmark need the [Morph source repository](https://github.com/infimalabs/morph). For the matching source, check out the commit recorded as `git.sha1` in the unpacked archive’s `.cargo_vcs_info.json`.
+The crate includes the Rust guide and [Atlas cards](docs/atlas/README.md). The viewer, examples, tests, benchmarks and some linked evidence require a checkout. Links to `HEAD` show current upstream, not necessarily your version. For matching evidence use `git.sha1` from the archive’s `.cargo_vcs_info.json` in the [source repository](https://github.com/infimalabs/morph).
 
-Run `cargo fetch --locked` once at the checkout root. Run the commands below from that root.
-
-- [Run the viewer](https://github.com/infimalabs/morph/blob/HEAD/viz/README.md) to compare a picture with its numbers.
-- [Find a proof or experiment](https://github.com/infimalabs/morph/blob/HEAD/docs/README.md) by the question it answers. See [recording sources and terms](https://github.com/infimalabs/morph/blob/HEAD/docs/README.md#replay-recordings) for the replay data.
-
-The [tour](https://github.com/infimalabs/morph/blob/HEAD/docs/examples/README.md) runs Markdown recipes through `/bin/sh` and checks quoted results. Use `cargo run --locked --offline --release --example tour -- --list` to list them without running them. For a priced forecast and the case where it loses, start with the [three-minute notice replay](https://github.com/infimalabs/morph/blob/HEAD/docs/examples/README.md#when-is-a-forecast-worth-sending).
+From that root run `cargo fetch --locked` once. Open [`docs/README.md`](https://github.com/infimalabs/morph/blob/HEAD/docs/README.md) to check what survives a changed input, which approvals are missing or when direct work costs less. These comparisons are not library permissions. [Run the viewer](https://github.com/infimalabs/morph/blob/HEAD/viz/README.md) to compare a picture with its numbers.
 
 ### Recorded inputs
 
