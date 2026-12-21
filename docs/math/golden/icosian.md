@@ -259,11 +259,11 @@ answer is separated from its threshold. For a late query, compare the
 four starts $(3u,4u)/5$, $u=1,i,j,k$, with one shared initial tap.
 Right-turn only the first center by $i$ or $j$, then ask the sign in the
 corresponding component. In that order the two answers are
-$(+,+),(+,-),(-,+),(-,-)$. A collision between any two saved states
-would give a wrong answer to at least one permitted query. With no
-repeat reading, two bits are therefore necessary and sufficient for
-these two signs on this family, not for arbitrary orientations or exact
-forecasts.
+$(+,+),(+,-),(-,+),(-,-)$. By the
+[answer-profile count](../../proofs/acquisition.md#how-many-answer-bits-must-survive-a-restart),
+two bits suffice and are necessary for this late choice of sign on this
+family, not for arbitrary orientations or exact forecasts. The initial
+tap alone determines neither sign; the saved bits need a stronger read.
 
 **Carry the frame through a change of chart.** Use the larger-magnitude
 denominator. In the $q$ chart, write $(p,q)=(r,1)q$ with
