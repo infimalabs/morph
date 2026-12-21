@@ -190,7 +190,10 @@ fn machine_recipe(scratch: &Scratch, archive: &Path, section: &str) {
     verify_resolution(&project, archive, "machine-caller", "std");
     assert_eq!(
         run(caller_cargo(&project).args(["run", "--locked", "--offline", "--quiet"])),
-        "opening 0 switched to row 1; preflight now agrees\n"
+        concat!(
+            "1 switch effect(s): opening 0, row 1; preflight allowed\n",
+            "2 switch effect(s): opening 0, row 0; preflight refused\n",
+        )
     );
 
     fs::create_dir(project.join("tests")).unwrap();
