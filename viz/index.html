@@ -230,6 +230,18 @@ body[data-view=stream] #details[open] { height: 12lh; overflow: auto; }
 #decision .ribbon { display: grid; grid-template-columns: 70px repeat(8, minmax(0, 1fr)); gap: 3px; margin-top: 4px; }
 #decision .ribbon b { border-radius: 4px; text-align: center; color: #0d1117; }
 #decision .ribbon b:first-of-type { outline: 1px solid white; }
+#open-credit { margin: 6px 0 10px; padding: 8px; border: 1px solid #54687d; border-radius: 6px; }
+#open-credit table { width: 100%; table-layout: fixed; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+#open-credit th, #open-credit td { padding: 3px 4px; text-align: left; vertical-align: top; }
+#open-credit thead th { color: #9dcfff; }
+#open-credit tbody th { font-weight: 400; }
+#open-credit td { white-space: pre-line; }
+#open-credit tbody tr { border-top: 1px solid #30363d; }
+#open-credit-picks { color: #76e7a0; }
+#open-credit-note { margin: 6px 0; }
+#open-credit .camera { margin: 0 0 4px; }
+#fixed-share-label { display: none; }
+body[data-view=credit]:has(#open-credit:not([hidden])) #fixed-share-label { display: block; }
 #quote[data-action=Buy] { color: #76e7a0; }
 #quote[data-action=Stop] { color: #9ecbff; }
 #quote-loss { margin: 3px 0 6px; padding-bottom: 16px; background:
@@ -530,6 +542,31 @@ body:has(#pin-step:disabled) #pin-report .in-flight { display: none; }
       <option value="paid">Paid</option>
     </select><span></span>
   </label>
+  <label class="credit">Open turns
+    <select id="credit-turn">
+      <option value="" selected>Fixed-share plot</option>
+      <option value="cut">At the cut</option>
+      <option value="cancel">Cancel turn 1</option>
+      <option value="next">Next offer</option>
+    </select><span></span>
+  </label>
+  <section id="open-credit" class="credit" aria-label="Compare saved open turns" hidden>
+    <div class="camera">
+      <button id="credit-turn-back" type="button">Previous step</button>
+      <button id="credit-turn-next" type="button">Next step</button>
+    </div>
+    <table>
+      <thead><tr><th scope="col">Reading</th><th scope="col">History A</th><th scope="col">History B</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Issued turns<br>in order</th><td id="open-credit-a-issues"></td><td id="open-credit-b-issues"></td></tr>
+        <tr><th scope="row">Balances<br>(grid ticks)</th><td id="open-credit-a-balance"></td><td id="open-credit-b-balance"></td></tr>
+        <tr id="open-credit-picks" hidden><th scope="row">Next recipient</th><td id="open-credit-a-pick"></td><td id="open-credit-b-pick"></td></tr>
+      </tbody>
+    </table>
+    <p class="lead" id="credit-turn-shares"></p>
+    <p id="open-credit-note" role="status"></p>
+    <p class="note">Demo only. The caller supplies the approved saved image, roster order, ticket identity and measured cost.</p>
+  </section>
   <label class="lab experiment">Explore
     <select id="experiment">
       <option value="dots">Dot placements</option>
@@ -786,6 +823,7 @@ body:has(#pin-step:disabled) #pin-report .in-flight { display: none; }
   </div>
   <div id="decision" hidden>
     <div class="credit">
+      <p id="fixed-share-label" class="note">Fixed-share plot</p>
       <div class="verdict" id="grant-next" aria-live="polite"></div>
       <div class="ribbon keep" id="grant-keep"><span>Keep</span></div>
       <div class="ribbon reset" id="grant-reset"><span>Restart</span></div>

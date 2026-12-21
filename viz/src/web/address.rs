@@ -371,6 +371,7 @@ impl App {
         // Keep the launch in the panel, not in a dot-placement replay.
         match field {
             Field::Text(input) if input == &self.decision.checkpoint => params.view == View::Credit,
+            Field::Pick(pick) if pick.id() == "credit-turn" => params.view == View::Credit,
             Field::Text(input) if self.decision.price.contains(input) => params.view == View::Paid,
             Field::Pick(pick) if pick == &self.controls.motion.steady => read.tilt_available,
             Field::Text(input) if input == &self.gaps.link => read.gaps,

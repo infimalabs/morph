@@ -34,6 +34,8 @@ pub mod mixer;
 mod neck;
 #[cfg(any(target_arch = "wasm32", test))]
 pub(crate) mod neighbors;
+#[cfg(any(target_arch = "wasm32", test))]
+pub(crate) mod open_credit;
 mod paid;
 #[cfg(any(target_arch = "wasm32", test))]
 pub(crate) mod register;
