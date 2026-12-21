@@ -7,6 +7,8 @@
 
 #[path = "travel/band_floor.rs"]
 mod band_floor;
+#[path = "travel/cloud_clock.rs"]
+mod cloud_clock;
 #[path = "motions/geometry.rs"]
 mod geometry;
 #[path = "travel/labelled_turn.rs"]
