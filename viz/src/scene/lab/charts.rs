@@ -187,7 +187,7 @@ fn a_chart_that_reads_two_shares_names_the_two_that_placed_its_dots() {
         ),
         (
             Source::Golden,
-            Bends::Route(Chart::Ball),
+            Bends::Together(Chart::Ball),
             ["turn", "height"],
             at_rests.collect(),
         ),

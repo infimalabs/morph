@@ -97,173 +97,6 @@ fn reflected_steps_carry_turns_through_one_minus_the_library_transport() {
 }
 
 #[test]
-fn every_route_places_each_turn_where_the_steps_then_the_library_bends_carry_it() {
-    let mut params = super::super::tests::params(super::super::View::Lab);
-    params.count = 200;
-    params.steps = super::super::parse_steps("2 2f");
-    let power = CubicStep::new(2.0, Orientation::Forward).unwrap().scale();
-    let carry = |share: f64| {
-        let pushed = cut::transport(share, power).unwrap();
-        1.0 - cut::transport(1.0 - pushed, power).unwrap()
-    };
-    let pairs = [
-        (Chart::Line, Chart::Circle),
-        (Chart::Square, Chart::Sphere),
-        (Chart::Sphere, Chart::Square),
-        (Chart::Line, Chart::Torus),
-        (Chart::Disk, Chart::Cylinder),
-        (Chart::Torus, Chart::Torus),
-        (Chart::Bowl, Chart::Torus),
-        (Chart::Circle, Chart::Bowl),
-        // These fill a solid, which reads a third share.
-        (Chart::Line, Chart::Ball),
-        (Chart::Cube, Chart::Torus),
-        (Chart::Ball, Chart::Bowl),
-    ];
-    for source in [
-        Source::Golden,
-        Source::Plastic,
-        Source::Supergolden,
-        Source::Supersilver,
-        Source::Fourteen,
-    ] {
-        params.lab = Lab {
-            source,
-            chart: source.chart(),
-            paint: Paint::Nested,
-            transport: 1.0,
-            warp: 0.5,
-            bends: Bends::Stay,
-            fixed_width: false,
-            share: 0.0,
-            mix: 0.0,
-            depth: 3,
-        };
-        // The whole chain under transport colors each dot as a route does.
-        let mut transported = Scene::default();
-        transported.build(&params).unwrap();
-        for (from, to) in pairs {
-            let ends = [from, to].map(routed);
-            let route = ends[0].route(ends[1]);
-            params.lab.chart = from;
-            params.lab.bends = Bends::Route(to);
-            if route.reads() > source.width() + 1 {
-                // Golden's rays there are the clocks' dots, not the
-                // index's turns: held by
-                // `golden_and_plastic_are_the_library_coverings`.
-                assert_eq!(source, Source::Golden);
-                continue;
-            }
-            check_bend_frames(&mut params, &transported, route, [from, to], carry);
-        }
-    }
-    check_route_summary(params);
-}
-
-fn check_bend_frames(
-    params: &mut Params,
-    transported: &Scene,
-    route: bend::Route,
-    [from, to]: [Chart; 2],
-    carry: impl Fn(f64) -> f64,
-) {
-    let ends = [from, to].map(routed);
-    let source = params.lab.source;
-    for t in [0.0, 0.35, 0.5, 0.8, 1.0] {
-        params.lab.share = t;
-        let mut scene = Scene::default();
-        scene.build(params).unwrap();
-        let leg = route
-            .at(t)
-            .map(|(index, amount)| (route.legs()[index], amount));
-        if let Some((leg, _)) = leg {
-            let call = format!("experimental::bend::Bend::{:?}", leg.bend);
-            assert!(scene.summary.contains(&call), "{}", scene.summary);
-        }
-        for i in [0_usize, 17, 199] {
-            let shares = if let Some(clock) = source.pair() {
-                let [a, b, order] = clock.dot(i as u64, params.count);
-                vec![carry(a), carry(b), order]
-            } else {
-                let [a, order] = cover::golden(i as u64, params.count);
-                vec![carry(a), order]
-            };
-            // The current leg's bend, called directly.
-            let expected = match leg {
-                Some((leg, amount)) => leg.bend.place(&shares, amount),
-                None => ends[0].place(&shares),
-            };
-            let mut frames = vec![expected.unwrap()];
-            // The first and last frames are the library's charts.
-            if t == 0.0 {
-                frames.push(ends[0].place(&shares).unwrap());
-            } else if t == 1.0 {
-                frames.push(ends[1].place(&shares).unwrap());
-            }
-            let at = i * super::super::STRIDE;
-            let drawn = scene.points[at..at + 3].try_into().unwrap();
-            for frame in frames {
-                assert!(
-                    close(drawn, frame.map(|v| v as f32)),
-                    "{from:?} {to:?} {t} {i}"
-                );
-            }
-            let colors = at + 3..at + 6;
-            assert_eq!(scene.points[colors.clone()], transported.points[colors]);
-        }
-    }
-}
-
-fn check_route_summary(mut params: Params) {
-    let mut summary = |from: Chart, to: Chart, t: f64| {
-        params.lab.chart = from;
-        params.lab.bends = Bends::Route(to);
-        params.lab.share = t;
-        let mut scene = Scene::default();
-        scene.build(&params).map(|()| scene.summary)
-    };
-    // The summary names the route, the leg and what the leg holds.
-    let capped = summary(Chart::Square, Chart::Sphere, 0.75).unwrap();
-    assert!(capped.contains("square → disk → sphere"), "{capped}");
-    assert!(
-            capped.contains(
-                "stage 2 of 2: experimental::bend::Bend::Cap, disk → sphere · amount 0.500 · every share held"
-            ),
-            "{capped}"
-        );
-    let back = summary(Chart::Sphere, Chart::Square, 0.25).unwrap();
-    assert!(
-        back.contains("experimental::bend::Bend::Cap back, sphere → disk · amount 0.500"),
-        "{back}"
-    );
-    // The torus holds every share, a filling says how much it has filled.
-    let ring = summary(Chart::Cylinder, Chart::Torus, 0.5).unwrap();
-    assert!(
-        ring.contains(
-            "experimental::bend::Bend::Torus, cylinder → torus · amount 0.500 · every share held"
-        ),
-        "{ring}"
-    );
-    let filled = summary(Chart::Sphere, Chart::Ball, 0.5).unwrap();
-    assert!(
-        filled.contains("experimental::bend::Bend::Fill, sphere → ball"),
-        "{filled}"
-    );
-    assert!(filled.contains("fills 0.875 of the ball"), "{filled}");
-    assert!(
-        summary(Chart::Disk, Chart::Disk, 0.5)
-            .unwrap()
-            .contains("no stages")
-    );
-    // The bowl is a chart like any other: the disk is one leg away.
-    let cupped = summary(Chart::Bowl, Chart::Disk, 0.5).unwrap();
-    assert!(
-        cupped.contains("stage 1 of 1: experimental::bend::Bend::Cup back, bowl → disk"),
-        "{cupped}"
-    );
-}
-
-#[test]
 fn direct_sweeps_keep_each_turn_and_its_landmark_in_one_reversible_frame() {
     let mut params = super::super::tests::params(super::super::View::Lab);
     params.count = 200;
@@ -291,7 +124,7 @@ fn direct_sweeps_keep_each_turn_and_its_landmark_in_one_reversible_frame() {
     ];
     let mut scene = Scene::default();
     let mut back = Scene::default();
-    let mut legged = Scene::default();
+    let mut straight = Scene::default();
     for (j, from) in charts.into_iter().enumerate() {
         for &to in &charts[j..] {
             let mut bounds = None;
@@ -302,8 +135,8 @@ fn direct_sweeps_keep_each_turn_and_its_landmark_in_one_reversible_frame() {
                 scene.build(&params).unwrap();
                 assert_eq!(params.lab.parts(), (1, "sweep"));
                 assert_eq!(*bounds.get_or_insert(scene.bounds), scene.bounds);
-                params.lab.bends = Bends::Route(to);
-                legged.build(&params).unwrap();
+                params.lab.bends = Bends::Straight(to);
+                straight.build(&params).unwrap();
                 params.lab.chart = to;
                 params.lab.share = 1. - t;
                 params.lab.bends = Bends::Together(from);
@@ -312,7 +145,7 @@ fn direct_sweeps_keep_each_turn_and_its_landmark_in_one_reversible_frame() {
                 assert_eq!(scene.points, back.points, "{from:?} → {to:?} at {t}");
                 for (i, dot) in scene.points.chunks_exact(STRIDE).enumerate() {
                     let start = i * STRIDE;
-                    assert_eq!(dot[3..], legged.points[start + 3..start + STRIDE]);
+                    assert_eq!(dot[3..], straight.points[start + 3..start + STRIDE]);
                     if i == 0 || i + 1 == params.count as usize {
                         assert_eq!(dot[..3], scene.labels[usize::from(i != 0)].at);
                     }
@@ -365,10 +198,12 @@ fn a_route_leaves_its_chart_without_a_jump_in_either_schedule() {
     params.lab = Lab {
         source: Source::Crystal,
         chart: Chart::Square,
-        bends: Bends::Route(Chart::Sphere),
+        bends: Bends::Together(Chart::Sphere),
         transport: 0.0,
         ..Lab::default()
     };
+    params.lab.via("disk").unwrap();
+    let via = params.lab.bends;
     assert_eq!(params.lab.parts(), (2, "leg"));
     // The largest move of any dot over the first thousandth of Bend.
     let mut moved = |bends| {
@@ -386,7 +221,7 @@ fn a_route_leaves_its_chart_without_a_jump_in_either_schedule() {
             .fold(0.0, f32::max)
             .sqrt()
     };
-    let turn = moved(Bends::Route(Chart::Sphere));
+    let turn = moved(via);
     let together = moved(Bends::Together(Chart::Sphere));
     // Both schedules leave the square continuously.
     assert!(turn < 0.03 && together < 0.03, "{turn} {together}");
@@ -439,10 +274,10 @@ fn the_circle_grows_a_flat_annulus_and_the_cube_changes_rank_not_labels() {
             scene.bounds,
             [-radius, -radius, -radius, radius, radius, radius]
         );
-        params.lab.bends = Bends::Route(Chart::Ball);
+        params.lab.bends = Bends::Straight(Chart::Ball);
         scene.build(&params).unwrap();
         assert_eq!(scene.spacing.is_some(), t == 1.);
-        assert!(params.lab.parts().0 > 1);
+        assert_eq!(params.lab.parts(), (1, "sweep"));
     }
 }
 
@@ -682,9 +517,11 @@ fn the_warp_and_the_bends_compose_on_the_turns_the_chain_carried() {
     };
     let mut together = Scene::default();
     together.build(&params).unwrap();
-    params.lab.bends = Bends::Route(Chart::Sphere);
+    params.lab.via("disk").unwrap();
+    params.lab.share = 0.75;
     let mut legged = Scene::default();
     legged.build(&params).unwrap();
+    assert_eq!(legged.points, together.points);
     for i in [1_usize, 17, 199] {
         let at = i * super::super::STRIDE;
         let [x, y, z] = form.place(&shares(i)).unwrap();
@@ -692,23 +529,20 @@ fn the_warp_and_the_bends_compose_on_the_turns_the_chain_carried() {
             together.points[at..at + 3].try_into().unwrap(),
             [x as f32, (y + shift) as f32, z as f32]
         ));
-        let [x, y, z] = route.place(&shares(i), 0.5).unwrap();
-        assert!(close(
-            legged.points[at..at + 3].try_into().unwrap(),
-            [x as f32, y as f32, z as f32]
-        ));
     }
     for summary in [&together.summary, &legged.summary] {
-        for text in ["transport: cut::Chain", "warp 0.6000", "Progress 0.500 ·"] {
+        for text in ["transport: cut::Chain", "warp 0.6000"] {
             assert!(summary.contains(text), "{summary}");
         }
     }
     let sweep = together.summary.lines().next().unwrap();
     assert!(sweep.ends_with("One sweep, disk → sphere"), "{sweep}");
-    let stages = legged.summary.lines().next().unwrap();
+    assert!(legged.summary.contains("disk → disk → sphere"));
+    assert!(together.summary.contains("Progress 0.500 ·"));
     assert!(
-        stages.contains("In stages: disk → ") && stages.ends_with(" → sphere"),
-        "{stages}"
+        legged
+            .summary
+            .contains("Progress 0.750 · Leg 2/2 · disk → sphere · 0.500")
     );
 }
 
@@ -753,7 +587,7 @@ fn golden_and_plastic_are_the_library_coverings() {
     // laid from plastic's powers, and for golden from cover::rests at its
     // law's rests and −1: rays, many dots to one turn and height.
     params.lab.chart = Chart::Disk;
-    params.lab.bends = Bends::Route(Chart::Ball);
+    params.lab.bends = Bends::Together(Chart::Ball);
     params.lab.share = 1.0;
     let scene = built(&params).unwrap();
     let route = routed(Chart::Disk).route(routed(Chart::Ball));

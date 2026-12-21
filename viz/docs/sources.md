@@ -54,12 +54,12 @@ EOF
 
 ### Choose intermediate charts
 
-In **Straight → Waypoints**, add sphere between ball and cube. At ½ the
+Under **Via**, add sphere between ball and cube. At ½ the
 sphere hides depth; the cube still uses the original third share.
 
 ```text
 #chart=ball&via=sphere&to=cube&dots=128&bend=0.5
-#chart=ball&via=sphere+line&to=cube&dots=128&bend=1&direction=-1&pace=6&elapsed_ms=1000
+#chart=ball&via=sphere+line&to=cube&compose=1&dots=128&bend=1&direction=-1&pace=6&elapsed_ms=1000
 ```
 
 The second link runs back one leg to the line at ⅔. **Earlier**, **Later**
@@ -68,8 +68,10 @@ distance. All stops share one camera box and one deal: even a later cube
 makes Golden use rays from the start. A repeated chart holds for one leg.
 
 Supply one `via` value with one to seven chart names separated by spaces
-(`+` in a link). Use a moving source and ordinary endpoint charts. Remove
-all stops before changing Path: **In stages** chooses its own route.
+(`+` in a link). Use a moving source and ordinary endpoint charts.
+**Method** changes every leg without changing the stops: **Straight** takes
+each dot’s chord; **One sweep** blends the pair’s geometry. Remove all stops
+to compare Tilt, shell constraints or a pair-specific clock.
 
 ### Sample Progress at a given time
 
@@ -85,8 +87,8 @@ printf '%s\n' "$run&direction=1&elapsed_ms=500" "$run&elapsed_ms=500" \
 ```
 
 The first and third replies match: disk, outgoing rate −1. The middle
-refuses the missing direction. At 1,000 ms from `bend=0`, One sweep has
-already reversed; In stages (`compose=0`) is halfway, on the sphere.
+refuses the missing direction. At 1,000 ms from `bend=0`, the direct trip has
+already reversed; with `via=sphere` it is halfway, on the sphere.
 
 Start `bend` defaults to 0. Supply [Rate](views.md#rate-keyboard-and-snapping)
 stop `pace` (0–6), `direction` (`1` or `-1`) and whole `elapsed_ms`

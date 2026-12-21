@@ -239,8 +239,11 @@ impl LabFields<'_, '_> {
 
     fn geometry(&self) -> Result<Lab, String> {
         let compose = self.get("compose").unwrap_or("straight");
-        if !matches!(compose, "straight" | "1" | "0") {
-            return Err("compose: expected straight, 1 or 0".into());
+        if compose == "0" {
+            return Err(super::STAGED.into());
+        }
+        if !matches!(compose, "straight" | "1") {
+            return Err("compose: expected straight or 1".into());
         }
         let defaults = Lab::default();
         let coefficients = self.get("coefficients").unwrap_or("1 -2 -1");
@@ -455,17 +458,17 @@ mod tests {
     #[test]
     fn sampling_a_bounce_keeps_the_outgoing_rate_and_restores_the_inputs() {
         for (path, stages, at, progress, rate) in [
-            (1, 1, 500, 0.5, 1.),
-            (1, 1, 1000, 1., -1.),
-            (1, 1, 1500, 0.5, -1.),
-            (1, 1, 2000, 0., 1.),
-            (0, 2, 500, 0.25, 1.),
-            (0, 2, 1000, 0.5, 1.),
-            (0, 2, 2000, 1., -1.),
-            (0, 2, 2500, 0.75, -1.),
+            ("", 1, 500, 0.5, 1.),
+            ("", 1, 1000, 1., -1.),
+            ("", 1, 1500, 0.5, -1.),
+            ("", 1, 2000, 0., 1.),
+            ("&via=sphere", 2, 500, 0.25, 1.),
+            ("&via=sphere", 2, 1000, 0.5, 1.),
+            ("&via=sphere", 2, 2000, 1., -1.),
+            ("&via=sphere", 2, 2500, 0.75, -1.),
         ] {
             let hash = format!(
-                "#chart=ball&to=disk&compose={path}&bend=0&pace=6&direction=1&elapsed_ms={at}&ortho=0"
+                "#chart=ball&to=disk&compose=1{path}&bend=0&pace=6&direction=1&elapsed_ms={at}&ortho=0"
             );
             let (params, _, sample) = lab(&hash).unwrap();
             let sample = sample.unwrap();
