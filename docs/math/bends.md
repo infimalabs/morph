@@ -1232,12 +1232,10 @@ cargo test --locked --offline -p morph-viz --lib matched_skin::collapse
 
 ### How much does changing the band buy beyond changing the clock?
 
-**Retiming alone buys about 93% of the available saving, but the best
-mean is not a speed guarantee.** For Circle → Sphere in unit time,
-subtract the centroid and hold the axes fixed. Keep longitude and area
-rank, with uniform independent shares. Price the integral of population
-mean squared speed. The [native replay](../../viz/src/scene/axis/tests/matched_skin/least_band.rs)
-compares four different freedoms:
+**Retiming for mean action buys about 93% of the saving but leaves the poles unprotected.**
+The [replay](../../viz/src/scene/axis/tests/matched_skin/least_band.rs)
+averages action over independent uniform shares. Open Circle → Sphere in
+unit time at fixed center, axes, longitude and area rank. No radius floor.
 
 | Allowed motion | Action (approximately) |
 | --- | ---: |
@@ -1246,12 +1244,10 @@ compares four different freedoms:
 | Lab’s bands in order, best timing | 0.14438 |
 | Lab’s original One sweep timing | 0.16968 |
 
-The chord costs $C=a^2+R^2-\pi aR/2$ since the mean final parallel
-radius is $\pi R/4$. The [original sweep](#how-much-does-the-whole-turn-save)
-costs $\pi^2 C/8$. Its best timing costs the square of its integrated
-RMS speed, by constant speed in the space of labelled clouds. The
-fraction above divides the saving from timing by the saving from freeing
-both controls, **not** by the saving from moving individuals independently.
+The mean final parallel radius $\pi R/4$ gives chord cost
+$C=a^2+R^2-\pi aR/2$. The [original sweep](#how-much-does-the-whole-turn-save)
+costs $\pi^2 C/8$; its best clock squares the integrated RMS speed.
+The 93% compares timing with freeing both band controls, not chords.
 
 **Free radius and opening.** Follow the supplied *What Morph can carry
 through a change* §5. Allow absolutely continuous radius $L>0$ and
@@ -1332,16 +1328,19 @@ as $\sqrt{N/\log N}$. An example **arrival** limit of one admits
 64 dots (about 0.85) but not 256 (about 1.41). Passing at arrival
 does not certify the whole trip.
 
-```sh
-cargo test --locked --offline -p morph-viz --lib least_band -- --nocapture
-```
+**No clock fits the ellipse at speed limit 0.70.** Give worst action
+weight ¼ (*Morph and the cost of changing your mind* §5). The same rim
+is always fastest. With $k=\sin\beta$ use
+$d\psi=\sqrt{1/4+3g(k)\cos^2\beta/4}\,d\beta$ in the aligned chord.
+It minimizes that mixture, not mean under a cap. Mean action is about
+0.151 versus 0.198 for the straight rim. The replay bounds speed below
+0.70 throughout the smooth path, not its interpolation.
 
-The replay brackets the turn parameter by bisection on midpoint
-quadrature, clustering cells at closure. It checks action and recovered
-interior controls under refinement from 1,024 to 4,096 cells (change
-below $10^{-6}$), and steps actual placements on a separate time and
-latitude grid. The four integrated comparisons agree within $0.0002$
-on the finer grid. These are numerical checks, not interval certificates.
+The replay bisects for tilt on a mesh clustered at closure. From 1,024
+to 4,096 cells the original optima change by less than $10^{-6}$.
+Independent position samples check costs, not speed bounds.
+
+`cargo test --locked --offline -p morph-viz --lib least_band -- --nocapture`
 
 ### How fast must a quarter turn get?
 

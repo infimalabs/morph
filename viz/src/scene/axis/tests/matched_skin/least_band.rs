@@ -283,3 +283,140 @@ fn the_outer_rank_can_fail_while_mean_action_converges() {
     }
     assert_eq!(admitted, [16, 64]);
 }
+
+// Morph and the cost of changing your mind, §5: weight the worst action,
+// not the peak speed. The same pole is fastest throughout. With k = sin β
+// its angular coefficient is 1; the population's is m = cos²β g(k).
+// The mixture h = (1-p)m + p again gives a flat sector, dψ = √h dβ.
+// Its chord minimizes the mixture, not mean action under a speed cap.
+const POLE_WEIGHT: f64 = 0.25;
+
+// Independently integrate displacements, using β to visit the chord in
+// angle order. Intersect the ray at ψ with the chord to recover L and t.
+fn mixed_bills(n: u32) -> [f64; 3] {
+    let arc = |i| {
+        let (s, c) = (FRAC_PI_2 * midpoint(i, n)).sin_cos();
+        let h = POLE_WEIGHT + (1. - POLE_WEIGHT) * c * c * population(s);
+        h.sqrt() * FRAC_PI_2 / f64::from(n)
+    };
+    let angle: f64 = (0..n).map(arc).sum();
+    let mut previous = Band {
+        radius: A,
+        k: 0.,
+        tilt: 0.,
+    };
+    let (mut psi, mut time) = (0., 0.);
+    let (mut mean, mut pole, mut peak) = (0., 0., 0_f64);
+    for i in 0..n {
+        psi += arc(i);
+        let z = R * (angle - psi).sin() + A * psi.sin();
+        let t = A * psi.sin() / z;
+        let next = Band {
+            radius: A * R * angle.sin() / z,
+            k: (FRAC_PI_2 * f64::from(i + 1) / f64::from(n)).sin(),
+            tilt: 0.,
+        };
+        let dt = t - time;
+        assert!(dt > 0.);
+        let cost = |v| squared(previous.place(0., v), next.place(0., v)) / dt;
+        // One hemisphere suffices by symmetry. Charge the pole separately.
+        mean += (0..n)
+            .map(|j| cost(0.5 + 0.5 * midpoint(j, n)))
+            .sum::<f64>()
+            / f64::from(n);
+        let rim = cost(1.);
+        pole += rim;
+        peak = peak.max((rim / dt).sqrt());
+        previous = next;
+        time = t;
+    }
+    close(time, 1., 1e-14);
+    close(previous.radius, R, 1e-14);
+    let chord = A * A + R * R - 2. * A * R * angle.cos();
+    close(mean + POLE_WEIGHT * (pole - mean), chord, 2e-4);
+    [mean, pole, peak]
+}
+
+// Bound the smooth path independently of the sampled bills. On the dyadic
+// grid x = tan(β/2), q = rank magnitude, m integrates an increasing function
+// of q, decreasing in x. The numerator and denominator below are exact
+// (at most 48 fractional bits). Round the quotient and sums outwards.
+const GRID: usize = 256;
+
+fn angular_bounds(i: usize) -> (f64, f64) {
+    let up = f64::next_up;
+    let down = f64::next_down;
+    let n = GRID as f64;
+    let x = i as f64 / n;
+    let d = 1. + x * x;
+    // The right sum replaces the zero at q=0 by 1 at q=1.
+    let (mut lo, mut hi) = (0., 1.);
+    for j in 1..GRID {
+        let q = j as f64 / n;
+        let y = q * (1. - x * x);
+        let f = y * y / (d * d - 4. * x * x * q * q);
+        lo = down(lo + down(f));
+        hi = up(hi + up(f));
+    }
+    let h_min = down(POLE_WEIGHT + down((1. - POLE_WEIGHT) * lo / n));
+    let h_max = up(POLE_WEIGHT + up((1. - POLE_WEIGHT) * hi / n));
+    // dψ/dx = 2√h/(1+x²) also decreases.
+    (h_min, up(2. * up(h_max.sqrt()) / d) / n)
+}
+
+// Along the sector chord J = L'² + z² with z = Lψ'. At the rim
+// Lβ' = z/√h, so speed² = J + (1/h − 1)z². The coefficients below
+// use 3.1415 < π < 3.1416 and bound every β between adjacent nodes.
+fn mixed_peak_bound() -> f64 {
+    let up = f64::next_up;
+    let down = f64::next_down;
+    // sin x ≤ x - x³/6 + x⁵/120 ≤ x - 5x³/32 on [0,1.1].
+    let sin_upper = |x: f64| up(x - down((5. / 32.) * down(down(x * x) * x)));
+    let bounds: [_; GRID + 1] = std::array::from_fn(angular_bounds);
+    let mut tail = bounds[..GRID].iter().fold(0., |sum, b| up(sum + b.1));
+    assert!(tail < 1.1);
+    // J = (R-A)² + 4AR sin²(B/2), with A=1/π and R=1/√π.
+    let half = sin_upper(tail / 2.);
+    let action = up(0.061 + up(0.72 * up(half * half)));
+    let (mut head, mut peak) = (0., 0_f64);
+    for pair in bounds.windows(2) {
+        let arc = pair[0].1;
+        head = up(head + arc);
+        // Include this cell in both upper sums for ψ and B−ψ. The chord's
+        // transverse speed z = AR sin B / L becomes z/√h at the pole.
+        let z = up(up(0.565 * sin_upper(tail)) + up(0.319 * sin_upper(head)));
+        let excess = up(up(1. / pair[1].0) - 1.);
+        peak = peak.max(up(action + up(excess * up(z * z))));
+        tail = up(tail - arc);
+    }
+    up(peak.sqrt())
+}
+
+#[test]
+fn changing_the_band_can_meet_a_limit_no_ellipse_clock_can() {
+    use crate::scene::sweep_clock::{BandTable, CELLS as CLOCK_CELLS};
+
+    let limit = 0.70;
+    assert_eq!(
+        BandTable::<CLOCK_CELLS>::under(limit).err(),
+        Some("No clock fits: below the polar arc length.")
+    );
+    let bound = mixed_peak_bound();
+    assert!(bound < limit);
+    let [mean, pole, peak] = mixed_bills(1024);
+    let coarse = mixed_bills(256);
+    for (value, estimate) in [mean, pole, peak].into_iter().zip(coarse) {
+        close(value, estimate, 2e-4);
+    }
+    // Zero pole weight loses the speed bound; unit weight gives a straight
+    // rim with the smallest possible peak but a higher population bill.
+    let free = Path::new(CELLS, 0., population);
+    let last = free.at(1. - 1. / 1024.).place(0., 1.);
+    assert!(1024. * squared(last, [0., 0., R]).sqrt() > limit);
+    let straight = A.hypot(R);
+    let straight_mean = straight * straight - PI * PI * A * R / 8.;
+    assert!(free.action() < mean && mean < straight_mean);
+    assert!(straight * straight < pole && pole <= peak * peak);
+    assert!(straight < peak && peak <= bound);
+    println!("mean={mean:.6} pole={pole:.6} sampled peak={peak:.6} upper bound={bound:.6}");
+}
