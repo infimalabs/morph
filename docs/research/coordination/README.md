@@ -59,20 +59,38 @@ cargo test --locked --offline -p morph-checkout --test page -- --ignored --nocap
 
 ### Should an unknown stream use the same cut as an index?
 
-**Keep the direct loops.** The [indexed cut](../../../src/partition.rs)
-works when the caller already has ordered cumulative ends. Obtaining them
-for an unknown stream would price records the caller may never read.
-At widths `[2, 2, 1]` and three bytes, stop at the second record. The
-cheap third record cannot jump the queue.
+**For an unseen stream, scan directly.** Admit whole records in order
+and stop at the first row or byte refusal without measuring the tail.
+With widths `[2, 2, 1]`, three bytes fit only the first record; the cheap
+third record cannot jump the queue.
+
+**For repeated cuts of a fixed, validated view**, scanning stored widths
+and using [`Partition::prefix_len`](../../../src/partition.rs) capped by
+the row limit need no new length readings. The index pays one checked sum
+and one retained end per record to replace each linear scan with binary
+search. At row cap three, byte limits `3 → 5 → 3` admit `1 → 3 → 1`
+records. Reordering the same widths to `[1, 2, 2]` admits two at three
+bytes. Reuse ends only while order, visibility and clipping stay fixed;
+equal totals don't suffice. Widths alone can't reproduce a page.
+
+The [standalone control](../../../checkout/tests/cutoff.rs) checks both
+cuts against literal prefix sums, including stop reasons and stream
+measurement counts. Run from the checkout without another repository:
+
+```sh
+cargo test --locked --offline -p morph-checkout --test cutoff whole_prefix_or_first_refusal
+```
+
+#### What did the pinned callers need to keep?
 
 The two consumers at `c25bf71` disagree about the cost of stopping.
 [Wire](https://github.com/infimalabs/spice/blob/c25bf71e88ebf659222fbf8ebaeed2cf8ffb00d6/wire/src/output.rs#L349-L426)
 measures the first withheld record even on a row stop and counts the
-rest without measuring them. With a two-byte row followed by five bytes,
-a two-byte budget shows the same row with either one or two slots.
-One slot resumes at the second record unchanged; two slots request five
-bytes. Even the same first withheld key and admitted total cannot decide
-how to resume.
+rest without measuring them. With widths `[2, 5]` and a two-byte budget,
+row caps one and two return the same first record. The row stop resumes
+at the second record unchanged; the byte stop requests five bytes.
+Neither the prefix length nor the first withheld key certifies how to
+continue.
 
 [Current task and trust pages](https://github.com/infimalabs/spice/blob/c25bf71e88ebf659222fbf8ebaeed2cf8ffb00d6/journal/src/guard/indexed_read/head_page.rs#L86-L293)
 fetch the extra key at a row stop but skip reading its length in Rust.
@@ -81,12 +99,10 @@ after the last admitted key and checks the journal witness. The trust
 report must charge and decode its extra head or refuse the frontier.
 Skipping that decode would hide a corrupt head.
 
-The [generated comparison](../../../checkout/tests/cutoff.rs) requires
-the same decisions, calls and recovery, then a net procedure removed in
-**both** consumers. Compare the originals with one private journal helper
-and with a standalone, allocation-free prefix decision. The latter takes
-the existing counters by value or reference; the host still closes the
-stream, holds the withheld record or last key, and handles errors.
+The pinned comparison required the same decisions, calls and recovery
+before asking whether a private journal helper or shared allocation-free
+cut removed work in both callers. The callers still handle the stream,
+withheld record or last key, and errors.
 
 | Disposable build | Wire lines added net | Journal lines added net |
 |---|---:|---:|
@@ -94,16 +110,18 @@ stream, holds the withheld record or last key, and handles errors.
 | Private journal helper | 0 | 4 |
 | Shared prefix import | 3 | 3 |
 
-These are nonblank caller lines including imports, adapters and one
-dependency entry per import, excluding instrumentation and the separate
-28-line candidate. Line counts depend on layout; the decisive point is
-that the wire writer still needs its own measurement and complete stop
-decision. The import saves no reads. Decision state stays constant:
-the accepted count and byte total, not a second index. Returned records,
-the wire stop and the host's continuation are separate.
+These nonblank caller counts include imports, adapters and dependencies
+but exclude instrumentation and the 28-line candidate. The import saves
+no reads: the wire writer still measures and decides how to stop. The
+accepted count and byte total stay constant-size; neither needs an index.
 
-With `MORPH_RUNNER_SOURCE` and optional `MORPH_RUNNER_VENDOR` as above,
-use `cargo test --locked --offline -p morph-checkout --test cutoff -- --include-ignored --nocapture`.
+Only this pinned replay needs `MORPH_RUNNER_SOURCE` and optional
+`MORPH_RUNNER_VENDOR` as above:
+
+```sh
+cargo test --locked --offline -p morph-checkout --test cutoff --include-ignored -- --nocapture
+```
+
 The wire cases charge 462 encoder calls including failures. The journal
 budget sweep observes 233 keys, 211 length probes and 230 joined-head
 decodes charging 63,916 stored bytes. One task probe covers several
@@ -143,14 +161,8 @@ the first omission. These are citation checks, not twelve separate file
 opens. Neither change saves an encoding: admission already stops measuring
 at the first refusal.
 
-For one pass, keep the existing admission rule. For repeated cuts in a
-fixed view, Morph needs only the measured cumulative ends, not the private
-text. A direct scan of the same widths buys no more readings either. The
-index pays one checked sum and one retained word per measurement, then
-answers a new byte limit by binary search. If all known records fit but
-more exist, even a row stop needs another measurement to quote the next
-size. Neither method authorizes reuse across a change of order, visibility
-or clipping. Widths alone cannot reproduce a page.
+If all known records fit but more exist, quoting the next size still
+needs another measurement, even at a row stop.
 
 ### Should a locked proof lookup reread its selected receipt?
 
