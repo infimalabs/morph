@@ -59,34 +59,36 @@ fn replay_after_restart() {
 
 fn direct(
     spend: [usize; 2],
-    held: Option<usize>,
+    held: Option<(usize, usize)>,
     limit: usize,
-    fresh: bool,
+    eligible: [[bool; 2]; 2],
     price: i32,
-) -> [Option<usize>; 2] {
+) -> Result<[Option<usize>; 2], usize> {
     // Compare whole admissible choices, not the pruned resource rows.
-    let reserved = held.map_or(0, |i| spend[i]);
+    let reserved = held.map_or(0, |(_, spend)| spend);
+    let room = limit
+        .checked_sub(reserved)
+        .ok_or_else(|| reserved - limit)?;
+    let live = held.map(|(i, _)| i);
     let mut best = (0, [0, 0]);
     for (left, benefit, charge) in [(0, 0, 0), (1, 8, 2), (2, 5, 0)] {
-        for (right, earn, fee) in [(0, 0, 0), (1, 5, 1)] {
+        for (right, earn, fee) in [(0, 0, 0), (1, 5, 1), (2, 3, 1)] {
             let ids = [left, right];
-            let mut used = reserved;
-            for i in 0..2 {
-                if ids[i] != 0 {
-                    if !fresh || held == Some(i) {
-                        used = usize::MAX;
-                        break;
-                    }
-                    used += spend[i];
-                }
+            if ids
+                .into_iter()
+                .enumerate()
+                .any(|(i, id)| id != 0 && (live == Some(i) || !eligible[i][id - 1]))
+            {
+                continue;
             }
+            let used = usize::from(left != 0) * spend[0] + usize::from(right != 0) * spend[1];
             let net = benefit + earn - price * (charge + fee);
-            if used <= limit && (net > best.0 || (net == best.0 && ids < best.1)) {
+            if used <= room && (net > best.0 || (net == best.0 && ids < best.1)) {
                 best = (net, ids);
             }
         }
     }
-    best.1.map(Some)
+    Ok(best.1.map(Some))
 }
 
 fn client(scratch: &Scratch, name: &str, section: &str, files: &[&str]) -> PathBuf {
@@ -160,29 +162,56 @@ fn core_recipe(scratch: &Scratch, archive: &Path, section: &str) {
             )
         })
         .unwrap();
-    let start = direct(spend, None, 2, true, 1);
+    let fresh = [[true; 2]; 2];
+    let stale = [[false; 2]; 2];
+    let start = direct(spend, None, 2, fresh, 1).unwrap();
     let invoke =
         |phase| run(cargo().args(["run", "--offline", "--locked", "--quiet", "--", phase]));
     assert_eq!(invoke("check"), "core decisions checked\n");
     assert_eq!(invoke("start"), format!("start {start:?}: 0..2\n"));
     let commitment = project.join("commitment");
     let saved = fs::read_to_string(&commitment).unwrap();
-    assert_eq!(saved, "proof-v1 1 0 2 1\n");
+    assert_eq!(saved, "proof-v1 seats-v1 0 2 1 2\n");
+    let resume = |phase| {
+        let output = invoke(phase);
+        assert_eq!(fs::read_to_string(&commitment).unwrap(), saved);
+        output
+    };
     assert_eq!(
-        invoke("reordered"),
+        resume("reordered"),
         "different proof input; no new launch\n"
     );
-    let excess = spend[0] - 1;
-    let stale = direct(spend, Some(0), 3, false, 1);
-    let fresh = direct(spend, Some(0), 3, true, 1);
-    let repriced = direct(spend, None, 2, true, 4);
+
+    let issued = Some((0, 2));
+    let compatible = direct(spend, issued, 3, fresh, 1).unwrap();
+    let mapped = direct(spend, Some((0, 3)), 3, fresh, 1).unwrap();
+    let drain = direct(spend, issued, 1, stale, 1).unwrap_err();
+    let stale_quote = direct(spend, issued, 3, stale, 1).unwrap();
+    let one_seat = Some((0, 1));
+    let prior = direct(spend, one_seat, 3, fresh, 1).unwrap();
+    let lower = direct(spend, one_seat, 2, fresh, 1).unwrap();
+    let mut eligible = fresh;
+    eligible[1][0] = false;
+    let fallback = direct(spend, one_seat, 2, eligible, 1).unwrap();
+    let below = direct(spend, one_seat, 0, stale, 1).unwrap_err();
+    let repriced = direct(spend, None, 2, fresh, 4).unwrap();
     assert_eq!(
-        invoke("resume"),
+        resume("resume"),
         format!(
-            "reopened 0..2 option 1\ndrain Err(Overcommitted({excess}))\nstale {stale:?}\nfresh {fresh:?}\nrepriced {repriced:?}\n"
+            "reopened 0..2 option 1\n\
+             compatible Ok({compatible:?})\n\
+             unmapped unverified exposure; no new launch\n\
+             mapped Ok({mapped:?})\n\
+             drain Err(Overcommitted({drain}))\n\
+             stale Ok({stale_quote:?})\n\
+             before withdrawal Ok({prior:?})\n\
+             ceiling only Ok({lower:?})\n\
+             fallback in old rows: false\n\
+             after withdrawal Ok({fallback:?})\n\
+             below live spend Err(Overcommitted({below}))\n\
+             repriced Ok({repriced:?})\n"
         )
     );
-    assert_eq!(fs::read_to_string(commitment).unwrap(), saved);
 }
 
 fn machine_recipe(scratch: &Scratch, archive: &Path, section: &str) {
