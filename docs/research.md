@@ -9,7 +9,7 @@ Use the [checkout map](README.md#what-should-i-do-next) to choose a continuation
 - **Which picture should I keep?** [Crowding despite a wider minimum gap](research/phase/README.md#which-cover-should-i-draw) and [clustered colors versus hard edges](research/palette.md) are different tests. The palette score is encoded RGB error, not perceived quality.
 - **What can I discard before choosing a measurement?** Compare [saving a different bit](research/phase/after-discard.md#what-does-a-saved-bit-buy-before-or-after-pooling) with [changing the measurement](math/ladder/reader-shares.md#can-exchange-decide-the-same-sum-for-a-mixed-source). [Unnamed marks](research/phase/unnamed-marks.md) show when a third comparison rules out a star and when boundary evidence still ties.
 - **Does the choice of scale pay?** [Block ladders versus a plain allocator](research/recursive/two/splits.md), [ratio controls](research/ratio-record.md), and [power pairs versus fixed point](proofs/frame/scales.md#can-a-pair-of-powers-approximate-a-scale-chosen-later).
-- **Can I regroup readings without the sensors?** The [summary-tree replay](research/recursive/integer-recoupling.md) compares routes using masses, integer details and rounding phase. Without the phase, identical details can tie.
+- **Can I regroup readings without the sensors?** The [summary-tree replay](research/recursive/integer-recoupling.md) compares routes using masses, integer details and rounding phase. Without the phase, identical details can require different answers.
 - **Does packing save the whole index?** [Compare SQLite storage and full recovery](research/recursive/index-benchmark.md); a smaller file can take longer to reopen all matches.
 
 ### What moves if the dot stays still?
@@ -50,6 +50,6 @@ Use the [checkout map](README.md#what-should-i-do-next) to choose a continuation
 ## 1. From unity to an address
 
 - **Implemented:** [Scale, inverse and budget split](research/handbook/scales.md#kernel). Equal factors at unity need not name the same chosen family. [Whole budgets](math/partitions.md) require checked integer boundaries, not just proportions.
-- **Classical:** The two integer-power identities for both $r+1$ and $r-1$ distinguish golden and plastic. See [Aarts, Fokkink and Kruijtzer](https://www.nieuwarchief.nl/serie5/pdf/naw5-2001-02-1-056.pdf) and [the result and its conjugates](research/phase/morphic-numbers.md).
+- **Classical:** Only golden and plastic make both $r+1$ and $r-1$ integer powers of $r$ for real $r>1$. See [Aarts, Fokkink and Kruijtzer](https://www.nieuwarchief.nl/serie5/pdf/naw5-2001-02-1-056.pdf) and [the result and its conjugates](research/phase/morphic-numbers.md).
 - **Derived:** [Ordered timing](research/recursive/renewal.md) compares fixed-depth counts, split mass and capacity per tick. [Pisot bounds](research/handbook/scales.md#pisot) separate prime congruences from their composite counterexamples.
 - **Derived:** [Arithmetic and tiling](research/handbook/arithmetic.md#arithmetic) explain dense mixed log steps and the plastic carry convention. In [separate area and volume readings](research/recursive/spectral.md), recoverable counts can still leave order unknown.
