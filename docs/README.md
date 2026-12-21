@@ -1,18 +1,34 @@
 # Morph documentation
 
-Start with the [library examples](../README.md). Use this index to find an operation, its guarantees, or the evidence behind it.
+Use the [Rust decision guide](rust.md) to choose an import or direct code. It ships with the library, along with the root README and the atlas and proof pages listed in [Cargo.toml](../Cargo.toml). This map, the runnable checkout examples and the viewer are outside the crate archive.
 
-| If you want to… | Start here |
+## What should I do next?
+
+These are separate generated comparisons. Run the command at the linked result from the checkout root; none of these routes needs another repository or a recording.
+
+| If this changed… | Decide before acting |
 | --- | --- |
-| Use the crate | [Crate API](../src/lib.rs) (`cargo doc --no-deps`). [`Credit::grant`](../src/credit.rs), [`Partition::locate`](../src/partition.rs) and [`price_read`](../src/paid_read.rs) need neither `std` nor an allocator. |
-| Run a kernel example | [Change the shares mid-run](research/handbook/grants.md#fair-grants-when-priorities-change-midstream), [find which record owns a byte](../README.md#which-record-owns-this-byte), or [restart an account](proofs/recipes.md#corerecipeentitle--resume-an-account-after-demand-changes). |
-| Check a guarantee | [Kernel proofs](proofs/README.md), [an example with changed weights](proofs/weights.md#who-owns-unit-7), and [what each kind of evidence supports](#what-can-a-caller-rely-on). |
-| Find an operation or a term | [Atlas toolbox](atlas/toolbox.md), [mathematics guide](math/README.md), and [local and standard names](math/nomenclature.md). |
-| Inspect a picture | [Run the viewer](../viz/README.md) or look up a control in the [scene reference](../viz/docs/views.md). |
-| Repeat an experiment | [Runnable examples](examples/README.md), [research by question](research.md), and [research decisions](program.md). |
-| Trace a result to its source | [Contributions](contributions.md) and [references](references.md). |
+| Reports arrived, but some might repeat or conflict | [Check the release recommendation](research/coordination/review.md#what-makes-a-release-recommendation-complete). Wait if an independent final report is missing or contradictory; a current negative can veto. The caller establishes the required roster, scope and write authority. |
+| The base or the size limit changed under a prepared edit | [Check the preview](research/coordination/review.md#when-is-a-prepared-edit-cheap-enough-to-preview). A strict lower bound above an active ceiling can defer the edit. Otherwise compose when the postimage is uncertain; a count of identical bytes under the same parser is not a pass under a new rule. The caller establishes the current bound and checks the actual proposed bytes. |
+| A withdrawal leaves a prepared queue stalled | [Check what can wake the queue](research/coordination/review.md#can-a-prepared-edit-wait-without-making-the-same-failed-attempt). Keep the edits and their reasons for waiting. Retry when relevant evidence changes, not because another attempt is available. A pending reduction buys no headroom; the caller controls prerequisites and admission. |
+| One check is missing and another read has a price | [Compare buying, composing and waiting](research/coordination/review.md#when-is-the-next-review-check-worth-buying). Pay only for a timely reply that can improve a legal decision enough to repay its cost. The caller supplies legal choices, the deadline and required clearance. |
+| An eligibility scan paused or the candidate order changed | [Compare restarting with reusing a certified prefix](research/coordination/README.md#how-do-i-resume-an-eligibility-search). Without evidence for the old prefix, restart. A gap is not a rejection; the caller must revalidate a match before acting. |
+| A new command becomes legal before the old readings settle the state | [Check the next answer across the remaining openings](research/coordination/README.md#how-do-i-decide-after-a-command-set-changes). If they disagree, wait or obtain a separating reading. The caller admits commands and binds delayed replies to their original requests. |
 
-Only the atlas and proof files named in [Cargo.toml](../Cargo.toml) ship from `docs/` in the library package. The `examples/` directory and viewer require the full checkout. See [recording sources and terms](#replay-recordings) for the replay data.
+For other comparisons, see [runnable examples](examples/README.md) and [research by question](research.md). The [viewer](../viz/README.md) and its [scene reference](../viz/docs/views.md) illustrate particular inputs; they are not checks that a host can act.
+
+### What did the observation leave out?
+
+These witnesses test what the supplied observations can distinguish, not what policy a caller should adopt.
+
+- [Can pairwise disagreements locate a large deviation without an exemplar?](research/coordination/readiness.md#can-a-group-check-deviations-without-choosing-an-exemplar)
+- [Can a withheld range distinguish a wrong shape model from inconsistent measurements?](research/coordination/readiness.md#what-does-one-withheld-comparison-test)
+- [When does one more local measurement change how much to redistribute?](research/coordination/readiness.md#how-far-should-neighbors-redistribute)
+- [Does restored supply recover the lost assignment, or only its total?](research/handbook/grants.md#can-supply-alone-bring-back-a-chosen-assignment)
+- [Can local motion contract and rebound without a target shape?](math/bends.md#can-the-group-shrink-and-rebound-without-aiming-for-a-shape)
+- [Which orientation must survive when the next read is not yet known?](math/golden/icosian.md#how-much-orientation-must-survive-for-the-next-turn)
+
+For guarantees and their hypotheses, see [kernel proofs](proofs/README.md); for notation, see the [mathematics guide](math/README.md) and [names](math/nomenclature.md). The [references](references.md) connect results to sources.
 
 ## What can a caller rely on?
 
@@ -28,175 +44,6 @@ Follow the operation, not its feature flag. A proof applies under its stated hyp
 | Does the picture agree with the calculation? | The [viewer checks](../viz/README.md#check) compare calls, pixels and rendered frames. Screen coverage and frame time apply only to the tested views and counts. |
 
 Before promoting an experiment to the public API, [name the decision and check its edge cases](math/README.md#what-should-move-into-the-normal-library-surface). Keep it a composition if existing calls already answer the question.
-
-## How do I revise a budgeted decision in Rust?
-
-Use the [executable Rust decision guide](rust.md) shipped with the crate. Its budgeted restart recipe carries the exact range, option and commitment; its other recipes show which state to keep and when to withhold an action.
-
-The [pinned dispatcher comparison](research/recursive/governor-account.md) tests host policies in the checkout, separately from the shipped guide.
-
-## How do I decide after a command set changes?
-
-[`morph::machine`](../src/machine.rs) requires `std`, not `experimental`.
-Compile complete finite deterministic tables, using one row per
-underlying state and one column per modeled command. A command either
-succeeds and produces the next row's reading, or refuses without a
-transition. Label the same domain with the same ID only when both tables
-use the same underlying rows in the same order. Bind saved classes and
-command columns to the exact table that issued them.
-
-`migrate`'s separating word refutes interchangeability; it neither
-identifies the actual state nor grants permission to run the word.
-`old.carry(saved, &target, limit)` keeps every compatible opening and
-its current class. `predict(Probe::Command(column))` gives a common
-reading or refusal, or two outcomes that disagree. Equal readings need
-not imply equal successor classes. Only apply an admitted observation
-with `observe`; `retain_openings` filters a verified delayed reply by
-the original row, not the advanced class. Contradiction leaves the
-set unchanged. Missing or stale replies are not observations. Keep
-request identity, source, ordering, host guards and authorization
-outside the model. Distinct refusal reasons are not represented here.
-
-The [session receiver](examples/session.md#can-useful-commands-run-while-repair-is-in-flight)
-keeps its wire and timing rules. The [standalone workflow preflight](../checkout/tests/support/workflow_preflight.rs)
-uses generated flows and the adjacent-phase and final-phase rules from
-[Spice `c25bf71`](https://github.com/infimalabs/spice/blob/c25bf71e88ebf659222fbf8ebaeed2cf8ffb00d6/board/src/phase.rs#L29-L87),
-not the live board or its claim checks. Each workflow table has 13
-readings and class indices, with 13 old or 52 expanded destinations.
-Compilation has two temporary index arrays and at most 13 refinement
-rounds per table. Reopening scans the old class indices at most twice
-and stores two words per compatible opening (three pairs before the
-first issue). Forecast and application visit at most the surviving
-pairs once each; a late opening reply takes one more pass without
-replaying the prefix. If the exact flow and phase are known, use direct
-adjacency and final-phase tests instead; no retained set or compilation
-is needed. The session's direct parity rule is cheaper for its fixed menu.
-
-The [ring election replay](research/recursive/ring/election.md) keeps
-compatible openings whose infinite readings agree but whose roles differ.
-It checks whether another observation could settle the local role.
-
-```sh
-cargo test --locked --offline -p morph --lib machine::
-cargo test --locked --offline -p morph-checkout --features experimental --example session clock_repair
-cargo test --locked --offline -p morph-checkout --test checkout_consumer documented_consumer_builds_from_the_archive -- --ignored
-```
-
-## How do I resume an eligibility search?
-
-Use [`morph::search`](../src/search.rs) when a valid witness suffices but
-inspection can stop before the domain is covered. Keep the ordered view
-and rule with the cursor. Ordinary inspection refuses a different scope.
-For a new view, either restart or attest the unchanged prefix as described
-below; the same ordinal does not certify the same coverage.
-`First` stops at an unresolved predecessor. `Any` can defer unresolved
-slots and take a later witness; its caller chooses how many gaps to
-retain. If it runs out of slots, the unknown at the cursor has not been
-excluded. Recheck after new evidence arrives; only complete rejection
-proves absence. The returned witness is not permission to act on it.
-
-The [phase exchange](../examples/phase_read/fixture.rs) supplies the
-channel-first onset order and transfers the donor's actual count. The
-[Salem tap](../examples/pump_entry/salem/carrier.rs) supplies predictions
-in offer order; the witness carries both predictions to the one extra
-read. Both callers drop their local first-match traversal. The search
-does not plant a deficit without a donor, buy a tap with equal
-predictions, or turn a contradictory reply into a match.
-
-For the [generated sparse scan](../src/search/tests.rs), a witness at
-slot 16 takes 17 inspections with restart at every two-probe boundary.
-Replaying the prefix at those boundaries takes 89. Forgetting the
-position spends 18 and still has no answer. Reusing the same witness
-takes no further probe; changing the rule to reject all slots takes 17,
-and reversing the view puts the witness first. These are predicate-call
-counts, not runtime measurements. Uninterrupted `find` takes the same
-17 without a checkpoint. If every indexed slot is already known
-eligible, direct indexing needs no eligibility probe, even at a billion
-and one slots.
-On the ARM64 replay, the inline cursor without gaps occupies 56 bytes and
-the witness with one ordinal as evidence occupies 40. Those are native
-Rust sizes, not a persisted format. An uninterrupted scan retains no
-checkpoint; prefix replay needs its retry boundary but no evidence.
-
-```sh
-cargo test --locked --offline -p morph --lib search::tests -- --nocapture
-```
-
-### What can I keep when the candidate list changes?
-
-Save the scope, order, `position()` and `deferred()` in its returned
-order. Use `Cursor::restore` in the next process to check the image’s
-shape, not its authenticity or the validity of past rejections. Bind that
-image to the ordered view and eligibility evidence in your own durable
-envelope; do not spend a stale checkpoint or an old witness.
-
-When the host can certify an `UnchangedPrefix`, pass it to
-[`Cursor::transfer`](../src/search.rs). It binds the source, destination
-and search order and keeps at most the already covered prefix. Earlier
-unknowns remain in FIFO recheck order; anything at or beyond the cut is
-unvisited in the new view. Invalid bounds or source leave the old cursor
-untouched. A successful transfer neither probes nor grants permission.
-Check the new scope again when resuming and revalidate before acting.
-
-Certify slot identities, traversal and continuing validity of prior
-rejections. Same length, bytes or candidate IDs alone are not enough:
-actor, rule, time and eligibility evidence can change which candidates
-pass. An authenticated edit boundary can avoid comparing an unchanged
-prefix; the replay instead charges literal row comparisons and refuses
-to reuse coverage across changed authority. If the caller cannot prove
-a prefix, start from zero. `First` still requires every predecessor to
-be ruled out; `Any` may return a later confirmed match, never absence
-while any unresolved slot remains.
-
-The [standalone replay](../checkout/tests/search_transfer.rs) builds
-with only `morph`, default features off. It saves First and Any in one
-process and resumes in another. The save process sends the generated
-images separately to the runner, which retains them and supplies the
-approved bytes to each new process. Exact comparison comes before shape
-and scope checks; no probes run until all images are accepted. Replacing
-a valid Any image by one with the same scope and frontier but different
-gaps, or a valid First image by one with less coverage in the same scope,
-is refused. With the rightful Any images, gap queue `[1, 0]` leaves
-an unresolved candidate while `[0]` returns absence. The rightful
-First images probe different next slots. This trusts the runner’s
-separate channel and publication, not
-the file's name or directory; it is not an authentication protocol.
-
-The generated dispatcher uses the
-[host-ranked offer order](https://github.com/infimalabs/spice/blob/c25bf71e88ebf659222fbf8ebaeed2cf8ffb00d6/board/src/next.rs#L526-L556);
-its generated room scan finds the first owed row of a
-[validated snapshot](https://github.com/infimalabs/spice/blob/c25bf71e88ebf659222fbf8ebaeed2cf8ffb00d6/spice/src/rooms/catch_up.rs#L87-L139).
-Neither simulation replaces ranking, source validation or delivery.
-
-The dispatcher spends six prefix comparisons and two new probes
-after the append, versus eight probes from zero. The room checks all
-four ordering edges in either arm, then spends five prefix comparisons
-and one new probe instead of five probes after a suffix replacement.
-With the same certified cuts, direct repair gives the same answers and
-probe counts. Both arms use `certify` to check authority and ordered rows,
-and `image::save`, `image::open` and `image::decode` to save, compare and
-check the image. The shared envelope moves one approved copy per saved
-scan through the runner; it compares the entire file on success. A
-two-gap text image is 15 bytes, not an ABI. The replay builds the consumer
-once and starts one save and three resume processes, two of which are
-substitution controls. That setup is not charged to either repair arm.
-
-After those shared checks, [`repair_direct`](../checkout/tests/search_transfer/host.rs)
-has seven nonbrace body lines: clamp the frontier, reserve fixed gap
-scratch, track its length, filter in FIFO order, write and count the kept
-gaps, and call checked restore. The transfer arm is one call and needs
-constant extra scratch. Count only nonblank, non-comment, nonbrace lines
-inside the repair body or at its transfer call site; exclude cloning for
-the comparison and subsequent probes. `First` needs no gap storage. In
-`Any`, direct repair checks both saved gaps and rebuilds the retained one;
-transfer checks both and keeps that one in place. When the old frontier
-survives, transfer does not walk the saved gaps. Setup and validation can
-outweigh saved probes when the predicate is cheap; keep a plain scan for
-that case.
-
-```sh
-cargo test --locked --offline -p morph-checkout --test search_transfer -- --nocapture
-```
 
 ## Who gets the boundary?
 
