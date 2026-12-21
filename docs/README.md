@@ -24,6 +24,7 @@ These witnesses test what the supplied observations can distinguish, not what po
 - [Can pairwise disagreements locate a large deviation without an exemplar?](research/coordination/readiness.md#can-a-group-check-deviations-without-choosing-an-exemplar)
 - [Can a withheld range distinguish a wrong shape model from inconsistent measurements?](research/coordination/readiness.md#what-does-one-withheld-comparison-test)
 - [When does one more local measurement change how much to redistribute?](research/coordination/readiness.md#how-far-should-neighbors-redistribute)
+- [Which comparisons can two idle readers recover without reading again?](math/bends.md#what-can-two-readers-recover-after-going-idle)
 - [Does restored supply recover the lost assignment, or only its total?](research/handbook/grants.md#can-supply-alone-bring-back-a-chosen-assignment)
 - [Can local motion contract and rebound without a target shape?](math/bends.md#can-the-group-shrink-and-rebound-without-aiming-for-a-shape)
 - [Which orientation must survive when the next read is not yet known?](math/golden/icosian.md#how-much-orientation-must-survive-for-the-next-turn)

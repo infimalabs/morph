@@ -86,6 +86,14 @@ impl Relations {
         }
     }
 
+    fn save_menu(&self, binding: Binding, menu: u8) -> Option<Saved> {
+        let requested = edges(menu).try_fold(Self::empty(), |view, (bit, pair)| {
+            let different = self.different(pair)?;
+            Some(view.gather(bit, |_| different).unwrap())
+        })?;
+        Some(requested.save(binding))
+    }
+
     // Unit-price reads. Breadth first on components, from a to b, or to
     // every component when the next request needs all pair answers.
     fn plan(&self, request: Option<Pair>, allowed: u8) -> Option<u8> {
@@ -201,6 +209,110 @@ fn all_comparison_graphs_recover_exactly_the_forced_answers() {
         }
         assert_eq!(encodings.count_ones(), 1 << payload);
     }
+}
+
+#[test]
+fn a_strict_comparison_menu_leaves_two_isolates() {
+    let chain = 0b001001; // A–B and B–C
+    let ac = 0b000010;
+    let ad = 0b000100;
+    let reports = |world| differences(world) & chain;
+    assert_eq!(reports(0), reports(1 << 3));
+    assert_ne!(differences(0) & ad, differences(1 << 3) & ad);
+
+    let mut saved_values = 0_u8;
+    for world in 0..1 << N {
+        let report = reports(world);
+        let read = |pair| edges(chain).any(|(bit, observed)| observed == pair && report & bit != 0);
+        let observed = Relations::empty().gather(chain, read).unwrap();
+        let saved = observed.save_menu(PINS, ac).unwrap();
+        let resumed = saved.restore(Some(PINS));
+        assert_eq!(resumed.followers().count(), 1);
+        assert_eq!(
+            resumed.different((0, 2)),
+            Some(differences(world) & ac != 0)
+        );
+        for (_, unasked) in edges(ALL ^ ac) {
+            assert_eq!(resumed.different(unasked), None);
+        }
+        assert!(observed.save_menu(PINS, ac | ad).is_none());
+        saved_values |= 1 << saved.bits;
+    }
+    assert_eq!(saved_values, 0b11);
+}
+
+const DEPTH: u32 = 3;
+const LEAVES: u8 = 1 << DEPTH;
+const NODE_COUNT: u8 = LEAVES - 1;
+
+fn reply(menu_bits: u8, node: u8) -> bool {
+    menu_bits & (1 << node) != 0
+}
+
+fn compare_reference(world: u8, node: u8) -> bool {
+    reply(world, node) != reply(world, NODE_COUNT)
+}
+
+fn save_all(world: u8) -> u8 {
+    (0..NODE_COUNT).fold(0, |bits, node| {
+        bits | (u8::from(compare_reference(world, node)) << node)
+    })
+}
+
+fn save_path(world: u8) -> u8 {
+    let mut node = 0;
+    let mut bits = 0;
+    for _ in 0..DEPTH {
+        let answer = u8::from(compare_reference(world, node));
+        bits = (bits << 1) | answer;
+        node = 2 * node + 1 + answer;
+    }
+    bits
+}
+
+#[test]
+fn a_fixed_tree_needs_only_reachable_required_outputs() {
+    // Independent oracle: test every route against each full assignment,
+    // without walking the tree or using the saved path.
+    let routes = [[0, 1, 3], [0, 1, 4], [0, 2, 5], [0, 2, 6]];
+    let mut paths = 0_u8;
+    let mut left_paths = 0_u8;
+    let mut final_answers = 0_u8;
+    let mut menus = std::collections::BTreeSet::new();
+    for world in u8::MIN..=u8::MAX {
+        let labels: [bool; u8::BITS as usize] = std::array::from_fn(|i| world & (1 << i) != 0);
+        let compare = |node: usize| labels[node] != labels[usize::from(NODE_COUNT)];
+        let saved = save_all(world);
+        for node in 0..NODE_COUNT {
+            assert_eq!(reply(saved, node), compare(usize::from(node)));
+        }
+        menus.insert(saved);
+
+        let agrees = |leaf| {
+            let nodes = routes[usize::from(leaf / 2)];
+            let required = [4, 2, 1].map(|mask| leaf & mask != 0);
+            nodes.map(compare) == required
+        };
+        let mut reachable = (0..LEAVES).filter(|&leaf| agrees(leaf));
+        let expected = reachable.next().unwrap();
+        assert_eq!(reachable.next(), None);
+        let resumed = save_path(world);
+        assert_eq!(resumed, expected);
+        paths |= 1 << resumed;
+        if !compare(0) {
+            left_paths |= 1 << resumed;
+        }
+        // Only the last reply decides whether to act or refuse.
+        let final_answer = resumed & 1;
+        assert_eq!(final_answer, expected & 1);
+        final_answers |= 1 << final_answer;
+    }
+    assert_eq!(menus.len(), 128);
+    assert_eq!(paths.count_ones(), 8);
+    assert_eq!(left_paths.count_ones(), 4);
+    assert_eq!(final_answers.count_ones(), 2);
+    assert_eq!(save_path(0), save_path(1 << 2));
+    assert_ne!(reply(save_all(0), 2), reply(save_all(1 << 2), 2));
 }
 
 #[test]

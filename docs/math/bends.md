@@ -1062,24 +1062,16 @@ if nobody recorded *which* version. Let C silently switch while idle.
 The same names and empty replies now lead to the opposite answer.
 Without a guarantee covering the gap, compare again or withhold.
 
-Write a difference as one and equality as zero. Add along a path modulo
-two: interior choices cancel. A cycle with odd sum contradicts the
-record; reject it rather than choosing a path. Conversely, give one
-root per component an arbitrary bit and propagate along a spanning
-tree. Every remaining edge checks a cycle. This is the binary case of
-[recovering relative orientations](golden/icosian.md#how-many-relative-taps-do-several-centers-need).
-Flipping a whole component preserves every observation but changes
-every comparison across its boundary.
-
-Thus $n$ unconstrained choices in $c$ components (including isolates)
-leave $2^c$ assignments per consistent record. On fixed topology there
-are $2^{n-c}$ distinct sets of settled answers: a difference on a tree
-edge is itself a distinguishing query. Saving each nonroot's difference
-from its root attains the $n-c$ bit lower bound. This excludes the
-ordered identities, continuing assignment guarantee and component map.
-The replay uses four names, a generation, four root indices and one
-byte holding at most three answer bits. Restoring scans the slots once;
-each lookup compares two roots and, if equal, two bits.
+[The comparison proof](../proofs/acquisition.md#which-comparisons-need-to-survive)
+sizes the payload by the **requested** pairs. Differences on A–B and B–C
+determine A–C. If A–C is the only promised query, keep one bit; B is then
+an isolate in the query graph, even though it helped supply the evidence.
+Returning A–B as well needs another bit. A report that A differs from C
+would contradict two reported differences on A–B and B–C. A reader D outside
+the observed component can flip its version unnoticed; decline A–D.
+The all-pairs replay carries four names, a generation, four root
+indices and one byte holding at most three answer bits. Restoring scans
+the slots once; a lookup compares two roots and, if equal, two bits.
 
 Contract the known components. At one read per permitted comparison,
 a named pair needs a shortest path between its components. Without
@@ -1117,8 +1109,9 @@ persist**. Otherwise wait: at progress $1/4$ the intervals separate.
 This is not a measurement of screen pixels.
 
 The [native replay](../../viz/src/scene/axis/tests/matched_skin/collapse.rs)
-checks every partial comparison table on four readers against all
-assignments, then compares the predictions with placements in both directions.
+enumerates assignments independently to check restored comparisons and
+the fixed-tree versus late-menu counts, then checks the range predictions
+against placements in both directions.
 
 ```sh
 cargo test --locked --offline -p morph-viz --lib matched_skin::collapse

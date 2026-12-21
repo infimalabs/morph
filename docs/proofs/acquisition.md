@@ -1769,17 +1769,31 @@ The caller treats `Contradiction` as a reason to investigate the readings or mod
 
 **Combine reports only within one version.** Intersect the masks of received outcomes (yes: $A$; no: $S\setminus A$). Absence contributes $S$ unless the protocol assigns timeout its own mask. Repetition and order do not change the result. Missing age after occupancy leaves the action unresolved; “not old” resolves it. Opposite labels on the same version contradict; across versions, reject stale first. The caller checks each receipt: [`evidence::decide`](../../src/experimental/evidence.rs) checks only the assembled set's epoch. The [Atlas replay](https://github.com/infimalabs/morph/blob/HEAD/examples/atlas/sense.rs) checks commuting, idempotent masks; the `decide` doctest covers empty support and stale precedence.
 
-**A decision label is not necessarily a state.** Fix a domain of starts
-that contains every successor of a legal command. For each command, ask
-every start with the same label whether it permits that command. If all
-permit it, compare the labels of their successors. A label can stand
-in for the state exactly when both answers are constant on each fiber,
-for every command. Necessity follows by asking the label machine that
-one command. For sufficiency, define its command result to be the common
-refusal or successor label; induction then gives the same legality and
-labels at every step as the original. Include any other required output
-in the same comparison. A refusal that changes state needs a successor
-label as well as the refusal tag.
+### How many answer bits must survive a restart?
+
+Fix a contract on a nonempty finite set of possible histories. Its **answer profile** is what a resumed caller must be able to return. If it may choose any query after saving, the profile gives an answer to every permitted query. If a deterministic decision tree is fixed before saving, independently of the history, the profile is just the required transcript on its reachable path. Include observable refusals and intermediate outputs. If only the final answer is owed, count only those answers, even when different paths reach them.
+
+Let $k$ be the number of distinct attainable profiles. With no fresh reads or other history-dependent information after restart, a fixed-width record can answer the contract **only if the observation at save determines the profile**. Two histories with the same observation but different required answers must write the same record. Even when the observation suffices, two different profiles cannot share a record: some permitted query or required transcript distinguishes them. Thus $b$ bits must satisfy $2^b\ge k$. Conversely, compute the profile from the observation and store its index in a fixed table of the $k$ profiles. Decoding the index suffices. The minimum is $\lceil\log_2 k\rceil$ bits, zero when $k=1$. This counts rewritable answer bits, not the shared binding, codebook, computation or cost of acquiring observations.
+
+### Which comparisons need to survive?
+
+Let $n$ participants carry unconstrained binary assignments that stay fixed across restart. In the observed graph an edge gives the XOR of its endpoints. XOR along a path cancels all interior bits. An odd cycle sum contradicts the observations; when all cycle sums vanish, choosing a root bit per component and propagating along a spanning forest gives all compatible assignments. Flipping an observed component preserves every observation but changes any comparison across its boundary. A late pair menu $Q$ is therefore answerable exactly when each requested pair is connected in the observed graph, assuming the readings are consistent.
+
+Take a spanning forest of the graph of **requested** pairs, including isolated participants. Derive its labels from the observation paths. Their $n-c(Q)$ bits give every requested XOR. Every forest labeling occurs: choose root bits and propagate to obtain a continuing assignment, then take its observations. Two different labelings disagree on a forest edge in the menu itself. Hence there are $2^{n-c(Q)}$ profiles and the forest attains the minimum. With all pairs requested the cost is $n-1$ bits if all are observable; if they are not, saving the forest of observed components instead answers only the connected pairs.
+
+For a perfect depth-$d$ binary tree, let each internal node test a different participant against a common reference. If all comparisons are known at save and independent, all $2^d$ paths occur, so replaying every branch reply along the fixed path costs $d$ bits. If the caller may instead ask about any one node after saving, all $2^{(2^d-1)}$ assignments of node replies occur: the late menu costs $2^d-1$ bits. Restricted inputs can make paths unreachable, and a final-only contract can merge reachable paths. Neither the number of nodes nor the worst path length replaces counting required profiles.
+
+### When can the label also update itself?
+
+Answering a fixed contract need not leave a usable label for the next command.
+
+Fix a domain of starts closed under commands, including state-changing
+refusals. For each command, equal labels must agree on whether it is permitted,
+on any required output, and on the label of the successor if there is one.
+Necessity follows by asking the label machine that one command. For sufficiency,
+use the common result to implement the command on labels; induction gives
+the same legality, outputs and labels at every step as the original.
+A refusal that changes state needs a successor label as well as a refusal tag.
 
 Parity on $\{0,1,2,3\}$ answers “odd?” and can be updated after rotation
 modulo four. For saturating decrement, 0 and 2 both read even but go to
@@ -1791,10 +1805,10 @@ In [`witnessed_decoder`](../../src/experimental/evidence.rs), an observed
 failed commands and the rotating control with
 `cargo test --locked --offline --features experimental --example round_trip witnessed_decoder_predicts_parity_only_for_the_closed_command`.
 
-**The cheapest key depends on the deadline.** On the same saturation
-machine, ask only for parity after a caller-chosen word of rotations and
-decrements; an empty word asks now. Ignore the machine's separate
-zero-before-step output. Exhaust lengths zero through two:
+**Parity at two deadlines.** On the same saturation machine, ask only for
+parity after a caller-chosen word of rotations and decrements; an empty
+word asks now. Ignore the machine's separate zero-before-step output.
+Exhaust lengths zero through two:
 
 | Commands still allowed | Starts sharing a key | Fixed-width bits |
 |---|---|---:|
@@ -1803,12 +1817,10 @@ zero-before-step output. Exhaust lengths zero through two:
 | At most 2 | `{0}`, `{1}`, `{2}`, `{3}` | 2 |
 
 One decrement splits 0 from 2; two decrements split 1 from 3.
-Each pair of distinct classes has a separating word, and each merged
-pair agrees on every permitted word, so no smaller key can answer all
-of them. At depth one, three labels suffice even though a fixed-width
-binary record costs as many bits as the original state. At depth two,
-keeping the state itself suffices for any longer deadline. If only
-rotation is allowed, parity suffices at every depth.
+At depth one, three profiles suffice even though a fixed-width binary
+record costs as many bits as the original state. At depth two, keeping
+the state itself suffices for any longer deadline. If only rotation
+is allowed, parity suffices at every depth.
 
 In the separate partial decision table, key 0 records abstention, key 1
 records `false`, and key 3 has no entry. The absence supplies no
