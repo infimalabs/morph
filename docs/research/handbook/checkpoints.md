@@ -414,11 +414,11 @@ Both scaled determinants are integers congruent modulo $M$. Don't
 cancel factors shared with $M$. If $0<|d^s\det A|<M$, the other
 determinant survives; equality fails for $d=1,A=[M],B=[-1]$.
 
-[ScaledMinor.lean](../../../proofs/lean/ScaledMinor.lean) checks this
+[ScaledMinor.lean](../../proofs/lean/ScaledMinor.lean) checks this
 row expansion, strict test and endpoint on rationals. `Clears` permits
 repeated row marks within budget. Not checked: machine arithmetic,
 error budget or the norm estimate below. From the checkout root, run
-`(cd proofs/lean && lean -DwarningAsError=true ScaledMinor.lean)`.
+`(cd docs/proofs/lean && lean -DwarningAsError=true ScaledMinor.lean)`.
 
 **Sixteen words, $b=1,q=8$: rank can first drop at error one.**
 For $\|E\|_F\le1$ the general bound gives at least 13 after rounding.

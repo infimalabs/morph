@@ -2,9 +2,9 @@
 
 **The governor chooses a reserve, not a clock or a price.** It ranks five bands of pool sizes on past bills. The [surge replay](../../examples/thread-pool.md#follow-a-surge-and-recovery) shows when measuring arrivals helped; [long jobs](#how-close-it-comes) show when sizing the pool once worked better.
 
-**What can start now?** The [dispatcher fixture](../../../checkout/tests/support/admission.rs) translates host constraints into offers for [`morph::menu::single`](../../../src/menu.rs). It keeps hard root limits separate from estimated spare capacity. A caller that must finish a batch can allow one profitable start from idle without a fresh estimate. That does not make the estimate reliable, grant a permit or bound descendant work.
+**What can start now?** The [dispatcher fixture](../../../tests/support/admission.rs) translates host constraints into offers for [`morph::menu::single`](../../../src/menu.rs). It keeps hard root limits separate from estimated spare capacity. A caller that must finish a batch can allow one profitable start from idle without a fresh estimate. That does not make the estimate reliable, grant a permit or bound descendant work.
 
-For the [dispatcher comparison](../../../checkout/tests/dispatcher.rs), supply a local Git checkout containing consumer revision `558b1af`:
+For the [dispatcher comparison](../../../tests/dispatcher.rs), supply a local Git checkout containing consumer revision `558b1af`:
 
 ```sh
 MORPH_RUNNER_SOURCE=/path/to/checkout cargo test --locked --offline -p morph-checkout --test dispatcher -- --ignored --nocapture
@@ -25,11 +25,11 @@ All six policies complete the same eleven actions on each generated trace. With 
 
 ### When does a child count change the next start?
 
-With eight units and an inclusive load of three, two roots with one child each fit; two with two children each do not. [Fold a completed attempt](../../../checkout/tests/support/nested_load.rs) by counting distinct overlapping children, not summing durations. Charge each homogeneous root one plus that peak. Reserve the larger of inclusive load and estimated active demand, not their sum. Divide what remains by the per-root charge. The host supplies comparable observations by phase, expires them and checks permits. Missing or stale readings allow only one profitable start from idle; a fully observed empty attempt costs one unit per root.
+With eight units and an inclusive load of three, two roots with one child each fit; two with two children each do not. [Fold a completed attempt](../../../tests/support/nested_load.rs) by counting distinct overlapping children, not summing durations. Charge each homogeneous root one plus that peak. Reserve the larger of inclusive load and estimated active demand, not their sum. Divide what remains by the per-root charge. The host supplies comparable observations by phase, expires them and checks permits. Missing or stale readings allow only one profitable start from idle; a fully observed empty attempt costs one unit per root.
 
 The last completed sample avoids the misleading trace’s overload **if the prior already saw the heavier children**. Reverse the demand without warning and the first pair still overlaps. Only a subsequent dispatch can benefit. The direct division and the imported decision give the same results throughout, including cold starts, warm empty observations and stale samples. Neither beats simply opening the steady queue. Keep the existing default; children are neither CPU usage nor a resource guarantee.
 
-The [ordinary replay](../../../checkout/tests/dispatcher/ordinary_main.rs) pairs four cold Cargo checks on private targets with a second pass on the same targets. Compare plain and instrumented cold passes at identical width; the warm passes include any change of width. Successful wrapper returns supply one interval each. The report separates elapsed work, collection, trace payload and largest per-root record buffer. The caller retains one peak between batches, not every interval. Host timings and compiler probes vary; the generated comparisons, not those timings, check the decision.
+The [ordinary replay](../../../tests/dispatcher/ordinary_main.rs) pairs four cold Cargo checks on private targets with a second pass on the same targets. Compare plain and instrumented cold passes at identical width; the warm passes include any change of width. Successful wrapper returns supply one interval each. The report separates elapsed work, collection, trace payload and largest per-root record buffer. The caller retains one peak between batches, not every interval. Host timings and compiler probes vary; the generated comparisons, not those timings, check the decision.
 
 ## When can a card stop measuring wider layouts?
 
@@ -43,7 +43,7 @@ In the six-card Chromium replay, the old trigger bought 18 reads at first paint,
 
 Removing the 230-pixel trigger requires a shared gate for the next width and admission of strict records from the reads already purchased. The trial keeps the height list and one frontier length to separate normal probes from a mandatory latched-span read. The imported path adds the Morph package and translates the floor predicate to a one-read offer; the direct path needs only the predicate. The builder reports both debug Wasm sizes and build times; the latter depend on the build order and cache.
 
-Run the [fixture builder](../../../checkout/tests/mosaic.rs) with a local consumer Git checkout containing the pin, populated offline Cargo dependencies for both projects, `wasm32-unknown-unknown`, Trunk, and `wasm-bindgen` CLI 0.2.126. The builder creates a new disposable directory and never writes the source checkout.
+Run the [fixture builder](../../../tests/mosaic.rs) with a local consumer Git checkout containing the pin, populated offline Cargo dependencies for both projects, `wasm32-unknown-unknown`, Trunk, and `wasm-bindgen` CLI 0.2.126. The builder creates a new disposable directory and never writes the source checkout.
 
 ```sh
 scratch=$(mktemp -d)
@@ -52,7 +52,7 @@ MORPH_RUNNER_SOURCE=/path/to/consumer MORPH_MOSAIC_OUTPUT="$scratch/replay" \
 python3 -m http.server 8000 --bind 127.0.0.1 --directory "$scratch/replay/imported"
 ```
 
-Run the [browser checks](../../../checkout/tests/mosaic/browser.mjs) in an owned Chromium tab at a viewport of at least 1800 × 750. Import the default function as `exercise`, then call `exercise(tab, "http://127.0.0.1:8000/")` for measured calls, browser layout events, placements and card aspect ratios for each policy. The fixture supplies its own messages and controls and uses no resident connection.
+Run the [browser checks](../../../tests/mosaic/browser.mjs) in an owned Chromium tab at a viewport of at least 1800 × 750. Import the default function as `exercise`, then call `exercise(tab, "http://127.0.0.1:8000/")` for measured calls, browser layout events, placements and card aspect ratios for each policy. The fixture supplies its own messages and controls and uses no resident connection.
 
 ## Can ordinary builds borrow an idle right?
 
@@ -64,7 +64,7 @@ and warns when its sequential phase peak exceeds a nominal fourth of
 host capacity. The warning does not reserve anything. Four independent
 local observations still cannot make one shared permit pool.
 
-The [ordinary replay](../../../checkout/tests/dispatcher/ordinary.rs)
+The [ordinary replay](../../../tests/dispatcher/ordinary.rs)
 replaces that slice and its four-lane advisory calculation in the
 disposable build. Both old and new builds compile the actual ordinary
 budget, root permit scheduler and canonical policy scheduler from the
@@ -114,7 +114,7 @@ $W$ without one. Charge the hint fee and any independently priced idle
 right as well. With no promise, only a declared prior or urgency budget
 can price that choice; there is no signal in the common prefix.
 
-The [generated traces](../../../checkout/tests/dispatcher/rights.rs)
+The [generated traces](../../../tests/dispatcher/rights.rs)
 count queue wait, reserved idle ticks, deadline misses, completions
 and root-width changes. They compare fixed fenced slices, eager permits,
 reservation-aware EDF and the import at identical rights and evidence.
@@ -126,7 +126,7 @@ width changes instead of three.
 
 ### Which slots can be spent again?
 
-A [pool snapshot](../../../checkout/tests/support/permits.rs) carries outstanding slots
+A [pool snapshot](../../../tests/support/permits.rs) carries outstanding slots
 and the last accepted generation. Pending starts, reservations, running
 work and observed failures all count against capacity. Shrinking below
 that count reports the exact excess and admits nothing; a confirmed
@@ -145,7 +145,7 @@ accepted intent as a new request. Independent observations of one
 pool cannot be added; independently governed grants can be added only
 after checking that the rights are disjoint. Exhaustion never wraps.
 
-The [bounded replay](../../../checkout/tests/permits.rs) compares histories
+The [bounded replay](../../../tests/permits.rs) compares histories
 with sets of outstanding and retired requests, then tries the next grant
 after restoring pending starts and draining below a tighter limit. The
 private slot ledger and its separate free-capacity calculation are gone.
@@ -154,7 +154,7 @@ reading, uses one indexed lookup per receipt, and checks uniqueness on
 restore. It stores one entry per possible slot plus the pool header,
 independent of the number of retired requests.
 
-The [pinned caller](../../../checkout/tests/dispatcher/ordinary_pool.rs)
+The [pinned caller](../../../tests/dispatcher/ordinary_pool.rs)
 holds real `WorkerScheduler` permits for two consumers of one declared
 two-slot pool. Each must finish the same five jobs. Fixed one-slot
 slices finish them at ticks 2, 3, 4, 2, 3; direct pooling and the fold
@@ -176,7 +176,7 @@ authority actually exists.
 
 ## When should a vacant lane take another job?
 
-**Keep the resident's wake rule.** The private [wake calculation](../../../checkout/tests/support/wake.rs)
+**Keep the resident's wake rule.** The private [wake calculation](../../../tests/support/wake.rs)
 can price a new worker from an interval of supported times for service by
 an existing worker. The pinned resident does have a [durable READY origin][wake-ready],
 derived from the task transition and release facts rather than the first
@@ -268,19 +268,19 @@ MORPH_RUNNER_SOURCE=/path/to/checkout cargo test --locked --offline -p morph-che
 ## What should run again?
 
 **Price a retry only after seeing it run.** The
-[retry record](../../../checkout/tests/support/retry.rs) keeps the latest completed
+[retry record](../../../tests/support/retry.rs) keeps the latest completed
 success per target and counts when an actual same-input retry reaches its
 failed target again. The ordered run and retry group must match exactly.
 An interruption can leave evidence from a completed prefix, but no
 duration for the interrupted child or unseen suffix. A receipt proves a
-group; it supplies no clocks. In the [partition replay](../../../checkout/tests/partition.rs),
+group; it supplies no clocks. In the [partition replay](../../../tests/partition.rs),
 one package has twelve required targets. Its first takes 70 ticks, and
 its third fails after two ticks. Closing a group just before the third
 saves 72 ticks on retry for three ticks of extra dispatch. Edit a
 shared file instead and every group in that package needs a new receipt,
 however small. A second package across a serial boundary keeps its receipt.
 
-The [retry adapter](../../../checkout/tests/support/retry_partition.rs) prices each
+The [retry adapter](../../../tests/support/retry_partition.rs) prices each
 extension in constant work, and Morph's
 [ordered cover](../../../src/partition/ordered.rs) chooses the cheapest
 contiguous groups. A test can spend the last tick, but the next test
@@ -361,7 +361,7 @@ same count. Saving the winning ends with the named inputs, commitments,
 ceiling and fee lets the host replay that proposal, not authorize it or
 recover discarded alternatives.
 
-The [local consumers](../../../checkout/tests/partition/choices/replay.rs)
+The [local consumers](../../../tests/partition/choices/replay.rs)
 retry a failed output on the same targets and read generated records from
 bounded blocks. The latter bill counts excess bytes decoded for one lookup
 per record. Each compares every small joint choice with boundary enumeration
@@ -377,10 +377,10 @@ cargo test --locked --offline -p morph-checkout --no-default-features --test par
 **Keep both scans.** A tournament picks the same turn, compaction and
 proof shard with fewer comparisons on the larger generated workloads.
 It does not remove enough caller code to pay even for importing it.
-This is a [checkout experiment](../../../checkout/tests/frontier.rs), not
+This is a [checkout experiment](../../../tests/frontier.rs), not
 a library operation or a change to the runner.
 
-The [pinned comparison](../../../checkout/tests/frontier/pinned.rs) builds
+The [pinned comparison](../../../tests/frontier/pinned.rs) builds
 two disposable Rust programs from the [session merges](https://github.com/infimalabs/spice/blob/c25bf71e88ebf659222fbf8ebaeed2cf8ffb00d6/spice/src/session_command/dataset/aggregate.rs)
 and the [proof planner](https://github.com/infimalabs/spice/blob/c25bf71e88ebf659222fbf8ebaeed2cf8ffb00d6/gate/src/workspace_tests.rs).
 Generated inputs start at decoded records and package inventories, not
@@ -390,7 +390,7 @@ The original picks the first minimum. Only its stream can refill or its
 shard gain weight and possibly fill. A shared deadline or changing the
 target order is not part of this choice.
 
-The [tree](../../../checkout/tests/frontier/tree.rs) borrows the entries
+The [tree](../../../tests/frontier/tree.rs) borrows the entries
 exclusively. Each internal match keeps one winning ordinal or an empty
 marker. Equal keys favor the smaller ordinal, not the left child. Building
 or recovering from the current entries plays $n-1$ matches for $n>0$,
@@ -406,7 +406,7 @@ Before comparing, require exact agreement, less caller code in **both**
 crates and strictly fewer comparisons than both rivals at 17 and 64
 entries for dense and uneven merges and full proof runs. Allow one
 scratch word per entry, no copied keys retained and no per-choice
-allocation. [Charge](../../../checkout/tests/frontier/cost.rs) the initial
+allocation. [Charge](../../../tests/frontier/cost.rs) the initial
 build and a rebuild halfway through. Each arm advances only the chosen
 entry. These are complete key comparisons on generated inputs, not timings:
 
@@ -440,7 +440,7 @@ without using the consumer worktree or running any proof actions.
 
 ## What should stay when evidence storage is full?
 
-**Keep the existing defaults.** The [retention replay](../../../checkout/tests/retention.rs)
+**Keep the existing defaults.** The [retention replay](../../../tests/retention.rs)
 compares complete output captures before studying build units. At one
 9-byte allowance, the priced choice and largest-first eviction serve both
 held-out rereads of the hot capture; oldest-first serves neither. At
@@ -482,7 +482,7 @@ inventory and plans again rather than reusing the old victim list. The
 separate after-walk counts accounted allocation, not unique physical
 extents: removing a file may release less space or none at all.
 
-[`prepare`](../../../checkout/tests/support/retention_policy.rs) validates the inventory and
+[`prepare`](../../../tests/support/retention_policy.rs) validates the inventory and
 checks the mandatory floor before searching. Its exact all-fit answer
 needs neither a preference comparison nor caller scratch. Otherwise,
 entries from the same independent accounting must already be in stable

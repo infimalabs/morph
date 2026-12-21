@@ -70,7 +70,7 @@ Replay the [interrupted sequence of requests](../../../src/credit.rs) with `carg
 
 ### Machine-checked grant and restart model
 
-The [standalone Lean proof](../../../proofs/lean/Credit.lean) checks the
+The [standalone Lean proof](../lean/Credit.lean) checks the
 grant bound and exact division identity at $D=2^{64}$. It also checks that
 splitting a request list at a saved word preserves every later grant and
 remainder, not just the final total. The ordered recipients and unit must
@@ -80,7 +80,7 @@ does not check Rust conversion, overflow, the rounded display or delivery.
 In the full checkout, use the [same pinned Lean setup as Partition](../partition.md#machine-checked-address-model):
 
 ```sh
-(cd proofs/lean && lean -DwarningAsError=true Credit.lean)
+(cd docs/proofs/lean && lean -DwarningAsError=true Credit.lean)
 cargo test --locked --offline --lib credit::tests
 cargo test --locked --offline --test credit_handbook displayed_quarter_prices_the_right_to_change_the_next_offer
 ```
