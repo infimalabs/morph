@@ -9,7 +9,6 @@ repository = "https://github.com/infimalabs/morph"
 rust-version = "1.97.1"
 autoexamples = false
 autotests = false
-autobenches = false
 # The package holds the library, its license and every file it reads through include_str!.
 include = [
     "/src/**",
