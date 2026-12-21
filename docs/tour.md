@@ -28,3 +28,9 @@ The [shared notice comparison](research/recursive/trial-interfaces.md#what-the-r
 ### When order can change
 
 A host may compare a dispatch policy only when two required, trusted, uncached checks could already start in the same available slot. Do not wait for a competing check or change prerequisites, concurrency, cancellation or the final verdict. If the host cannot offer that choice, keep its ordinary order. A field comparison would have to price lookup and policy updates and measure both first actionable findings and complete results against the unchanged order. The local replay does not establish a speedup on such a host.
+
+## Write a checked recipe
+
+In the [runnable menu](examples/README.md), the tour runs `sh` fences and `demo` table commands and checks their adjoining quoted results. On [identity pages](math/identities/README.md), each entry must state exactly one status and have a replay. On [cited research pages](../examples/tour/cited.rs), `text run=N from="ANCHOR"` attaches output to the Nth distinct recipe. An ordinary `cargo run` counts once; use `sh replay` to keep setup, command, failure checks and cleanup together. `from` identifies the unique first output line; `rows=0-2,5` selects relative offsets rather than consecutive rows. The matcher checks those rows word for word, not prose, external facts, arithmetic on the quotes, or elapsed time.
+
+`cargo test --locked --offline --example tour` checks coverage and matching without running the recipes. The normal tour runs them in parallel and reports verdicts in menu order; `-- --notices` [batches the same verdicts](#batching-verdicts).

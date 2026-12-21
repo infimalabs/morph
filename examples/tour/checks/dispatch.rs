@@ -235,7 +235,7 @@ pub(super) const CHECKS: &[Check] = &[
                 ],
             ),
             (
-                "at a price of 4096 one notice after the first day bills 259386 against the loop's 265547",
+                "Can several thresholds beat sending once when notices are expensive?",
                 &[
                     "\nonce, after the first day  |    255291    255306    255546    259386 |     1     1     1     1\n",
                 ],
@@ -248,7 +248,7 @@ pub(super) const CHECKS: &[Check] = &[
                 ],
             ),
             (
-                "**265289 bits against 259386 for sending once**",
+                "The replay checks the fixed rival and the extra bookkeeping as well as the threshold bill.",
                 &[
                     "\n4096 | 265289 265547 259386 273145(2048) | less | 13 5 112148/10080 | +2.28%\n",
                 ],
