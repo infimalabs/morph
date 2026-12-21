@@ -559,6 +559,43 @@ arbitrary curves or choose a [turn for a prescribed moving shape](bend-motions.m
 cargo test --locked --offline --features experimental --test bend_travel cloud_clock::one_member_sets_the_clock -- --exact --nocapture
 ```
 
+### Can yesterday’s motion save a reading today?
+
+Yes, if it selects a cheaper **current** reading. Three labelled marks run on
+separate parallel tracks. Before each unit trip, an exact equality query can
+tell whether two requested displacements match, but not their value. Each
+policy gets at most one such query before reading values. It costs 1; each
+individual value costs 4. On a hit read two values; on a miss read all three.
+Remember only the last verified unique equal pair and its tick. Start direct,
+and go direct again when no unique pair was verified. A negative reply rules
+out that pair, not any other; a missing, stale or differently bound reply
+does not. If there is no time for direct reads, leave the move unresolved.
+
+With four AB-only ticks, four BC-only, then four AB-only, the last-pair rule
+pays 119 before overhead, against 124 for the best fixed query (AB) and 144
+for all-direct. If each probe entry or change costs $s$ and keeping, checking
+and restoring the selector adds $H$ beyond common costs, it wins against
+fixed AB only when $2s+H<5$. Stable AB instead favors fixed AB (108 against
+111), and an AB tick followed by eleven all-distinct ticks favors direct
+(144 against 145). Allow two queries and the fixed AB-then-BC rule pays 112 on
+the changed trace. Ordinary code using the same causal rule gets the same
+bill; no motion gets shorter.
+
+After steps $(1,1,2)$ and $(2,1,1)$, either order leaves offsets $(3,2,3)$.
+Keeping the most recent pair changes the next query, not what can be assumed
+about its reply. Nor does an equal centroid certify each owed endpoint: at
+time $3/4$, the starts $(13,11)/16$ and $(14,10)/16$ have the same centroid.
+With both marks owing position 1 at time 1 and speed capped at $5/4$, the
+first can finish exactly under the cap; the second needs one mark to run
+at $3/2$. One fresh signed relative position separates these two cases.
+Without it, keep the cap and both obligations, but withhold a branch-specific
+move. The claims concern these observed intervals and straight legs; a sample
+fit does not certify a path between readings.
+
+```sh
+cargo test --locked --offline --features experimental --test bend_travel acquisition::
+```
+
 ### Can the group shrink and rebound without aiming for a shape?
 
 **Yes.** Release six equal masses from rest. Join neighbors in a cycle
