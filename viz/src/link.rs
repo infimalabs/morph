@@ -63,6 +63,7 @@ pub fn read(fragment: &str) -> impl Iterator<Item = (&str, String)> {
             match field.split('=').next()? {
                 "view" => return Some(("view", String::new())),
                 "feed" => return Some(("feed", String::new())),
+                "sweep-limit" => return Some(("sweep-limit", "invalid".into())),
                 _ => {}
             }
         }
@@ -72,6 +73,11 @@ pub fn read(fragment: &str) -> impl Iterator<Item = (&str, String)> {
             && !matches!(&parsed, Ok((_, s)) if !s.is_empty() && valid_value(s))
         {
             return Some(("stop", "invalid".into()));
+        }
+        if let Ok(("sweep-limit", value)) = &parsed
+            && !valid_value(value)
+        {
+            return Some(("sweep-limit", "invalid".into()));
         }
         parsed.ok()
     })

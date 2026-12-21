@@ -371,6 +371,7 @@ impl App {
             Field::Text(input) if self.decision.price.contains(input) => params.view == View::Paid,
             Field::Pick(pick) if pick == &self.controls.motion.steady => read.tilt_available,
             Field::Text(input) if input == &self.gaps.link => read.gaps,
+            Field::Text(input) if input == &self.controls.motion.sweep_limit => read.band_visible,
             Field::Pick(pick) if pick == &self.controls.experiment => params.view == View::Lab,
             Field::Pick(pick)
                 if pick == &self.controls.motion.hold

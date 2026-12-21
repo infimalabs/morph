@@ -52,6 +52,19 @@ With Steps off and Warp centred, each centre identifies `i % 8`; four more bits 
   and returns when you come back. Sweep links carry the clock and geometric
   Progress. The default **Uniform progress** leaves old links and Rate
   unchanged. See the [action and step bounds](../../docs/research/phase/shell/cube.md#what-if-the-corner-sets-the-clock).
+- **Circle ↔ sphere** (`#chart=circle&to=sphere&compose=1&bend=0.25&sweep-limit=0.8`).
+  Set or clear **Aligned speed limit** to compare bounded timing with the
+  default uniform Progress. Changing the limit keeps the frame. Compare
+  **Elapsed fraction** at the same Progress, or use **Progress mode →
+  Sample toward To**, Start Progress 0 and 500 ms at one sweep per second:
+  the same elapsed time can show a different frame. Links carry the limit
+  and geometric Progress (or the timed sample's start and elapsed time).
+  The bound covers fixed labels in centered, untilted scene units per unit
+  sweep, not camera, center or tilt motion. Rate walks only Progress while
+  the limit is set; earlier tilt costs apply only to the original clock.
+  Try 0.65 for an impossible limit and 0.706631 for one this mesh cannot
+  certify. Neither advances timed Progress; clear the field for the old
+  clock. [Why the polar edges set the limit, and what a cheaper clock can do](../../docs/math/bends.md#can-the-circle-open-faster-without-rushing-the-last-parallel).
 - **Cube → circle** (`#chart=cube&to=circle&compose=1`). Both transverse widths scale by $1-t$. Volume $8(1-t)^2$; inside compresses, outside stretches.
 - **Circle → disk** (`#chart=circle&to=disk&compose=1`). Rims separate. Squared radius is linear in share two. Area $4\sin^2(\pi t/2)$, exactly 2 halfway.
 

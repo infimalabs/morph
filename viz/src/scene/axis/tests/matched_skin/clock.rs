@@ -1,77 +1,10 @@
 //! Keep the Lab frames, not the time spent between them. See docs/math/bends.md.
 
 use super::{A, BandRate, FRAC_PI_2, PI, R2, Sweep, close, midpoint, squared};
-use morph::experimental::bend::leg_durations;
-
-// Per unit progress, not per radian. The maximum on a cell is at its left
-// end. Bound cos from above by its degree-12 Taylor polynomial at a slightly
-// smaller argument. Round the nested differences alternately outwards.
-fn polar_upper(progress: f64) -> f64 {
-    let x = (FRAC_PI_2 * progress).next_down().max(0.);
-    let mut cosine = 1.;
-    for j in (1..=6).rev() {
-        let divisor = f64::from(2 * j * (2 * j - 1));
-        cosine = if j % 2 == 0 {
-            let term = ((x * x).next_up() / divisor).next_up();
-            (1. - (term * cosine).next_up()).next_down()
-        } else {
-            let term = ((x * x).next_down().max(0.) / divisor).next_down();
-            (1. - (term * cosine).next_down()).next_up()
-        };
-    }
-    let excess = ((PI.next_up() - 1.) * (cosine * cosine).next_up()).next_up();
-    (1. + excess).next_up().sqrt().next_up() / 2.
-}
-
-// Right knot times on equal progress cells. None withholds the table: a
-// continuum solution need not fit on this mesh, especially at equality.
-struct Clock<const N: usize>([f64; N]);
-
-impl<const N: usize> Clock<N> {
-    fn under(limit: f64) -> Option<Self> {
-        assert!(N.is_power_of_two());
-        let n = N as f64;
-        let cells: [_; N] = core::array::from_fn(|i| {
-            let rms = BandRate::at((i as f64 + 0.5) / n).mean_square().sqrt();
-            (rms / n, polar_upper(i as f64 / n) / n)
-        });
-        // Allow for prefix rounding, then check the actual stored intervals,
-        // including the forced last endpoint. No trust in the size of the pad.
-        let mut ends = leg_durations(&cells, limit * (1. - 8. * n * f64::EPSILON))?;
-        let mut start = 0.;
-        for (i, end) in ends.iter_mut().enumerate() {
-            *end = if i + 1 == N { 1. } else { start + *end };
-            let available = ((*end - start).next_down() * limit).next_down();
-            if available < cells[i].1 {
-                return None;
-            }
-            start = *end;
-        }
-        Some(Self(ends))
-    }
-
-    fn interval(&self, i: usize) -> (f64, f64) {
-        let start = if i == 0 { 0. } else { self.0[i - 1] };
-        (start, self.0[i] - start)
-    }
-
-    fn progress(&self, elapsed: f64) -> f64 {
-        let i = self.0.partition_point(|&end| end < elapsed);
-        let (start, dt) = self.interval(i);
-        (i as f64 + (elapsed - start) / dt) / N as f64
-    }
-
-    fn elapsed(&self, progress: f64) -> f64 {
-        let cell = progress * N as f64;
-        let i = (cell as usize).min(N - 1);
-        let (start, dt) = self.interval(i);
-        start + (cell - i as f64) * dt
-    }
-}
+use crate::scene::sweep_clock::{BandTable as Clock, CELLS};
 
 const LIMIT: f64 = 0.8;
 const COARSE_CELLS: usize = 64;
-const CELLS: usize = 1024;
 const REFERENCE_STEPS: u32 = 16 * CELLS as u32;
 const ACTION_TOLERANCE: f64 = 0.0001;
 
@@ -157,10 +90,16 @@ fn the_polar_arc_sets_the_budget_not_its_chord() {
     assert!(rms < bounded && bounded < edge && bounded < original);
     assert!(length < LIMIT && LIMIT < polar(0.));
     let below = (A.hypot(R2.sqrt()) + length) / 2.;
-    assert!(Clock::<CELLS>::under(below).is_none());
+    assert_eq!(
+        Clock::<CELLS>::under(below).err(),
+        Some("No clock fits: below the polar arc length.")
+    );
     // Equality needs exact arc time. Even one constant-angle segment with
     // its correct integrated time exceeds the cap on its faster side.
-    assert!(Clock::<CELLS>::under(length).is_none());
+    assert_eq!(
+        Clock::<CELLS>::under(length).err(),
+        Some("This mesh cannot certify the limit. Try a larger limit.")
+    );
     let coarse = compare::<COARSE_CELLS>(&times, bounded);
     let fine = compare::<CELLS>(&times, bounded);
     assert!(fine.0 < coarse.0 && fine.0 < 0.0005);

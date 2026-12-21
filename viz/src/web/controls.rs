@@ -85,6 +85,8 @@ pub(super) struct Motion {
     pub(super) steady: HtmlSelectElement,
     pub(super) hold: HtmlSelectElement,
     pub(super) shell_clock: HtmlSelectElement,
+    pub(super) sweep_limit: HtmlInputElement,
+    band_clock: RefCell<Option<(f64, BandResult)>>,
     /// The bends' progress, on `[0, 1]`.
     pub(super) bend: HtmlInputElement,
     /// Ticked for each of the lab's amounts the Rate walks: Bend, Warp,
@@ -103,6 +105,8 @@ impl Motion {
             steady: element("steady")?.dyn_into()?,
             hold: element("hold")?.dyn_into()?,
             shell_clock: element("shell-clock")?.dyn_into()?,
+            sweep_limit: element("sweep-limit")?.dyn_into()?,
+            band_clock: RefCell::new(None),
             bend: element("bend")?.dyn_into()?,
             walks: [
                 element("walk-bend")?.dyn_into()?,
@@ -113,6 +117,19 @@ impl Motion {
             direction: element("direction")?.dyn_into()?,
             elapsed_ms: element("elapsed_ms")?.dyn_into()?,
         })
+    }
+
+    fn band_clock(&self, text: &str) -> BandResult {
+        let limit = sweep_clock::limit(text)?;
+        let mut cache = self.band_clock.borrow_mut();
+        if let Some((saved, clock)) = &*cache
+            && limit == *saved
+        {
+            return clock.clone();
+        }
+        let clock = BandTable::under(limit).map(Rc::new);
+        *cache = Some((limit, clock.clone()));
+        clock
     }
 }
 
@@ -333,35 +350,56 @@ impl Controls {
             "register" | "gaps" | "tree" | "shadows" | "timing"
         );
         let mut params = View::parse(&view).map(|view| self.params(view));
-        let (path_error, sample, alignment, corner) = match &mut params {
+        let (path_error, sample, alignment, sweep, band_visible, band) = match &mut params {
             Some(p) if !study && p.view == View::Lab => {
                 let path_error = self.read_path(&mut p.lab);
-                let clock = if self.motion.shell_clock.value() == "corner" && path_error.is_none() {
-                    CornerClock::for_lab(&p.lab)
+                let band_visible = path_error.is_none() && sweep_clock::band_available(&p.lab);
+                let text = if band_visible {
+                    self.motion.sweep_limit.value()
                 } else {
-                    None
+                    String::new()
                 };
-                let sample = self.read_sample(&mut p.lab, clock);
-                let corner = clock.and_then(|c| c.elapsed(p.lab.share).map(|s| (c, s)));
+                let clock = if !text.is_empty() {
+                    self.motion
+                        .band_clock(&text)
+                        .map(|table| Some(SweepClock::Band(table, p.lab.chart == Chart::Sphere)))
+                } else if self.motion.shell_clock.value() == "corner" && path_error.is_none() {
+                    Ok(CornerClock::for_lab(&p.lab).map(SweepClock::Corner))
+                } else {
+                    Ok(None)
+                };
+                let sample = self.read_sample(
+                    &mut p.lab,
+                    clock.as_ref().map(Option::as_ref).map_err(|&e| e),
+                );
+                let band = (!text.is_empty()).then(|| clock.as_ref().map(|_| ()).map_err(|&e| e));
+                let sweep = clock.ok().flatten().map(|clock| {
+                    let elapsed = clock.elapsed(p.lab.share);
+                    (clock, elapsed)
+                });
                 (
                     path_error,
                     sample,
                     crate::scene::axis::alignment(&p.lab),
-                    corner,
+                    sweep,
+                    band_visible,
+                    band,
                 )
             }
-            _ => (None, None, Err(""), None),
+            _ => (None, None, Err(""), None, false, None),
         };
         let (steady, turn_price, turn_note) = self.read_turn(alignment);
         Read {
             path_error,
             tilt_available: alignment.is_ok(),
             turn_note,
-            turn_price,
+            turn_price: turn_price.filter(|_| band.is_none()),
             steady,
             params,
             sample,
-            corner,
+            sweep,
+            band_visible,
+            band,
             gaps,
             tree,
             shadows: shadows.then(|| self.shadows.read()),
@@ -412,7 +450,7 @@ impl Controls {
     fn read_sample(
         &self,
         lab: &mut Lab,
-        corner: Option<CornerClock>,
+        clock: Result<Option<&SweepClock>, &'static str>,
     ) -> Option<Result<link::Sample, &'static str>> {
         let direction = self.motion.direction.value();
         (!direction.is_empty()).then(|| {
@@ -422,7 +460,7 @@ impl Controls {
                 &self.motion.elapsed_ms.value(),
                 &direction,
                 &self.motion.pace.value(),
-                corner,
+                clock?,
             )
         })
     }

@@ -45,11 +45,14 @@ use crate::link;
 use crate::pace::Pace;
 use crate::scene::Status;
 use crate::scene::corner_clock::CornerClock;
+use crate::scene::sweep_clock::{self, BandTable, CELLS, SweepClock};
 use crate::scene::{
     Bends, Chart, Hue, LIMIT, Lab, Paid, Paint, Params, Refusal, Replay, RowForm, Rows, STRIDE,
     Scene, Settings, Side, Source, View, clear, parse_chart, parse_laws, parse_rows, parse_samples,
     parse_steps, parse_total, parse_weights, warp_at,
 };
+
+type BandResult = Result<Rc<BandTable<CELLS>>, &'static str>;
 use crate::slider;
 
 use address::Field;
@@ -168,8 +171,10 @@ struct Read {
     register: Option<crate::scene::register::Study>,
     timing: Option<crate::scene::timing::Settings>,
     sample: Option<Result<link::Sample, &'static str>>,
-    /// Active centered shell clock and its travel fraction at the drawn frame.
-    corner: Option<(CornerClock, f64)>,
+    /// Active clock and its elapsed fraction at the drawn frame.
+    sweep: Option<(SweepClock, f64)>,
+    band_visible: bool,
+    band: Option<Result<(), &'static str>>,
     /// The View list's value as written.
     view: String,
     feed: String,
@@ -242,6 +247,7 @@ struct Readouts {
     warp_out: Readout,
     bend_out: Readout,
     corner_out: Readout,
+    band_out: Readout,
     miss_out: Readout,
     alarm_out: Readout,
     fee_out: Readout,
@@ -264,6 +270,7 @@ impl Readouts {
             warp_out: readout("warp-out")?,
             bend_out: readout("bend-out")?,
             corner_out: readout("corner-out")?,
+            band_out: readout("band-out")?,
             miss_out: readout("miss-out")?,
             alarm_out: readout("alarm-out")?,
             fee_out: readout("fee-out")?,
@@ -301,7 +308,7 @@ struct App {
     output: Readouts,
     priced_turn: Option<crate::scene::axis::Route>,
     /// The page's view and control attributes as last set.
-    marks: [String; 5],
+    marks: [String; 6],
     /// The layout's tooltip and the pair paint's entry as last written.
     source_tip: String,
     pair_entry: &'static str,

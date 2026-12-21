@@ -65,23 +65,29 @@ fn bind_inputs(app: &Rc<RefCell<App>>, controls: &Controls) -> Result<(), JsValu
             schedule(&app);
         })?;
     }
-    let clock = app.clone();
-    listen(&controls.motion.shell_clock, "change", move |_: Event| {
-        {
-            let mut app = clock.borrow_mut();
-            if let Some(Ok(sample)) = app.read.get().and_then(|read| read.sample.as_ref()) {
-                // A fresh time model starts from the frame already on screen.
-                app.controls
-                    .motion
-                    .bend
-                    .set_value_as_number(sample.progress);
-                app.controls.motion.elapsed_ms.set_value("0");
+    for target in [
+        EventTarget::from(controls.motion.shell_clock.clone()),
+        EventTarget::from(controls.motion.sweep_limit.clone()),
+    ] {
+        let clock = app.clone();
+        listen(&target, "change", move |_: Event| {
+            {
+                let mut app = clock.borrow_mut();
+                if let Some(Ok(sample)) = app.read.get().and_then(|read| read.sample.as_ref()) {
+                    // A fresh time model starts from the frame already on screen.
+                    app.controls
+                        .motion
+                        .bend
+                        .set_value_as_number(sample.progress);
+                    app.controls.motion.elapsed_ms.set_value("0");
+                }
+                app.clock = None;
+                app.owed[0] = 0.;
+                app.stale = true;
             }
-            app.clock = None;
-            app.owed[0] = 0.;
-        }
-        schedule(&clock);
-    })?;
+            schedule(&clock);
+        })?;
+    }
     let redraws: [EventTarget; 11] = [
         controls.motion.steady.clone().into(),
         controls.display.stack.clone().into(),
