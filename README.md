@@ -2,7 +2,7 @@
 
 Morph is a Rust library for dividing whole units and continuing a decision when its inputs change. What can you reuse, and what must you check again?
 
-[Choose by decision](docs/rust.md) before writing code. The guide runs two offline clients against the unpacked crate, from repricing a group of jobs to resuming a search with missing answers. For two short examples, [try the code below](#try-it).
+[Choose by decision](docs/rust.md) or [try two short examples](#try-it).
 
 ## Who gets the next unit after a restart?
 
@@ -52,13 +52,13 @@ morph = { git = "https://github.com/infimalabs/morph", rev = "REVIEWED_COMMIT", 
 
 Use `default-features = false` (or `--no-default-features` with `cargo add`) for core-only use, without `std` or an allocator. Omit it for the default `std` support. The experimental APIs are opt-in and neither example needs them.
 
-Fetch with `cargo fetch` on the first Git resolution and keep the application's `Cargo.lock`. On another machine, use `cargo fetch --locked` to fill the cache from that lock. Before running, inspect the resolved packages for the application's target (`TARGET` below; use the `host:` value from `rustc -vV` for a native run):
+Keep the application's `Cargo.lock`. Use `cargo fetch` for the first Git resolution and `cargo fetch --locked` to refill its cache. Check the resolved target graph (`TARGET` is the `host:` from `rustc -vV` for a native run):
 
 ```sh
 cargo tree --locked --offline --target TARGET -e normal --format '{p} features=[{f}]'
 ```
 
-Check that Morph resolves to the intended path or Git source. For Git, compare the full commit after `#` in the Morph entry's `source` in `Cargo.lock` with the reviewed revision. Check the features in the tree, not just the dependency line: another normal dependency on the same source can enable `std`.
+Check the resolved path or Git source and the full revision after `#` in the Git lock entry. Another normal dependency on the same source can enable `std`; check the tree, not just the dependency line.
 
 Once source and features match, paste either Rust example here into `src/main.rs` and run `cargo run --locked --offline --target TARGET`. The dependency check does not validate an earlier commitment or grant permission to act.
 
@@ -90,19 +90,17 @@ The [3:1 example](src/lib.rs) uses one set of weights for both jobs. Keep the bo
 
 What if the missing information was never recorded? Two routes are equally likely. A wrong turn costs four, so guessing costs two on average. Would you pay one for a truthful reply that arrives in time on half the attempts, independently of the route?
 
-**Decline the tie.** You pay one even on timeout. Half the time you still have to guess, adding another `½ × 2 = 1` on average. [Compare prices and rival channels](docs/rust.md#core-client) or [check the deadline calculation](docs/proofs/acquisition.md#is-a-separating-read-still-worth-buying-if-it-can-arrive-late).
+**Decline the tie.** You pay one even on timeout. Half the time you still have to guess, adding another `½ × 2 = 1` on average. [Run the paid-read comparison](docs/rust.md#paid-read) or [check the deadline calculation](docs/proofs/acquisition.md#is-a-separating-read-still-worth-buying-if-it-can-arrive-late).
 
 ## Full source checkout
 
-Use the [Rust guide](docs/rust.md) and [Atlas cards](docs/atlas/README.md) in the archive or checkout you selected. The viewer, examples, tests, benchmarks and some linked evidence require a full checkout. Links to `HEAD` show current upstream, not necessarily your version. For checkout-only evidence, `git.sha1` in the archive's `.cargo_vcs_info.json`, when present, locates a revision in the [source repository](https://github.com/infimalabs/morph); it does not verify the archive's contents.
+Use the [Rust guide](docs/rust.md) and [Atlas](docs/atlas/README.md) from the resolved source. The viewer and checkout replays need the matching checkout. Archive metadata `.cargo_vcs_info.json`, if present, locates it by `git.sha1` but does not verify the archive. `HEAD` links are for discovery.
 
-From the matching checkout, run `cargo fetch --locked` once. Open [`docs/README.md`](https://github.com/infimalabs/morph/blob/HEAD/docs/README.md) to check what survives a changed input, which approvals are missing or when direct work costs less. These comparisons are not library permissions. [Run the viewer](https://github.com/infimalabs/morph/blob/HEAD/viz/README.md) to compare a picture with its numbers.
+In that checkout, run `cargo fetch --locked`. Open local `docs/README.md` for decisions about changed inputs, missing approvals and direct alternatives, or `viz/README.md` to run the viewer.
 
 ### Recorded inputs
 
-Recordings are not stored in the checkout. Builds and generated examples do not need them.
-
-Use the [recording guide](https://github.com/infimalabs/morph/blob/HEAD/docs/README.md#replay-recordings) to prepare only what a replay reads. `cargo run --locked --offline --example corpus -- list` shows sources, sizes, hashes and terms. Only `sync ROOT NAME` fetches; `path ROOT NAME` verifies a cached recording offline and prints its directory. Cargo’s `--offline` does not restrict the downloader.
+Builds and generated examples need no recordings. For a recorded replay, follow **Replay recordings** in the matching checkout's `docs/README.md`. `corpus sync` downloads even under Cargo's `--offline`; `corpus path` only checks the local cache.
 
 <details><summary>Rennes: set dir and replay three voltages in both orders</summary>
 
