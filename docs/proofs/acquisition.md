@@ -27,8 +27,8 @@ legal set shrinks, with the surviving losses and tie order unchanged,
 the old first minimizer, if still legal, precedes every remaining
 competitor in the same loss and tie order. If it was removed, minimize
 over the surviving entries of the original reply row. The saved winner
-and loss totals don't in general encode the runner-up: the [archive
-client](../rust.md#core-client) has equal checkpoints with opposite
+and loss totals don't in general encode the runner-up: the [paid-read
+comparison](../rust.md#paid-read) has equal checkpoints with opposite
 fallbacks. Withhold if the reply cannot be bound to its issuing model
 or no action remains legal.
 
