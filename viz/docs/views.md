@@ -322,6 +322,22 @@ shares. The [native check](#native-checks) follows these four cells for
 2,000 turns; [putting cells to sleep](../../docs/research/recursive/idle.md)
 changes the bound.
 
+### Search cut after repricing
+
+In **Credit**, open **Search cut after repricing**. With four candidates and
+a pinned left size of two, enter prices `2:3`, `1:2`, then `2:5`. Cyan first
+marks two, then the inclusive range two to three, then three. Gold stays
+at two. Under the last quote, moving the first cut reduces the worst bill
+from 10 to 9. Clearing a price withholds the comparison; changing the
+candidate count does not move the pin.
+
+[`search::joint_cut`](../../src/search/cut.rs) minimizes both the worst and
+the uniform mean bill. At six candidates and prices `100:200`, pin five
+to see the same worst bill as the best cuts but a larger mean. A pinned bill
+prices the old first cut with fresh optimal continuations, not an old tree.
+After an answer, recheck the reached count at the current prices. The
+comparison does not include the cost of getting the quote or switching.
+
 ## Paid
 
 Drag the ring across the grid or set **Prior** and **Correct**. The two

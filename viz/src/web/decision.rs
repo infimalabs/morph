@@ -10,6 +10,7 @@ use std::fmt::Write;
 use std::rc::Rc;
 
 mod open_credit;
+mod search_cut;
 
 #[derive(Clone, Copy)]
 enum Probe {
@@ -353,6 +354,7 @@ fn refresh(app: &Rc<RefCell<App>>) {
 
 pub(super) fn bind(app: &Rc<RefCell<App>>, document: &Document) -> Result<(), JsValue> {
     open_credit::bind(document)?;
+    search_cut::bind(document)?;
     let c = &app.borrow().decision;
     for input in [&c.after, &c.price[0], &c.price[1]] {
         let app = app.clone();
