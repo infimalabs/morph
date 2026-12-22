@@ -63,6 +63,10 @@ const CORE_SOURCES: &[(&str, &[u8])] = &[
         "tests/paid_read.rs",
         include_bytes!("../docs/clients/budget-caller/tests/paid_read.rs"),
     ),
+    (
+        "tests/eligibility.rs",
+        include_bytes!("../docs/clients/budget-caller/tests/eligibility.rs"),
+    ),
 ];
 const MACHINE_SOURCES: &[(&str, &[u8])] = &[(
     "src/main.rs",
@@ -150,6 +154,14 @@ fn core_recipe(archive: &Path) {
         &project,
         &["--test", "paid_read", "paid_read", "--", "--exact"],
         &["paid_read"],
+    );
+    run_cases(
+        &project,
+        &["--test", "eligibility"],
+        &[
+            "changing_cap_keeps_possible_and_guaranteed_separate",
+            "joint_read_before_cap",
+        ],
     );
     let commitment = project.join("commitment");
     assert!(!commitment.exists());

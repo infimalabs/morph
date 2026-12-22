@@ -5,6 +5,7 @@
 | Decision | Smallest operation → what to keep | When to rebuild or withhold | Run |
 | --- | --- | --- | --- |
 | Has a different offer won? | Compare two scores directly. For repeated prices, [`price::select`](../src/price.rs) gives the winning interval and tie rule. | Outside it, rerank. A changed rival, order or eligibility invalidates support; a missing eligible quote refuses the ranking. | [Core test](#core-client) `price_boundary` |
+| Does exactly one candidate fit this limit? | Scan exact closed bands once, or save [`search::CapSummary`](../src/search/cap.rs) to retry different caps. It distinguishes one possible slot from one guaranteed fit and returns two witnesses to ambiguity. | Withhold on missing readings. Rebuild on changed bands, calibration, identity or order. A possible slot needs a separate existence promise before it identifies anything. | [Cap eligibility](#cap-eligibility) |
 | Which adjacent jobs fit together? | [`partition::ordered::minimize`](../src/partition/ordered.rs) for one bill; `by_count` keeps best cuts by exact count for a new cap or common fee. | Rebuild on new order, legality or base costs. Unknown spans aren't free. Bind issued cuts to the exact input. | [Core test](#core-client) `grouping` |
 | Can I start more work? | Enumerate a few offers directly. For one menu, pass only eligible offers that fit verified headroom to [`menu::single`](../src/menu.rs), keeping `None` slots. Use `menu::Table` to choose one joint plan under a shared ceiling. | Withhold if current live spend is unverified; drain if it exceeds the ceiling. Rebuild changed offers before pruning. Include wait only if legal. A quote doesn't release work. | [Admission](#admission) |
 | Can I skip failed candidates? | Index or `find` for a cheap scan. Save [`search::Cursor`](../src/search.rs) position and gaps with scope and order. | Transfer only a prefix with the same ordered identities and still-valid definitive rejections. A gap is not a rejection. Revalidate a match before acting. | [Core test](#core-client) `search` |
@@ -42,6 +43,14 @@ cargo test --locked --offline --lib decisions::search -- --exact
 ```
 
 Run `decisions::price_boundary`, `decisions::grouping`, `decisions::settle` or `decisions::address` in the same way. The fixtures compare against direct choices and keep approved search and reservation state separately: matching shape does not authenticate a saved cursor or book.
+
+### Cap eligibility
+
+Run `cargo test --locked --offline --test eligibility` in `budget-caller`. The same summary for `[2,5]` and `[4,6]` reports no fit at 1, a possible first slot at 2 or 3, and two possible slots at 4. No cap guarantees only the first. Tighten its upper bound to 3 and rebuild: cap 3 now guarantees exactly one. For exact closed bands the first lower endpoint starts the possible interval, the first upper endpoint starts the guaranteed interval, and the second lower endpoint (if any) ends both. See the [two-extrema proof](../src/search/cap.rs).
+
+The joint-reading case intersects both readings against the **same** latent value before finding each law's first feasible integer error. Two scalar fits need not give a joint fit, and guaranteed fit of a feasibility threshold does not make that law true.
+
+For motion, if the host has validated a common frame and endpoint error bounds $e_1,e_2$, a measured distance $d$ encloses the true distance in $[\max(0,d-e_1-e_2),d+e_1+e_2]$ by the triangle inequality. Form the bounds without overflow in wide exact units. A motion model and complete candidate set are still needed for label identity. Local ambiguity need not imply global ambiguity: from 0 and 3 to −2 and 1 at cap 2, nearest takes 1 from 0, but the only bijection reserves 1 for 3.
 
 ### Paid read
 
