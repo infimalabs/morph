@@ -70,6 +70,8 @@ $$
 
 Equal ripples $f=g$ leave vertical thickness exactly one but still change the distance moment through the slope term.
 
+For a local check, parallel walls $y=mx$ and $y=mx+1$ give perpendicular distances equal to vertical distances divided by $\sqrt{1+m^2}$. Per unit projected horizontal length the normalized moment is the flat value times $(1+m^2)^{(1-\sigma)/2}$. At $m=3/4$, $\sigma=2$ the moment is $1/5$ rather than the vertical result $1/4$; at $\sigma=1$ both give $1$.
+
 ## How to put the exchange in the walls
 
 Choose $c=0.77i$, $b=0.01$, $\rho=0.9$ and set
