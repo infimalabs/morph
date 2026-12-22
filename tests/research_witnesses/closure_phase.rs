@@ -138,6 +138,29 @@ fn closure_phase_chordless_square_changes_rank_without_changing_any_triple() {
     assert_ne!(acquire(&damaged), acquire(&a));
 }
 
+// g = 10G. The scalar diagonals of g and its entrywise cubic
+// commute with everything, so this also gives M' for M = g - 10I.
+fn square_velocity(g: &Gram<4>) -> Gram<4> {
+    let a = g.map(|row| {
+        row.map(|z| {
+            let norm = z.norm_sq();
+            Gaussian(norm * z.0, norm * z.1)
+        })
+    });
+    std::array::from_fn(|i| {
+        std::array::from_fn(|j| {
+            let mut sum = Gaussian::ZERO;
+            for (k, row) in a.iter().enumerate() {
+                let ag = a[i][k].mul(g[k][j]);
+                let ga = g[i][k].mul(row[j]);
+                sum.0 += ag.0 - ga.0;
+                sum.1 += ag.1 - ga.1;
+            }
+            Gaussian(sum.1, -sum.0) // -i[A, g]
+        })
+    })
+}
+
 #[test]
 fn closure_phase_missing_chord_curvature_needs_a_four_edge_read() {
     let square = |closing| {
@@ -161,38 +184,39 @@ fn closure_phase_missing_chord_curvature_needs_a_four_edge_read() {
         let g = square(closing);
         assert_eq!(psd_rank(&g), 4);
 
-        // G has denominator 10 and A has denominator 10^3.
-        let a = g.map(|row| {
-            row.map(|z| {
-                let norm = z.norm_sq();
-                Gaussian(norm * z.0, norm * z.1)
-            })
-        });
-        let commutator = |i: usize, j: usize| {
-            let mut sum = Gaussian::ZERO;
-            for (k, row) in a.iter().enumerate() {
-                let ag = a[i][k].mul(g[k][j]);
-                let ga = g[i][k].mul(row[j]);
-                sum.0 += ag.0 - ga.0;
-                sum.1 += ag.1 - ga.1;
-            }
-            sum
-        };
+        let velocity = square_velocity(&g);
         for (i, row) in g.iter().enumerate() {
             let triple = std::array::from_fn::<_, 3, _>(|j| j + usize::from(j >= i));
             assert_eq!(loop_product(&g, &triple), Gaussian::ZERO);
             for (j, &edge) in row.iter().enumerate().skip(i + 1) {
                 assert_eq!(edge.norm_sq(), reference[i][j].norm_sq());
-                assert_eq!(commutator(i, j).mul(edge.conj()).1, 0);
+                assert_eq!(velocity[i][j].mul(edge.conj()).0, 0);
             }
         }
 
-        let growth = commutator(0, 2);
-        assert_eq!(growth, route_sum);
-        let loop_real = loop_product(&g, &[0, 1, 2, 3]).0;
-        // The chord starts at zero: the power curvature is twice the
-        // squared velocity, here in units of 10^-8.
-        assert_eq!(2 * growth.norm_sq(), 144 + 36 * loop_real);
+        let growth = velocity[0][2];
+        assert_eq!(Gaussian(0, 1).mul(growth), route_sum);
+        let cycle = loop_product(&g, &[0, 1, 2, 3]);
+        assert_eq!(2 * growth.norm_sq(), 144 + 36 * cycle.0);
+
+        // The two imaginary closings agree passively. Predict the same
+        // quarter-turn edit from the *unedited* loop, then apply it.
+        if closing.0 == 0 {
+            assert_eq!(2 * growth.norm_sq(), 144);
+            let predicted = 144 - 36 * cycle.1;
+            let mut edited = g;
+            edited[3][0] = Gaussian(0, 1).mul(g[3][0]);
+            edited[0][3] = edited[3][0].conj();
+            assert_eq!(psd_rank(&edited), 4);
+            let after = square_velocity(&edited);
+            assert_eq!(2 * after[0][2].norm_sq(), predicted);
+            if closing.1 > 0 {
+                assert_eq!(after, [[Gaussian::ZERO; 4]; 4]);
+            } else {
+                assert_eq!(after[0][2], Gaussian(0, -12));
+                assert_eq!(predicted, 288);
+            }
+        }
     }
 }
 
