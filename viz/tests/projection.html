@@ -31,13 +31,19 @@ async function settle() {
 function capture() {
   byId('port-capture').click();
 }
+function ordered() {
+  byId('port-ordered').click();
+}
+const noSteps = () => !text('port-step-result') && !text('port-turn');
 function unavailable(reason) {
-  check(!text('port-result') && energies().every(x => !x) && text('port-window').includes(reason),
+  check(noSteps() && !text('port-result') && energies().every(x => !x) && text('port-window').includes(reason),
     `${reason}: ${text('port-window')} ${text('port-result')}`);
 }
 async function load(samples) {
   edit('samples', samples);
-  check(!text('port-result'), 'Old verdict survived an edit');
+  check(noSteps() && !text('port-result'), 'Old verdict survived an edit');
+  ordered();
+  check(noSteps() && !text('port-result'), 'Stale replay let a step capture through');
   await settle();
   capture();
 }
@@ -50,9 +56,10 @@ async function example(id, rows) {
   byId(id).click();
   await until(() => win.document.body.dataset.feed === 'text' && byId('samples').value === rowsText(rows));
   await settle();
-  check(byId('aligned').checked && !text('port-result') && energies().every(x => !x),
+  check(noSteps() && byId('aligned').checked && !text('port-result') && energies().every(x => !x),
     'Example did not open fresh aligned input without a captured measurement');
   capture();
+  check(noSteps(), 'Projection alone claimed to measure steps');
 }
 function position() {
   return JSON.stringify([win.location.hash, text('port-window'), text('summary'), text('forecast'), win.morph.state().points]);
@@ -80,10 +87,55 @@ async function compare(rows) {
   await settle();
   check(position() === before, 'Probe edits changed the window, feed or forecast');
 }
+async function compareSteps(rows) {
+  const before = position();
+  const energy = text('port-result');
+  // Compare both rotations directly, independently of the sweep formula.
+  let peak = 0n, plus = 0n, minus = 0n;
+  for (let i = 1; i < rows.length; i++) {
+    const [x,y] = rows[i-1].map(BigInt);
+    const [a,b] = rows[i].map(BigInt);
+    const jump = (a-x)**2n + (b-y)**2n;
+    if (jump > peak) peak = jump;
+    plus += (a+y)**2n + (b-x)**2n;
+    minus += (a-y)**2n + (b+x)**2n;
+  }
+  const sweep = (minus-plus)/4n;
+  const winner = plus < minus ? '+90° fits better' : plus > minus ? '−90° fits better' : '±90° tie';
+  const turn = `Open sweep ${sweep < 0n ? '' : '+'}${sweep} · ${winner}`;
+  ordered();
+  check(text('port-turn') === turn, `Expected ${turn}, got ${text('port-turn')}`);
+  for (const limit of [peak, 0n, 19n]) {
+    edit('port-step-limit', limit);
+    const action = peak > limit ? 'over' : 'within';
+    check(text('port-step-result') === `Peak step² ${peak} · ${action} limit ${limit}`, text('port-step-result'));
+  }
+  edit('port-step-limit', '');
+  check(text('port-step-result').includes('Enter') && text('port-turn') === turn, 'Empty cap became zero or lost turn');
+  edit('port-step-limit', 19);
+  await settle();
+  check(position() === before && energy === text('port-result'), 'Step probe changed energy, replay or forecast');
+}
+async function orders() {
+  const rows = [[1,2],[-1,-2],[2,1],[-2,-1]];
+  for (const [id, order] of [
+    ['port-example', rows],
+    ['port-swapped', [rows[0], rows[2], rows[1], rows[3]]],
+    ['port-reversed', [...rows].reverse()],
+  ]) {
+    await example(id, order);
+    await compare(order);
+    await compareSteps(order);
+    const probe = byId('port-probe');
+    check(byId('port-turn').offsetWidth && probe.scrollWidth <= probe.clientWidth + 1,
+      `Clipped step reading at width ${frame.width}`);
+  }
+}
 try {
   frame.src = '../#view=stream&stop=8';
   await until(() => win.document.body?.dataset.feed === 'demo');
   await settle();
+  await orders();
   for (const [id, sign] of [['port-example', 1], ['port-example-negated', -1]]) {
     const rows = [1,-1,2,-2].map((x, i) => [x, sign * [2,-2,1,-1][i]]);
     await example(id, rows);
@@ -96,11 +148,12 @@ try {
   frame.src = '../#view=stream&feed=ports&stop=11';
   await until(() => win.document.body?.dataset.feed === 'ports');
   await settle();
-  capture();
+  ordered();
   unavailable('partial row');
   byId('next-sample').click();
   await settle();
-  capture();
+  ordered();
+  check(text('port-turn'), 'Missing order after completing a partial row');
   check(text('port-window').includes('1–3'), 'Did not capture the completed row');
   byId('previous-sample').click();
   await settle();
@@ -115,6 +168,7 @@ try {
   unavailable('new window');
   for (const bad of ['', '1 2\n3', '1 2\n\n3 4', '1 2\n? 4', '1 2\n3.5 4', '9007199254740993 2']) {
     await load(bad);
+    ordered();
     unavailable('Unavailable');
   }
   const min = '-9223372036854775808';
@@ -128,7 +182,18 @@ try {
   check(text('port-result').includes('projection overflow'), 'Projection overflow not withheld');
   edit('port-direction', 'x');
   check(text('port-result').includes(large), 'Lost exact large reading');
+  ordered();
+  check(!text('port-turn') && text('port-step-result').includes('need two rows') && text('port-result').includes(large),
+    'Single row gave a turn or lost a valid energy');
+  await load(`${min} 0\n4611686018427387904 0`);
+  ordered();
+  check(!text('port-turn') && text('port-step-result').includes('overflow') && text('port-result').includes('Selected'),
+    'Step overflow gave a verdict or erased the projection');
+  const still = [[3,4],[3,4]];
+  await load(rowsText(still));
+  await compareSteps(still);
   frame.width = '365';
+  await orders();
   const halves = [[0,1],[0,0]];
   await load(rowsText(halves));
   await compare(halves);
@@ -137,7 +202,7 @@ try {
   check(probe.clientWidth > 0 && probe.scrollWidth <= probe.clientWidth + 1
     && table.clientWidth > 0 && table.scrollWidth <= table.clientWidth + 1,
     'Hidden or overflowing projection at narrow width');
-  result.textContent = 'PASS: linked captures, four exact energies, fixed forecast, limits, incomplete rows, invalid input, overflow and recovery at narrow width';
+  result.textContent = 'PASS: desktop and narrow energy, peak and turn oracles, fixed forecast, recapture, invalid rows, overflow and recovery';
 } catch (error) {
   result.textContent = `FAIL: ${error.message}`;
   throw error;

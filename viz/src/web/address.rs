@@ -352,7 +352,10 @@ impl App {
     fn address_field(&self, field: &Field, params: &Params, timed: bool) -> bool {
         let read = self.read();
         let id = field.element().id();
-        if matches!(id.as_str(), "port-direction" | "port-limit") {
+        if matches!(
+            id.as_str(),
+            "port-direction" | "port-limit" | "port-step-limit"
+        ) {
             return false;
         }
         if id == "via" {

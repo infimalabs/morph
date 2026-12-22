@@ -10,7 +10,9 @@ impl Stream {
     /// All samples through the current stop must form whole aligned rows.
     /// Never trim a partial last row to the preceding pair.
     #[cfg(any(target_arch = "wasm32", test))]
-    pub(crate) fn capture_ports(&self) -> Result<(usize, morph::moment::Gram), &'static str> {
+    fn port_pairs(
+        &self,
+    ) -> Result<impl ExactSizeIterator<Item = Result<(i64, i64), ()>> + '_, &'static str> {
         let aligned = match &self.aligned {
             Some(Ok(aligned)) => aligned,
             Some(Err(reason)) => return Err(reason),
@@ -23,13 +25,24 @@ impl Stream {
         if !rows.remainder().is_empty() {
             return Err("partial row at this stop.");
         }
-        let count = rows.len();
-        if count == 0 {
+        if rows.len() == 0 {
             return Err("no rows read.");
         }
-        let gram = morph::moment::Gram::capture(rows.map(|r| Ok::<_, ()>((r[0], r[1]))))
-            .map_err(|_| "capture overflow.")?;
+        Ok(rows.map(|r| Ok((r[0], r[1]))))
+    }
+
+    #[cfg(any(target_arch = "wasm32", test))]
+    pub(crate) fn capture_ports(&self) -> Result<(usize, morph::moment::Gram), &'static str> {
+        let pairs = self.port_pairs()?;
+        let count = pairs.len();
+        let gram = morph::moment::Gram::capture(pairs).map_err(|_| "capture overflow.")?;
         Ok((count, gram))
+    }
+
+    #[cfg(any(target_arch = "wasm32", test))]
+    pub(crate) fn capture_steps(&self) -> Result<morph::moment::Transitions, &'static str> {
+        morph::moment::Transitions::capture(self.port_pairs()?)
+            .map_err(|_| "step capture overflow.")
     }
 
     // After learning, the new reader's answer can differ from the verdict

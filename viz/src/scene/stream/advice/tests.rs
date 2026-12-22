@@ -115,10 +115,14 @@ fn paired_read_uses_the_whole_prefix_and_only_the_first_two_ports() {
         stream.push(row[0]);
         stream.push(row[1]);
         assert!(stream.capture_ports().is_err());
+        assert!(stream.capture_steps().is_err());
         stream.push(row[2]);
     }
     let (rows, read) = stream.capture_ports().unwrap();
     assert_eq!(rows, 4);
+    let steps = stream.capture_steps().unwrap();
+    assert_eq!(steps.peak_squared_step(), Some(20));
+    assert_eq!(steps.signed_sweep(), 3);
     for (u, v) in [(1, 0), (0, 1), (1, 1), (1, -1)] {
         let raw = stream
             .words()
@@ -129,4 +133,5 @@ fn paired_read_uses_the_whole_prefix_and_only_the_first_two_ports() {
     }
     stream.miss();
     assert!(stream.capture_ports().is_err());
+    assert!(stream.capture_steps().is_err());
 }
