@@ -217,7 +217,7 @@ fn main() {
     report("learned, golden turn", golden, World::Shifting, true);
     report("even shares, most owed", Rule::Owed, World::Shifting, false);
 
-    // Expected failures of two fixed choices, from the rates themselves.
+    // Rate comparisons use the fixture, not sampled failures.
     let expected = |choose: &dyn Fn(u64) -> usize| -> f64 {
         (0..WORK)
             .map(|unit| failure_rates(unit)[choose(unit)] as f64 / 100.0)
@@ -227,21 +227,11 @@ fn main() {
         .filter(|&agent| agent != 4)
         .map(|agent| expected(&|_| agent))
         .fold(f64::INFINITY, f64::min);
-    let hindsight = expected(&|unit| {
-        let (rates, seats) = (failure_rates(unit), present(unit));
-        (0..AGENTS)
-            .filter(|&agent| seats[agent])
-            .min_by_key(|&agent| rates[agent])
-            .unwrap()
-    });
     println!(
         "{:<28} {single:>9.0}  (expected)",
         "best single seat throughout"
     );
-    println!(
-        "{:<28} {hindsight:>9.0}  (expected)",
-        "best seat in each stretch"
-    );
+    controls::report_rate_baseline();
 
     println!();
     println!("an opponent who knows the rule fails the agent it expects");

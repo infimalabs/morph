@@ -315,6 +315,7 @@ path = "../examples/ladder_ranges.rs"
 [[example]]
 name = "learned_router"
 path = "../examples/learned_router.rs"
+test = true
 
 [[example]]
 name = "local_probe"
