@@ -338,6 +338,18 @@ prices the old first cut with fresh optimal continuations, not an old tree.
 After an answer, recheck the reached count at the current prices. The
 comparison does not include the cost of getting the quote or switching.
 
+For eight candidates at `2:3`, pin four and select **Check sampled jerk**.
+Enter the last three planned left sizes, oldest first, at equal ticks for
+the same ordered candidates. With limit zero, `4, 4, 4` leaves only four
+in purple; `5, 4, 4` leaves only five. Reprice to `1:1`: four remains best
+on price alone, but no best cut meets both constraints. The pin stays put.
+
+Return to `2:3` and enter `4..5` for the oldest observation. Neither cut
+is guaranteed at zero; at one, both are. The [sampled jerk](../../docs/rust.md#sampled-jerk)
+limit bounds the absolute third difference at the next tick, not motion
+between ticks. Edits don't advance time. Changing the count clears the
+history; if the order changes, replace the observations too.
+
 ### Service horizon
 
 In Credit, choose **Forecast → Service · compare exact jobs**, or open

@@ -257,12 +257,17 @@ body[data-view=credit]:has(#open-credit:not([hidden])) #fixed-share-label { disp
 #quote-threshold:disabled { color: #9ba8b7; cursor: default; }
 #search-cut { margin-top: 10px; border-top: 1px solid #30363d; padding-top: 4px; }
 #search-cut label { grid-template-columns: 104px minmax(0, 1fr); }
+#search-cut:not(:has(#cut-motion:checked)) #cut-samples { display: none; }
+#cut-history { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+#cut-history label { display: block; }
 #cut-rail { margin: 0 7px; }
-#cut-rail svg { display: block; width: 100%; height: 18px; overflow: visible; }
+#cut-rail svg { display: block; width: 100%; height: 22px; overflow: visible; }
 #cut-rail line { vector-effect: non-scaling-stroke; stroke: #54687d; stroke-width: 2px; }
-#cut-rail #cut-band { stroke: #6ff8f0; stroke-width: 6px; stroke-linecap: round; }
+#cut-rail :is(#cut-band, #cut-certified) { stroke: #6ff8f0; stroke-width: 6px; stroke-linecap: round; }
+#cut-rail #cut-certified { stroke: #d2a8ff; }
+#cut-result:not(:empty) { display: block; color: #d2a8ff; }
 #cut-rail #cut-marker { stroke: #ffd37b; stroke-width: 2px; }
-#cut-reading { display: block; text-align: left; overflow-wrap: anywhere; }
+#cut-reading { display: block; text-align: left; overflow-wrap: anywhere; text-wrap: balance; }
 #forecast-marks { position: fixed; inset: 0; pointer-events: none; fill: none; stroke-width: 2; stroke-linejoin: round; }
 #forecast-marks path { filter: drop-shadow(0 0 1px #000); }
 #delay-walk, #observed { stroke: white; }
@@ -887,15 +892,28 @@ body:has(#pin-step:disabled) #pin-report .in-flight { display: none; }
       <label>Pinned left size <input id="cut-pin" type="text" inputmode="numeric" value="2"></label>
       <label>Left price <input id="cut-left-price" type="text" inputmode="numeric" value="2"></label>
       <label>Right price <input id="cut-right-price" type="text" inputmode="numeric" value="3"></label>
+      <div class="camera"><label><input type="checkbox" id="cut-motion">Check sampled jerk</label></div>
+      <div id="cut-samples">
+        <p class="note">Last three planned left sizes for the same ordered candidates, one per tick. Enter a size or a range like 4..5, including both ends.</p>
+        <div id="cut-history">
+          <label>Oldest<input id="cut-oldest" type="text"></label>
+          <label>Middle<input id="cut-middle" type="text"></label>
+          <label>Latest<input id="cut-latest" type="text"></label>
+        </div>
+        <label>Jerk limit <input id="cut-limit" type="text" inputmode="numeric" value="0"></label>
+        <p class="note">Purple: best cuts within the limit for every history. Jerk is the absolute change in acceleration per equal tick. Edits don’t advance time.</p>
+      </div>
       <div id="cut-rail" hidden aria-hidden="true">
-        <svg viewBox="0 0 100 18" preserveAspectRatio="none">
-          <line x2="100" y1="9" y2="9"/>
-          <line id="cut-band" y1="9" y2="9"/>
-          <line id="cut-marker" y1="2" y2="16"/>
+        <svg viewBox="0 0 100 22" preserveAspectRatio="none">
+          <line x2="100" y1="6" y2="6"/>
+          <line id="cut-band" y1="6" y2="6"/>
+          <line id="cut-certified" y1="16" y2="16" display="none"/>
+          <line id="cut-marker" y1="1" y2="21"/>
         </svg>
       </div>
       <output id="cut-reading" aria-live="polite">
         <span id="cut-best"></span><br><span id="cut-retained"></span>
+        <span id="cut-result"></span>
       </output>
       <p class="note">Cyan: every jointly optimal left size. Gold: the pinned first cut, with continuations chosen at the current prices.</p>
     </details>
