@@ -47,3 +47,47 @@ Steps $(0,2,4)$ along one axis corrected by $-2$ give total $8$, but the squared
 **If the ordered block is still saved**, try one projection after an inconclusive scalar check. Put $p=D'$ and $w=kv-p$. The corrected and original centered steps agree, so centered Cauchy–Schwarz along $p$ gives $|p\cdot w|^2\le R=(k-1)(kM[p]-(p\cdot D)^2)$, where $M[p]=\sum_i(p\cdot d_i)^2$ is `Transitions::project(p)` on the original steps. Since $R\le AB$, expanding $\|p+w\|^2$ bounds it by $A+B+2\sqrt R$. Keep the same $Q\ge0$ check and compare $Q^2$ with $4R$ instead of $4AB$. Get $D$ through `endpoints()` and the projection from the **same** verified block; the caller supplies the count and verifies the correction. Keep a scalar success without attempting the projection: even two identical steps of size $2^{31}$ have a projected bill of $2^{127}$ along their sum.
 
 The replay compares steps $((0,0),(3,1),(3,-1))$ and $((2,2),(3,-1),(1,-1))$. Both have $k=3$, $D=(6,0)$, $E=20$ and old squared peak $P=10$. After correction $(-2,3)$, both totals are $35$ but direct peaks are $17$ and $25$. At cap $22$, $Q^2=4761$ is below $4AB=15552$ but above $4R=3888$ for the first trace only (the second needs $11664$). The bound $P+\|d\|^2+2\sqrt{M[d]}$ starts at $23$ before the projection term, and even centering that term along $d$ gives $15+2\sqrt{28}>22$ on the safe trace. One extra query on the already retained step Gram clears the first cap and withholds on the second. It recovers neither peak. If the block was discarded, keep only the scalar record rather than retaining it by default; if the correction is already known, the direct raw peak needs no saved block.
+
+### Does a saved sweep settle a later sampled repeat?
+
+**For one known lag, sum squared differences directly.** The saved table
+helps when the samples have expired and a caller already has a complete
+cycle of signed lag sweeps. Bind the cycle length \(N>0\), ordered sample
+identities and seam, equal cadence, units and calibration. Pair each
+scalar \(x_i\) with \(x_{i+j}\), using indices modulo \(N\) and keeping
+that channel order. The distance \(D_j=\sum_i(x_i-x_{i+j})^2\) is zero
+exactly at a sampled repeat; it says nothing about motion between ticks
+or the period of a continuous signal.
+
+Let \(R_j=\sum_i x_i x_{i+j}\). Expanding squares gives \(D_j=2(R_0-R_j)\).
+The sweep \(S_j\) sums \(x_i x_{i+j+1}-x_{i+1}x_{i+j}\) over the
+**closed** path. Shifting the index by one in the second sum gives
+\(S_j=R_{j+1}-R_{j-1}\), hence \(D_{j+1}=D_{j-1}-2S_j\).
+An open `Transitions::signed_sweep()` omits the seam determinant from
+last to first: add it from the verified endpoints before using the rule.
+
+Starting at \(D_0=0\), steps of two visit all residues for odd \(N\).
+For even \(N\) they visit only the even residues; one verified odd-lag
+distance seeds the other cycle. If the complete ordered lag block
+survives, `Transitions::project(1, 0)` sums the open squared first-channel
+steps: add the squared first-channel seam to get \(D_1\). If the raw
+`Gram` for an odd lag survives instead, `Gram::project(1, -1)` gives
+that lag's distance. Neither shortcut can be applied to scalar sweeps
+alone. Computing all sweeps in separate passes costs \(N^2\) paired
+rows, versus \(N\) squared differences for one known lag. Retaining the
+table costs \(N\) scalars plus the binding and, if needed, the anchor;
+walking it costs at most \(N\) updates per late query.
+
+The [client](../clients/budget-caller/tests/paired_projection.rs) checks
+\((2,-1,-1,2,-1,-1)\) and the same sequence plus \((1,-1,1,-1,1,-1)\).
+For the first sequence \(x\), \(x_{i+3}=x_i\), so its dot products
+with the alternating sequence (at any lag) vanish in pairs. The added
+sequence contributes \(6(-1)^j\) to \(R_j\), unseen by \(S_j\).
+It preserves all even-lag distances but changes \(D_3\) from \(0\) to
+\(24\). A sweep-only export cannot settle that repeat.
+
+Widen before forming seams, and check products, differences and sums.
+Withhold on overflow, an unknown binding, a missing required anchor, or
+uncertainty that spans the cap decision. For a verified cap interval
+\([l,h]\) and an exact \(D_j\), accept when \(D_j\le l\), reject when
+\(D_j>h\), and otherwise withhold.

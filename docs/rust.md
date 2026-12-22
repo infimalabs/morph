@@ -78,6 +78,12 @@ For order-sensitive questions, capture [`moment::Transitions`](../src/moment.rs)
 
 The test joins two blocks after comparing with a direct scan: the same four pairs in two orders give change totals 58 and 22 and squared peaks 20 and 18, so only the second stays within 19. The original order fits a +90° step better than −90° about the calibrated origin; its reverse fits −90° better at the same peak. The [seam and signed-fit proof](proofs/alignment.md#ordered-steps-and-signed-fit) also shows how known drift updates projected step energy from signed displacement and step count. With the full displacement and both components’ total step energy, some peak caps can be certified without recovering the exact peak. For a single known question, scan the adjacent pairs once with only the preceding pair and the needed accumulator; retain the wider summary only for later projections or joins.
 
+For one known repeat lag, sum squared differences directly. If only
+[closed cyclic lag sweeps](proofs/alignment.md#does-a-saved-sweep-settle-a-later-sampled-repeat)
+survive, the packaged test `a_cyclic_sweep_table_can_lose_odd_lag_distances`
+shows when a verified cycle still needs an odd-lag distance. An open
+sweep is not a closed receipt, and a sampled repeat is not a clock.
+
 In the matching checkout, [change the direction in Stream](https://github.com/infimalabs/morph/blob/HEAD/viz/docs/views.md#change-the-direction-after-capture) on the same captured rows. The link follows `HEAD`.
 
 ### Sampled jerk
