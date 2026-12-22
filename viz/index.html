@@ -15,6 +15,7 @@
 <link data-trunk rel="copy-file" href="tests/memory.html" data-target-path="tests">
 <link data-trunk rel="copy-file" href="tests/spacing.html" data-target-path="tests">
 <link data-trunk rel="copy-file" href="tests/walks.html" data-target-path="tests">
+<link data-trunk rel="copy-file" href="tests/service.html" data-target-path="tests">
 <style>
 :root { color-scheme: dark; --backdrop: #0d1117; }
 html, body { margin: 0; height: 100%; background: var(--backdrop); color: #d7dde4; font: 13px/1.45 ui-sans-serif, -apple-system, "Segoe UI", sans-serif; }
@@ -231,15 +232,20 @@ body[data-view=stream] #details[open] { height: 12lh; overflow: auto; }
 #decision .ribbon b { border-radius: 4px; text-align: center; color: #0d1117; }
 #decision .ribbon b:first-of-type { outline: 1px solid white; }
 #open-credit { margin: 6px 0 10px; padding: 8px; border: 1px solid #54687d; border-radius: 6px; }
-#open-credit table { width: 100%; table-layout: fixed; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-#open-credit th, #open-credit td { padding: 3px 4px; text-align: left; vertical-align: top; }
-#open-credit thead th { color: #9dcfff; }
-#open-credit tbody th { font-weight: 400; }
+:is(#open-credit, #service) table { width: 100%; table-layout: fixed; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+:is(#open-credit, #service) :is(th, td) { padding: 3px 4px; text-align: left; vertical-align: top; }
+:is(#open-credit, #service) thead th { color: #9dcfff; }
+:is(#open-credit, #service) tbody th { font-weight: 400; }
 #open-credit td { white-space: pre-line; }
-#open-credit tbody tr { border-top: 1px solid #30363d; }
+:is(#open-credit, #service) tbody tr { border-top: 1px solid #30363d; }
 #open-credit-picks { color: #76e7a0; }
 #open-credit-note { margin: 6px 0; }
 #open-credit .camera { margin: 0 0 4px; }
+#service label { grid-template-columns: auto minmax(0, 1fr) min-content; }
+#service output { min-width: 1.5em; }
+#service th:first-child { width: 27%; }
+#service-table:not([data-pair]) tr > :last-child,
+#service:not(:has(#service-table[data-pair])) .service-pair { display: none; }
 #fixed-share-label { display: none; }
 body[data-view=credit]:has(#open-credit:not([hidden])) #fixed-share-label { display: block; }
 #quote[data-action=Buy] { color: #76e7a0; }
@@ -542,6 +548,33 @@ body:has(#pin-step:disabled) #pin-report .in-flight { display: none; }
       <option value="paid">Paid</option>
     </select><span></span>
   </label>
+  <label class="credit">Forecast
+    <select id="service-record">
+      <option value="off">Off</option>
+      <option value="exact">Service · compare exact jobs</option>
+      <option value="bounded">Service · bounded durations</option>
+      <option value="reordered">Service · reorder bounded jobs</option>
+      <option value="coincident">Service · coincident finishes</option>
+    </select><span></span>
+  </label>
+  <section id="service" class="credit about" aria-label="Parallel service forecast" hidden>
+    <p class="lead">Each job gets up to this many whole units in parallel. This forecasts completion; no work is released.</p>
+    <label>Service horizon <input id="service-z" type="range" min="0" step="1" value="2" data-key="1"><output id="service-tick" for="service-z"></output></label>
+    <table id="service-table">
+      <thead><tr><th scope="col">Reading</th><th scope="col">Record 1</th><th scope="col">Record 2</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Durations</th><td id="service-left-jobs"></td><td id="service-right-jobs"></td></tr>
+        <tr><th scope="row">Total</th><td id="service-left-total"></td><td id="service-right-total"></td></tr>
+        <tr><th scope="row">Served</th><td id="service-left-served"></td><td id="service-right-served"></td></tr>
+        <tr><th scope="row">Active before</th><td id="service-left-before"></td><td id="service-right-before"></td></tr>
+        <tr><th scope="row">Finish here</th><td id="service-left-finish"></td><td id="service-right-finish"></td></tr>
+        <tr><th scope="row">Active after</th><td id="service-left-after"></td><td id="service-right-after"></td></tr>
+        <tr aria-live="polite"><th scope="row">Last active</th><td id="service-left-last"></td><td id="service-right-last"></td></tr>
+      </tbody>
+    </table>
+    <p class="note">? marks a possible finish. At zero there is no earlier reading.</p>
+    <p class="note service-pair">At 2, total and served units agree. Those two totals alone cannot tell who remains.</p>
+  </section>
   <label class="credit">Open turns
     <select id="credit-turn">
       <option value="" selected>Fixed-share plot</option>

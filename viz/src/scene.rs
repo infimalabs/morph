@@ -42,6 +42,8 @@ pub(crate) mod register;
 mod replay;
 mod roll;
 #[cfg(any(target_arch = "wasm32", test))]
+pub(crate) mod service;
+#[cfg(any(target_arch = "wasm32", test))]
 pub(crate) mod shadows;
 mod spin;
 #[cfg(test)]
