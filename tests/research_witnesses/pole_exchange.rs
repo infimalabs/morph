@@ -1,5 +1,7 @@
 use std::f64::consts::{PI, TAU};
 
+use morph::search::{CapFit, CapSummary};
+
 type Point = [f64; 2];
 
 const POLE_CENTER_Y: f64 = 0.77;
@@ -39,12 +41,26 @@ fn close(a: f64, b: f64) {
     assert!((a - b).abs() < 2e-12, "{a} != {b}");
 }
 
+fn continue_label(previous: Point, frame: Option<[Point; 2]>, cap: u128) -> Option<Point> {
+    // Enclose the represented scaled distances, not arbitrary true positions.
+    let roots = frame?;
+    let bands = roots.map(|p| {
+        let d = 1_000_000.0 * norm(difference(previous, p));
+        (d.floor() as u128, d.ceil() as u128)
+    });
+    match CapSummary::prepare(&bands).unwrap().at(cap) {
+        CapFit::Guaranteed { slot } => Some(roots[slot]),
+        _ => None,
+    }
+}
+
 #[test]
 fn a_returning_pair_can_exchange_labels_in_either_direction() {
     let opening = pair(0.0);
     let mut quadratures = [0.0; 2];
     for (orientation, read) in [1.0, -1.0].into_iter().zip(&mut quadratures) {
         let mut tracked = opening[0];
+        let mut carried = opening[0];
         let mut phase = squared_gap(opening);
         let mut turn = 0.0;
         for j in 1..=8 {
@@ -54,6 +70,10 @@ fn a_returning_pair_can_exchange_labels_in_either_direction() {
                 roots.swap(0, 1);
             }
             close(norm(difference(roots[0], roots[1])), 0.02);
+            assert_eq!(continue_label(carried, None, 5_000), None);
+            assert_eq!(continue_label(carried, Some(roots), 3_000), None);
+            assert_eq!(continue_label(carried, Some(roots), 20_000), None);
+            carried = continue_label(carried, Some(roots), 5_000).unwrap();
             let mut distances = roots.map(|p| norm(difference(tracked, p)));
             if distances[0] > distances[1] {
                 roots.swap(0, 1);
@@ -62,6 +82,7 @@ fn a_returning_pair_can_exchange_labels_in_either_direction() {
             close(distances[0], 0.02 * (PI / 16.0).sin());
             close(distances[1], 0.02 * (PI / 16.0).cos());
             tracked = roots[0];
+            assert_eq!(carried, tracked);
             let next = squared_gap(roots);
             turn += increment(phase, next);
             phase = next;
@@ -77,6 +98,13 @@ fn a_returning_pair_can_exchange_labels_in_either_direction() {
         }
         close(turn / TAU, orientation);
         close(norm(difference(tracked, opening[1])), 0.0);
+        // The direct endpoint choice moves zero but selects the wrong label.
+        // The single-step motion bound is not valid across the unobserved loop.
+        let end = pair(orientation * TAU);
+        let [a, b] = end.map(|p| norm(difference(opening[0], p)));
+        close(a.min(b), 0.0);
+        let nearest = end[usize::from(a > b)];
+        close(norm(difference(nearest, carried)), 0.02);
     }
     close(quadratures[0], 1.0);
     close(quadratures[1], -1.0);

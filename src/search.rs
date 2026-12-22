@@ -21,6 +21,9 @@
 //! assert_eq!(witness.evidence, "valid reply");
 //! ```
 
+mod cap;
+pub use cap::{CapFit, CapSummary, InvertedBand};
+
 /// Identity of the ordered domain and the evidence that makes coverage valid.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Scope {
