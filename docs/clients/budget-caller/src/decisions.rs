@@ -43,6 +43,35 @@ fn price_boundary() {
 }
 
 #[test]
+fn service() {
+    use morph::clip::{Lengths, Reading};
+
+    for (jobs, expected) in [([1, 2, 9], 1), ([1, 3, 8], 2)] {
+        let mut sums = [0; 3];
+        let lengths = Lengths::prepare(&jobs, &mut sums).unwrap();
+        for horizon in [2, 3, 1] {
+            let read = lengths.read(horizon);
+            assert_eq!(read, Reading::scan(&jobs, horizon));
+            let live = jobs.iter().filter(|&&d| d > horizon).count();
+            assert_eq!(read.right_slope(), live);
+        }
+        let two = lengths.read(2);
+        assert_eq!(two.total(), 5);
+        assert_eq!(two.left_slope(), Some(2));
+        assert_eq!(two.right_slope(), expected);
+        assert_eq!(lengths.read(3).right_slope(), 1);
+
+        // Remaining count only falls. Do both endpoints settle the action?
+        let at_most_one = |lo, hi| {
+            let enough = lengths.read(lo).right_slope() <= 1;
+            (enough == (lengths.read(hi).right_slope() <= 1)).then_some(enough)
+        };
+        assert_eq!(at_most_one(1, 2), (expected == 2).then_some(false));
+        assert_eq!(at_most_one(3, 7), Some(true));
+    }
+}
+
+#[test]
 fn grouping() {
     use ordered::{CountError, Cut, by_count, minimize};
     let mut scratch = [Cut::default(); 9];

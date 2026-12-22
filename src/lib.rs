@@ -71,6 +71,7 @@
 //! | [`turn`] | An odd step permutes the `u64` positions. Mapping to a rank can lose the position. The permutation does not guarantee fair grants as shares change. |
 //! | [`cubic`] | For `q` in `[-2, 2]`, `Forward` selects the positive root of `r³ = 1 + q r`. `Reciprocal` selects `1/r` at the **same** `q`. Other charges are refused. Conversion to [`LogScale`] requires `std`. |
 //! | [`cover`] | Fetch point `i` directly with [`cover::golden`] (two shares) or [`cover::plastic`] (three). Adding points can change the last share, the slot midpoint. With `std`, `cover::rests` enumerates points from distinct real roots. |
+//! | [`clip`] | Sum lengths capped at one threshold and count both sides of a tie. Reuse ordered lengths when the threshold changes. |
 //! | `clocks` (`std`) | Enumerate points in order. `cover::crystal(8).nth(7)` walks past seven points. `cover::plastic(7, 8)` computes point 7 directly. The lattice separation bound does not carry over to the ball. |
 //! | [`search`], [`paid_read`], [`price`], [`menu`] | Resume a scan, price a reply, rank repeated quotes or choose under a shared ceiling. These modules are usable without `std`. |
 //! | [`ring`] | Compute with exact golden, plastic and heptagon integers in their power bases. Checked operations refuse intermediate `i128` exhaustion. No `std` required. |
@@ -99,6 +100,7 @@
 #[cfg(any(test, feature = "std"))]
 extern crate std;
 
+pub mod clip;
 #[cfg(feature = "std")]
 pub mod clocks;
 pub mod cover;

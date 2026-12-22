@@ -158,6 +158,7 @@ fn core_recipe(archive: &Path) {
         &["--lib"],
         &[
             "decisions::address",
+            "decisions::service",
             "decisions::grouping",
             "decisions::price_boundary",
             "decisions::search",

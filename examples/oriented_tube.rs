@@ -224,7 +224,36 @@ impl StringRead {
     }
 }
 
+// Gaps at depth one and two, in units of 1/4096. Keep the branches
+// separate: sorting the whole list would erase which side led.
+fn finite_escape() {
+    use morph::clip::Lengths;
+
+    for (width, strict) in [(1024, 220), (256, 231)] {
+        let gap = width * 11 / 16;
+        let gaps = [gap / 16, gap / 4, gap];
+        let mut sums = [0; 3];
+        let view = Lengths::prepare(&gaps, &mut sums).unwrap();
+        for z in [704, 352] {
+            let read = view.read(z);
+            let mut mass = [0_u128; 2];
+            for length in gaps {
+                if length < z {
+                    mass[0] += u128::from(length);
+                }
+                if length <= z {
+                    mass[1] += u128::from(length);
+                }
+            }
+            assert_eq!([read.sum_below(), read.sum_at_most()], mass);
+            assert_eq!(mass[0], strict);
+            assert_eq!(mass[1] - strict, if gap == z { 704 } else { 0 });
+        }
+    }
+}
+
 fn lattice() {
+    finite_escape();
     let p = (Bounds::sqrt(5) - Bounds::ONE) * Bounds::ratio(1, 2);
     let normal = StringRead::new(
         [Bounds::ratio(1, 4), Bounds::ratio(1, 16)],

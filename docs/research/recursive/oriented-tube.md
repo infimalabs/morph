@@ -38,6 +38,15 @@ straddle the reference $p_L=(\sqrt5-1)/2$. Reflecting swaps the branches and
 reverses each lead. Between the first two events, for example at $z=11/128$,
 both endpoint conventions give $(5/64,4/64)$ before reflection.
 
+For a finite list, use [`clip::Lengths`](../../../src/clip.rs) separately
+on each branch. In units of $1/4096$, the first two gap depths give
+$[44,176,704]$ and $[11,44,176]$. At $z=704$ the sums strictly below are
+$(220,231)$; including equality gives $(924,231)$. At $352$ both give
+$(220,231)$. The missing tail is **not** part of the read. Here the
+construction supplies it: every deeper gap fits below both rulers and
+the remaining cylinders have lengths $(1024,256)(5/16)^2=(100,25)$.
+Adding those lengths recovers the two escape conventions above.
+
 At a fixed positive passage count $n$, left and right initial masses are
 $r_i(r_L+r_R)^{n-1}$, so the left share stays $4/5$. The infinite survivor
 support is the same under either clock: positive bounded passage durations
