@@ -307,7 +307,7 @@ impl Controls {
         let radii = readings.map(|reading| number(reading.radius));
         let comparison = match (radii[0] == radii[1], launch.tick == 0) {
             (true, true) => "Starting radii match at this precision. Press + to mix the channels.",
-            (true, false) => "Radii match at this tick. That alone does not predict the next tick.",
+            (true, false) => "Displayed radii match. That alone does not predict the next tick.",
             (false, true) => {
                 "Starting radii already differ. Choose Detector pair for a matched start."
             }
