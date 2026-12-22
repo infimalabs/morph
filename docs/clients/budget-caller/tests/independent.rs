@@ -1,6 +1,6 @@
 // Check independently of the fixture's host policy.
 #![no_std]
-use morph::menu::{Offer, Table, single};
+use morph::menu::{Offer, Table, shortfall, single};
 use morph::partition::{
     Partition,
     ordered::{Cut, Span, minimize},
@@ -48,6 +48,44 @@ fn independent_menus_and_a_single_stream() {
         assert_eq!(direct.map(|(i, _)| i), expected);
         assert_eq!(single(feasible), direct);
     }
+}
+
+#[test]
+fn independent_copy_times_can_exceed_capacity() {
+    let capacity = [10; 2];
+    let live = [8; 2];
+    let either = [[2, 0], [0, 2]];
+    let early = &either[..1];
+    let late = &either[1..];
+    for (first, second, expected) in [
+        (early, late, [0, 0]),
+        (early, either.as_slice(), [2, 0]),
+        (either.as_slice(), either.as_slice(), [2, 2]),
+    ] {
+        // Enumerate whole schedules, not a separate maximum for each group.
+        let mut direct = [0; 2];
+        for a in first {
+            for b in second {
+                for (stage, worst) in direct.iter_mut().enumerate() {
+                    let used: usize = live[stage] + a[stage] + b[stage];
+                    *worst = (*worst).max(used.saturating_sub(capacity[stage]));
+                }
+            }
+        }
+        assert_eq!(direct, expected);
+        assert_eq!(shortfall(capacity, live, &[first, second]), Ok(direct));
+    }
+}
+
+#[test]
+fn pairwise_fit_does_not_certify_joint_capacity() {
+    let capacity = [10];
+    let live = [8];
+    let [a, b, c]: [&[[usize; 1]]; 3] = [&[[1]]; 3];
+    for pair in [[a, b], [a, c], [b, c]] {
+        assert_eq!(shortfall(capacity, live, &pair), Ok([0]));
+    }
+    assert_eq!(shortfall(capacity, live, &[a, b, c]), Ok([1]));
 }
 
 #[test]
