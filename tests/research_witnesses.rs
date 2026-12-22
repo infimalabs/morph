@@ -1,5 +1,4 @@
 //! Independent calculations used in the research handbook; no archived studies or inputs.
-
 #[path = "research_witnesses/anonymous_cycle.rs"]
 mod anonymous_cycle;
 #[path = "research_witnesses/arrangement.rs"]
@@ -46,10 +45,14 @@ mod paired_trajectory;
 mod parity_entropy;
 #[path = "research_witnesses/parity_tick.rs"]
 mod parity_tick;
+#[path = "research_witnesses/phase_margin.rs"]
+mod phase_margin;
 #[path = "research_witnesses/planar_trip.rs"]
 mod planar_trip;
 #[path = "research_witnesses/posted_price.rs"]
 mod posted_price;
+#[path = "research_witnesses/pressure_shear.rs"]
+mod pressure_shear;
 #[path = "research_witnesses/probe_tariff.rs"]
 mod probe_tariff;
 #[path = "research_witnesses/pulse_balance.rs"]
@@ -1074,9 +1077,6 @@ fn cube_views_price_adaptation_and_leave_parity_unresolved() {
         assert_eq!(project(parity(0), face), project(parity(1), face));
     }
 }
-
-#[path = "research_witnesses/phase_margin.rs"]
-mod phase_margin;
 
 // Complex linear forms, with each coefficient stored as (real, imaginary).
 type PhaseForm = [(i64, i64); 3];
