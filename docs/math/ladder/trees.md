@@ -399,10 +399,37 @@ Even the quadratic term agrees: $L(x)L(1/x)=1$ forces $L''(1)=72$ here.
 For input $g_t=t^2$, the side state $z_t=t^2-9t+36$ gives
 $w_t=(t-8)^2$, exactly the line's answer with matching initial contents.
 
+**Can two readings distinguish the returns without knowing their initial
+contents?** Open the loop and drive the return with a known input $g_t$.
+For the reflection let $S_t$ be the sum of the eight stored side amplitudes
+before the step; they need not agree. The full reflection gives
+$9w_t=2S_t-7g_t$ and $9S_{t+1}=16g_t+7S_t$. Eliminating the sum gives
+the two-reading residual
+$$R_t=9w_{t+1}-7w_t+7g_{t+1}-9g_t=0.$$
+After eight ticks the line gives $w_t=g_{t-8}$, so with $j=t-8$ the same
+residual is $9g_{j+1}-7g_j+7g_{j+9}-9g_{j+8}$. The weights at offsets
+$0,1,8,9$ kill the first three powers: $-7+9-9+7=0$,
+$9-72+63=0$, and $9-576+567=0$. Their cubic moment is
+$9-4608+5103=504$. Thus a quadratic can still match, but cubic input
+$g_t=t^3$ gives residual $504$ for the flushed line and $0$ for every
+initial reflection state. At tick eight the line returns zero, and a
+reflection storing $224$ on each side returns zero too. At tick nine
+they return $1$ and $-55$, respectively.
+
+The classification requires an exact aligned input and output, a flushed
+line, and these two fixed candidates. Before the flush, even the line can
+give zero residual: its last initial word can make $(w_7,w_8)=(71,0)$,
+also a reflection reading. A residual of zero does not identify an
+unmodelled return; a result outside the two predicted values rejects the
+model. With a trusted zero reset, a single nonzero impulse already
+distinguishes an immediate reflection from the line, without waiting
+eight ticks. Neither probe authorizes reusing the cap if the law then changes.
+
 This checks positive real modes of fixed linear loops, not transient growth
 or a time-varying network. The [integer replay](../../../tests/turn_comb/return_law.rs)
-uses all nine ports and the junction matrix, and checks the line's signs:
-`cargo test --locked --offline --features experimental --test turn_comb equal_delay_does_not_preserve`.
+uses all nine ports and the junction matrix, checks the line's signs and
+compares the two-reading residual to a direct FIFO:
+`cargo test --locked --offline --features experimental --test turn_comb equal_delay`.
 
 ## Where can a second center attach?
 

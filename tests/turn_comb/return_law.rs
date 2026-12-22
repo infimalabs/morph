@@ -48,3 +48,43 @@ fn equal_delay_does_not_preserve_a_growth_cap() {
         assert!(scaled > 0);
     }
 }
+
+#[test]
+fn equal_delay_returns_separate_only_after_the_fifo_flushes() {
+    let g = |t: i64| t.pow(3);
+    let residual = |t, w, next| 9 * next - 7 * w + 7 * g(t + 1) - 9 * g(t);
+
+    let mut fifo = [0; 8];
+    fifo[7] = 71;
+    let returned: [i64; 10] = std::array::from_fn(|t| {
+        let slot = t % fifo.len();
+        std::mem::replace(&mut fifo[slot], g(t as i64))
+    });
+    let [a, b, c] = [returned[7], returned[8], returned[9]];
+    assert_eq!([a, b, c], [71, 0, 1]);
+    assert_eq!(residual(7, a, b), 0);
+    assert_eq!(residual(8, b, c), 504);
+
+    // Equal sides give the one-reading tie. Unequal sides with the same
+    // sum show the residual does not require the common-mode ansatz.
+    for spread in [0, 1] {
+        let mut ports = [190; 9];
+        ports[1] += spread;
+        ports[2] -= spread;
+        let [a, b, c] = [7, 8, 9].map(|t| {
+            ports[0] = g(t);
+            ports = reflect(ports);
+            ports[0]
+        });
+        assert_eq!([a, b, c], [71, 0, -55]);
+        assert_eq!(residual(7, a, b), 0);
+        assert_eq!(residual(8, b, c), 0);
+    }
+
+    // A zero-filled nine-word line still returns zero at both ticks.
+    assert_eq!(residual(8, 0, 0), 495);
+    // A trusted zero reset permits a cheaper discriminator at launch.
+    let mut impulse = [0; 9];
+    impulse[0] = 9;
+    assert_eq!(reflect(impulse)[0], -7);
+}
