@@ -123,6 +123,47 @@ fn sampled_jerk() {
     assert!(observed_jerk(stale, 4).is_none());
 
     sampled_jerk_continuation();
+    signed_positions();
+}
+
+fn signed_positions() {
+    const OFFSET: i128 = 1 << 63;
+    let count = |x: i64| u64::try_from(i128::from(x) + OFFSET).unwrap();
+    let position = |n: u64| i64::try_from(i128::from(n) - OFFSET).unwrap();
+    let band = |r: &RangeInclusive<i64>| count(*r.start())..=count(*r.end());
+    let (lo, hi) = (i64::MIN, i64::MAX);
+
+    for (oldest, b, c, legal) in [
+        (-1..=1, -1, -1, -2..=2),
+        (lo..=lo, lo, lo, lo..=lo + 2),
+        (hi..=hi, hi, hi, hi - 2..=hi),
+        (lo..=lo, hi, lo, hi..=hi),
+    ] {
+        let read = Jerk::from_bands([band(&oldest), band(&(b..=b)), band(&(c..=c))]).unwrap();
+        let direct = |next: i64| {
+            oldest
+                .clone()
+                .map(|a| {
+                    let [a, b, c, d] = [a, b, c, next].map(i128::from);
+                    (d - 3 * c + 3 * b - a).unsigned_abs()
+                })
+                .max()
+                .unwrap()
+        };
+        for next in legal.clone() {
+            assert_eq!(read.worst(count(next)), direct(next));
+        }
+        for cap in [0, 1, 2, 4 * u128::from(u64::MAX)] {
+            let actual = read
+                .admissible(band(&legal), cap)
+                .map(|r| position(*r.start())..=position(*r.end()));
+            let mut fits = legal.clone().filter(|&next| direct(next) <= cap);
+            let expected = fits
+                .next()
+                .map(|first| first..=fits.next_back().unwrap_or(first));
+            assert_eq!(actual, expected);
+        }
+    }
 }
 
 fn sampled_jerk_continuation() {

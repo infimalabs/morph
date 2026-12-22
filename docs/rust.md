@@ -63,6 +63,10 @@ Run `cargo test --locked --offline --lib decisions::sampled_jerk -- --exact` in 
 
 A one-off exact check needs three prior counts and the candidate, and no prepared state. Both routes pay for obtaining and checking the same observations, in one frame, in the same units, at equal tick intervals. Reusing the two extremes avoids reprocessing those bands when only legal counts or the cap change. Keep the sample window to advance: histories with the same answer now can diverge after the same verified next sample. Neither route predicts the next legal interval nor minimizes future jerk.
 
+**Positions across zero.** For an `i64` axis, add the same $B=2^{63}$ in `i128` to both endpoints of every observation band, the proposed position and both legal endpoints. The results fit `u64`. Subtract $B$ in `i128` from each returned legal position before converting back to `i64`. Leave the cap and `worst` magnitude unchanged: the center $c=x_0-3x_1+3x_2$ shifts by $(1-3+3)B=B$, so the third difference $x_3-c$ does not change. Rebasing each sample separately can change it. The test compares the translated bounds with direct signed differences.
+
+In a matching checkout, replay **Credit → Search cut after repricing → Check sampled jerk**. The [viewer instructions](https://github.com/infimalabs/morph/blob/HEAD/viz/docs/views.md#search-cut-after-repricing) follow `HEAD`, which may differ from the archive.
+
 ### One share for many cuts
 
 Run `cargo test --locked --offline --test search_horizon a_common_cut_table_outlives_its_share -- --exact` in `budget-caller`. For each supplied size $n$, `joint_cut` gives a contiguous interval of jointly optimal integer cuts $[L,U]$. Their closed half-position neighborhoods touch, so one share $q$ fits exactly when the line of slope $2q$ meets $[2L-1,2U+1]$ at each $n$ **and** passes through $(0,0)$. The cut intervals restrict $q$ to $[0,1]$. Check the chart's `i32` bounds before converting; the fixture only needs sizes 2 through 21.
