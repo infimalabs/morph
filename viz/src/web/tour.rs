@@ -34,7 +34,7 @@ const STOPS: &[Stop] = &[
         href: RADIUS,
         question: "Radius test · Can a radius isolate the same eight?",
         operation: "Lab · viewer comparison",
-        action: "Set Progress to 0.99. Then add sphere under Via. Both routes keep 8/8 nearest. Only the direct route leaves a gap before the first outsider.",
+        action: "Set Progress to 0.99 and read the gap at the pin.",
     },
     Stop {
         href: "#experiment=register&reads=3",
@@ -108,6 +108,29 @@ const STOPS: &[Stop] = &[
         action: "Keep the square and dot count fixed. Change Color from owner to order to see when each point arrived.",
     },
 ];
+
+/// Recognize the direct leg of the Radius example after the address is
+/// rewritten. The comparison depends on the pin and geometry, not the
+/// observer or progress. An exact dot count overrides the count slider.
+pub(super) fn continue_radius(shown: &str, fitted: bool) -> bool {
+    let start = &RADIUS[1..];
+    if fitted && shown == start {
+        return false;
+    }
+    let here = radius_settings(shown);
+    let mut base = radius_settings(start);
+    here.clone().all(|field| base.clone().any(|b| b == field))
+        && base.all(|field| here.clone().any(|h| h == field))
+}
+
+fn radius_settings(fragment: &str) -> impl Iterator<Item = &str> + Clone {
+    fragment.split('&').filter(|field| {
+        !matches!(*field, "chart=ball" | "view=lab" | "experiment=dots")
+            && !field
+                .split_once('=')
+                .is_some_and(|(id, _)| matches!(id, "bend" | "count" | "pose" | "ortho"))
+    })
+}
 
 pub(super) fn populate(document: &Document) -> Result<(), JsValue> {
     element(document, "port-example")?.set_attribute("href", PORTS)?;

@@ -184,6 +184,9 @@ fn mark(window: &Window, fitted: bool) {
     if let Some(question) = document.get_element_by_id("first-question") {
         let _ = question.toggle_attribute_with_force("hidden", !shown.is_empty() || !fitted);
     }
+    if let Some(step) = document.get_element_by_id("radius-continuation") {
+        let _ = step.toggle_attribute_with_force("hidden", !tour::continue_radius(shown, fitted));
+    }
     let Ok(stops) = document.query_selector_all("#tour-stops a") else {
         return;
     };
