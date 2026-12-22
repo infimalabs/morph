@@ -27,7 +27,7 @@ fn rank(t: u128, a: u128, b: u128, cap: u128) -> u128 {
     count
 }
 
-fn cut(n: u64, cheap: u64, dear: u64) -> Option<(RangeInclusive<u64>, u128)> {
+pub(super) fn cut(n: u64, cheap: u64, dear: u64) -> Option<(RangeInclusive<u64>, u128)> {
     if n < 2 || cheap == 0 || cheap > dear {
         return None;
     }
