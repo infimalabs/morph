@@ -138,6 +138,64 @@ fn closure_phase_chordless_square_changes_rank_without_changing_any_triple() {
     assert_ne!(acquire(&damaged), acquire(&a));
 }
 
+#[test]
+fn closure_phase_missing_chord_curvature_needs_a_four_edge_read() {
+    let square = |closing| {
+        gram::<4>(
+            10,
+            [
+                (0, 1, Gaussian(2, 0)),
+                (1, 2, Gaussian::ONE),
+                (2, 3, Gaussian::ONE),
+                (3, 0, closing),
+            ],
+        )
+    };
+    let reference = square(Gaussian(2, 0));
+    for (closing, route_sum) in [
+        (Gaussian(2, 0), Gaussian(12, 0)),
+        (Gaussian(-2, 0), Gaussian::ZERO),
+        (Gaussian(0, 2), Gaussian(6, -6)),
+        (Gaussian(0, -2), Gaussian(6, 6)),
+    ] {
+        let g = square(closing);
+        assert_eq!(psd_rank(&g), 4);
+
+        // G has denominator 10 and A has denominator 10^3.
+        let a = g.map(|row| {
+            row.map(|z| {
+                let norm = z.norm_sq();
+                Gaussian(norm * z.0, norm * z.1)
+            })
+        });
+        let commutator = |i: usize, j: usize| {
+            let mut sum = Gaussian::ZERO;
+            for (k, row) in a.iter().enumerate() {
+                let ag = a[i][k].mul(g[k][j]);
+                let ga = g[i][k].mul(row[j]);
+                sum.0 += ag.0 - ga.0;
+                sum.1 += ag.1 - ga.1;
+            }
+            sum
+        };
+        for (i, row) in g.iter().enumerate() {
+            let triple = std::array::from_fn::<_, 3, _>(|j| j + usize::from(j >= i));
+            assert_eq!(loop_product(&g, &triple), Gaussian::ZERO);
+            for (j, &edge) in row.iter().enumerate().skip(i + 1) {
+                assert_eq!(edge.norm_sq(), reference[i][j].norm_sq());
+                assert_eq!(commutator(i, j).mul(edge.conj()).1, 0);
+            }
+        }
+
+        let growth = commutator(0, 2);
+        assert_eq!(growth, route_sum);
+        let loop_real = loop_product(&g, &[0, 1, 2, 3]).0;
+        // The chord starts at zero: the power curvature is twice the
+        // squared velocity, here in units of 10^-8.
+        assert_eq!(2 * growth.norm_sq(), 144 + 36 * loop_real);
+    }
+}
+
 const FACES: [[usize; 3]; 10] = [
     [1, 2, 3],
     [1, 2, 4],

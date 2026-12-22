@@ -319,6 +319,26 @@ triple is a path and agrees up to local rephasing; the full Gram
 has rank three in the first case and rank four in the second.
 Only the four-edge loop detects the changed sign.
 
+**A missing comparison can start growing differently.**
+Take a unit-diagonal Gram \(G\) on the square with cyclic entries
+\((2,1,1,2e^{i\theta})/10\); its two chords are zero. Each row's
+off-diagonal magnitudes sum to less than one, so every phase here is
+realizable. Stipulate \(i\dot G=[A,G]\) with \(A_{ij}=|G_{ij}|^2G_{ij}\).
+Pair powers and distinct-site triangle products initially agree for
+every phase. All pair-power slopes are zero: a present edge has no
+two-edge alternative, the diagonal terms cancel, and a zero edge has
+zero power slope.
+
+The two routes to chord \(13\) give
+\(i\dot G_{13}=(6+6e^{-i\theta})/10^4\).
+Since \(G_{13}=0\), its power curvature is \(2|\dot G_{13}|^2\):
+positive at \(\theta=0\) but zero at \(\pi\). The real part of the
+four-edge product supplies \(\cos\theta\) at the fixed magnitudes; if
+only the closing sign is unknown, one signed loop read suffices.
+Without it the initial pair and triangle data cannot settle the
+curvature. This tests a stipulated update at one instant, not the
+growth over a finite interval or the law of a physical sensor.
+
 **Even a menu of triangles of full real rank can miss a sign.**
 On six rays with all overlap magnitudes \(1/6\), measure the ordered
 triangles \(123,124,135,146,156,236,245,256,345,346\), all with phase
@@ -334,7 +354,8 @@ unmeasured infinitesimal direction.
 
 The [exact check](../../tests/research_witnesses/closure_phase.rs)
 tests principal minors independently of the loop products, compares
-all induced triples in the square, and checks real rank and all
+all induced triples in the square, compares missing-chord curvature
+against the full integer commutator, and checks real rank and all
 gauged sign choices for the six-ray menu:
 
 ```sh
