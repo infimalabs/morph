@@ -98,9 +98,11 @@ cargo test --locked --offline --target "$TARGET" --test paid_read paid_read -- -
 
 ### Admission
 
-One feasible joint plan does not make every independent choice safe. For additive use at aligned stages, check each stage against simultaneous live use plus the sum of each group's largest allowed use at that stage, directly or with [`menu::shortfall`](../src/menu.rs). Keep outstanding choices in the check until the host verifies release; only put mutually exclusive alternatives in the same group. The worst excesses at different stages can come from different combinations. Zero excess does not authorize a start.
+A fixed schedule needs only a sum at each stage. With 8 of 10 blocks already in use at both stages, two copies needing 2 temporary blocks each fit if one runs early and the other late. If the late copy can also choose early, the worst excess is `[2, 0]`. If both can choose either time, it is `[2, 2]`: both can choose early, or both can choose late.
 
-From the disposable `budget-caller`, run `cargo test --locked --offline --test independent independent_menus_and_a_single_stream -- --exact` for the independent one-menu and shared-ceiling comparisons. For admission across processes, run in the same directory:
+For independent choices, use [`menu::shortfall`](../src/menu.rs) to add each group's largest allowed use at each stage to live use. Only put mutually exclusive alternatives in the same group, and keep outstanding rights in the check until the host verifies release. Pairwise fit is not enough: at live use 8 and capacity 10, any pair of three one-block requests fits, but all three need 11. Zero excess checks capacity, not permission to start.
+
+Run `cargo test --locked --offline --test independent` in the disposable `budget-caller`. The [copy-time and pairwise tests](clients/budget-caller/tests/independent.rs) check when to keep choices open and when to require a joint plan. The same target compares a single menu with a shared-ceiling plan. For admission across processes, run in the same directory:
 
 ```sh
 cargo run --locked --offline --quiet -- start
