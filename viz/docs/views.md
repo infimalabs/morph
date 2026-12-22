@@ -324,19 +324,22 @@ the original samples for its ordered replay.
 
 ## Credit
 
-Drag the ring or step **After** to choose a restart. The cyan line follows
-the next recipient’s balance. The dashed line shows the grant from zero.
-**Keep** and **Restart** show the next recipients, up to eight turns.
-With fixed weights, forgetting every balance repeats the original opening.
-Try `#view=credit&weights=1+1&total=2`: after one grant keeping credit pays
-cell 1, while forgetting it pays cell 0 again.
+Can you resume without saving the balances? Drag the ring or step **After**
+in the fixed-share plot. The cells, their order and their shares stay fixed.
+Cyan follows the balance of the next recipient; the dashed line marks a
+grant from zero. **Carry** keeps the exact balances. **Zero** discards them
+and repeats the original opening. A restart can use either policy.
+At `#view=credit&weights=1+1&total=2`, after one grant **Carry** picks cell 1
+and **Zero** picks cell 0. After two grants both pick cell 0.
 
 Choose **Open turns** in Credit, or open `#view=credit&credit-turn=cut`.
 Step from **At the cut** through **Cancel turn 1** and **Next offer**.
-Both histories reach the same balances with the same recipients, but undoing
-an open turn uses its original terms. The [recipe and replay](../../docs/proofs/recipes.md#corerecipeentitle--resume-an-account-after-demand-changes)
-show what the caller must keep. The address selects a step in the generated
-example; it does not save an account.
+At the cut both histories show `(-4, 4)`, with both turns issued to cell 0.
+Cancelling turn 1 at zero measured cost uses its original shares (9:1
+versus 7:3); the same new 7:3 offer then picks cell 1 versus cell 0. The
+[recipe and replay](../../docs/proofs/recipes.md#corerecipeentitle--resume-an-account-after-demand-changes)
+show how to restore verified balances, open tickets and original terms
+together. The demo link restores only the selected step, not an account.
 
 With widths `5 3 1 1` on a grid of 10, the first unit goes to the first
 cell. Its balance falls to −0.5; the others are owed 0.3, 0.1 and 0.1.

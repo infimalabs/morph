@@ -114,13 +114,14 @@ impl Controls {
                 self.after_out.set_text_content(Some(&self.after.value()));
                 let kept = &scene.grants[after..];
                 let reset = &scene.grants[..kept.len()];
-                let result = if kept[0] == reset[0] {
-                    "same recipient"
+                let (carry, zero) = (kept[0], reset[0]);
+                let grant = after + 1;
+                let result = if carry == zero {
+                    format!("Grant {grant} · same recipient: cell {carry}")
                 } else {
-                    "different recipients"
+                    format!("Grant {grant} · carry picks cell {carry}; zero picks cell {zero}")
                 };
-                self.grant
-                    .set_text_content(Some(&format!("Grant {} · {result}", after + 1)));
+                self.grant.set_text_content(Some(&result));
                 for (row, grants) in self.rows.iter().zip([kept, reset]) {
                     for (i, chip) in row.iter().enumerate() {
                         if let Some(&cell) = grants.get(i) {

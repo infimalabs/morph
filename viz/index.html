@@ -602,7 +602,7 @@ body:has(#pin-step:disabled) #pin-report .in-flight { display: none; }
       <option value="next">Next offer</option>
     </select><span></span>
   </label>
-  <section id="open-credit" class="credit" aria-label="Compare saved open turns" hidden>
+  <section id="open-credit" class="credit" aria-label="Compare open-turn histories" hidden>
     <div class="camera">
       <button id="credit-turn-back" type="button">Previous step</button>
       <button id="credit-turn-next" type="button">Next step</button>
@@ -610,14 +610,14 @@ body:has(#pin-step:disabled) #pin-report .in-flight { display: none; }
     <table>
       <thead><tr><th scope="col">Reading</th><th scope="col">History A</th><th scope="col">History B</th></tr></thead>
       <tbody>
-        <tr><th scope="row">Issued turns<br>in order</th><td id="open-credit-a-issues"></td><td id="open-credit-b-issues"></td></tr>
+        <tr><th scope="row">Original issues<br>in order</th><td id="open-credit-a-issues"></td><td id="open-credit-b-issues"></td></tr>
         <tr><th scope="row">Balances<br>(grid ticks)</th><td id="open-credit-a-balance"></td><td id="open-credit-b-balance"></td></tr>
         <tr id="open-credit-picks" hidden><th scope="row">Next recipient</th><td id="open-credit-a-pick"></td><td id="open-credit-b-pick"></td></tr>
       </tbody>
     </table>
     <p class="lead" id="credit-turn-shares"></p>
     <p id="open-credit-note" role="status"></p>
-    <p class="note">Demo only. The caller supplies the approved saved image, roster order, ticket identity and measured cost.</p>
+    <p class="note">This link opens a demo step; it neither saves nor releases a reservation. To resume a real account, verify the roster and units, then restore balances with the open tickets and their original terms from the same checkpoint.</p>
   </section>
   <label class="lab experiment">Explore
     <select id="experiment">
@@ -891,12 +891,13 @@ body:has(#pin-step:disabled) #pin-report .in-flight { display: none; }
   <div id="decision" hidden>
     <div class="credit">
       <p id="fixed-share-label" class="note">Fixed-share plot</p>
+      <p class="note">Same cells, order and shares. Carry keeps the exact balances; Zero starts every cell at zero.</p>
       <div class="verdict" id="grant-next" aria-live="polite"></div>
-      <div class="ribbon keep" id="grant-keep"><span>Keep</span></div>
-      <div class="ribbon reset" id="grant-reset"><span>Restart</span></div>
+      <div class="ribbon keep" id="grant-keep"><span>Carry</span></div>
+      <div class="ribbon reset" id="grant-reset"><span>Zero</span></div>
       <input id="checkpoint" type="text" hidden value="1">
       <label id="grant-slider">After <input type="range" min="0" max="15" value="1"><output id="grant-out"></output></label>
-      <div class="camera"><button id="prev-grant">−1</button><button id="next-grant">+1</button><span class="lead">Drag the ring to move the restart.</span></div>
+      <div class="camera"><button id="prev-grant">−1</button><button id="next-grant">+1</button><span class="lead">Drag the ring to compare after a different grant.</span></div>
     </div>
     <div class="paid">
       <div class="verdict" id="quote" aria-live="polite"></div>
