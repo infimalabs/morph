@@ -74,7 +74,7 @@ const STOPS: &[Stop] = &[
             " + ",
             [search::CapSummary]
         ),
-        action: "At horizon 2 compare Active after and Last active. Switch Forecast to bounded durations. Can you still name a sole survivor?",
+        action: "At horizon 2 compare who remains. Then choose Shared pool · longest first under Service plan. At five extra units for A, which batch gives A more than one?",
     },
     Stop {
         href: "#view=paid&correct=128&fee=49",

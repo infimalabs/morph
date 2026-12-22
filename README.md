@@ -19,7 +19,7 @@ fn main() {
 
 `right_slope()` counts jobs longer than the service limit, or **horizon**. Here one job remains in the first batch, two in the second. For one count, compare lengths directly. To try another horizon, keep the **original lengths**, not the leftovers.
 
-[Run the Rust comparison](docs/rust.md#service-horizon) or try **Five units served. Who’s still active?** in the [checkout viewer](#full-source-checkout).
+[Run the Rust comparison](docs/rust.md#service-horizon), or in the [checkout viewer](#full-source-checkout) choose **Guide → Five units served. Who’s still active?** Switch **Service plan** to **Shared pool · longest first** to compare the same jobs under a different policy.
 
 [Choose a Rust operation](docs/rust.md) to measure a [new combination of saved channels](docs/rust.md#paired-projection) or check a [sampled motion limit after repricing](docs/rust.md#sampled-jerk).
 

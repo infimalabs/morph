@@ -1,5 +1,5 @@
 use super::{Document, Element, Event, HtmlInputElement, JsCast, JsValue, element, listen};
-use crate::scene::service::{BOUNDED, COINCIDENT, EXACT, LIMIT, REORDERED, Record};
+use crate::scene::service::{BOUNDED, COINCIDENT, EXACT, LIMIT, POOL, REORDERED, Record};
 use morph::search::CapFit;
 use std::cell::RefCell;
 use std::fmt::{Display, Write};
@@ -62,6 +62,7 @@ struct Column {
     jobs: Element,
     total: Element,
     readings: [Element; 5],
+    pool: Element,
 }
 
 impl Column {
@@ -77,6 +78,7 @@ impl Column {
                 get("after")?,
                 get("last")?,
             ],
+            pool: get("pool")?,
         })
     }
 
@@ -104,6 +106,27 @@ impl Column {
             out.set_text_content(Some(&value));
         }
     }
+
+    fn show_pool(&self, record: &Record, added: u64) {
+        if added == 0 {
+            self.pool.set_text_content(Some("No · A has only one unit"));
+            return;
+        }
+        let (lo, hi) = record.pool_cost(added).expect("supported pool ruler tick");
+        let answer = if hi < POOL {
+            "Yes"
+        } else if lo == POOL && hi == POOL {
+            "No · exactly one"
+        } else if lo >= POOL {
+            "No"
+        } else {
+            "Cannot decide"
+        };
+        self.pool.set_text_content(Some(&format!(
+            "{answer} · cost to reach one: {}",
+            range((lo, hi))
+        )));
+    }
 }
 
 pub(super) fn bind(document: &Document) -> Result<(), JsValue> {
@@ -111,21 +134,44 @@ pub(super) fn bind(document: &Document) -> Result<(), JsValue> {
     let choice: HtmlSelectElement = get("service-record")?.dyn_into()?;
     let ruler: HtmlInputElement = get("service-z")?.dyn_into()?;
     ruler.set_max(&LIMIT.to_string());
+    let plan: HtmlSelectElement = get("service-plan")?.dyn_into()?;
+    let added: HtmlInputElement = get("service-added")?.dyn_into()?;
+    added.set_max(&LIMIT.to_string());
+    let added_tick = get("service-added-tick")?;
     let panel = get("service")?;
     let tick = get("service-tick")?;
     let table = get("service-table")?;
     let left = Column::new(document, "left")?;
     let right = Column::new(document, "right")?;
-    let records = Rc::new(RefCell::new(None));
+    let records = Rc::new(RefCell::new(None::<(Record, Option<Record>)>));
     let refresh = {
         let (left, right) = (left.clone(), right.clone());
         let records = records.clone();
         let ruler = ruler.clone();
+        let panel = panel.clone();
+        let plan = plan.clone();
+        let added = added.clone();
         move || {
             let records = records.borrow();
             let Some((main, comparison)) = records.as_ref() else {
                 return;
             };
+            let supports_pool = main.supports_pool();
+            plan.set_disabled(!supports_pool);
+            if !supports_pool {
+                plan.set_value("parallel");
+            }
+            let pool = plan.value() == "pool";
+            let _ = panel.toggle_attribute_with_force("data-pool", pool);
+            if pool {
+                let value = added.value_as_number() as u64;
+                added_tick.set_text_content(Some(&value.to_string()));
+                left.show_pool(main, value);
+                if let Some(record) = comparison {
+                    right.show_pool(record, value);
+                }
+                return;
+            }
             let z = ruler.value_as_number() as u64;
             tick.set_text_content(Some(&z.to_string()));
             left.show(main, z);
@@ -158,5 +204,9 @@ pub(super) fn bind(document: &Document) -> Result<(), JsValue> {
         let _ = table.toggle_attribute_with_force("data-pair", matches!(jobs, Some((_, Some(_)))));
         update();
     })?;
-    listen(&ruler, "input", move |_: Event| refresh())
+    let update = refresh.clone();
+    listen(&ruler, "input", move |_: Event| update())?;
+    let update = refresh.clone();
+    listen(&plan, "input", move |_: Event| update())?;
+    listen(&added, "input", move |_: Event| refresh())
 }

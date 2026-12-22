@@ -255,6 +255,9 @@ body[data-view=stream] #details[open] { height: 12lh; overflow: auto; }
 #service th:first-child { width: 27%; }
 #service-table:not([data-pair]) tr > :last-child,
 #service:not(:has(#service-table[data-pair])) .service-pair { display: none; }
+#service:not([data-pool]) .service-pool,
+#service[data-pool] .service-parallel,
+#service label:has(#service-plan:disabled) { display: none; }
 #fixed-share-label { display: none; }
 body[data-view=credit]:has(#open-credit:not([hidden])) #fixed-share-label { display: block; }
 #quote[data-action=Buy] { color: #76e7a0; }
@@ -617,23 +620,32 @@ body:has(#pin-step:disabled) #pin-report .in-flight { display: none; }
       <option value="coincident">Service · coincident finishes</option>
     </select><span></span>
   </label>
-  <section id="service" class="credit about" aria-label="Parallel service forecast" hidden>
-    <p class="lead">Each job gets up to this many whole units in parallel. This forecasts completion; no work is released.</p>
-    <label>Service horizon <input id="service-z" type="range" min="0" step="1" value="2" data-key="1"><output id="service-tick" for="service-z"></output></label>
+  <section id="service" class="credit about" aria-label="Service forecasts" hidden>
+    <label>Service plan
+      <select id="service-plan">
+        <option value="parallel">Per-job caps</option>
+        <option value="pool">Shared pool · longest first</option>
+      </select><span></span>
+    </label>
+    <p class="lead service-parallel">Each job gets up to this many whole units in parallel. This forecasts completion; no work is released.</p>
+    <label class="service-parallel">Service horizon <input id="service-z" type="range" min="0" step="1" value="2" data-key="1"><output id="service-tick" for="service-z"></output></label>
+    <p class="lead service-pool" id="service-pool-rule">Start again from the original durations. Add work only to A, then spend five divisible units on the longest remaining jobs, splitting ties equally. This is a forecast, not a grant.</p>
+    <label class="service-pool"><span id="service-added-label">Extra work for A</span><input id="service-added" type="range" min="0" step="1" value="5" data-key="1" aria-labelledby="service-added-label" aria-describedby="service-pool-rule"><output id="service-added-tick" for="service-added" aria-hidden="true"></output></label>
     <table id="service-table">
       <thead><tr><th scope="col">Reading</th><th scope="col">Record 1</th><th scope="col">Record 2</th></tr></thead>
       <tbody>
-        <tr><th scope="row">Durations</th><td id="service-left-jobs"></td><td id="service-right-jobs"></td></tr>
-        <tr><th scope="row">Total</th><td id="service-left-total"></td><td id="service-right-total"></td></tr>
-        <tr><th scope="row">Served</th><td id="service-left-served"></td><td id="service-right-served"></td></tr>
-        <tr><th scope="row">Active before</th><td id="service-left-before"></td><td id="service-right-before"></td></tr>
-        <tr><th scope="row">Finish here</th><td id="service-left-finish"></td><td id="service-right-finish"></td></tr>
-        <tr><th scope="row">Active after</th><td id="service-left-after"></td><td id="service-right-after"></td></tr>
-        <tr aria-live="polite"><th scope="row">Last active</th><td id="service-left-last"></td><td id="service-right-last"></td></tr>
+        <tr><th scope="row">Original durations</th><td id="service-left-jobs"></td><td id="service-right-jobs"></td></tr>
+        <tr><th scope="row">Original total</th><td id="service-left-total"></td><td id="service-right-total"></td></tr>
+        <tr class="service-parallel"><th scope="row">Served</th><td id="service-left-served"></td><td id="service-right-served"></td></tr>
+        <tr class="service-parallel"><th scope="row">Active before</th><td id="service-left-before"></td><td id="service-right-before"></td></tr>
+        <tr class="service-parallel"><th scope="row">Finish here</th><td id="service-left-finish"></td><td id="service-right-finish"></td></tr>
+        <tr class="service-parallel"><th scope="row">Active after</th><td id="service-left-after"></td><td id="service-right-after"></td></tr>
+        <tr class="service-parallel" aria-live="polite"><th scope="row">Last active</th><td id="service-left-last"></td><td id="service-right-last"></td></tr>
+        <tr class="service-pool" aria-live="polite"><th scope="row">A gets more than one?</th><td id="service-left-pool"></td><td id="service-right-pool"></td></tr>
       </tbody>
     </table>
-    <p class="note">? marks a possible finish. At zero there is no earlier reading.</p>
-    <p class="note service-pair">At 2, total and served units agree. Those two totals alone cannot tell who remains.</p>
+    <p class="note service-parallel">? marks a possible finish. At zero there is no earlier reading.</p>
+    <p class="note service-pair service-parallel">At 2, total and served units agree. Those two totals alone cannot tell who remains.</p>
   </section>
   <label class="credit">Open turns
     <select id="credit-turn">
