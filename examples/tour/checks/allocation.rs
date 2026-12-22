@@ -103,6 +103,13 @@ pub(super) const CHECKS: &[Check] = &[
                 "At size 17 a parity-preserving golden split costs 8 instead of 7",
                 &["first ends miss: n=17, optimal [7, 7, 3] costs 7; issued [7, 5, 5] costs 8"],
             ),
+            (
+                "sharing expansions repairs both strict station cuts",
+                &[
+                    "strict [2, 2, 3] n=17: [7, 7, 3], peak 7, total 102",
+                    "strict [1, 1, 3] n=15: [7, 7, 1], peak 5, total 55",
+                ],
+            ),
         ],
     ),
     check(
