@@ -47,6 +47,7 @@ try {
   };
   // The captured window and auxiliary Credit tables aren't part of the plotted scene.
   // Check their decisions directly before accepting the named operations.
+  let directRadius;
   const exercise = async stop => {
     const hash = stop.hash;
     if (hash === field('port-example').hash) {
@@ -88,8 +89,17 @@ try {
     if (hash.includes('neighbors=')) {
       await edit('bend', '0.99');
       check(text('retained').includes('8/8 still nearest') && text('retained').includes('Radius fits'), text('retained'));
+      const next = field('radius-continuation');
+      const bounds = next.getBoundingClientRect();
+      check(!current().length && bounds.height > 0 && bounds.top >= 0 &&
+        bounds.bottom <= win.innerHeight && next.textContent.includes('choose sphere'),
+        'The direct gap lost its next instruction or kept the preset marked current');
+      directRadius = win.location.hash;
+      if (!field('waypoints').open) field('waypoints').querySelector('summary').click();
       await click('add-stop');
-      check(text('retained').includes('8/8 still nearest') && text('retained').includes('No radius'), text('retained'));
+      check(text('retained').includes('8/8 still nearest') &&
+        text('retained').includes('No radius · outsider tied with gold'), text('retained'));
+      check(!next.getClientRects().length, 'Via still asks to add sphere');
     } else if (hash.includes('experiment=register')) {
       check(text('sent-score') === '0.000\noff' && text('copy-score') === '1.000\nON' &&
         text('adapt-score') === text('sent-score'), 'Expected a false alarm only on copy');
@@ -423,16 +433,23 @@ try {
   }
   const line = await navigate('chart=line&to=none&dots=32');
   check(line.view === 'lab' && line.points === 32, 'Could not return to Lab');
+  check(!field('radius-continuation').getClientRects().length, 'Unrelated Lab address kept the radius instruction');
   // Reopen a stop in a fresh document. Only the settings should come back.
   frame.width = '360';
   frame.height = '800';
   await open(`../?phone=1${stops[0].hash}`);
   check(current().length === 1 && current()[0].hash === stops[0].hash && !text('port-result'), 'Wrong restored capture or highlight');
   check(!field('first-question').getClientRects().length, 'Saved Stream address invited a Lab reset');
+  check(!field('radius-continuation').getClientRects().length, 'Saved Stream address kept the radius instruction');
   await open('../?phone=1');
   const phone = [...field('tour-stops').querySelectorAll('a')];
   await startRadius();
   for (const [index, stop] of phone.entries()) await follow(stop, index);
+  await navigate(directRadius);
+  const next = field('radius-continuation');
+  check(next.getClientRects().length, 'Reopened direct comparison lost the instruction');
+  await click('repin');
+  check(!next.getClientRects().length, 'A new pin kept the original comparison instruction');
   result.textContent = `PASS: ${stops.length} Tour stops at desktop and phone widths`;
 } catch (error) {
   result.textContent = `FAIL: ${error.message}`;
