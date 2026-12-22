@@ -72,11 +72,6 @@
 //! let _ = Credit::EVEN.grant(8, margin); // expected Share, not f64
 //! ```
 //!
-//! Modulo `x − 2`, `cadence` with limit 1 finds `(1, 2)`, but `alias` at
-//! step 1 finds no loss. Modulo `x²`, sampling every two steps loses the
-//! `x` direction without merging distinct roots. For either call, `Ok(None)`
-//! rules out the event. `Err(Error::ArithmeticLimit)` leaves it undecided.
-//!
 //! A weight is not evidence by itself. Prior odds multiplied by a likelihood ratio
 //! give posterior odds under a specified model. Several marginal likelihood ratios
 //! multiply when the observations are conditionally independent under each hypothesis.
