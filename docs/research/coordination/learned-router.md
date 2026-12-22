@@ -22,10 +22,8 @@ Six seats and 60,000 units. Failure rates shift at 20,000 and 40,000. One agent 
 | Learned shares, random draw | 13,519 | 13,317–13,620 | 144.41 |
 | Learned shares, golden turn | 13,380 | 13,306–13,557 | 41.65 |
 | Even shares, most owed | 33,214 | 33,141–33,362 | 0.84 |
-| Best always-present seat, expected | 25,000 | | |
-| Best available seat in each stretch, expected | 10,500 | | |
 
-The last two rows are expectations computed from the fixture’s failure rates, not seed averages. The best always-present seat stays fixed; the hindsight comparator switches to the lowest-rate available seat in each stretch. The learned most-owed run averages fewer failures than the first comparator’s expectation and more than the second’s. The floor keeps all present seats eligible for work, but the replay does not isolate its cost from the effect of delayed learning.
+At the same fixture rates, the best always-present seat costs 25,000. A clairvoyant picker that switches to the lowest-rate present seat each stretch quotes 10,500 without a floor. That is a different contract from keeping every present seat eligible. Assign each present seat its 1/64 first, then give the rest to the lowest-rate seat: the quote rises to **12,570.3125**. The extra cost is $(42{,}000+49{,}000+17{,}000+24{,}500)/64$, summing every present seat’s excess rate over the best and multiplying by the number of completed jobs in each stretch. These are rate quotes, not sampled failures or claims about who gets each completed job.
 
 The gap is measured on **offers**, before checking whether a seat is present: the largest distance between cumulative granted units and represented entitlement, per persistent seat. For six recipients the proof allows at most $1/2+\dots+1/6=1.45$ owed and $5/6$ ahead. The observed 1.13 is rounded. A retry is a new offer, not another completed job.
 
@@ -36,9 +34,23 @@ The three learned rows train independently. Their failure ranges overlap, but th
 | Most owed | 18,386 / 1,803 / 11,248 / 1,136 / 26,466 / 961 | 13,448 | 1.97 |
 | Independent draw | 18,394 / 1,794 / 11,195 / 1,121 / 26,522 / 974 | 13,348 | 81.23 |
 
-One seed is a paired comparison, not a performance ranking. The accepted-job gap of 1.97 is **not a violation** of the 1.45 bound: the matched replay excludes the returned offer to the absent seat. Counting only finished jobs measures something different.
+One seed is a paired selector comparison, not a ranking of adaptive policies. A policy comparison needs separate learners, the same exogenous job and potential-outcome table, and only each learner’s accepted results for its updates. Match exploration, retries and timing, and charge delayed feedback to the generation that earned it. The accepted-job gap of 1.97 is **not a violation** of the 1.45 bound: the matched replay excludes the returned offer to the absent seat.
 
 **The departure.** A seat with no share can still be owed a fraction of a unit. The largest number of returns in the five most-owed runs was one. The router asks again; a newcomer receives a fresh log weight but inherits the seat's balance. Whether to settle departing balances is host policy.
+
+### What can the offer floor tell us about the jobs that finish?
+
+In stretch $j$, let each component of $\delta_j$ be a present seat’s failure rate minus the best present rate, or zero for an absent seat. On an offer with shares $p$ and pick $m$, the debt in units of work changes by $\Delta D=p-e_m$. The picked seat’s excess is therefore $\delta_j\cdot p-\delta_j\cdot\Delta D$. A return contributes zero picked excess, but any offer, including a retry, has a nonnegative quote. Add the best present rate just once per completed job. If $D_j$ is debt at the end of stretch $j$, summing from zero gives the accepted exposure above the best-rate total:
+
+$$
+\sum_{\text{offers}}\delta_j\cdot p
+  + \sum_{j=1}^{3}(\delta_{j+1}-\delta_j)\cdot D_j
+  - \delta_4\cdot D_4.
+$$
+
+Subtracting a constant from each coefficient vector does not change its pairing with zero-sum debt. Subtract a median to minimize the sum of absolute coefficients; the resulting sums here are $1.15,0.35,0.15,1.35$. The per-offer debt bound of $1.45$ then allows at most $4.35$ downward correction. For most-owed selection, the accepted cost scored at the fixture rates is **at least 12,565.9625**, not a lower bound on observed failures or a floor on accepted counts. If the rates and choices are already known, count accepted picks by seat and stretch and multiply by their rates: no offer-debt replay is needed.
+
+The [exact control](../../../examples/learned_router/controls.rs) gives three seats widths $(1,1,2)/4$ twice, picking C and A at rates $(0,1,1)$. B leaves; the next widths $(3,0,1)/4$ pick B, then the same widths pick A on retry. Rates are now $(0,\text{absent},1)$. Three completed jobs cost $1$ directly; four offers quote excess $2$, and the debt correction is $-1$. Ignoring B’s offer loses the accounting identity even though it incurred no completed-job loss.
 
 ## Where it loses
 
