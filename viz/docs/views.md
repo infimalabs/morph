@@ -322,6 +322,29 @@ shares. The [native check](#native-checks) follows these four cells for
 2,000 turns; [putting cells to sleep](../../docs/research/recursive/idle.md)
 changes the bound.
 
+### Service horizon
+
+In Credit, choose **Forecast → Service · compare exact jobs**, or open
+`#view=credit&service-record=exact`. At horizon 2, both batches have 12 total
+units and have received 5. Two jobs are active just before 2. Just after,
+only C remains in the first batch; B and C remain in the second. At 3, C
+alone remains in both. Each job receives up to the horizon in parallel;
+this is a forecast, not an allocation or a release.
+
+Choose **bounded durations** and move from 2 to 3 to 8. Two jobs may remain
+at 2; C must remain at 3; at 8 even C may already be finished. A question
+mark means the job can finish exactly at that horizon. Reorder the bounded
+jobs to check that the witnesses follow their names, not their ranks.
+
+The viewer sorts the lower and upper durations separately, prepares
+[`clip::Lengths`](../../src/clip.rs) and saves its readings for the ten
+ruler positions. It prepares [`search::CapSummary`](../../src/search/cap.rs)
+in job order for the identity decision. Replacing the record rebuilds the
+readings; moving the ruler does not. For three jobs and one horizon a
+direct scan is cheaper than preparing an index.
+Run `cargo test --locked --offline -p morph-viz --lib scene::service::`
+or [replay the rendered comparison](../tests/service.html).
+
 ## Paid
 
 Drag the ring across the grid or set **Prior** and **Correct**. The two

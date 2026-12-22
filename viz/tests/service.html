@@ -1,0 +1,81 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Parallel service forecast</title>
+<pre id="result" role="status">Opening the service forecast…</pre>
+<iframe title="Viewer under test" width="1060" height="760"></iframe>
+<script type="module">
+const result = document.querySelector('#result');
+const frame = document.querySelector('iframe');
+let win, doc;
+const byId = id => doc.getElementById(id);
+const text = (side, name) => byId(`service-${side}-${name}`).textContent;
+function equal(actual, expected, context) {
+  if (actual !== expected) throw new Error(`${context}: expected ${expected}, got ${actual}`);
+}
+async function until(ready, context) {
+  const deadline = performance.now() + 10000;
+  while (!ready()) {
+    if (performance.now() >= deadline) throw new Error(context);
+    await new Promise(resolve => requestAnimationFrame(resolve));
+  }
+}
+async function open(address, query = '') {
+  await new Promise(resolve => {
+    frame.addEventListener('load', resolve, {once: true});
+    frame.src = '../' + query + address;
+  });
+  win = frame.contentWindow;
+  doc = win.document;
+  await until(() => doc.body.dataset.view === 'credit' && !byId('service').hidden, 'Forecast not ready');
+}
+function change(id, value) {
+  const control = byId(id);
+  control.value = value;
+  for (const event of ['input', 'change']) control.dispatchEvent(new win.Event(event, {bubbles: true}));
+}
+function readings(side, expected) {
+  const columns = ['total', 'served', 'before', 'finish', 'after', 'last'];
+  for (const [index, name] of columns.entries()) equal(text(side, name), expected[index], `${side} · ${name}`);
+}
+try {
+  await open('#view=credit&service-record=exact');
+  readings('left', ['12', '5', '2', 'B', '1', 'C alone']);
+  readings('right', ['12', '5', '2', 'None', '2', 'No sole survivor: C and B remain']);
+  change('service-z', 3);
+  readings('left', ['12', '6', '1', 'None', '1', 'C alone']);
+  readings('right', ['12', '7', '2', 'B', '1', 'C alone']);
+  change('service-record', 'bounded');
+  change('service-z', 2);
+  readings('left', ['11–13', '5', '2', 'B?', '1–2', 'Withheld: C and B may remain']);
+  change('service-z', 3);
+  equal(text('left', 'last'), 'C alone', 'Bounded guaranteed');
+  change('service-z', 8);
+  readings('left', ['11–13', '11–12', '1', 'C?', '0–1', 'Withheld: only C may remain']);
+  await until(() => win.location.hash.includes('service-z=8'), 'Ruler did not update the address');
+  const saved = win.location.hash;
+  equal(saved.includes('service-record=bounded'), true, 'Record in address');
+  frame.width = '365';
+  // Reload at narrow width on a fresh document, not the existing DOM state.
+  await open(saved, '?narrow=1');
+  equal(byId('service-z').value, '8', 'Restored horizon');
+  equal(byId('service-record').value, 'bounded', 'Restored record');
+  equal(text('left', 'last'), 'Withheld: only C may remain', 'Restored refusal');
+  const card = byId('service');
+  const rect = card.getBoundingClientRect();
+  equal(rect.left >= 0 && rect.right <= win.innerWidth && card.scrollWidth <= card.clientWidth + 1, true, 'No horizontal overflow on narrow screen');
+  change('service-record', 'reordered');
+  equal(text('left', 'jobs'), 'C 8–9 · A 1 · B 2–3', 'Reordered slots');
+  equal(text('left', 'last'), 'Withheld: only C may remain', 'Witness is not a sorted position');
+  change('service-z', 9);
+  readings('left', ['11–13', '11–13', '0–1', 'C?', '0', 'None remain']);
+  change('service-record', 'coincident');
+  change('service-z', 0);
+  readings('left', ['4', '0', '—', 'A', '2', 'No sole survivor: B and C remain']);
+  change('service-z', 2);
+  readings('left', ['4', '4', '2', 'B, C', '0', 'None remain']);
+  result.textContent = 'PASS: exact comparison, bounded refusal, saved address and reordered/tied jobs at desktop and narrow widths';
+} catch (error) {
+  result.textContent = `FAIL: ${error.message}`;
+  throw error;
+}
+</script>
