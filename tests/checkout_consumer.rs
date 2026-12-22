@@ -166,7 +166,6 @@ fn paired_cases(project: &Path) {
             "order_peak_and_calibrated_direction_survive_join_after_expiry",
             "refuses_unverified_motion_bindings_and_seams",
             "a_fixed_origin_box_can_preserve_or_refuse_a_turn",
-            "bounded_sample_errors_can_reverse_a_turn",
             "ordered_capture_and_all_split_points_keep_signed_endpoints",
             "late_supplied_rotations_need_both_adjacent_scores",
             "equal_displacement_can_hide_a_different_rotation_choice",
@@ -175,6 +174,7 @@ fn paired_cases(project: &Path) {
             "drift_corrected_peak_caps_can_be_certified_without_replay",
             "a_saved_direction_can_clear_a_cap_that_scalar_bounds_cannot",
             "a_scalar_success_does_not_depend_on_a_representable_direction",
+            "a_cyclic_sweep_table_can_lose_odd_lag_distances",
         ],
     );
 }
