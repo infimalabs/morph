@@ -13,6 +13,10 @@ fn distance_squared((x, y): Pair, (u, v): Pair) -> i128 {
 }
 
 fn check_against_raw(summary: &Transitions, rows: &[Pair]) {
+    assert_eq!(
+        summary.endpoints(),
+        rows.first().copied().zip(rows.last().copied())
+    );
     for (u, v) in [(1, 0), (0, 1), (1, 1), (1, -1), (-2, 3), (0, 0)] {
         let expected = rows
             .windows(2)
@@ -54,10 +58,10 @@ fn reordered_rows_change_steps_not_energy() {
         assert_eq!(summary.signed_sweep(), sweep);
     }
 
-    let (start, end) = (rows[0], rows[3]);
+    let summary = capture(&rows);
+    let (start, end) = summary.endpoints().unwrap();
     let dx = i128::from(end.0) - i128::from(start.0);
     let dy = i128::from(end.1) - i128::from(start.1);
-    let summary = capture(&rows);
     let saved = summary.signed_sweep();
     for (x, y, expected) in [(2_i64, 0_i64, -3), (-2, 0, 9)] {
         let rebased = || {
@@ -110,6 +114,7 @@ fn reported_gaps_differ_from_empty_blocks_and_zero_steps() {
     assert_eq!(stationary.peak_squared_step(), Some(0));
     let cancellation = capture(&[(1, 0), (0, 1), (1, 0)]);
     assert_eq!(cancellation.signed_sweep(), 0);
+    assert_eq!(cancellation.endpoints(), Some(((1, 0), (1, 0))));
     assert_eq!(cancellation.peak_squared_step(), Some(2));
     for samples in [[Err("missing"), Ok((1, 1))], [Ok((1, 1)), Err("missing")]] {
         assert_eq!(
@@ -123,6 +128,7 @@ fn reported_gaps_differ_from_empty_blocks_and_zero_steps() {
 fn widened_steps_and_checked_arithmetic_are_distinct() {
     let (lo, hi, origin) = ((i64::MIN, i64::MIN), (i64::MAX, 0), (0, 0));
     let wide = capture(&[lo, origin]);
+    assert_eq!(wide.endpoints(), Some((lo, origin)));
     assert_eq!(wide.project(1, 0), Some(1_i128 << 126));
     assert_eq!(wide.peak_squared_step(), Some(1_u128 << 127));
     assert_eq!(wide.project(1, 1), None);

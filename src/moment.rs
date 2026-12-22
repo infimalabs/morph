@@ -143,6 +143,19 @@ impl Transitions {
         Some(Self(Some(block)))
     }
 
+    /// Read the first and last signed samples in capture order.
+    ///
+    /// `None` means an empty block. A singleton returns `(p, p)`, as can
+    /// a longer block that returns to its start. A successful join exposes
+    /// the outer samples, with an empty block contributing neither.
+    ///
+    /// These are the original coordinates, not anonymized data, a count, or
+    /// proof of alignment, identity or freshness. Keep that evidence separately.
+    /// Widen before subtracting the endpoints and check products and sums.
+    pub fn endpoints(&self) -> Option<(Pair, Pair)> {
+        self.0.as_ref().map(|b| (b.first, b.last))
+    }
+
     /// Sum `(u*dx + v*dy)²` over consecutive steps, without normalization.
     ///
     /// An empty or one-sample block sums to zero. Returns `None` on any
@@ -168,8 +181,9 @@ impl Transitions {
     /// `det(h, last - first)` to the saved sum: each edge gains
     /// `det(h, p_{i+1} - p_i)`, so interior samples cancel. Moving the origin
     /// by `h` instead translates the samples by `-h`. Projected changes and
-    /// the peak stay fixed. Save the signed net displacement if you need this
-    /// requery, widen before subtracting, and check the correction and sum.
+    /// the peak stay fixed. Obtain the net displacement from [`Self::endpoints`]
+    /// or save it separately if discarding the block. Widen before subtracting,
+    /// and check the correction and sum.
     /// This does not validate an unknown offset or any other calibration change.
     pub fn signed_sweep(&self) -> i128 {
         self.0.as_ref().map_or(0, |b| b.sweep)

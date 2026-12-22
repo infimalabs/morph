@@ -36,7 +36,7 @@ What a reading can and cannot decide, what it is worth, and how looks are ordere
 - **GA**: Chart E(n) with one basis vector per sample time. The scalar part of the product XY is the cross term and the scalar part of (X + Y)² is the energy of the sum. The grade-2 part X∧Y is zero exactly when the records are proportional.
 - **Compose**: Records on different clocks are refused, not interpolated. Under a linear change of readers the table changes on both sides (BRIDGE.PAIR). This is a quadratic question about the past and not a forecast.
 - **Witness**: `examples/atlas/sense.rs` (`align`) computes the products in the algebra and calls `evidence::decide`, which returns `Stale` for readings on epochs 3 and 4.
-- **Caller**: [Paired projection](../rust.md#paired-projection) keeps three sums for late mixes. To retain selected order-sensitive answers, [summarize the adjacent steps](../proofs/alignment.md#ordered-steps-and-signed-fit) and the two boundary pairs for later joins. Equal energy can hide a different peak or turn; refuse a stale binding or unverified seam instead of treating it as a step.
+- **Caller**: [Paired projection](../rust.md#paired-projection) keeps three sums for late mixes. The [ordered summary](../proofs/alignment.md#ordered-steps-and-signed-fit) keeps both boundary samples for joins and later turn or drift comparisons. Equal energy can hide a different peak or turn; equal displacement can hide different endpoint norms. Refuse a stale binding or unverified seam.
 - **Evidence**: [SENSE.ALIGN.M and SENSE.ALIGN.G](../proofs/alignment.md#sensealignm-and-sensealigng).
 
 ## SENSE.VALUE — What a reading is worth
