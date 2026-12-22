@@ -85,6 +85,18 @@ The joint-reading case intersects both readings against the **same** latent valu
 
 For motion, if the host has validated a common frame and endpoint error bounds $e_1,e_2$, a measured distance $d$ encloses the true distance in $[\max(0,d-e_1-e_2),d+e_1+e_2]$ by the triangle inequality. Form the bounds without overflow in wide exact units. A motion model and complete candidate set are still needed for label identity. Local ambiguity need not imply global ambiguity: from 0 and 3 to −2 and 1 at cap 2, nearest takes 1 from 0, but the only bijection reserves 1 for 3.
 
+#### Which way did a folded path start?
+
+On a unit-speed track reflecting at 0 and 4, the host fixes the track and reference, verifies exact endpoints, and supplies a travel bound and a calibrated closed clock interval in distance units. Unfolding successive copies of the track puts exit 2 at \(8k\pm2\). For entry \(e\) and travel at most 9, enumerate **all** these lifts in \([e-9,e+9]\). A lift \(\ell\) took distance \(|\ell-e|\) and started in the direction of \(\ell-e\); zero travel has no direction. Report a unique direction from one surviving lift only when a true path is known to be in the supplied set and interval. No fit contradicts that promise; an absent or invalid reading cannot narrow the set.
+
+From entry 2, even an exact distance of 8 leaves opposite lifts −6 and 10. From entry 3, the same five lifts −6, −2, 2, 6 and 10 have distances 9, 5, 1, 3 and 7. \([7,9]\) is ambiguous, \([7,8]\) keeps only 10, \([8,9]\) keeps only −6, and \([8,8]\) fits none. An upper cap of 8 is not the two-sided interval \([7,8]\); it still includes the shorter lifts, including 6.
+
+For one interval, scan the distances directly. For repeated half-widths $w$ around a fixed center $c$, prepare [`CapSummary`](../src/search/cap.rs) on point bands $(r,r)$, with $r=\bigl|2\,|\ell-e|-2c\bigr|$, then query at $2w$. Doubling keeps half units exact. The replay widens a saved center of 7.5 from width 0.5 to 1.5, changing one fit to two without rescanning. Moving the center to 8.5 at width 0.5 instead changes which direction fits; rebuild for a changed center, endpoint, reference, calibration or candidate set.
+
+```sh
+cargo test --locked --offline --test eligibility a_folded_path_needs_a_two_sided_clock_reading -- --exact
+```
+
 ### Paid read
 
 Copy [the paid-read test](clients/budget-caller/tests/paid_read.rs) from the matching source to `tests/paid_read.rs` in your application if it is not already there. If that file exists, use an unused test target name and pass it after `--test`. Keep the reviewed dependency and cached lock. The normal application graph omits dev edges; inspect the test graph and run the comparison with the same package, target (`TARGET`) and feature flags:
