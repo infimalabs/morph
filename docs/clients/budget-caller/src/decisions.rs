@@ -106,6 +106,56 @@ fn grouping() {
 }
 
 #[test]
+fn priced_search() {
+    use morph::search::joint_cut;
+
+    const LEFT: u64 = 100;
+    const TIE: u64 = 2 * LEFT;
+    // Same six ordered identities. Only prices change. A missing quote
+    // withholds the decision rather than restoring the previous bill.
+    let quote = |n, right: Option<u64>| joint_cut(n, LEFT, right?);
+    assert_eq!(quote(6, None), None);
+    assert_eq!(quote(6, Some(0)), None);
+    assert_eq!(joint_cut(6, 0, LEFT), None);
+    assert_eq!(quote(1, Some(TIE)), None);
+    assert_eq!(joint_cut(6, TIE, LEFT).unwrap().left, 2..=3);
+
+    for right in [TIE + 1, TIE, TIE - 1] {
+        let root = quote(6, Some(right)).unwrap();
+        assert!(root.left.contains(&4));
+        // A truthful left answer still selects the same first four.
+        let child = quote(4, Some(right)).unwrap();
+        assert_eq!(child.left.contains(&3), right >= TIE);
+        if right < TIE {
+            assert_eq!(child.left, 2..=2);
+        }
+
+        // Direct control: try every split, minimizing peak and sum separately.
+        let (a, b) = (u128::from(LEFT), u128::from(right));
+        let mut best = [(0, 0); 7];
+        for n in 2..=6 {
+            let bill = |k: usize| {
+                let (l, r) = (best[k], best[n - k]);
+                let peak = (a + l.0).max(b + r.0);
+                let sum = a * k as u128 + b * (n - k) as u128 + l.1 + r.1;
+                (peak, sum)
+            };
+            let peak = (1..n).map(|k| bill(k).0).min().unwrap();
+            let sum = (1..n).map(|k| bill(k).1).min().unwrap();
+            if n == 4 {
+                assert_eq!(child.worst, peak);
+                let loss = u128::from(right < TIE);
+                assert_eq!(bill(3), (peak + loss, sum + loss));
+            } else if n == 6 {
+                assert_eq!(root.worst, peak);
+                assert_eq!(bill(4), (peak, sum));
+            }
+            best[n] = (peak, sum);
+        }
+    }
+}
+
+#[test]
 fn search() {
     let scope = Scope {
         view: 1,

@@ -1,4 +1,4 @@
-use super::{Bill, Costs, best, bill, capacity, joint_cut, sparse::rank, tried};
+use super::{Bill, Costs, best, bill, capacity, joint_cut, prefix::rank, tried};
 use std::cmp::Ordering;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

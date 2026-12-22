@@ -1,5 +1,5 @@
 //! Count all price cells without iterating over all prices or storing trees.
-use super::{Costs, bill, capacity, gcd, joint_cut, sparse, tried};
+use super::{Costs, bill, capacity, gcd, joint_cut, prefix::rank, tried};
 
 const LIMIT: u128 = u64::MAX as u128;
 const SMALL: usize = 128;
@@ -9,7 +9,7 @@ fn last_numerator(x: u128, q: u128) -> u128 {
     let (mut lo, mut hi) = (q, x - 1);
     while hi - lo > 1 {
         let p = lo + (hi - lo) / 2;
-        if sparse::rank(p * q - 1, q, p, x - 1) <= x - 2 {
+        if rank(p * q - 1, q, p, x - 1) <= x - 2 {
             lo = p;
         } else {
             hi = p;
@@ -60,7 +60,7 @@ fn conflict((p, q): Ratio) -> u128 {
     const EXACT: usize = 99;
     let cap = if p <= EXACT { 1 << EXACT } else { LIMIT };
     let (p, q) = (p as u128, q as u128);
-    sparse::rank(p * q - 1, q, p, cap) + 2
+    rank(p * q - 1, q, p, cap) + 2
 }
 
 fn surrogate([(a, b), (c, d)]: [Ratio; 2]) -> Costs {

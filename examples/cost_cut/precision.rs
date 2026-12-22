@@ -1,5 +1,6 @@
 //! Certify a rounded proportion against the legal cuts, not a real root.
-use super::{Costs, Weights, bill, capacity, sparse, tried};
+use super::{Costs, Weights, bill, capacity, tried};
+use morph::search::joint_cut;
 
 // Cheap price, dear price, dear multiplier over 2^65, minimum bits, budget rows.
 const RULES: [(usize, usize, u64, u32, usize); 5] = [
@@ -46,9 +47,9 @@ fn all_u64_sizes_and_the_shallowest_grid() {
             } else {
                 let lo = full[t - dear - 1].max(n - full[t - cheap]);
                 let hi = full[t - dear].min(n - full[t - cheap - 1]);
-                let (cuts, budget) = sparse::cut(u64::MAX, cheap as u64, dear as u64).unwrap();
-                assert_eq!(budget, t as u128);
-                assert_eq!(cuts, (n - hi) as u64..=(n - lo) as u64);
+                let plan = joint_cut(u64::MAX, cheap as u64, dear as u64).unwrap();
+                assert_eq!(plan.worst, t as u128);
+                assert_eq!(plan.left, (n - hi) as u64..=(n - lo) as u64);
                 (lo, hi)
             };
             let k = cheap_count(n as u64, multiplier);
@@ -75,7 +76,7 @@ fn all_u64_sizes_and_the_shallowest_grid() {
 fn exact_product_of_a_binary64_share_misses_a_forced_cut() {
     let n = 14_472_334_024_676_221;
     let forced = 8_944_394_323_791_464;
-    assert_eq!(sparse::cut(n, 1, 2).unwrap().0, forced..=forced);
+    assert_eq!(joint_cut(n, 1, 2).unwrap().left, forced..=forced);
     let q = f64::from_bits(0x3fe3_c6ef_372f_e950);
     let parts = [q, 1.0 - q];
     let weights = Weights::of(&parts).unwrap();
