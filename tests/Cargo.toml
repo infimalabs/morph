@@ -373,6 +373,11 @@ path = "../examples/oriented_shells.rs"
 required-features = ["std"]
 
 [[example]]
+name = "oriented_tube"
+path = "../examples/oriented_tube.rs"
+test = true
+
+[[example]]
 name = "pace"
 path = "../examples/pace.rs"
 required-features = ["std"]
