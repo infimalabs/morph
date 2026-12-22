@@ -76,3 +76,47 @@ $$
 Cauchy–Schwarz gives the lower bound; each $\det(z_i,d_i)^2\le\|z_i\|^2\|d_i\|^2$ gives the upper one, which omits the final sample. An inclusive cap clears at or above the upper bound and fails strictly below the lower bound. The rows $(0,0),(1,0),(1,1)$ clear cap $1$ by the upper bound. A cap between the bounds may need a new capture.
 
 In the [packaged replay](../clients/budget-caller/tests/paired_projection.rs), $z_i=(i,y_i)$ with $y=(0,1,-1,0,0,0)$ or $(0,0,1,-1,0,0)$ gives identical raw Gram $(55,-1,2)$, step Gram $(5,0,6)$, peak $5$, endpoints $(0,0),(5,0)$ and sweep $0$. Yet the bills are $18$ and $42$: at cap $30$ the old readings must withhold. Keep one checked sum $J$ for late caps; joins also need boundary rows and add $\det(r,s)^2$ for the one missing seam. For one known query, scan once with the previous pair and a running sum, without preparing either Gram. The replay compares the scan and every cut with direct midpoint-rate integration. Refuse missing or misaligned rows, unverified unit ticks, stale or changed origin or capture binding, and checked overflow. A new origin needs another scan in the new coordinates.
+
+### Does a saved sweep settle a later sampled repeat?
+
+**For one known lag, sum squared differences directly.** The saved table
+helps when the samples have expired and a caller already has a complete
+cycle of signed lag sweeps. Bind the cycle length \(N>0\), ordered sample
+identities and seam, equal cadence, units and calibration. Pair each
+scalar \(x_i\) with \(x_{i+j}\), using indices modulo \(N\) and keeping
+that channel order. The distance \(D_j=\sum_i(x_i-x_{i+j})^2\) is zero
+exactly at a sampled repeat; it says nothing about motion between ticks
+or the period of a continuous signal.
+
+Let \(R_j=\sum_i x_i x_{i+j}\). Expanding squares gives \(D_j=2(R_0-R_j)\).
+The sweep \(S_j\) sums \(x_i x_{i+j+1}-x_{i+1}x_{i+j}\) over the
+**closed** path. Shifting the index by one in the second sum gives
+\(S_j=R_{j+1}-R_{j-1}\), hence \(D_{j+1}=D_{j-1}-2S_j\).
+An open `Transitions::signed_sweep()` omits the seam determinant from
+last to first: add it from the verified endpoints before using the rule.
+
+Starting at \(D_0=0\), steps of two visit all residues for odd \(N\).
+For even \(N\) they visit only the even residues; one verified odd-lag
+distance seeds the other cycle. If the complete ordered lag block
+survives, `Transitions::project(1, 0)` sums the open squared first-channel
+steps: add the squared first-channel seam to get \(D_1\). If the raw
+`Gram` for an odd lag survives instead, `Gram::project(1, -1)` gives
+that lag's distance. Neither shortcut can be applied to scalar sweeps
+alone. Computing all sweeps in separate passes costs \(N^2\) paired
+rows, versus \(N\) squared differences for one known lag. Retaining the
+table costs \(N\) scalars plus the binding and, if needed, the anchor;
+walking it costs at most \(N\) updates per late query.
+
+The [client](../clients/budget-caller/tests/paired_projection/sweeps.rs) checks
+\((2,-1,-1,2,-1,-1)\) and the same sequence plus \((1,-1,1,-1,1,-1)\).
+For the first sequence \(x\), \(x_{i+3}=x_i\), so its dot products
+with the alternating sequence (at any lag) vanish in pairs. The added
+sequence contributes \(6(-1)^j\) to \(R_j\), unseen by \(S_j\).
+It preserves all even-lag distances but changes \(D_3\) from \(0\) to
+\(24\). A sweep-only export cannot settle that repeat.
+
+Widen before forming seams, and check products, differences and sums.
+Withhold on overflow, an unknown binding, a missing required anchor, or
+uncertainty that spans the cap decision. For a verified cap interval
+\([l,h]\) and an exact \(D_j\), accept when \(D_j\le l\), reject when
+\(D_j>h\), and otherwise withhold.
