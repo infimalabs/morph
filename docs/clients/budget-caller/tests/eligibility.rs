@@ -100,6 +100,121 @@ fn changing_cap_keeps_possible_and_guaranteed_separate() {
     );
 }
 
+const TRACK: i32 = 4;
+const EXIT: i32 = 2;
+const TRAVEL: i32 = 9;
+
+fn walked_lifts(entry: i32) -> Vec<i32> {
+    // Independent oracle: walk the folded track rather than using residues.
+    let mut lifts = Vec::new();
+    if entry == EXIT {
+        lifts.push(entry);
+    }
+    for initial in [-1, 1] {
+        let (mut position, mut direction) = (entry, initial);
+        for elapsed in 1..=TRAVEL {
+            if position == 0 || position == TRACK {
+                direction = -direction;
+            }
+            position += direction;
+            if position == EXIT {
+                lifts.push(entry + initial * elapsed);
+            }
+        }
+    }
+    lifts.sort_unstable();
+    lifts
+}
+
+fn clock_summary(entry: i32, lifts: &[i32], center: i32) -> CapSummary {
+    let bands: Vec<_> = lifts
+        .iter()
+        .map(|&lift| {
+            let error = u128::from((2 * (lift - entry).abs() - center).unsigned_abs());
+            (error, error)
+        })
+        .collect();
+    CapSummary::prepare(&bands).unwrap()
+}
+
+fn check_clock_fit(
+    entry: i32,
+    walked: &[i32],
+    interval: std::ops::RangeInclusive<i32>,
+    fit: CapFit,
+) {
+    let inside = |slot: usize| interval.contains(&(2 * (walked[slot] - entry).abs()));
+    let mut matches = (0..walked.len()).filter(|&slot| inside(slot));
+    match (matches.next(), matches.next(), fit) {
+        (None, None, CapFit::None) => {}
+        (Some(only), None, CapFit::Guaranteed { slot }) if slot == only => {}
+        (Some(_), Some(_), CapFit::Multiple { first, second })
+            if first != second && inside(first) && inside(second) => {}
+        _ => panic!("entry {entry}, doubled clock interval {interval:?}: {fit:?}"),
+    }
+}
+
+#[test]
+fn a_folded_path_needs_a_two_sided_clock_reading() {
+    use CapFit::{Guaranteed, Multiple};
+    for entry in [EXIT, EXIT + 1] {
+        let lifts: Vec<_> = (entry - TRAVEL..=entry + TRAVEL)
+            .filter(|lift| {
+                let residue = lift.rem_euclid(2 * TRACK);
+                residue == EXIT || residue == 2 * TRACK - EXIT
+            })
+            .collect();
+        let walked = walked_lifts(entry);
+        assert_eq!(lifts, walked);
+        assert_eq!(lifts, [-6, -2, 2, 6, 10]);
+
+        // Clock centers and half-widths are in half-unit counts. Compare
+        // the summary with direct membership in the original closed interval.
+        for center in 0..=2 * TRAVEL {
+            let saved = clock_summary(entry, &lifts, center);
+            for width in 0..=2 * TRAVEL {
+                check_clock_fit(
+                    entry,
+                    &walked,
+                    center - width..=center + width,
+                    saved.at(width as u128),
+                );
+            }
+        }
+
+        let at_eight = clock_summary(entry, &lifts, 16);
+        if entry == EXIT {
+            assert_eq!(
+                at_eight.at(0),
+                Multiple {
+                    first: 0,
+                    second: 4
+                }
+            );
+        } else {
+            assert_eq!(at_eight.at(0), CapFit::None);
+            assert_eq!(
+                at_eight.at(2),
+                Multiple {
+                    first: 0,
+                    second: 4
+                }
+            );
+            let saved = clock_summary(entry, &lifts, 15);
+            assert_eq!(saved.at(1), Guaranteed { slot: 4 }); // [7,8], lift 10
+            assert_eq!(
+                saved.at(3),
+                Multiple {
+                    first: 4,
+                    second: 0
+                }
+            ); // [6,9]
+            let rebuilt = clock_summary(entry, &lifts, 17);
+            assert_eq!(rebuilt.at(1), Guaranteed { slot: 0 }); // [8,9], lift −6
+        }
+    }
+}
+
 // In sixteenths: x=s+u, y=(s+8 mod 16)+v, u,v in [0,16]. Split at
 // the two law boundaries (4,12) and the wrap (8). On each quarter the
 // allowed set for s is an intersection of intervals with one open end.

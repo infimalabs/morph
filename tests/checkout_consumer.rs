@@ -169,6 +169,7 @@ fn core_recipe(archive: &Path) {
         &[
             "changing_cap_keeps_possible_and_guaranteed_separate",
             "joint_read_before_cap",
+            "a_folded_path_needs_a_two_sided_clock_reading",
         ],
     );
     run_cases(
