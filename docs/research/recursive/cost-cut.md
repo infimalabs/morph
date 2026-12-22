@@ -268,6 +268,39 @@ recent-heavy prior over 256 places, costs 1:2: expected cost best 10.0584; share
 - **Unreliable answers.** One wrong answer discards the true candidate for good. The search has no redundancy; repeated tests and a stopping rule are a different problem, in the [evidence example](../../../examples/evidence.rs).
 - **Other whole prices.** Outside the six reduced ratios, prefer the integer cut for an all-size guarantee. A particular size can still tie.
 
+## Can one tree survive an unknown quote?
+
+**Use one policy up to the first size whose optimum differs across the quotes.** For a dear price in $[1.41,1.42]$ and cheap price one, a common policy is optimal through 27,991 candidates. At 27,992 the endpoints force opposite choices about one expansion. The best fixed tree still loses only $0.04$ in worst cost and $0.04/27992$ in uniform mean. A changed optimum does not by itself justify paying for a more precise quote.
+
+The unknown ratio $R\in[L,U]$, $1\le L\le U$, is chosen once and stays fixed. The cheap side is known, every nonempty ordered split is legal, and no further quote arrives during the search. For the mean, candidates have equal prior weight. If $L=U$, use the [known-price cut](#which-cut-minimizes-both-bills). Otherwise let $p/q$ be the first Stern–Brocot mediant strictly inside $(L,U)$. Use prices $q:p$ to rank prefixes, but always bill at the actual prices.
+
+Start with neighbors $1/1,1/0$. Replace the left neighbor if the mediant is at or below $L$, the right if it is at or above $U$; repeated steps on one side can use the largest integer multiple allowed by the same endpoint inequality. The neighboring columns have determinant of absolute value one. Any rational strictly between them has positive integer coordinates in their basis, so its numerator and denominator are each at least those of the mediant. Endpoint ties are not interior: $[1.50,1.51]$ first takes $77/51$, not $3/2$.
+
+**First differing expansion.** Expanding a prefix of cost $s$ adds $s+1+R$ to the leaf sum. The greatest leaf cost is $R$ plus the greatest expanded prefix cost. Thus the $n-1$ cheapest prefixes minimize both bills; positivity ensures their ancestors come first.
+
+An order reversal at a reduced ratio $P/Q$ involves cheap and dear counts differing by a nonzero multiple of $(P,-Q)$. Any interior crossing has $P\ge p$ and $Q\ge q$. At prices $q:p$ both reversed words therefore cost at least $pq$: one contains at least $p$ cheap letters and the other at least $q$ dear letters. Thus no word below $pq$ reverses order with any other word in the interval. Settle ties that hold throughout with any consistent order; ties only at an endpoint do not affect the bill.
+
+Let $S$ be the words of cost strictly below $pq$ under $q:p$. The common policy applies through $|S|+1$ leaves. At the next size
+
+$$H=|S|+2,\qquad |S|=\sum_{j=0}^{q-1}\binom{p-\lfloor jp/q\rfloor+j}{j+1},$$
+
+where the sum groups by the number of dear letters and uses the [capped prefix count](sparse-cut.md#one-rank-four-offsets). Only the two pure words (one all cheap, one all dear) tie at $pq$. At $L$, precisely $S$ and the all-dear word fit under prefix price $qL$; at $U$, precisely $S$ and the all-cheap word fit under $p$. Indeed, for $(i,j)$ in $S$ the fraction $i/(q-j)<p/q$ cannot be interior by the least-pair property, so it is at most $L$. If $j>0$, $(p-i)/j>p/q$ likewise cannot be interior and is at least $U$; if $j=0$, $i<p$. Outside $S$, $j\ge q$ costs at least $qR$ with equality only for the all-dear word. For $0<j<q$, $(p-i)/j<p/q$ is at most $L$ (or nonpositive), so $i+jR\ge p$; the all-cheap case $j=0$ requires $i\ge p$. At $U>p/q$ an outside word with $j>0$ costs strictly more than $p$. Therefore at $H$ even a minimax tree must choose the indicated pure word. The cheap cut at $L$ is one plus the count of prefixes costing at most $pq-1-q$ at $q:p$, treating a negative budget as zero count. The cut at $U$ is one larger. This is the first failure of a policy for **all** sizes, not a claim that every later single size conflicts.
+
+**Price the missing information.** Write $A=p-qL$ and $B=qU-p$. Keep $S$ and select all-cheap or all-dear: the maximum regret over $R$ in the worst bill and in the sum is respectively $A$ or $B$. At each $R$, the excess is the cost of the chosen pure word minus the cheaper of the two. The best deterministic regret is $\min(A,B)$: every tree needs at least one exterior word of either $j<q$ or $j\ge q$, incurring at least $A$ at $L$ or $B$ at $U$; its other $|S|$ words cannot cost less in total than $S$. If randomizing once before searching is allowed, choose all-cheap with probability $B/(A+B)$. This balances the endpoint regrets at $AB/(A+B)$ and the same endpoint lower bounds make it sharp. The random worst criterion is **expected tree maximum**, not the maximum over targets of their expected individual bill. For uniform mean divide the sum regrets by $H$. A perfect quote cannot save more than the corresponding robust regret at this first size. Prices for observing the quote, time to act, and any prior on $R$ still belong to the caller.
+
+The checkout [replay](../../../examples/cost_cut/prices.rs) exhausts the tied root choices and recursively checks both subtrees on small rational endpoints. At $[1.99,2.01]$, size four forces cuts two and three; $R=2$ accepts either. At $[1.4,1.6]$ the first conflict is size eight. The large replay uses the independent budget recurrence and charges each known endpoint rather than the ranking prices:
+
+```sh
+cargo test --locked --offline --example cost_cut prices:: -- --nocapture
+```
+
+```text
+ratio 17/12; size 27991 common cut 15517; size 27992 cuts [15517, 15518]
+wrong pure word: worst and total regret 8/100 or 4/100
+```
+
+For context, let $z+z^R=1$: a prefix of price $i+jR$ has probability $z^{i+jR}$ for those Bernoulli letter probabilities. Cheapest expansion thus has the Tunstall ordering. [Fabris, Sgarro and Pauletti](https://doi.org/10.1109/18.556605) and [Aviran, pp. 83–85](https://escholarship.org/content/qt10k743vg/qt10k743vg.pdf) distinguish changes in expansion order from changes of the tree at a given size in coding. The result here compares two search bills and a horizon of sizes; it does not transfer a coding-rate guarantee.
+
 ## Can the quote wait?
 
 **A common first cut buys time, not necessarily a whole search.** Suppose the cheap side is known. Its price is one and the other price $R$ is fixed but hidden in $[1.99,2.01]$. Replies are truthful and do not reveal the price, even through timing. Ask for one tree minimizing both bills at every possible price for the given size, with uniform targets and all interior cuts legal.

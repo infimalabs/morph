@@ -28,6 +28,9 @@ mod continuation;
 #[path = "cost_cut/precision.rs"]
 mod precision;
 #[cfg(test)]
+#[path = "cost_cut/prices.rs"]
+mod prices;
+#[cfg(test)]
 #[path = "cost_cut/sparse.rs"]
 mod sparse;
 #[cfg(test)]
