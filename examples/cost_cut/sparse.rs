@@ -15,7 +15,7 @@ fn choose(top: u128, k: u128, cap: u128) -> u128 {
 }
 
 // Count affordable prefixes, including the empty one. Group by dear letters.
-fn rank(t: u128, a: u128, b: u128, cap: u128) -> u128 {
+pub(super) fn rank(t: u128, a: u128, b: u128, cap: u128) -> u128 {
     let mut count = 0;
     for j in 0..=t / b {
         let cheap = (t - j * b) / a;

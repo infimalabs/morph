@@ -62,6 +62,12 @@ sh examples/stations/sweep.sh
 
 On the same tree, golden's maximum lag is 3.609 turns versus 2.859 for supersilver. At a million candidates with answer costs 1:2, golden and 5/8 both cost 30 in the worst case. See the [sweep](../research/recursive/station-sweep.md) for the gap and ticket comparisons.
 
+```sh
+cargo test --locked --offline --example cost_cut prices:: -- --nocapture
+```
+
+[Can one tree survive an unknown quote?](../research/recursive/cost-cut.md#can-one-tree-survive-an-unknown-quote)
+
 ## Who chooses the next boundary?
 
 The host can authorize a read, set a price, or demand a deadline. None of those is a fitted parameter. A selector can spend that grant using evidence already available at decision time. An encoder may see its entire input; a predictor may not. A family of examples can share an implementation without sharing the right to change its inputs.

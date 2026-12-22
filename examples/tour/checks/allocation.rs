@@ -31,6 +31,16 @@ pub(super) const CHECKS: &[Check] = &[
         )],
     ),
     check(
+        "cargo test --locked --offline --example cost_cut prices:: -- --nocapture",
+        &[(
+            "Can one tree survive an unknown quote?",
+            &[
+                "ratio 17/12; size 27991 common cut 15517; size 27992 cuts [15517, 15518]",
+                "wrong pure word: worst and total regret 8/100 or 4/100",
+            ],
+        )],
+    ),
+    check(
         "demo pace",
         &[
             (
