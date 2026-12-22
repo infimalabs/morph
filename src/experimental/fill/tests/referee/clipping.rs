@@ -1,16 +1,70 @@
-//! Membership for the crowded cap fixture, without a rounded chart change.
+//! Membership for crowded caps, without a rounded chart change.
 
 use super::{Greater, Plane, Sum, Whole, dot, meet, parts};
 use std::vec::Vec;
 
-// Fixed dyadic precision, enough for this fixture; undecided is not empty.
+// Fixed root precision, enough for these fixtures; undecided is not empty.
 const BITS: u64 = 160;
 
-fn units(value: f64) -> Sum {
+fn scaled(value: f64, bits: u64) -> Sum {
     let (negative, count, power) = parts(value).unwrap();
-    let shift = BITS as i64 + power;
+    let shift = bits as i64 + power;
     assert!(count == 0 || shift >= 0);
     Sum::of(negative, Whole::of(count).raised(shift.max(0) as u64))
+}
+
+fn units(value: f64) -> Sum {
+    scaled(value, BITS)
+}
+
+fn lift(scale: &Sum, bend: &Sum) -> impl Fn([f64; 2]) -> ([Sum; 2], Sum) {
+    let cube = scale.times(&units(1.0)).times(&units(1.0));
+    move |p| {
+        assert!(p.iter().all(|v| v.abs() <= 1.0));
+        let p = p.map(units);
+        let square = dot(&p, &p);
+        let under = cube.less(&bend.times(&square));
+        assert_eq!(under.sign(), Greater);
+        // Find the lower root on the grid 2^-BITS, exactly. Each coordinate
+        // of the lift errs by less than one grid step since |p_i| ≤ 1.
+        let mut root = Whole::default();
+        for bit in (0..=BITS).rev() {
+            let next = root.plus(&Whole::of(1).raised(bit));
+            let squared = Sum::of(false, next.times(&next)).times(scale);
+            if squared.against(&under) != Greater {
+                root = next;
+            }
+        }
+        let root = Sum::of(false, root);
+        (p.map(|v| v.times(&root)), square)
+    }
+}
+
+/// On a hemisphere the equator compares horizontal projections alone.
+/// If the other three strictly surround this projection and are all
+/// nearer the pole, the site loses every direction, including the pole.
+pub(in crate::experimental::fill::tests) fn assert_surrounded(
+    site: [f64; 2],
+    triangle: [[f64; 2]; 3],
+) {
+    let scale = units(4.0);
+    let bend = units(2.0);
+    let project = lift(&scale, &bend);
+    let (own, square) = project(site);
+    let legs = triangle.map(|p| {
+        let (q, size) = project(p);
+        assert_eq!(square.against(&size), Greater);
+        [q[0].less(&own[0]), q[1].less(&own[1])]
+    });
+    // Each leg component is at most two in magnitude and errs by at
+    // most two grid steps. Four product terms cost at most 16 steps
+    // in the determinant, whose integer scale is 2^(4 BITS).
+    let slack = Sum::of(false, Whole::of(16).raised(3 * BITS));
+    for i in 0..3 {
+        let [x, y] = &legs[i];
+        let [u, v] = &legs[(i + 1) % 3];
+        assert_eq!(x.times(v).less(&y.times(u)).against(&slack), Greater);
+    }
 }
 
 /// Below the hemisphere, rays from the sphere centre biject the cap
@@ -25,33 +79,16 @@ pub(in crate::experimental::fill::tests) fn holds(
 ) -> Option<bool> {
     assert!(k > 0.0 && k < 2.0);
     let zero = Sum::default;
-    let scale = units(4.0);
-    let bend = units(k);
-    let height = units(2.0).less(&bend);
-    let cube = scale.times(&units(1.0)).times(&units(1.0));
-    let lift = |p: [f64; 2]| {
-        assert!(p.iter().all(|v| v.abs() <= 1.0));
-        let p = p.map(units);
-        let square = dot(&p, &p);
-        let under = cube.less(&bend.times(&square));
-        assert_eq!(under.sign(), Greater);
-        // Find the lower root on the grid 2^-BITS, exactly. Each coordinate
-        // of the lift errs by less than one grid step since |p_i| ≤ 1.
-        let mut root = Whole::default();
-        for bit in (0..=BITS).rev() {
-            let next = root.plus(&Whole::of(1).raised(bit));
-            let squared = Sum::of(false, next.times(&next)).times(&scale);
-            if squared.against(&under) != Greater {
-                root = next;
-            }
-        }
-        let root = Sum::of(false, root);
-        (p.map(|v| v.times(&root)), square)
-    };
+    // Keep even a bend far smaller than a root grid step exact.
+    let bits = parts(k).unwrap().2.unsigned_abs();
+    let scale = scaled(4.0, bits);
+    let bend = scaled(k, bits);
+    let height = scaled(2.0, bits).less(&bend);
+    let lift = lift(&scale, &bend);
     let (own, square) = lift(sites[at]);
     // |x_i| ≤ 1 on the disk: a difference of two lifts errs by at most
-    // four grid steps in its pairing. Planes below are scaled by 4·2^(3BITS).
-    let slack = units(16.0).times(&units(1.0));
+    // four grid steps in its pairing. Plane scale is 4·2^(bits + 2 BITS).
+    let slack = scale.times(&units(4.0));
     let rim = [zero(), zero(), scale.clone(), bend.less(&scale)];
     let cuts: Vec<_> = sites
         .iter()

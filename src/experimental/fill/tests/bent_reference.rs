@@ -147,13 +147,93 @@ fn clipping_preserves_the_other_cells_in_every_frame() {
     ];
     let mut moved = dots;
     moved[2][0] = dots[2][0].next_up();
-    check_frames(k, dots, [true; 5]);
-    check_frames(k, moved, [true, true, false, true, true]);
+    check_frames(k, dots, |r| {
+        assert!(r.iter().all(|&s| s > 0.0));
+        assert!(r[2] < 4.0 * f64::EPSILON, "{r:?}");
+    });
+    check_frames(k, moved, |r| {
+        assert_eq!(r[2], 0.0);
+        assert!(r[3..].iter().all(|&s| s > 0.0));
+    });
 }
 
-fn check_frames(k: f64, dots: [[f64; 2]; 5], want: [bool; 5]) {
+// Round-trip inputs from the fixed xorshift stream in curved::crowded.
+// Keep the represented coordinates, not a platform's choice of sin_cos.
+#[test]
+fn clipping_near_the_hemisphere_and_near_flat() {
+    // 273944
+    let near_half = [
+        [-0.8177010035033928, -0.5756431784270049],
+        [-0.8177010035033927, -0.5756431784270049],
+        [-0.8177010035029748, -0.5756431784272776],
+        [-0.8177010035033928, -0.575643178427005],
+        [-0.6326161633174112, -0.31222837576438356],
+        [0.5, 3.141592653589793e-9],
+        [-0.8177010035033931, -0.5756431784270053],
+    ];
+    let k = 1.9869949456788545;
+    check_frames(k, near_half, |r| assert_eq!(r[3], 0.0));
+    // One step in the common horizontal input moves the cut inside.
+    let mut shifted = near_half;
+    for i in [0, 1, 2, 3, 6] {
+        shifted[i][0] = shifted[i][0].next_up();
+    }
+    check_frames(k, shifted, |r| assert!(r[3] > 0.0));
+
+    // 460959
+    let near_flat = [
+        [-0.34824146553394497, -0.9374048654038286],
+        [-0.34824146553394497, -0.9374048654038286],
+        [-0.3482414655339453, -0.9374048654038291],
+        [1.0, 6.283185307179586e-9],
+        [-0.34824146553394525, -0.9374048654038291],
+        [-0.3482414655339452, -0.9374048654038291],
+        [-0.34824146553347574, -0.9374048654041075],
+    ];
+    check_frames(1e-300, near_flat, |r| assert_eq!(r[5], 0.0));
+}
+
+#[test]
+fn crowded_coincidences_keep_their_reaches_across_frames() {
+    // 340393 and 423065 from curved::crowded, including repeated sites.
+    let a = [-0.03392812751275004, -0.9994242753523043];
+    let below = [
+        a,
+        [-0.033928127512729646, -0.9994242753524184],
+        a,
+        [0.0, -0.0],
+        [-0.03392812751275004, -0.9994242753523044],
+        [-0.033928127512729646, -0.9994242753524185],
+        [-0.659474573497983, -0.5371618215079372],
+        [-0.9590392682810606, -0.28327315420796234],
+        a,
+    ];
+    check_frames(1.4157443444489615, below, |r| {
+        assert_eq!([r[0], r[2]], [r[8]; 2]);
+    });
+
+    let b = [1.0, 6.283185307179586e-9];
+    let c = [0.5519581559368882, 0.8338718091497934];
+    let near_closed = [
+        b,
+        [4.930936882625179e-17, 0.8052831046565082],
+        [1.0, 6.2831853071795855e-9],
+        [1.0000000000000002, 6.283185078121307e-9],
+        c,
+        c,
+        b,
+        [1.0000000000000002, 6.283185541690968e-9],
+        [-f64::from_bits(1), 0.0],
+    ];
+    check_frames(4.0 - 1e-9, near_closed, |r| {
+        assert_eq!(r[0], r[6]);
+        assert_eq!(r[4], r[5]);
+    });
+}
+
+pub(super) fn check_frames<const N: usize>(k: f64, dots: [[f64; 2]; N], check: impl Fn(&[f64])) {
     let cells = CurvedRadii::new(k, &dots).unwrap();
-    let admitted: [[f64; 2]; 5] = core::array::from_fn(|i| cells.admitted(i));
+    let admitted: [_; N] = core::array::from_fn(|i| cells.admitted(i));
     for frame in 0..8 {
         let framed_dots = dots.map(|p| framed(frame, p));
         let cells = CurvedRadii::new(k, &framed_dots).unwrap();
@@ -165,20 +245,20 @@ fn check_frames(k: f64, dots: [[f64; 2]; 5], want: [bool; 5]) {
             );
         }
     }
-    for (i, holds) in want.into_iter().enumerate() {
-        assert_eq!(clipping::holds(k, &admitted, i), Some(holds), "site {i}");
-    }
-    let base: std::vec::Vec<_> = cells.collect();
-    assert_eq!(base.len(), dots.len());
-    if want[2] {
-        assert!(base[2].1 < 4.0 * f64::EPSILON, "{base:?}");
+    let base: std::vec::Vec<_> = cells.map(|(_, r)| r).collect();
+    assert_eq!(base.len(), N);
+    if k < 2.0 {
+        for (i, &r) in base.iter().enumerate() {
+            assert_eq!(clipping::holds(k, &admitted, i), Some(r > 0.0), "site {i}");
+        }
     }
     for frame in 0..8 {
         let framed_dots = dots.map(|p| framed(frame, p));
         let reaches = curved_radii(k, &framed_dots).unwrap();
         assert_eq!(reaches.len(), dots.len());
-        for (i, (&r, &(_, s))) in reaches.iter().zip(&base).enumerate() {
-            if want[i] {
+        check(&reaches);
+        for (i, (&r, &s)) in reaches.iter().zip(&base).enumerate() {
+            if s > 0.0 {
                 assert!(
                     r > 0.0 && (r - s).abs() <= 1e-9 * s,
                     "frame {frame}, site {i}"

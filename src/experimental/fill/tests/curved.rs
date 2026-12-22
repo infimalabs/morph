@@ -170,13 +170,15 @@ fn a_cell_clipped_away_at_the_rim_does_not_lose_the_next_site() {
         [0.289_593_110_459_132_1, 0.676_745_948_326_256_9],
         [-1.233_242_815_757_176_3e-301, -9.923_664_250_536_86e-301],
     ];
-    for frame in 0..8 {
-        let moved = sites.map(|p| super::referee::framed(frame, p));
-        let found = curved_radii(2., &moved).unwrap();
+    let cells = CurvedRadii::new(2.0, &sites).unwrap();
+    super::referee::clipping::assert_surrounded(
+        cells.admitted(1),
+        [0, 2, 3].map(|i| cells.admitted(i)),
+    );
+    super::bent_reference::check_frames(2.0, sites, |found| {
         assert_eq!(found[1], 0.);
         assert!((found[2] - 1.).abs() <= f64::EPSILON);
-        assert_eq!(found.len(), sites.len());
-    }
+    });
 }
 
 /// Each dot's reach read straight off the surface, with no lift and no
