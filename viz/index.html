@@ -312,9 +312,14 @@ body[data-feed=text] #stream-steps, body[data-feed=url] #stream-steps { display:
 #waypoints .insert { display: flex; align-items: center; gap: 8px; }
 #waypoints .insert label { flex: 1; }
 body:not([data-to=route]) #waypoints:not(:has(li)) { display: none; }
-#tour ol { margin: 0; padding-left: 26px; }
-#tour a { color: #9fb0c0; text-decoration: none; }
-#tour a:hover, #tour a[aria-current] { color: #58a6ff; }
+#guide > summary { color: #9dcfff; }
+#tour ol { margin: 6px 0; padding-left: 24px; }
+#tour li::marker { color: #8b949e; }
+#tour a { display: block; padding: 5px 6px; color: #d7dde4; text-decoration: none; overflow-wrap: anywhere; }
+#tour small { margin: 0; font-size: 12px; color: #9fb0c0; }
+#tour a:is(:hover, :focus-visible, [aria-current]) { background: #152435; color: #79b8ff; }
+#tour a[aria-current] { box-shadow: inset 3px 0 #58a6ff; }
+#guide[open] + #tour-action, #tour-action:empty { display: none; }
 @media (max-width: 380px) {
   #shadows table, #clock-word { font-size: 11px; }
 }
@@ -480,7 +485,6 @@ body:has(#pin-step:disabled) #pin-report .in-flight { display: none; }
   input[type=checkbox] { width: 20px; height: 20px; }
   input[type=range] { height: 30px; }
   summary { padding: 7px 0; }
-  #tour li { padding: 5px 0; }
 }
 </style>
 </head>
@@ -563,6 +567,33 @@ body:has(#pin-step:disabled) #pin-report .in-flight { display: none; }
 <aside id="panel">
   <details id="fold" open>
   <summary>Morph</summary>
+  <details id="guide">
+  <summary id="guide-label">Guide · What changes the answer?</summary>
+  <p class="lead"><a href="https://github.com/infimalabs/morph/blob/HEAD/docs/rust.md" target="_blank" rel="noopener">Rust contracts and examples</a> · <a href="https://github.com/infimalabs/morph/blob/HEAD/viz/docs/views.md" target="_blank" rel="noopener">Viewer notes</a> (latest source)</p>
+  <details id="tour" open>
+  <summary>Tour of every view</summary>
+  <p class="note">Choose a question. Links set controls, not history. Rust paths start with <code>morph::</code></p>
+  <ol id="tour-stops"></ol>
+  </details>
+  <div class="about">
+  <p class="lead" id="gap-guide">Drag a green or orange post, or use ↑ ↓. Each link pivots to keep its row or column balanced. Tap pin 4, then pick a gap with a zero badge.</p>
+  <p class="lead tree">Start at Intervals. Slide to Chords: each pair of children meets at a right angle. Orbit to check. The same widths now give squared lengths.</p>
+  <p class="lead tree">Try A and B. Same arrivals, different tick for key ⅓. Try <a href="#experiment=tree&amp;tree=SLL....">tick 8 · bit 0</a> and <a href="#experiment=tree&amp;tree=SLS.S....">tick 8 · bit 1</a>. Bit 1 puts the key past the first third of its leaf. Press S → to split it. Which meets a deadline of 10?</p>
+  <p class="lead tree">Join 6 to its sibling. Both examples start at 2, 6, 7, 8. In <a href="#experiment=tree&amp;tree=S.LS...">the first tree</a>, tap S 4, then Join. In <a href="#experiment=tree&amp;tree=LL..S..">the second</a>, tap L 1, then Join. Which delivers ⅓ by tick 1?</p>
+  <p class="lead" id="shadow-guide">The spokes are real and imaginary parts of three channels. Try Detector pair, then +. Cyan has twice the power, so its Q is half as long. Swap the step: the forecast reads the same marks along a different axis. Advance again to test the changed mix. Orbit to see marks hidden in depth.</p>
+  <p class="lead register">Drag the cyan sample at S. A and B are possible tips at R. Take reading 3 of the fixed gold mark, then slide Mix at R from 0 to 1. Does copying the alarm (pink dashes) change its decision? At full mix subtract R’s first channel from its last. The white curves show the same alarm at both stations.</p>
+  <p class="lead timing">Follow the green curve from 0 to 3. It uses only 0 and 2. Does it pass through 1 and predict 3? Unlock A, B, C and drag Drift: straight links just join readings. Same law freezes the locked arrow.</p>
+  <p class="lead lab">Try <a href="#chart=circle&amp;to=ball&amp;bend=0.5&amp;pose=side&amp;dots=4096">circle to ball from the side</a>. Straight keeps the equator level. Choose Method → One sweep, then compare Tilt → Constant angular speed and No tilt.</p>
+  <p class="lead lab">To keep your dots and see their spin cost, set Color to spin about Z. Try One sweep from cube to ball. Hold volume, then width. Push Warp to an end. Do the two axes still agree?</p>
+  <p class="lead lab">Watch a <a href="#source=golden&amp;chart=disk&amp;to=sphere&amp;compose=1&amp;dots=2048&amp;pace=5">disk close at fixed area</a>. On the <a href="#source=golden&amp;chart=disk&amp;to=mirrors&amp;bend=0&amp;dots=16384&amp;pose=top">two-mirror disk</a>, Progress moves density between axes without changing the mass inside any centred circle.</p>
+  <p class="lead lab"><a href="#source=crystal&amp;to=cantor&amp;paint=arrival&amp;knife=depth&amp;pose=front&amp;dots=262144">Cut the Cantor shells in half</a>: dimension 2½, gaps at every scale. <a href="#to=cantor&amp;dots=1024&amp;detector=depth">Look through a gap</a>. Choose Profile to follow one gold projection back to its source, outside the cyan shell band.</p>
+  <p class="lead lab fixed-disk">Choose <a href="#source=plastic-disk&amp;chart=disk&amp;to=none&amp;dots=4096&amp;pose=top">the still disk</a>. Raise Dots to add places without moving the old ones. Compare with <a href="#source=golden&amp;chart=disk&amp;to=none&amp;dots=4096&amp;pose=top">golden</a>, which changes the radii.</p>
+  <p class="lead stream">A reader checks samples against Laws. Learn can add a rule the latest samples follow. Try the <a href="#view=stream&amp;feed=ports">ports demo</a>. Which port stops being redundant?</p>
+  <p class="lead credit">The cyan step pays the cell owed most after adding its share. The dashed step starts at zero instead. Both rows show the upcoming recipients with the same weights. Turn the plot to separate cells in depth.</p>
+  <p class="lead paid">Across: world 1’s prior. Up: reply accuracy. Green: buying beats deciding now. The dashed edge marks the first worthwhile reply at each prior. <a href="#view=paid&amp;pose=iso">Iso</a> shows expected losses in depth.</p>
+  </div>
+  </details>
+  <p id="tour-action" class="about lead" role="status"></p>
   <label>View
     <select id="view">
       <option value="lab" selected>Lab</option>
@@ -848,7 +879,7 @@ body:has(#pin-step:disabled) #pin-report .in-flight { display: none; }
     </div>
     </div>
     <p id="port-examples" class="note">Paired energy:
-      <a id="port-example" href="#view=stream&amp;feed=text&amp;aligned=1&amp;samples=1+2%0A-1+-2%0A2+1%0A-2+-1">Load four example rows</a> or
+      <a id="port-example">Load four example rows</a> or
       <a id="port-example-negated" href="#view=stream&amp;feed=text&amp;aligned=1&amp;samples=1+-2%0A-1+2%0A2+-1%0A-2+1">load with port 2 negated</a>.
       Either replaces the current input; capture separately.
     </p>
@@ -964,31 +995,6 @@ body:has(#pin-step:disabled) #pin-report .in-flight { display: none; }
       <p class="note">Cyan: best left sizes. Gold: fixed first cut. Both use the best later cuts at these prices.</p>
     </details>
   </div>
-  <details id="guide">
-  <summary>Guide</summary>
-  <div class="about">
-  <p class="lead" id="gap-guide">Drag a green or orange post, or use ↑ ↓. Each link pivots to keep its row or column balanced. Tap pin 4, then pick a gap with a zero badge.</p>
-  <p class="lead tree">Start at Intervals. Slide to Chords: each pair of children meets at a right angle. Orbit to check. The same widths now give squared lengths.</p>
-  <p class="lead tree">Try A and B. Same arrivals, different tick for key ⅓. Try <a href="#experiment=tree&amp;tree=SLL....">tick 8 · bit 0</a> and <a href="#experiment=tree&amp;tree=SLS.S....">tick 8 · bit 1</a>. Bit 1 puts the key past the first third of its leaf. Press S → to split it. Which meets a deadline of 10?</p>
-  <p class="lead tree">Join 6 to its sibling. Both examples start at 2, 6, 7, 8. In <a href="#experiment=tree&amp;tree=S.LS...">the first tree</a>, tap S 4, then Join. In <a href="#experiment=tree&amp;tree=LL..S..">the second</a>, tap L 1, then Join. Which delivers ⅓ by tick 1?</p>
-  <p class="lead" id="shadow-guide">The spokes are real and imaginary parts of three channels. Try Detector pair, then +. Cyan has twice the power, so its Q is half as long. Swap the step: the forecast reads the same marks along a different axis. Advance again to test the changed mix. Orbit to see marks hidden in depth.</p>
-  <p class="lead register">Drag the cyan sample at S. A and B are possible tips at R. Take reading 3 of the fixed gold mark, then slide Mix at R from 0 to 1. Does copying the alarm (pink dashes) change its decision? At full mix subtract R’s first channel from its last. The white curves show the same alarm at both stations.</p>
-  <p class="lead timing">Follow the green curve from 0 to 3. It uses only 0 and 2. Does it pass through 1 and predict 3? Unlock A, B, C and drag Drift: straight links just join readings. Same law freezes the locked arrow.</p>
-  <p class="lead lab">Try <a href="#chart=circle&amp;to=ball&amp;bend=0.5&amp;pose=side&amp;dots=4096">circle to ball from the side</a>. Straight keeps the equator level. Choose Method → One sweep, then compare Tilt → Constant angular speed and No tilt.</p>
-  <p class="lead lab">To keep your dots and see their spin cost, set Color to spin about Z. Try One sweep from cube to ball. Hold volume, then width. Push Warp to an end. Do the two axes still agree?</p>
-  <p class="lead lab">Watch a <a href="#source=golden&amp;chart=disk&amp;to=sphere&amp;compose=1&amp;dots=2048&amp;pace=5">disk close at fixed area</a>. On the <a href="#source=golden&amp;chart=disk&amp;to=mirrors&amp;bend=0&amp;dots=16384&amp;pose=top">two-mirror disk</a>, Progress moves density between axes without changing the mass inside any centred circle.</p>
-  <p class="lead lab"><a href="#source=crystal&amp;to=cantor&amp;paint=arrival&amp;knife=depth&amp;pose=front&amp;dots=262144">Cut the Cantor shells in half</a>: dimension 2½, gaps at every scale. <a href="#to=cantor&amp;dots=1024&amp;detector=depth">Look through a gap</a>. Choose Profile to follow one gold projection back to its source, outside the cyan shell band.</p>
-  <p class="lead lab fixed-disk">Choose <a href="#source=plastic-disk&amp;chart=disk&amp;to=none&amp;dots=4096&amp;pose=top">the still disk</a>. Raise Dots to add places without moving the old ones. Compare with <a href="#source=golden&amp;chart=disk&amp;to=none&amp;dots=4096&amp;pose=top">golden</a>, which changes the radii.</p>
-  <p class="lead stream">A reader checks samples against Laws. Learn can add a rule the latest samples follow. Try the <a href="#view=stream&amp;feed=ports">ports demo</a>. Which port stops being redundant?</p>
-  <p class="lead credit">The cyan step pays the cell owed most after adding its share. The dashed step starts at zero instead. Both rows show the upcoming recipients with the same weights. Turn the plot to separate cells in depth.</p>
-  <p class="lead paid">Across: world 1’s prior. Up: reply accuracy. Green: buying beats deciding now. The dashed edge marks the first worthwhile reply at each prior. <a href="#view=paid&amp;pose=iso">Iso</a> shows expected losses in depth.</p>
-  </div>
-  <details id="tour">
-  <summary>Tour of every view</summary>
-  <p class="note">8 pictures in order. A step sets every control. Library paths omit only the crate name, <code>morph::</code>.</p>
-  <ol id="tour-stops"></ol>
-  </details>
-  </details>
   <label class="lab" title="Keep the solid’s volume or its width across the coordinate axes. The other measure changes.">Hold
     <select id="hold">
       <option value="volume">Volume · 8</option>

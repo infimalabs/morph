@@ -181,21 +181,35 @@ fn mark(window: &Window, fitted: bool) {
     };
     let shown = window.location().hash().unwrap_or_default();
     let shown = shown.strip_prefix('#').unwrap_or(&shown);
-    let Ok(stops) = document.query_selector_all("#tour a") else {
+    let Ok(stops) = document.query_selector_all("#tour-stops a") else {
         return;
     };
+    let mut changed = false;
+    let mut action = None;
     for stop in (0..stops.length()).filter_map(|index| stops.item(index)) {
         let Ok(stop) = stop.dyn_into::<Element>() else {
             continue;
         };
-        let here = stop
-            .get_attribute("href")
-            .is_some_and(|href| href.strip_prefix('#') == Some(shown));
-        let _ = if fitted && here {
+        let current = fitted
+            && stop
+                .get_attribute("href")
+                .is_some_and(|href| href.strip_prefix('#') == Some(shown));
+        if current == stop.has_attribute("aria-current") {
+            continue;
+        }
+        changed = true;
+        let _ = if current {
+            action = stop.get_attribute("data-action");
             stop.set_attribute("aria-current", "step")
         } else {
             stop.remove_attribute("aria-current")
         };
+    }
+    if !changed {
+        return;
+    }
+    if let Some(prompt) = document.get_element_by_id("tour-action") {
+        prompt.set_text_content(action.as_deref());
     }
 }
 
@@ -234,11 +248,11 @@ pub(super) fn bind_address(
     ] {
         let app = app.clone();
         listen(&element(document, id)?.into(), kind, move |event: Event| {
-            let followed = event
+            let navigation = event
                 .target()
                 .and_then(|target| target.dyn_into::<Element>().ok())
-                .is_some_and(|target| matches!(target.closest("a"), Ok(Some(_))));
-            if followed {
+                .is_some_and(|target| matches!(target.closest("a, #guide"), Ok(Some(_))));
+            if navigation {
                 return;
             }
             app.borrow_mut().unaddressed = true;
