@@ -368,6 +368,52 @@ fn order_peak_and_calibrated_direction_survive_join_after_expiry() {
     assert_eq!(closed_turns[0], closed_turns[1]);
 }
 
+#[test]
+fn ordered_capture_and_all_split_points_keep_signed_endpoints() {
+    let extreme = (i64::MIN, i64::MAX);
+    let next = (i64::MIN + 1, i64::MAX - 2);
+    let closed = [extreme, next, extreme];
+    let rows: [Row; 3] = std::array::from_fn(|i| row(i, closed[i]));
+    for pairs in [&closed[..0], &closed[..1], &closed[..2], &closed[..]] {
+        let binding = Binding {
+            count: pairs.len(),
+            ..WINDOW
+        };
+        let rows = &rows[..pairs.len()];
+        let expected = pairs.first().copied().zip(pairs.last().copied());
+        let whole = Ordered::capture(binding, rows).unwrap();
+        assert_eq!(whole.read(Some(binding)).unwrap().endpoints(), expected);
+        for split in 0..=rows.len() {
+            let left = Binding {
+                count: split,
+                ..binding
+            };
+            let right = Binding {
+                first_tick: split,
+                count: rows.len() - split,
+                ..binding
+            };
+            let left = Ordered::capture(left, &rows[..split]).unwrap();
+            let right = Ordered::capture(right, &rows[split..]).unwrap();
+            let joined = left.join(&right).unwrap();
+            assert_eq!(joined.read(Some(binding)).unwrap().endpoints(), expected);
+        }
+    }
+    let reverse = Ordered::capture(WINDOW, &[row(0, next), row(1, extreme)]).unwrap();
+    assert_eq!(
+        reverse.read(Some(WINDOW)).unwrap().endpoints(),
+        Some((next, extreme))
+    );
+}
+
+fn displacement(motion: &Transitions) -> Option<(i128, i128)> {
+    let (first, last) = motion.endpoints()?;
+    Some((
+        i128::from(last.0) - i128::from(first.0),
+        i128::from(last.1) - i128::from(first.1),
+    ))
+}
+
 // The fixture uses integer quarter-unit coordinates for samples and origins.
 // Both the sweep and the score gap then use squared quarter-units.
 fn sweep_bounds(
@@ -393,27 +439,28 @@ fn check_origin_bounds<const N: usize>(
     (hx, hy): (u64, u64),
     expected: [i128; 2],
 ) {
-    let (sweep, d, direct_gaps) = {
+    let binding = Binding { count: N, ..WINDOW };
+    let (ordered, direct_gaps) = {
         let rows = rows.map(|(x, y)| (4 * x, 4 * y));
-        let first = rows.first().unwrap();
-        let last = rows.last().unwrap();
-        let d = (
-            i128::from(last.0) - i128::from(first.0),
-            i128::from(last.1) - i128::from(first.1),
-        );
-        let sweep = Transitions::capture(rows.map(Ok::<_, Refusal>))
-            .unwrap()
-            .signed_sweep();
+        let samples: [Row; N] = std::array::from_fn(|i| row(i, rows[i]));
+        let ordered = Ordered::capture(binding, &samples).unwrap();
         let (hx, hy) = (i64::try_from(hx).unwrap(), i64::try_from(hy).unwrap());
         let gaps = [(-hx, -hy), (-hx, hy), (hx, -hy), (hx, hy)].map(|(x, y)| {
             let shifted = rows.map(|(u, v)| (u - (center.0 + x), v - (center.1 + y)));
             let [plus, minus] = direct_motion(&shifted).turns;
             minus - plus
         });
-        (sweep, d, gaps)
+        (ordered, gaps)
     };
 
-    let bounds = sweep_bounds(sweep, d, center, (hx, hy)).unwrap();
+    let motion = ordered.read(Some(binding)).unwrap();
+    let bounds = sweep_bounds(
+        motion.signed_sweep(),
+        displacement(motion).unwrap(),
+        center,
+        (hx, hy),
+    )
+    .unwrap();
     assert_eq!(bounds, expected);
     assert_eq!(
         bounds.map(|s| 4 * s),
@@ -437,6 +484,18 @@ fn a_fixed_origin_box_can_preserve_or_refuse_a_turn() {
     check_origin_bounds([a, b, c, (-2, 0)], (1, -2), (1, 3), [68, 156]);
     check_origin_bounds([(0, 0), (1, 0), (0, 1), (0, 0)], (1, -2), (4, 4), [16, 16]);
     check_origin_bounds([(1, 0), (0, 1), (1, 0)], (1, -2), (4, 4), [0, 0]);
+
+    let motion =
+        Transitions::capture([(0, 0), (i64::MIN, i64::MIN)].map(Ok::<_, Refusal>)).unwrap();
+    assert_eq!(
+        sweep_bounds(
+            motion.signed_sweep(),
+            displacement(&motion).unwrap(),
+            (0, 0),
+            (u64::MAX, u64::MAX)
+        ),
+        None
+    );
 }
 
 #[test]
@@ -489,18 +548,16 @@ struct TurnFit {
 }
 
 impl TurnFit {
-    fn capture(binding: Binding, rows: &[Row]) -> Option<Self> {
-        let pairs = Sealed::capture(binding, rows).ok()?;
-        let motion = Ordered::capture(binding, rows).ok()?.motion;
-        // Both captures checked these rows against the same clock and frame.
-        let endpoint_norm = |(x, y): Row| square_norm((x?.1, y?.1));
+    fn from_captures(pairs: &Sealed, ordered: &Ordered) -> Option<Self> {
+        let motion = ordered.read(Some(pairs.binding))?;
+        let (first, last) = motion.endpoints()?;
         let sample_energy = trace(|u, v| pairs.gram.project(u, v))?;
         let incident = sample_energy
-            .checked_sub(endpoint_norm(*rows.first()?)?)?
-            .checked_add(sample_energy.checked_sub(endpoint_norm(*rows.last()?)?)?)?;
+            .checked_sub(square_norm(first)?)?
+            .checked_add(sample_energy.checked_sub(square_norm(last)?)?)?;
         let change = trace(|u, v| motion.project(u, v))?;
         Some(Self {
-            binding,
+            binding: pairs.binding,
             dot: incident.checked_sub(change)? / 2,
             sweep: motion.signed_sweep(),
         })
@@ -527,6 +584,15 @@ impl TurnFit {
     }
 }
 
+fn turn_captures<const N: usize>(pairs: [Pair; N]) -> (Sealed, Ordered) {
+    let binding = Binding { count: N, ..WINDOW };
+    let rows: [Row; N] = std::array::from_fn(|i| row(i, pairs[i]));
+    (
+        Sealed::capture(binding, &rows).unwrap(),
+        Ordered::capture(binding, &rows).unwrap(),
+    )
+}
+
 const TURN_SCALE: i64 = 5;
 const CCW: Pair = (0, TURN_SCALE);
 const CW: Pair = (0, -TURN_SCALE);
@@ -543,14 +609,14 @@ fn late_supplied_rotations_need_both_adjacent_scores() {
     let cases = [2, -2].map(|s| {
         let pairs = [(1, 0), (s, 1)];
         let raw = [CCW, CW, OBLIQUE].map(|turn| direct_scaled_residual(pairs, turn));
-        let fit = TurnFit::capture(WINDOW, &[row(0, pairs[0]), row(1, pairs[1])]).unwrap();
-        (fit, raw)
+        (turn_captures(pairs), raw)
     });
     assert_eq!(
         cases.each_ref().map(|(_, raw)| *raw),
         [[100, 200, 50], [100, 200, 170]]
     );
-    for (fit, [ccw, cw, oblique]) in cases {
+    for ((pairs, ordered), [ccw, cw, oblique]) in cases {
+        let fit = TurnFit::from_captures(&pairs, &ordered).unwrap();
         assert_eq!(fit.prefer(WINDOW, TURN_SCALE, CCW, CW), Some(cw.cmp(&ccw)));
         assert_eq!(
             fit.prefer(WINDOW, TURN_SCALE, CCW, OBLIQUE),
@@ -560,8 +626,37 @@ fn late_supplied_rotations_need_both_adjacent_scores() {
 }
 
 #[test]
+fn equal_displacement_can_hide_a_different_rotation_choice() {
+    let cases = [[1, 7, 1], [-5, 1, -5]].map(|xs| {
+        let direct =
+            [1_i64, -1].map(|c| xs.windows(2).map(|w| (w[1] - c * w[0]).pow(2)).sum::<i64>());
+        (turn_captures(xs.map(|x| (x, 0))), direct)
+    });
+    let [((left, a), errors_a), ((right, b), errors_b)] = cases;
+    assert_eq!(left.gram, right.gram);
+    assert_eq!(left.gram.project(1, 0), Some(51));
+    for (pairs, ordered, direct, half_turn_error) in
+        [(left, a, errors_a, 128), (right, b, errors_b, 32)]
+    {
+        let motion = ordered.read(Some(pairs.binding)).unwrap();
+        assert_eq!(motion.project(1, 0), Some(72));
+        assert_eq!(motion.peak_squared_step(), Some(36));
+        assert_eq!(motion.signed_sweep(), 0);
+        assert_eq!(displacement(motion), Some((0, 0)));
+        let fit = TurnFit::from_captures(&pairs, &ordered).unwrap();
+        let [identity, half] = direct;
+        assert_eq!([identity, half], [72, half_turn_error]);
+        assert_eq!(
+            fit.prefer(pairs.binding, 1, (1, 0), (-1, 0)),
+            Some(half.cmp(&identity))
+        );
+    }
+}
+
+#[test]
 fn late_rotation_does_not_guess_through_invalid_evidence() {
-    let fit = TurnFit::capture(WINDOW, &[row(0, (1, 0)), row(1, (2, 0))]).unwrap();
+    let (pairs, ordered) = turn_captures([(1, 0), (2, 0)]);
+    let fit = TurnFit::from_captures(&pairs, &ordered).unwrap();
     assert_eq!(fit.prefer(WINDOW, TURN_SCALE, CCW, CW), None); // distinct candidates tie
     let changed = Binding {
         stamp: Stamp {
@@ -573,8 +668,8 @@ fn late_rotation_does_not_guess_through_invalid_evidence() {
     assert_eq!(fit.prefer(changed, TURN_SCALE, CCW, OBLIQUE), None);
     assert_eq!(fit.prefer(WINDOW, TURN_SCALE, CCW, (TURN_SCALE, 1)), None);
 
-    let row_at = |tick| row(tick, (i64::MAX, 0));
-    let large = TurnFit::capture(WINDOW, &[row_at(0), row_at(1)]).unwrap();
+    let (pairs, ordered) = turn_captures([(i64::MAX, 0); 2]);
+    let large = TurnFit::from_captures(&pairs, &ordered).unwrap();
     assert_eq!(
         large.prefer(WINDOW, 1, (0, 1), (1, 0)),
         Some(Ordering::Less)
@@ -708,19 +803,24 @@ fn corrected_rows<const N: usize>(pairs: [Pair; N], drift: Pair) -> [Pair; N] {
 fn linear_drift_reprices_step_energy_but_not_peak_after_expiry() {
     let binding = Binding { count: 4, ..WINDOW };
     let capture = |pairs: [Pair; 4], direction: Pair, drift: Pair| {
-        let (ordered, gram, _) = motion_case(pairs, binding);
+        let ((sealed, ordered), raw) = (
+            turn_captures(pairs),
+            // Independent oracle: correct the actual readings before differencing.
+            direct_motion(&corrected_rows(pairs, drift)),
+        );
+        let motion = ordered.read(Some(binding)).unwrap();
+        let (dx, dy) = displacement(motion).unwrap();
+        let (u, v) = (i128::from(direction.0), i128::from(direction.1));
         let bill = StepBill {
             binding,
             direction,
-            energy: ordered.motion.project(direction.0, direction.1).unwrap(),
-            displacement: dot(direction, pairs[3])
-                .unwrap()
-                .checked_sub(dot(direction, pairs[0]).unwrap())
+            energy: motion.project(direction.0, direction.1).unwrap(),
+            displacement: u
+                .checked_mul(dx)
+                .and_then(|x| x.checked_add(v.checked_mul(dy)?))
                 .unwrap(),
         };
-        // Independent oracle: correct the actual readings before differencing.
-        let corrected = corrected_rows(pairs, drift);
-        (bill, (gram, ordered.motion), direct_motion(&corrected))
+        (bill, (sealed.gram, ordered.motion), raw)
     };
 
     let drift = (1, 0);
@@ -808,23 +908,18 @@ impl StepEnvelope {
 fn drift_corrected_peak_caps_can_be_certified_without_replay() {
     fn capture<const N: usize>(pairs: [Pair; N], drift: Pair) -> (StepEnvelope, RawMotion) {
         let binding = Binding { count: N, ..WINDOW };
-        let rows: [Row; N] = std::array::from_fn(|i| row(i, pairs[i]));
-        let motion = Ordered::capture(binding, &rows).unwrap().motion;
-        let first = pairs[0];
-        let last = pairs[N - 1];
+        let (ordered, raw) = {
+            let rows: [Row; N] = std::array::from_fn(|i| row(i, pairs[i]));
+            let ordered = Ordered::capture(binding, &rows).unwrap();
+            (ordered, direct_motion(&corrected_rows(pairs, drift)))
+        };
+        let motion = ordered.read(Some(binding)).unwrap();
         let saved = StepEnvelope {
             binding,
-            displacement: (
-                i128::from(last.0) - i128::from(first.0),
-                i128::from(last.1) - i128::from(first.1),
-            ),
-            energy: motion
-                .project(1, 0)
-                .unwrap()
-                .checked_add(motion.project(0, 1).unwrap())
-                .unwrap(),
+            displacement: displacement(motion).unwrap(),
+            energy: squared_changes(motion),
         };
-        (saved, direct_motion(&corrected_rows(pairs, drift)))
+        (saved, raw)
     }
 
     let drift = (-2, 0);

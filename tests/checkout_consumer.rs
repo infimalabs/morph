@@ -155,6 +155,27 @@ fn verify_resolution(project: &Path, archive: &Path, name: &str, features: &str)
     );
 }
 
+fn paired_cases(project: &Path) {
+    run_cases(
+        project,
+        &["--test", "paired_projection"],
+        &[
+            "changed_projection_after_expiry",
+            "incomplete_or_overflowed_window_cannot_decide",
+            "equal_acceleration_energies_can_hide_sampled_jerk",
+            "order_peak_and_calibrated_direction_survive_join_after_expiry",
+            "refuses_unverified_motion_bindings_and_seams",
+            "a_fixed_origin_box_can_preserve_or_refuse_a_turn",
+            "ordered_capture_and_all_split_points_keep_signed_endpoints",
+            "late_supplied_rotations_need_both_adjacent_scores",
+            "equal_displacement_can_hide_a_different_rotation_choice",
+            "late_rotation_does_not_guess_through_invalid_evidence",
+            "linear_drift_reprices_step_energy_but_not_peak_after_expiry",
+            "drift_corrected_peak_caps_can_be_certified_without_replay",
+        ],
+    );
+}
+
 fn core_recipe(archive: &Path) {
     let project = client(archive, "budget-caller", false, CORE_SOURCES);
     verify_resolution(&project, archive, "budget-caller", "");
@@ -177,16 +198,7 @@ fn core_recipe(archive: &Path) {
         &["--test", "search_horizon"],
         &["a_common_cut_table_outlives_its_share"],
     );
-    run_cases(
-        &project,
-        &["--test", "paired_projection"],
-        &[
-            "changed_projection_after_expiry",
-            "incomplete_or_overflowed_window_cannot_decide",
-            "equal_acceleration_energies_can_hide_sampled_jerk",
-            "a_fixed_origin_box_can_preserve_or_refuse_a_turn",
-        ],
-    );
+    paired_cases(&project);
     let commitment = project.join("commitment");
     assert!(!commitment.exists());
     run_cases(
