@@ -155,7 +155,7 @@ try {
   await edit('cut-left-price', '100');
   await edit('cut-right-price', '200');
   check(cut().includes('Best left size: 3–4 · Worst bill: 500') &&
-    cut().includes('not jointly optimal · Worst bill: 500 · Excess: 0'), cut());
+    cut().includes('same worst bill, higher average · Worst bill: 500 · Excess: 0'), cut());
   await edit('cut-pin', '4');
   await edit('cut-right-price', '201');
   check(cut().includes('Best left size: 4 · Worst bill: 501') &&
@@ -173,26 +173,27 @@ try {
   await edit('cut-right-price', '18446744073709551615');
   check(cut().includes('Best left size: 2 · Worst bill: 18446744073709551616') &&
     cut().includes('Worst bill: 36893488147419103230 · Excess: 18446744073709551614'), cut());
-  await edit('cut-count', '8');
-  await edit('cut-pin', '4');
-  await edit('cut-left-price', '2');
-  await edit('cut-right-price', '3');
+  const loadCut = async () => {
+    field('cut-example').click();
+    await nextFrame(win);
+    check(field('cut-motion').checked && field('cut-pin').value === '4' &&
+      cut().includes('Best left size: 4–5 · Worst bill: 9'), cut());
+  };
   const motion = () => text('cut-result');
   const certified = field('cut-certified');
   const checkRange = (lo, hi) => check(
     !certified.hasAttribute('display') && Number(certified.getAttribute('x1')) === lo &&
     Number(certified.getAttribute('x2')) === hi, `Wrong guaranteed range: ${motion()}`);
-  field('cut-motion').click();
-  await edit('cut-middle', '4');
-  await edit('cut-latest', '4');
-  await edit('cut-oldest', '4');
+  await loadCut();
   checkRange(50, 50);
   check(motion().includes('Best within limit: 4 · Pin: worst jerk 0 (within limit)'), motion());
   await edit('cut-oldest', '5');
   checkRange(62.5, 62.5);
-  check(motion().includes('Best within limit: 5 · Pin: worst jerk 1 (exceeds limit)'), motion());
+  check(motion().includes('Best within limit: 5 · Pin: worst jerk 1 (exceeds limit)') &&
+    cut().includes('Best left size: 4–5') && field('cut-pin').value === '4', motion());
   await edit('cut-oldest', '4..5');
-  check(motion().includes('No best cut guaranteed') && certified.getAttribute('display') === 'none', motion());
+  check(motion().includes('No left size meets the limit for every history') &&
+    certified.getAttribute('display') === 'none', motion());
   await edit('cut-limit', '1');
   checkRange(50, 62.5);
   check(motion().includes('Best within limit: 4–5') && cut().includes('Best left size: 4–5'), motion());
@@ -200,7 +201,7 @@ try {
   await edit('cut-limit', '0');
   await edit('cut-left-price', '1');
   await edit('cut-right-price', '1');
-  check(cut().includes('Best left size: 4 ·') && motion().includes('No best cut guaranteed') &&
+  check(cut().includes('Best left size: 4 ·') && motion().includes('Within limit but not price-optimal: 5') &&
     field('cut-pin').value === '4' && field('cut-marker').getAttribute('x1') === '50.000000', cut());
   await edit('cut-right-price', '');
   check(field('cut-rail').hidden && motion().includes('withheld'), motion());
@@ -215,7 +216,7 @@ try {
   // The zero-jerk positions lie below zero. Don't clip them before applying the limit.
   await edit('cut-middle', '6..7');
   await edit('cut-limit', '8');
-  check(motion().includes('No best cut guaranteed') && motion().includes('worst jerk 9'), motion());
+  check(motion().includes('Within limit but not price-optimal: 1–3') && motion().includes('worst jerk 9'), motion());
   await edit('cut-limit', '9');
   checkRange(50, 50);
   await edit('cut-limit', '-1');
@@ -228,6 +229,9 @@ try {
   check(motion().includes('withheld') && certified.getAttribute('display') === 'none', motion());
   field('cut-motion').click();
   check(!motion(), 'Optional jerk comparison still shown');
+  await loadCut();
+  checkRange(50, 50);
+  check(motion().includes('Best within limit: 4 · Pin: worst jerk 0 (within limit)'), motion());
   const comparisons = stops.filter(stop => stop.hash.includes('neighbors='));
   check(comparisons.length === 1, 'Expected one Radius test');
   const [radius] = comparisons;

@@ -68,7 +68,14 @@ impl Motion {
                 let _ = self.certified.remove_attribute("display");
                 format!("Best within limit: {}", sizes(lo, hi))
             }
-            None => "No best cut guaranteed within limit".to_owned(),
+            None => match read.admissible(1..=cuts.n - 1, cap) {
+                Some(range) => {
+                    let (lo, hi) = range.into_inner();
+                    let other = sizes(lo, hi);
+                    format!("No best cut guaranteed · Within limit but not price-optimal: {other}")
+                }
+                None => "No left size meets the limit for every history".to_owned(),
+            },
         };
         if let Some(pin) = cuts.pin {
             use std::fmt::Write;
@@ -135,6 +142,7 @@ pub(super) fn bind(document: &Document) -> Result<(), JsValue> {
     let band = get("cut-band")?;
     let marker = get("cut-marker")?;
     let motion = bind_motion(document, &fields[0])?;
+    let example = Rc::clone(&motion);
     let update = Rc::new(move || {
         let [n, pin, left, right] = fields
             .each_ref()
@@ -163,12 +171,14 @@ pub(super) fn bind(document: &Document) -> Result<(), JsValue> {
                     if let Some(held) = pinned {
                         place(&marker, n, held.left, held.left);
                         let _ = marker.remove_attribute("display");
+                        let excess = held.worst - worst;
                         let status = if held.joint {
                             "jointly optimal"
+                        } else if excess == 0 {
+                            "same worst bill, higher average"
                         } else {
                             "not jointly optimal"
                         };
-                        let excess = held.worst - worst;
                         pin_out.set_text_content(Some(&format!(
                             "Pinned left size {}: {status} · Worst bill: {} · Excess: {excess}",
                             held.left, held.worst,
@@ -197,7 +207,18 @@ pub(super) fn bind(document: &Document) -> Result<(), JsValue> {
         let update = Rc::clone(&update);
         listen(field, "input", move |_: Event| update())?;
     }
-    Ok(())
+    let load = get("cut-example")?;
+    listen(&load, "click", move |_: Event| {
+        for (field, value) in controls.iter().zip(["8", "4", "2", "3"]) {
+            field.set_value(value);
+        }
+        example.enabled.set_checked(true);
+        for sample in &example.history {
+            sample.set_value("4");
+        }
+        example.limit.set_value("0");
+        update();
+    })
 }
 
 fn place(line: &Element, n: u64, from: u64, to: u64) {
