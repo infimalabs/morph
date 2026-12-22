@@ -10,6 +10,7 @@ struct Stop {
 }
 
 const PORTS: &str = "#view=stream&feed=text&samples=1+2%0A-1+-2%0A2+1%0A-2+-1&aligned=1";
+const RADIUS: &str = "#source=golden&chart=ball&to=disk&bend=1&compose=1&dots=128&pose=top&neighbors=0.8.16.24.32.40.48.56.64~0~0~0~0~0~0~0~0";
 
 const STOPS: &[Stop] = &[
     Stop {
@@ -30,7 +31,7 @@ const STOPS: &[Stop] = &[
         action: "Open Search cut after repricing → Load 8-target example. Keep the pin at 4. Change Oldest to 5, then 4..5. Watch the purple choices, not just the price.",
     },
     Stop {
-        href: "#source=golden&chart=ball&to=disk&bend=1&compose=1&dots=128&pose=top&neighbors=0.8.16.24.32.40.48.56.64~0~0~0~0~0~0~0~0",
+        href: RADIUS,
         question: "Radius test · Can a radius isolate the same eight?",
         operation: "Lab · viewer comparison",
         action: "Set Progress to 0.99. Then add sphere under Via. Both routes keep 8/8 nearest. Only the direct route leaves a gap before the first outsider.",
@@ -110,6 +111,7 @@ const STOPS: &[Stop] = &[
 
 pub(super) fn populate(document: &Document) -> Result<(), JsValue> {
     element(document, "port-example")?.set_attribute("href", PORTS)?;
+    element(document, "radius-example")?.set_attribute("href", RADIUS)?;
     let stops = element(document, "tour-stops")?;
     for stop in STOPS {
         let item = document.create_element("li")?;
