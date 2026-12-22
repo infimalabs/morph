@@ -68,6 +68,8 @@ For order-sensitive questions, capture [`moment::Transitions`](../src/moment.rs)
 
 The test joins two blocks after comparing with a direct scan: the same four pairs in two orders give change totals 58 and 22 and squared peaks 20 and 18, so only the second stays within 19. The original order fits a +90° step better than −90° about the calibrated origin; its reverse fits −90° better at the same peak. The [seam and signed-fit proof](proofs/alignment.md#ordered-steps-and-signed-fit) also shows how known drift updates projected step energy from signed displacement and step count. With the full displacement and both components’ total step energy, some peak caps can be certified without recovering the exact peak. For a single known question, scan the adjacent pairs once with only the preceding pair and the needed accumulator; retain the wider summary only for later projections or joins.
 
+Can the measurement error [reverse the preferred turn](proofs/alignment.md#can-sample-error-change-the-preferred-turn)? `bounded_sample_errors_can_reverse_a_turn` checks independent coordinate errors. Reusing the first sample to close a square can certify a turn even when a fresh endpoint with the same displayed coordinates permits either sign.
+
 In the matching checkout, [change the direction in Stream](https://github.com/infimalabs/morph/blob/HEAD/viz/docs/views.md#change-the-direction-after-capture) on the same captured rows. The link follows `HEAD`.
 
 ### Sampled jerk
