@@ -64,7 +64,7 @@ cargo tree --locked --offline --target "$TARGET" -e normal,dev --format '{p} fea
 cargo test --locked --offline --target "$TARGET" --test paid_read paid_read -- --exact
 ```
 
-`cargo tree` diagnoses feature resolution; the actual compiler invocation establishes which features a build used. A pass with `std` is valid, but not a core-only check. Use the [disposable core client](#run-either-client) for core-only evidence without changing your application's pin or features. The named test checks the fee tie, reply meanings, rival channels and withdrawal of an action after a verified reply; it does not run admission or write a receipt.
+`cargo tree` diagnoses feature resolution; the actual compiler invocation establishes which features a build used. A pass with `std` is valid, but not a core-only check. Use the [disposable core client](#run-either-client) for core-only evidence without changing your application's pin or features. The named test checks the fee tie, reply meanings, rival channels and [bounded withdrawals after a verified reply](proofs/acquisition.md#what-if-the-reply-row-will-be-unavailable); it does not run admission or write a receipt.
 
 ### Admission
 
