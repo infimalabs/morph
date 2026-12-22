@@ -54,6 +54,8 @@ At zero use $13/21$. After the rise $19/32$ still fits through 20 (round the tie
 
 The perturbed policy works at zero because merging adjacent levels into a tie preserves every cheapest-prefix choice made in that order. This works at **each remaining size**, not just at the root. The host still has to know the direction and range of possible changes. These are comparisons between fixed tariffs, not optimality against an adversary repricing each probe.
 
+The [no-feature client comparison](../../rust.md#one-share-for-many-cuts) uses exact cut intervals at `50:100` and `51:100`. It checks a shared cut table at every size and certifies the failed half-position fit separately with an origin-anchored line. It does not fit or extrapolate a policy beyond the supplied rows.
+
 ## How large can the same effect get?
 
 Take $X=2^{64}-1$. For $0<\epsilon<1/400$ the same ordering works through $s=199$ since $199\epsilon<1/2$. Stop at the first overshoot. There are 2,139 completed rows, against 91 at zero. Two compulsory rows are
