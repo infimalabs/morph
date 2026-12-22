@@ -34,6 +34,23 @@ The closed axial paths $(1,7,1)$ and $(-5,1,-5)$ both have raw energy $51$, chan
 
 For turns with different cosines, the same origin correction is not enough: moving the origin to $1$ on the first axis leaves the identity cost $8$ for both $(0,2,0)$ and $(0,-2,0)$, but their half-turn costs become $0$ and $32$. Before recentering, both summaries and endpoints agree. Updating $A$ also needs the sum of the endpoints of every edge projected along the shift (interior samples count twice). Keep that information if planned; otherwise replay or withhold.
 
+#### Can sample error change the preferred turn?
+
+Use the direct sweep for exact rows and the displacement correction above for one uncertain origin. **Equal displayed endpoints do not prove closure.** For example, take the corners of a side-10 square in positive order starting at $(0,0)$, first moving right. Allow each coordinate to be off by at most 4. Reusing the first sample for the return gives $8\le S\le648$, so $+90^\circ$ still wins. An independent fifth sample displaying $(0,0)$ instead permits
+$(-4,4),(6,4),(6,6),(4,6),(4,-4)$ with $S=-56$, as well as the displayed $S=200$.
+
+Let the true rows be $z_i+e_i$ about a fixed origin, with independent boxes $|e_{ix}|\le a_i$, $|e_{iy}|\le b_i$. Use cyclic neighbors only for verified reuse; on an open path substitute zero for a missing neighbor. Write $v_i=z_{i+1}-z_{i-1}$. Collecting the two linear terms at each row gives
+$$S_{\rm true}-S=\sum_i\det(e_i,v_i)+\sum_{i\to j}\det(e_i,e_j).$$
+The second sum uses only the actual edges. Thus a first pass needs only neighboring rows and running sums: bound the absolute error by
+$$\sum_i(a_i|v_{iy}|+b_i|v_{ix}|)+\sum_{i\to j}(a_i b_j+b_i a_j).$$
+For the closed square with uniform radius $r$ this gives $80r+8r^2$: at 2 it certifies positive sweep, at 3 it cannot. But for four true vertices $p_i$ the sum is exactly $\det(p_2-p_0,p_3-p_1)$. For $0\le r\le5$ both products after accounting for sign lie between $(10-2r)^2$ and $(10+2r)^2$. The inset and outset squares attain both bounds together, giving $[32,512]$ at 3.
+
+For a general window, if the first pass withholds and the boxes remain, the exact extremes occur at corners: fixing every other row leaves an affine function of this row. Start with sweep zero at each first corner. At each new corner $q$, take the minimum of the four previous lower bounds plus their respective $\det(p,q)$; likewise maximize the upper bounds. This keeps exactly the extremes of paths ending at $q$, since the next edge sees only $q$. For a verified return, condition on each first corner separately and add the edge back to **that same corner** before taking extremes. Both methods read the same boxes and use constant working space; the second compares up to 16 edges per step per pass, one pass for open paths or four for closure. If an independent common origin box also applies, condition on each origin corner for the open path: the correction is affine in the origin for each **true** displacement. It cancels for closure.
+
+Keep just the resulting bounds for the verified rows, order, frame, origin, closure and error model. Do not reuse them for wider errors. Refuse a strict fit if zero is possible, a binding is missing or stale, or checked arithmetic fails. The [caller check](../clients/budget-caller/tests/paired_projection.rs) compares the corner pass with both raw rotation errors on every short corner path.
+
+#### Constant drift per step
+
 Unlike a [constant translation](../../src/moment.rs), a correction $z_t\mapsto z_t+t d$ adds $d$ to **each step**. For a fixed direction $u$, keep the projected step energy $E=u^\mathsf{T}Mu$, the signed displacement $D=u\cdot(z_k-z_0)$ and the number $k$ of steps. The projected steps sum to $D$. Adding $s=u\cdot d$ to each and expanding the squares gives $E'=E+s(2D+ks)$. Equivalently $kE-D^2$ stays fixed since $D'=D+ks$. Check the arithmetic and refuse transfer without verified unit ticks, a shared frame and a known constant drift. If $u,d$ are known at capture, sum the corrected squared projections directly.
 
 The peak needs different evidence. On the first axis, $(0,2,1,0)$ and its negative have identical endpoints, raw and difference Grams, peak $4$ and zero sweep. Adding one to every step gives $(3,0,0)$ versus $(-1,2,2)$: both energies rise from $6$ to $9$, but only the second peak stays within $8$. Replay the steps or withhold that decision at $8$.
