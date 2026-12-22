@@ -192,14 +192,13 @@ body:not([data-view=stream]) .stream-rows,
 body[data-view=stream]:not([data-feed=text]):not([data-feed=url]) .stream-rows { display: none; }
 .stream.camera label { margin-left: 0; }
 body:not([data-feed=ports], [data-feed=text]:has(#aligned:checked)) #port-probe { display: none; }
-#port-probe { margin-top: 6px; border-top: 1px solid #35404c; padding-top: 6px; }
+#port-probe { margin-top: 6px; border-top: 1px solid #35404c; padding-top: 6px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 #port-probe label { grid-template-columns: 70px minmax(0, 1fr); }
-#port-window, #port-result { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 #port-examples a { color: #79b8ff; }
 #port-readings { width: 100%; table-layout: fixed; text-align: left; font-variant-numeric: tabular-nums; }
 #port-readings:has(#port-energy-x:empty) { display: none; }
 #port-readings td { text-align: right; overflow-wrap: anywhere; }
-#port-result { color: #59d6db; }
+#port-result, #port-step-result, #port-turn { color: #59d6db; }
 #stream-steps { display: flex; gap: 6px; align-items: center; }
 #stream-steps a { color: #79b8ff; padding: 3px; }
 #stream-steps button { min-width: 38px; font-variant-numeric: tabular-nums; }
@@ -885,14 +884,17 @@ body:has(#pin-step:disabled) #pin-report .in-flight { display: none; }
       </footer>
     </div>
     </div>
-    <p id="port-examples" class="note">Paired energy:
-      <a id="port-example">Load four example rows</a> or
-      <a id="port-example-negated" href="#view=stream&amp;feed=text&amp;aligned=1&amp;samples=1+-2%0A-1+2%0A2+-1%0A-2+1">load with port 2 negated</a>.
-      Either replaces the current input; capture separately.
+    <p id="port-examples" class="note">Load four rows:
+      <a id="port-example">original</a> ·
+      <a id="port-swapped" href="#view=stream&amp;feed=text&amp;aligned=1&amp;samples=1+2%0A2+1%0A-1+-2%0A-2+-1">middle two swapped</a> ·
+      <a id="port-reversed" href="#view=stream&amp;feed=text&amp;aligned=1&amp;samples=-2+-1%0A2+1%0A-1+-2%0A1+2">reversed</a> ·
+      <a id="port-example-negated" href="#view=stream&amp;feed=text&amp;aligned=1&amp;samples=1+-2%0A-1+2%0A2+-1%0A-2+1">port 2 negated</a>.
+      Each replaces the input. Capture again after a change.
     </p>
     <div id="port-probe">
       <button id="port-capture" type="button">Capture ports 1 &amp; 2</button>
-      <span id="port-window"></span>
+      <button id="port-ordered" type="button">Capture with steps</button>
+      <div id="port-window" role="status"></div>
       <label>Direction
         <select id="port-direction">
           <option value="x">Port 1</option>
@@ -901,8 +903,7 @@ body:has(#pin-step:disabled) #pin-report .in-flight { display: none; }
           <option value="difference">Difference ÷ √2</option>
         </select>
       </label>
-      <label>Limit <input id="port-limit" type="text" inputmode="numeric" value="10"></label>
-      <p class="note">Use simultaneous ports in the same count units. The two port energies add to the same total as the sum and difference energies: alignment shifts energy between those two directions.</p>
+      <label>Energy cap <input id="port-limit" type="text" inputmode="numeric" value="10"></label>
       <table id="port-readings" aria-label="Squared totals over the captured rows">
         <tbody>
           <tr><th scope="row">Port 1</th><td id="port-energy-x"></td></tr>
@@ -911,8 +912,12 @@ body:has(#pin-step:disabled) #pin-report .in-flight { display: none; }
           <tr><th scope="row">Difference ÷ √2</th><td id="port-energy-difference"></td></tr>
         </tbody>
       </table>
-      <p class="note">Direction and limit read the three saved sums, not the forecast. Changing the input or replay position requires a new capture.</p>
       <div id="port-result" role="status"></div>
+      <label>Step² cap <input id="port-step-limit" type="text" inputmode="numeric" value="19"></label>
+      <div id="port-step-result" role="status"></div>
+      <div id="port-turn" role="status"></div>
+      <p class="note">Use simultaneous ports in the same units. Reordering keeps the energy totals (sums of squared counts) but can change the largest squared jump across both ports.</p>
+      <p class="note">Reversing keeps jump sizes but swaps the ±90° errors. Turn each row about zero and sum squared misses to the next. No closing step or winding count.</p>
     </div>
   </div>
   <div class="lab" id="aperture">

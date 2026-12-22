@@ -16,8 +16,13 @@ const STOPS: &[Stop] = &[
     Stop {
         href: PORTS,
         question: "Can two equal energies hide a difference?",
-        operation: path!("Stream · supported · ", [moment::Gram]),
-        action: "Capture ports 1 & 2 once. At limit 10 switch Direction from Sum to Difference. The same energy splits two ways: 10 + 10 = 18 + 2.",
+        operation: path!(
+            "Stream · supported · ",
+            [moment::Gram],
+            " + ",
+            [moment::Transitions]
+        ),
+        action: "Capture ports 1 & 2. Compare Sum and Difference at 10. Then Capture with steps. Swap the middle rows and recapture: does the peak still exceed 19?",
     },
     Stop {
         href: "#view=credit",
