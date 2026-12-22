@@ -1,5 +1,5 @@
-use crate::experimental::fill::{curved_radii, vector_radii};
-use std::vec::Vec;
+use super::referee::{clipping, framed};
+use crate::experimental::fill::{CurvedRadii, curved_radii, vector_radii};
 
 // An off-axis site within a few float steps of the rim, with a cell cut
 // by three nearby sites and a fourth toward the centre.
@@ -134,32 +134,70 @@ fn bent_rim_cell_ends_at_its_two_neighbour_corner() {
 
 #[test]
 fn clipping_preserves_the_other_cells_in_every_frame() {
-    // These six admitted layouts once lost a cell in at least one frame.
-    let mut draw = 0;
-    super::curved::crowded(465_804, |k, dots| {
-        draw += 1;
-        let empty = match draw {
-            180_276 => Some(1),
-            273_944 => Some(3),
-            460_959 => Some(5),
-            340_393 | 423_065 | 465_804 => None,
-            _ => return,
-        };
-        let original = curved_radii(k, dots).unwrap();
-        assert_eq!(original.len(), dots.len());
-        if let Some(i) = empty {
-            assert_eq!(original[i], 0., "draw {draw}");
+    // Round-trip coordinates and curvature captured from crowded draw
+    // 465804. Its sin_cos can move the input by a float step, so the
+    // draw number is not evidence that site 2 is held or empty.
+    let k = 0.635_622_916_784_335_2;
+    let dots: [[f64; 2]; 5] = [
+        [0.719_779_531_561_203_8, -0.694_202_726_835_276_8],
+        [0.719_779_531_560_942_3, -0.694_202_726_835_310_5],
+        [0.719_779_531_561_203_8, -0.694_202_726_835_277],
+        [0.719_779_531_561_203_3, -0.694_202_726_835_276_5],
+        [0.719_779_531_561_203_9, -0.694_202_726_835_277_3],
+    ];
+    let mut moved = dots;
+    moved[2][0] = dots[2][0].next_up();
+    check_frames(k, dots, [true; 5]);
+    check_frames(k, moved, [true, true, false, true, true]);
+}
+
+fn check_frames(k: f64, dots: [[f64; 2]; 5], want: [bool; 5]) {
+    let cells = CurvedRadii::new(k, &dots).unwrap();
+    let admitted: [[f64; 2]; 5] = core::array::from_fn(|i| cells.admitted(i));
+    for frame in 0..8 {
+        let framed_dots = dots.map(|p| framed(frame, p));
+        let cells = CurvedRadii::new(k, &framed_dots).unwrap();
+        for (i, p) in admitted.iter().enumerate() {
+            assert_eq!(
+                cells.admitted(i),
+                framed(frame, *p),
+                "frame {frame}, site {i}"
+            );
         }
-        for frame in 1..8 {
-            let moved: Vec<_> = dots
-                .iter()
-                .map(|&p| super::referee::framed(frame, p))
-                .collect();
-            let radii = curved_radii(k, &moved).unwrap();
-            assert_eq!(radii.len(), dots.len());
-            for (&r, &s) in original.iter().zip(&radii) {
-                assert!((r - s).abs() <= 1e-9 * r, "draw {draw}, frame {frame}");
+    }
+    for (i, holds) in want.into_iter().enumerate() {
+        assert_eq!(clipping::holds(k, &admitted, i), Some(holds), "site {i}");
+    }
+    let base: std::vec::Vec<_> = cells.collect();
+    assert_eq!(base.len(), dots.len());
+    if want[2] {
+        assert!(base[2].1 < 4.0 * f64::EPSILON, "{base:?}");
+    }
+    for frame in 0..8 {
+        let framed_dots = dots.map(|p| framed(frame, p));
+        let reaches = curved_radii(k, &framed_dots).unwrap();
+        assert_eq!(reaches.len(), dots.len());
+        for (i, (&r, &(_, s))) in reaches.iter().zip(&base).enumerate() {
+            if want[i] {
+                assert!(
+                    r > 0.0 && (r - s).abs() <= 1e-9 * s,
+                    "frame {frame}, site {i}"
+                );
+            } else {
+                assert_eq!(r, 0.0, "frame {frame}, site {i}");
             }
         }
-    });
+    }
+}
+
+#[test]
+fn isolated_rim_ties_are_held_in_every_frame() {
+    // On the hemisphere's equator the centre ties with both axial sites
+    // exactly at x=0. Those two boundary points are held, not clipped.
+    let dots = [[0.0, 0.0], [-1.0, 0.0], [1.0, 0.0]];
+    for frame in 0..8 {
+        let moved = dots.map(|p| framed(frame, p));
+        let reaches = curved_radii(2.0, &moved).unwrap();
+        assert_eq!(reaches[0], 1.0);
+    }
 }

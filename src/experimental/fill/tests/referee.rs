@@ -32,6 +32,7 @@ use super::{centers, radii};
 use core::cmp::Ordering::{self, Equal, Greater, Less};
 use std::{println, vec, vec::Vec};
 
+pub(super) mod clipping;
 mod cover;
 mod frames;
 mod lift;

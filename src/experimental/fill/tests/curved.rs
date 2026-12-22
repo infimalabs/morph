@@ -140,19 +140,21 @@ fn cells_read_one_at_a_time_give_the_reaches_read_at_once() {
 #[test]
 fn a_lost_cell_ends_the_reading_without_consuming_the_unread_sites() {
     let dots = [[-0.5, 0.0], [0.0, 0.0], [0.5, 0.0]];
-    let mut cells = CurvedRadii::new(1.0, &dots).unwrap();
-    assert_eq!(cells.next().unwrap().0, 0);
-    assert!(!cells.refused());
+    for frame in 0..8 {
+        let moved = dots.map(|p| super::referee::framed(frame, p));
+        let mut cells = CurvedRadii::new(1.0, &moved).unwrap();
+        assert_eq!(cells.next().unwrap().0, 0);
+        assert!(!cells.refused());
 
-    // Supply a missing reach at the second step, leaving a third site
-    // that must never be returned. An empty cell instead gives Some(0).
-    assert_eq!(cells.keep(1, None), None);
-    assert!(cells.refused());
-    assert_eq!(cells.size_hint(), (0, Some(0)));
-    assert_eq!(cells.next(), None);
-    assert_eq!(cells.next(), None);
-    assert_eq!(cells.unread(), 2);
-    assert!(cells.refused());
+        // The middle site owns an open neighborhood of itself. Inject
+        // a lost reach, not an empty cell, leaving one site after it.
+        assert_eq!(cells.keep(1, None), None);
+        assert!(cells.refused());
+        assert_eq!(cells.size_hint(), (0, Some(0)));
+        assert_eq!(cells.next(), None);
+        assert_eq!(cells.next(), None);
+        assert_eq!(cells.unread(), 2);
+    }
 }
 
 #[test]
