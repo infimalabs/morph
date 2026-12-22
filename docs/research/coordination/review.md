@@ -276,7 +276,7 @@ Generated controls need no consumer checkout:
 cargo test --locked --offline -p morph-checkout --test preview -- --nocapture
 ```
 
-For the opt-in replay, `MORPH_RUNNER_SOURCE` names a read-only Spice Git
+For the opt-in replay, `MORPH_RUNNER_SOURCE` names a read-only Git
 repository that already has all five pins. Cache its Rust dependencies or
 set `MORPH_RUNNER_VENDOR` to its prepared offline vendor directory. Nothing
 is fetched by the replay or stored in Morph except generated test code.
