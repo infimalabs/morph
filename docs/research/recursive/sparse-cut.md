@@ -2,7 +2,9 @@
 
 **For one large integer quote, count the prefixes that fit instead of visiting every budget tick.** The answer is an inclusive interval of first cuts and the least worst cost. At prices $1:2$ and six candidates the interval is $[3,4]$ and the cost is five. If a host already prepared a cut at three, it need not move it to four. A cut at five also meets the deadline but raises the uniform total from 23 to 24. Check the next cut again on the surviving interval; agreement at the root does not certify an old continuation under new prices.
 
-For repeated queries at small prices use the [dense capacity table](cost-cut.md#which-cut-minimizes-both-bills). It reuses additions across sizes. The [sparse calculation](../../../examples/cost_cut/sparse.rs) is a checkout witness, not a new command or a speed claim. It exchanges the table for repeated integer products and divisions.
+[`search::joint_cut(n, left_price, right_price)`](../../../src/search/cut.rs) returns left counts, not cheap counts. If the left answer costs more, reflect the cheap interval $[l,h]$ to $[n-h,n-l]$. The bill stays in the quoted units. For repeated queries at small prices the [dense capacity table](cost-cut.md#which-cut-minimizes-both-bills) reuses additions across sizes instead of repeating integer products and divisions. The table, [unknown-price policies](cost-cut.md#can-one-tree-survive-an-unknown-quote) and CLI remain checkout comparisons.
+
+The [packaged client](../../clients/budget-caller/src/decisions.rs) keeps four of six on a left answer as prices change from $100:201$ to $100:200$ to $100:199$. Among those same four, keeping three on the next left answer is optimal at the first two quotes. At the last, only two is optimal: keeping three adds one tick to both worst cost and leaf sum. The ordered identities and truthful answer survive repricing, not the old bills. These are separate fixed-price forecasts, not a policy against future price changes. Account for obtaining the quote, planning and moving a prepared boundary separately.
 
 ## One rank, four offsets
 
@@ -37,4 +39,4 @@ cargo test --locked --offline --example cost_cut sparse_cut
 cargo test --locked --offline --example cost_cut filling_to_capacity
 ```
 
-The first test checks those extremes, refusal of empty or singleton searches and invalid prices, and the complete interval for every $1\le a\le b\le12$ and $2\le n\le128$. It compares both dense endpoints and tries every first cut against independently minimized worst and total bills. The second checks the six-candidate penalty.
+The [first test](../../../examples/cost_cut/sparse.rs) checks those extremes, refusal of empty or singleton searches and zero prices, and the complete interval in both orientations for every $1\le a\le b\le12$ and $2\le n\le128$. It compares both dense endpoints and tries every first cut against independently minimized worst and total bills. The second checks the six-candidate penalty.

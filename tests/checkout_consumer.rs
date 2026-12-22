@@ -161,6 +161,7 @@ fn core_recipe(archive: &Path) {
             "decisions::grouping",
             "decisions::price_boundary",
             "decisions::search",
+            "decisions::priced_search",
             "decisions::settle",
         ],
     );

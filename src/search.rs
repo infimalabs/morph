@@ -1,7 +1,7 @@
-//! Find one witness, or carry what an interrupted inspection established.
+//! Plan a priced binary cut with [`joint_cut`] or resume a scan with [`Cursor`].
 //!
 //! Use indexing for an all-eligible domain and `find` for a cheap, complete
-//! scan. This operation is for inspections that can stop or leave questions
+//! scan. A cursor is for inspections that can stop or leave questions
 //! open. It allocates nothing, does not order the domain, and grants no right
 //! to act. Slots are ordinals in the caller's indexable view, not global IDs.
 //! Transfer a paused scan only when the host can attest an unchanged prefix.
@@ -308,6 +308,10 @@ impl<const GAPS: usize> Cursor<GAPS> {
         self.count += 1;
     }
 }
+
+mod cut;
+mod prefix;
+pub use cut::{JointCut, joint_cut};
 
 #[cfg(test)]
 mod tests;
