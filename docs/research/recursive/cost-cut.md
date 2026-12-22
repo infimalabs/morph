@@ -266,6 +266,39 @@ recent-heavy prior over 256 places, costs 1:2: expected cost best 10.0584; share
 - **Unreliable answers.** One wrong answer discards the true candidate for good. The search has no redundancy; repeated tests and a stopping rule are a different problem, in the [evidence example](../../../examples/evidence.rs).
 - **Other whole prices.** Outside the six reduced ratios, prefer the integer cut for an all-size guarantee. A particular size can still tie.
 
+## Can the quote wait?
+
+**A common first cut buys time, not necessarily a whole search.** Suppose the cheap side is known. Its price is one and the other price $R$ is fixed but hidden in $[1.99,2.01]$. Replies are truthful and do not reveal the price, even through timing. Ask for one tree minimizing both bills at every possible price for the given size, with uniform targets and all interior cuts legal.
+
+| Candidates | Cheap count at 1.99 | At 2.01 | With a common continuation |
+| ---: | ---: | ---: | ---: |
+| 4 | 2 | 3 | none |
+| 5 | 3 | 3 | 3 |
+| 6 | 3 or 4 | 4 | none |
+| 8 | 5 | 5 | 5 |
+
+At six, keep four on the cheap reply. Only that branch needs the quote: the other has two candidates and a forced cut. At eight, the split gives five and three, avoiding size four altogether. A failure at one size need not persist at larger sizes.
+
+### Which trees survive both endpoints?
+
+Let $m=n-1$ for $n>1$; a singleton stops. At each endpoint $r$ of any closed interval $1\le L\le U$, let $s_r$ be the cost of the $m$th cheapest prefix, counting the empty word and all ties with multiplicity. Take the **union** $M$ of the two sets strictly below their respective thresholds and the **intersection** $A$ of the two sets at or below. A common tree exists exactly when
+
+$$M\subseteq A,\qquad |M|\le m\le |A|.$$
+
+Indeed every expansion adds its prefix cost plus $1+R$ to the total. The cheapest $m$ prefixes are feasible because all ancestors are cheaper, so every mean optimum must include $M$ and stay inside $A$ to work at both ends. Conversely take $M$ and fill from $A\setminus M$ arbitrarily. Every missing choice ties at both thresholds and its ancestors are mandatory. The resulting total beats or ties every rival throughout the interval: the difference is affine in $R$. Being mean-optimal forces cheapest expansions there too, so it also minimizes the greatest internal cost plus $R$, the worst bill. This is not a test for worst cost alone.
+
+To recover **all** compatible first cuts, start at one plus the number of mandatory prefixes beginning cheap. Of the optional words let $c$ start cheap and $d$ start dear. For $h=m-|M|$ remaining expansions add any integer from $\max(0,h-d)$ through $\min(h,c)$. At size two only the empty word expands, so return one directly. For counting, a word with $i$ cheap and $j$ dear replies costs $i+jR$ and occurs $\binom{i+j}{j}$ times. At fixed $j$ compare the two strict row lengths by maximum and the two weak lengths by minimum. Sum each row [by binomials](sparse-cut.md); removing an initial cheap letter shortens the row by one.
+
+### When is a delayed quote worth buying?
+
+At six, expand the empty word, $C,D,CC$ and then either $CD$ or $CCC$, writing $C,D$ for cheap and dear. Both start $4:2$. The totals are $9+7R$ and $11+6R$ respectively; take the former below two and the latter above. The endpoint minima are $22.93$ and $23.06$. Measure the largest **excess uniform mean** over knowing the price, not the largest path cost. Checking endpoints suffices: a fixed or pre-randomized total minus the minimum of affine totals is convex.
+
+The 30 distinct six-leaf totals all have at least $0.01$ **combined** endpoint excess. Generate them from $(0,0)$ at a leaf: at cut $k$, combine child coefficient pairs $(i,j),(p,q)$ into $(i+p+k,j+q+n-k)$ for the constant and linear terms. In hundredths the endpoint excesses are integers, so the best fixed tree loses $1/600$ in mean at one end. The two trees above attain opposite excesses of exactly one hundredth. If allowed, flipping a fair coin between them before searching attains the average-endpoint lower bound $1/1200$.
+
+An exact quote costs $d$ cheap units at entry or $4d/6$ in expectation on the four-target branch. No work is discarded; charge any restart or switching cost separately. At $d=1/500$, delaying beats the best fixed tree while buying at entry loses; the coin beats both purchases. At $d=1/1000$, only the delayed purchase beats the coin. A free passive quote needs no such trade. These comparisons do not optimize over all adaptive purchasing policies.
+
+Replay: `cargo test --locked --offline --example cost_cut continuation::`. The [check](../../../examples/cost_cut/continuation.rs) independently minimizes both bills at each endpoint, intersects first cuts, then requires a common subtree on **both** branches. It compares the full sets against the prefix test for sizes 2 through 48 and every distinct pair among the first 40 increasing reduced fractions $p/q$ with $1\le q\le9$, $q\le p\le4q$, plus the close pair above.
+
 ## When does changing the cut pay?
 
 Suppose the host announces the two answer prices at each remaining range, before the cut. The search knows neither the target nor later prices. It can halve, use golden, or choose between **two** plastic cuts, in either orientation. The same base solves two [limiting share equations](#the-limiting-share):
