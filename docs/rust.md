@@ -57,6 +57,8 @@ Run `cargo test --locked --offline --test paired_projection` in `budget-caller`.
 
 For one known direction, read $2n$ input scalars once and keep one sum. To allow a late direction, keep three sums with the same $2n$ capture reads and read the three sums per query; rescoring the raw pairs keeps $2n$ scalars and reads them again per query. These count logical scalars, not elapsed time. The archive also compares unit-tick planar acceleration tracks with equal individual energies but sampled jerk bills 5 and 1 at the same step. This is not a bound between ticks, and a window total does not recover the actual peak or its time. See [SENSE.ALIGN](atlas/sense.md#sensealign--what-two-records-share).
 
+In the matching checkout, [change the direction in Stream](https://github.com/infimalabs/morph/blob/HEAD/viz/docs/views.md#change-the-direction-after-capture) on the same captured rows. The link follows `HEAD`.
+
 ### Sampled jerk
 
 Run `cargo test --locked --offline --lib decisions::sampled_jerk -- --exact` in `budget-caller`. At prices `2:3`, two verified histories allow different zero-jerk first cuts for the same eight ordered targets. At `1:1` one history has no compliant optimal cut; a quote doesn't override the constraint. The fixture also retries a raised service floor and withholds on a missing tick. Its fixed comparison holds the cut at four; it isn't an optimum over future moves.

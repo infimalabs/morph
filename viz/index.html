@@ -16,6 +16,7 @@
 <link data-trunk rel="copy-file" href="tests/spacing.html" data-target-path="tests">
 <link data-trunk rel="copy-file" href="tests/walks.html" data-target-path="tests">
 <link data-trunk rel="copy-file" href="tests/service.html" data-target-path="tests">
+<link data-trunk rel="copy-file" href="tests/projection.html" data-target-path="tests">
 <style>
 :root { color-scheme: dark; --backdrop: #0d1117; }
 html, body { margin: 0; height: 100%; background: var(--backdrop); color: #d7dde4; font: 13px/1.45 ui-sans-serif, -apple-system, "Segoe UI", sans-serif; }
@@ -190,6 +191,11 @@ body[data-view=stream]:not([data-feed=url]) .stream-url,
 body:not([data-view=stream]) .stream-rows,
 body[data-view=stream]:not([data-feed=text]):not([data-feed=url]) .stream-rows { display: none; }
 .stream.camera label { margin-left: 0; }
+body:not([data-feed=ports], [data-feed=text]:has(#aligned:checked)) #port-probe { display: none; }
+#port-probe { margin-top: 6px; border-top: 1px solid #35404c; padding-top: 6px; }
+#port-probe label { grid-template-columns: 70px minmax(0, 1fr); }
+#port-window, #port-result { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+#port-result { color: #59d6db; }
 #stream-steps { display: flex; gap: 6px; align-items: center; }
 #stream-steps a { color: #79b8ff; padding: 3px; }
 #stream-steps button { min-width: 38px; font-variant-numeric: tabular-nums; }
@@ -833,6 +839,21 @@ body:has(#pin-step:disabled) #pin-report .in-flight { display: none; }
         <button id="catch-sample" class="stream-stop" type="button">Stop here</button>
       </footer>
     </div>
+    </div>
+    <div id="port-probe">
+      <button id="port-capture" type="button">Capture ports 1 &amp; 2</button>
+      <span id="port-window"></span>
+      <label>Direction
+        <select id="port-direction">
+          <option value="x">Port 1</option>
+          <option value="y">Port 2</option>
+          <option value="sum">Sum ÷ √2</option>
+          <option value="difference">Difference ÷ √2</option>
+        </select>
+      </label>
+      <label>Limit <input id="port-limit" type="text" inputmode="numeric" value="10"></label>
+      <p class="note">Squared total over the rows read so far. Use simultaneous ports in the same count units.</p>
+      <div id="port-result" role="status"></div>
     </div>
   </div>
   <div class="lab" id="aperture">

@@ -7,6 +7,31 @@ impl Stream {
     pub const PORT_DEMO: [[i64; 4]; 4] =
         [[1, 1, 7, -2], [2, 2, 7, -4], [2, 3, 7, -5], [4, 4, 7, -8]];
 
+    /// All samples through the current stop must form whole aligned rows.
+    /// Never trim a partial last row to the preceding pair.
+    #[cfg(any(target_arch = "wasm32", test))]
+    pub(crate) fn capture_ports(&self) -> Result<(usize, morph::moment::Gram), &'static str> {
+        let aligned = match &self.aligned {
+            Some(Ok(aligned)) => aligned,
+            Some(Err(reason)) => return Err(reason),
+            None => return Err("use Aligned rows with Rows blank."),
+        };
+        if self.missed() != 0 {
+            return Err("missing samples.");
+        }
+        let rows = self.words.chunks_exact(aligned.width);
+        if !rows.remainder().is_empty() {
+            return Err("partial row at this stop.");
+        }
+        let count = rows.len();
+        if count == 0 {
+            return Err("no rows read.");
+        }
+        let gram = morph::moment::Gram::capture(rows.map(|r| Ok::<_, ()>((r[0], r[1]))))
+            .map_err(|_| "capture overflow.")?;
+        Ok((count, gram))
+    }
+
     // After learning, the new reader's answer can differ from the verdict
     // that triggered the fit. The dots and tally keep that earlier verdict.
     pub(super) fn stand(&mut self, verdict: Verdict) {

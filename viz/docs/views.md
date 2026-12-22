@@ -295,6 +295,33 @@ override. The path joins all $k$ inputs even if a point shows only three.
 Chart changes and box doubling redraw all dots. Color by grant (`credit::serve`),
 verdict (forecasting law) or owner (cell at `turn::rank(turn::golden(sample), total)`).
 
+### Change the direction after capture
+
+Select **Feed → text**, leave **Rows** blank and check **Aligned rows**.
+Paste these simultaneous whole counts, one tick per line:
+
+```text
+1 2
+-1 -2
+2 1
+-2 -1
+```
+
+After eight samples, **Capture ports 1 & 2** takes rows 1–4. Set **Limit**
+to 10. Each port ties. **Sum ÷ √2** gives 18, **Difference ÷ √2** gives
+2. Lower the limit to 2 to see equality. Negate the second column and
+capture again: the individual totals stay at 10 but 18 and 2 trade places.
+The limit applies to the sum of squares along a unit direction, not an
+average, peak or forecast.
+
+Use the same clock and count units for both ports. A partial row, gap or
+overflow withholds the reading. Changing the input or replay position
+requires a fresh capture. For a known direction, one running sum suffices.
+For a late choice, [`moment::Gram`](../../docs/rust.md#paired-projection)
+keeps [three sums](../../docs/atlas/sense.md#sensealign--what-two-records-share).
+Changing direction or limit reads only those sums; Stream still keeps
+the original samples for its ordered replay.
+
 ## Credit
 
 Drag the ring or step **After** to choose a restart. The cyan line follows
