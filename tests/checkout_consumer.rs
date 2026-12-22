@@ -215,6 +215,7 @@ fn core_recipe(archive: &Path) {
             "decisions::priced_search",
             "decisions::sampled_jerk",
             "decisions::settle",
+            "decisions::grant_after_lost_credit",
         ],
     );
     run_cases(

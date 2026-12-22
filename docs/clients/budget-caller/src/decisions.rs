@@ -1,7 +1,7 @@
 // These fixtures keep the approved host state separately. A shape check
 // alone cannot authenticate a resumed scan or reservation book.
 use core::ops::RangeInclusive;
-use morph::credit::{ReservationError, Reservations};
+use morph::credit::{Credit, ReservationError, Reservations, Share};
 use morph::motion::Jerk;
 use morph::partition::{Partition, RankSpan, SpanError, ordered};
 use morph::price::{
@@ -426,6 +426,94 @@ fn search() {
         assert_eq!(Some((hit.slot, hit.evidence)), direct);
         assert_eq!((hit.scope, calls.next()), (current, None));
     }
+}
+
+#[test]
+fn grant_after_lost_credit() {
+    // The host has verified the pair, units, epoch and complete ordered receipts.
+    fn feasible(rows: &[(Share, bool)]) -> Option<RangeInclusive<u64>> {
+        const GRID: i128 = 1 << u64::BITS;
+        let (mut low, mut high) = (0, GRID);
+        for &(share, paid_a) in rows {
+            let offset = share.numerator() as i128 - i128::from(paid_a) * GRID;
+            // Each old endpoint is in [0, GRID]; offset is in [-GRID, GRID].
+            low = (low + offset).max(0);
+            high = (high + offset).min(GRID);
+            if low >= high {
+                return None;
+            }
+        }
+        Some(low as u64..=(high - 1) as u64)
+    }
+
+    fn next(words: &Option<RangeInclusive<u64>>, share: Share) -> Option<u64> {
+        let words = words.as_ref()?;
+        let low = Credit::from_bits(*words.start()).grant(1, share).0;
+        let high = Credit::from_bits(*words.end()).grant(1, share).0;
+        (low == high).then_some(low)
+    }
+
+    let three = Share::of(3, 5).unwrap();
+    let five = Share::of(5, 3).unwrap();
+    let eighth = 1_u64 << (u64::BITS - 3);
+    // All eight possible receipt strings, including contradictory evidence.
+    for tape in 0..8 {
+        let paid_a: [bool; 3] = core::array::from_fn(|i| tape & (1 << i) != 0);
+        let words = feasible(&paid_a.map(|paid| (three, paid)));
+
+        // Both sides of every interior cut, plus 0 and MAX. The history and
+        // both next queries are constant on each opening cell of width D/8.
+        let mut extremes = None::<(u64, u64)>;
+        let mut grants = [0_u8; 2];
+        for cell in 0..8 {
+            let first = cell * eighth;
+            for opening in [first, first + (eighth - 1)] {
+                let mut credit = Credit::from_bits(opening);
+                let actual = [(); 3].map(|()| {
+                    let (grant, carry) = credit.grant(1, three);
+                    credit = carry;
+                    grant == 1
+                });
+                if actual == paid_a {
+                    let b = credit.bits();
+                    extremes = Some(extremes.map_or((b, b), |(lo, hi)| (lo.min(b), hi.max(b))));
+                    for (seen, share) in grants.iter_mut().zip([three, five]) {
+                        *seen |= 1 << credit.grant(1, share).0;
+                    }
+                }
+            }
+        }
+        assert_eq!(words, extremes.map(|(lo, hi)| lo..=hi), "{paid_a:?}");
+        let forecast = [three, five].map(|share| next(&words, share));
+        assert_eq!(
+            forecast,
+            grants.map(|seen| match seen {
+                1 => Some(0),
+                2 => Some(1),
+                _ => None,
+            }),
+            "{paid_a:?}",
+        );
+        match paid_a {
+            [false, false, true] => assert_eq!(forecast[0], Some(0)), // BBA
+            [false, true, false] => assert_eq!(forecast, [None, Some(1)]), // BAB
+            [true, false, false] => assert_eq!(forecast[0], Some(1)), // ABB
+            [false, false, false] => assert!(words.is_none()),        // BBB
+            _ => {}
+        }
+    }
+
+    let bab = feasible(&[(three, false), (three, true), (three, false)]);
+    assert_eq!(
+        feasible(&[
+            (three, false),
+            (Share::NOTHING, false),
+            (three, true),
+            (three, false),
+        ]),
+        bab,
+    );
+    assert_eq!(feasible(&[(Share::NOTHING, true)]), None);
 }
 
 #[test]

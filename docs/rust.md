@@ -15,6 +15,7 @@
 | Can I keep a binary search cut after repricing? | For equally likely ordered targets and fixed answer prices, [`search::joint_cut`](../src/search/cut.rs) gives every optimal left count and the worst bill. Keep a prepared count in that interval. | Withhold without a quote. Keep truthful answers only for unchanged ordered identities. Reprice each reached size: an optimal root can hide a worse child. | [Core test](#core-client) `priced_search` |
 | Can one share fit all the supplied search sizes? | Intersect share bounds directly, or combine `joint_cut` and an anchored [`line` witness](../src/line.rs) for a half-position tolerance. | Rebuild on changed order, tariffs, model or sizes. A failed fit need not invalidate any prepared cut or change either bill. | [One share](#one-share-for-many-cuts) |
 | Which next count respects a jerk limit? | For one exact candidate, take a widened third difference directly. For changed limits or uncertain observations, [`motion::Jerk`](../src/motion.rs) keeps the two attained extremes and gives every compliant legal count. | Withhold on missing or irregular samples, or if no legal count fits. To advance, keep the three verified samples and shift only after observing the next count. | [Sampled jerk](#sampled-jerk) |
+| Who gets the next unit after a restart? | Restore exact bits and call [`Credit::grant`](../src/credit.rs). If the bits are gone, ordered one-unit receipts can bound the possible words. | Require a complete verified prefix for the same pair, units and epoch. Withhold if the possible words disagree or no word fits. | [Credit after a restart](#credit-after-a-restart) |
 | Who gets the next turn after a correction? | [`credit::reserve`](../src/credit.rs) then `settle` if settlement precedes the next pick; `credit::Reservations` if picks overlap open turns. | Bind ordered roster, units and tickets. Save header, slots and balances together. Zero width still ranks on credit; explicit suspension excludes a pick, not an old bill. | [Core test](#core-client) `settle` |
 | Can I open a repacked record? | For the same source and units use [`partition::Partition`](../src/partition.rs) with an exact rank, `RankSpan` with an interval. | Equal length doesn't establish identity. If split, seek evidence; even a common cell needn't give an exact offset. Check access separately. | [Core test](#core-client) `address` |
 | Should I buy one more answer? | Use a trusted answer directly. [`paid_read::price_read`](../src/paid_read.rs) quotes once; `prepare_read` saves a reply map to reprice an unissued read. `ReadMenu` compares channels. | Rebuild an unissued plan if the model changes. After a verified reply, if only legal actions shrink, compare surviving losses in that reply's row. Without a verified reply or permitted action, withhold. | [Paid-read test](#paid-read) |
@@ -49,6 +50,15 @@ cargo test --locked --offline --lib decisions::search -- --exact
 ```
 
 Run `decisions::price_boundary`, `decisions::grouping`, `decisions::settle` or `decisions::address` in the same way. The fixtures compare against direct choices and keep approved search and reservation state separately: matching shape does not authenticate a saved cursor or book.
+
+### Credit after a restart
+
+In `budget-caller`, run `cargo test --locked --offline --lib decisions::grant_after_lost_credit -- --exact`.
+Three \(3/8\) offers paying `BBA`, `BAB` or `ABB` have equal totals.
+Without the saved word, the next \(3/8\) offer pays B, cannot be decided,
+or pays A, respectively. The [interval proof](https://github.com/infimalabs/morph/blob/HEAD/docs/proofs/credit/grant.md#can-receipts-decide-one-more-grant-without-the-saved-bits)
+on `HEAD` explains the fallback. The packaged replay checks both sides of
+the cuts using forward grants; no forecast is a receipt or permission to act.
 
 ### Service horizon
 

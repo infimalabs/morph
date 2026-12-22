@@ -56,6 +56,43 @@ may reduce the number further. Replay the unrestricted split at thresholds
 
 **Optional geometric interpretation.** The two debts always sum to zero. In an orthonormal basis, their numerators form the vector $(b-D/2)(e_1-e_2)$. Each offer adds $(nP-Da)(e_1-e_2)$, perpendicular to $e_1+e_2$. Reading the sum by the scalar part of the Clifford product with $e_1+e_2$ therefore misses every change. The half-unit bound comes from the remainder, not from orthogonality.
 
+## Can receipts decide one more grant without the saved bits?
+
+**Sometimes.** Three verified one-unit offers at share \(3/8\) can pay
+`BBA`, `BAB` or `ABB`. Each pays A once. For another \(3/8\) offer, they
+imply B, no decision, and A respectively. For \(5/8\), even `BAB` implies
+A: its least possible current word reaches the tie. `BBB` contradicts
+the grant law.
+
+Restore trusted exact bits and call `grant` directly when they survive.
+Otherwise start with all integer opening words \(0\le b<D\). For each
+one-unit receipt use the *represented* share numerator \(P_i\) (including
+zero) and the first recipient's committed grant \(a_i\in\{0,1\}\). Set
+\(T_j=\sum_{i=1}^j(P_i-Da_i)\), with \(T_0=0\). The word at each prefix
+must be \(b+T_j\) and lie in \([0,D)\). This is also sufficient: each
+recorded quotient and resulting remainder then satisfy the division
+identity, so `grant` would produce them. Intersecting these prefix
+constraints and moving to the current word gives
+\([T_n-\min_j T_j,\ D+T_n-\max_j T_j)\).
+
+In code, avoid accumulating prefix sums: translate both interval endpoints
+by \(P_i-Da_i\) and intersect with \([0,D)\) at each receipt. These
+signed updates fit `i128` for admitted unit receipts. Stop on an empty
+interval. On the nonempty interval \([l,h)\), run the proposed grant at
+\(l\) and \(h-1\), its *attainable* endpoints. The grant is nondecreasing
+in the word, so it is determined exactly when those outputs agree.
+For `BBA`, `BAB` and `ABB` the current intervals in units of \(D/8\)
+are \([1,3)\), \([3,6)\) and \([6,8)\).
+
+The host must bind the same ordered pair, units, epoch and request
+position. Verify every represented share and committed grant in order
+through the proposed offer's predecessor. A gap, reorder, reset or changed
+binding invalidates the inference; a matching total or rounded debt cannot
+fill a gap. Even a determined payment need not determine the word or the
+next remainder. The check recovers neither position nor delivery and does
+not authorize reissuing or resetting. The [core-only replay](../../rust.md#credit-after-a-restart)
+checks the exact cuts against forward grants.
+
 ## What it does not say
 
 Precision is relative to $P/D$, not necessarily to an input real ratio. Over $M$ offered units a per-unit share truncation smaller than $1/D$ can accumulate; the half-unit theorem does not remove it. A zero-share party gets zero on that offer, not a retroactive clawback. Counting equal units says nothing about heterogeneous task effort or actual completion. At nested splits, a child receives guarantees on units it was **offered**, not nominal root shares: see [the downstream retuning term](../../research/handbook/grants.md#when-does-changing-a-child-share-cost-the-leaf). This is not an $N$-party theorem; the [many-recipient proof](serve.md#statement) has a different bound.
