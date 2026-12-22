@@ -142,7 +142,7 @@ fn blob(repo: &Path, rev: &str) -> Vec<u8> {
 }
 
 #[test]
-#[ignore = "requires local Spice Git objects and offline Gate dependencies"]
+#[ignore = "requires MORPH_RUNNER_SOURCE with historical Git objects and offline Gate deps"]
 fn historical_windows_orders() {
     let dir = scratch("history");
     let path = &dir.0;

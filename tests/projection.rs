@@ -144,7 +144,7 @@ fn a_paid_boundary_is_not_a_complete_page() {
 }
 
 #[test]
-#[ignore = "requires MORPH_RUNNER_SOURCE and the pinned Spice dependencies"]
+#[ignore = "requires MORPH_RUNNER_SOURCE and the pinned revision's offline dependencies"]
 fn projection_pages() {
     let dir = env::temp_dir().join(format!("morph-projection-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();

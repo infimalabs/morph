@@ -1,4 +1,4 @@
-//! Compare the two pinned streaming callers without depending on Spice at build time.
+//! Compare two pinned streaming callers without a build-time dependency on either.
 
 #[path = "cutoff/pinned.rs"]
 mod pinned;

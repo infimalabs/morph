@@ -1,5 +1,5 @@
 // Copied into a disposable std consumer of the library archive. This is a
-// generated phase preflight, not a Spice command or a possession check.
+// generated phase preflight, not a live command or a possession check.
 use morph::machine::{Candidates, Machine, Observation, Prediction, Probe};
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
