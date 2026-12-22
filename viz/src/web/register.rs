@@ -27,6 +27,7 @@ struct Readouts {
     limit: Element,
     scores: [Element; 3],
     rules: [Element; 2],
+    comparison: Element,
     count: Element,
     reports: [Element; 2],
 }
@@ -39,9 +40,32 @@ impl Readouts {
             limit: get("cutoff-out")?,
             scores: [get("sent-score")?, get("copy-score")?, get("adapt-score")?],
             rules: [get("sent-rule")?, get("adapt-rule")?],
+            comparison: get("alarm-comparison")?,
             count: get("reads-out")?,
             reports: [get("reports-s")?, get("reports-r")?],
         })
+    }
+}
+
+fn alarm_comparison(
+    original: Option<bool>,
+    copied: Option<bool>,
+    adapted: Option<bool>,
+) -> &'static str {
+    match (original, copied, adapted) {
+        (Some(false), Some(true), Some(false)) => {
+            "Copying gives a false alarm. Adapting the weights keeps it off."
+        }
+        (Some(true), Some(false), Some(true)) => {
+            "Copying misses the alarm. Adapting the weights keeps it on."
+        }
+        (Some(a), Some(b), Some(c)) if a == b && a == c => {
+            "All three agree on this sample. That does not make copying safe."
+        }
+        (Some(_), Some(_), Some(_)) => {
+            "The adapted reading does not reproduce this alarm; check the frame and scores."
+        }
+        _ => "A score is too close to the displayed limit to compare confidently.",
     }
 }
 
@@ -268,21 +292,26 @@ impl Controls {
         show(&readout.rules[0], format_args!("{:.0?}", study.weights));
         let mut record = |out: &Element, weights, sample| {
             let score = dot(weights, sample);
-            let state = if score != study.cutoff && (score - study.cutoff).abs() < 0.0005 {
-                "≈ limit"
-            } else if score >= study.cutoff {
-                "ON"
-            } else {
-                "off"
+            let fires = score >= study.cutoff;
+            let decision =
+                (score == study.cutoff || (score - study.cutoff).abs() >= 0.0005).then_some(fires);
+            let state = match decision {
+                Some(true) => "ON",
+                Some(false) => "off",
+                None => "≈ limit",
             };
             show(out, format_args!("{score:.3}\n{state}"));
+            decision
         };
-        record(sent, study.weights, study.arrow);
+        let original = record(sent, study.weights, study.arrow);
         if let (Estimate::Located(y), Some(map)) = (study.capture.estimate, &study.capture.transfer)
         {
             let weights = map.weights(study.weights);
-            record(copy, study.weights, y);
-            record(adapt, weights, y);
+            let copied = record(copy, study.weights, y);
+            let adapted = record(adapt, weights, y);
+            readout
+                .comparison
+                .set_text_content(Some(alarm_comparison(original, copied, adapted)));
             let shown = weights.map(|x| if x.abs() < 0.0005 { 0. } else { x });
             show(&readout.rules[1], format_args!("{shown:.3?}"));
         } else {
@@ -292,6 +321,9 @@ impl Controls {
                 Estimate::Rivals(_) => "Take reading 3",
                 _ => "Not calibrated",
             }));
+            readout.comparison.set_text_content(Some(
+                "No calibrated map yet. Compare alarms only after locating R.",
+            ));
         }
     }
 

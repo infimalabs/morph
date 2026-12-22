@@ -297,15 +297,25 @@ impl Controls {
             }
         };
         if let Some(index) = launch.tick.checked_sub(1) {
-            let _ = self.labels.lesson.set_attribute("hidden", "");
             let _ = self.labels.forecast.remove_attribute("hidden");
             for (out, reading) in self.labels.other_z.iter().zip(readings) {
                 out.set_text_content(Some(&number(launch.clock.swapped_z(index, reading.q))));
             }
         } else {
-            let _ = self.labels.lesson.remove_attribute("hidden");
             let _ = self.labels.forecast.set_attribute("hidden", "");
         }
+        let radii = readings.map(|reading| number(reading.radius));
+        let comparison = match (radii[0] == radii[1], launch.tick == 0) {
+            (true, true) => "Starting radii match at this precision. Press + to mix the channels.",
+            (true, false) => "Radii match at this tick. That alone does not predict the next tick.",
+            (false, true) => {
+                "Starting radii already differ. Choose Detector pair for a matched start."
+            }
+            (false, false) => {
+                "Radii differ after mixing. These are measurements of the current states."
+            }
+        };
+        self.labels.lesson.set_text_content(Some(comparison));
         for (i, out) in self.labels.shape.iter().enumerate() {
             let value = launch.shape[i];
             let text = if i < 3 {
@@ -315,10 +325,12 @@ impl Controls {
             };
             out.set_text_content(Some(&text));
         }
-        for ([power, radius, z, lift], reading) in self.drawing.values.iter().zip(readings) {
+        for (([power, radius, z, lift], reading), shown_radius) in
+            self.drawing.values.iter().zip(readings).zip(&radii)
+        {
+            radius.set_text_content(Some(shown_radius));
             for (out, value) in [
                 (power, reading.power),
-                (radius, reading.radius),
                 (z, reading.q[2]),
                 (lift, reading.scalar),
             ] {

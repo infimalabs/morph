@@ -362,7 +362,7 @@ body:not([data-to=route]) #waypoints:not(:has(li)) { display: none; }
 #shadows .ticks { display: grid; grid-template-columns: 34px 1fr 34px 7.5em; }
 #shadows .prediction { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
 #shadows .prediction p { font-size: min(13px, 4.6cqw); }
-#shadows .prediction span { display: inline-block; width: 8.5ch; text-align: right; }
+#swap-forecast span { display: inline-block; width: 8.5ch; text-align: right; }
 #shadows label:not(#shadow-trace) { grid-template-columns: 64px minmax(0, 1fr) 8ch; }
 #shadows #schedule { grid-column: 2 / -1; }
 #clock-word { margin: 0 8px 4px 58px; container-type: inline-size; white-space: nowrap; font: 12px ui-monospace, monospace; }
@@ -673,6 +673,7 @@ body:has(#pin-step:disabled) #pin-report .in-flight { display: none; }
     </div>
   </div>
   <div id="shadows">
+    <p class="lead"><b>Do matching readings stay matched after mixing?</b> Choose Detector pair, compare the two radii, then press +. Orbit only changes the view.</p>
     <label>Clock
       <select id="schedule">
         <option value="plastic">Plastic · T</option>
@@ -700,15 +701,15 @@ body:has(#pin-step:disabled) #pin-report .in-flight { display: none; }
       <button id="swap-tick" disabled>Swap step</button>
     </div>
     <div class="prediction">
-      <p class="lead" id="shadow-lesson">Same Q. Press +. Still the same?</p>
-      <p class="lead" id="swap-forecast" hidden>Swap → Q z <span class="pair" id="alt-pair"></span> / <span class="twin" id="alt-twin"></span></p>
+      <p class="lead" id="shadow-lesson" role="status"></p>
       <button type="button" class="hint" popovertarget="shadow-help" aria-label="About the two readings and Swap" title="Read the pair and predict a swap">?</button>
       <div popover id="shadow-help">
         <p>The spokes u and v give Q = 2(u × v) / power. Power = |u|² + |v|² + t². Radius is the length of Q.</p>
-        <p>Try Detector pair, then +. Both pairs still have the same cross product, but cyan has twice the power and half the radius.</p>
+        <p>Pressing + mixes the underlying channels in order. The saved Q alone does not tell you how power will change; keep the ordered spokes and lift to replay the mix.</p>
         <p>Swap changes the underlined step. The forecast gives both new Q z readings. Each radius stays fixed for that step, not necessarily the next.</p>
       </div>
     </div>
+    <p class="lead" id="swap-forecast" hidden>Swap → Q z <span class="pair" id="alt-pair"></span> / <span class="twin" id="alt-twin"></span></p>
     <table aria-label="Area shadows">
       <tr><th>Q</th><th>Power</th><th>Radius</th><th>Q z</th><th>Lift</th></tr>
       <tr><th class="pair">Pair</th><td id="pair-power"></td><td id="pair-radius"></td><td id="pair-z"></td><td id="pair-lift"></td></tr>
@@ -720,7 +721,7 @@ body:has(#pin-step:disabled) #pin-report .in-flight { display: none; }
       <button id="orthogonal">Right-angle launch</button>
       <button id="reset-shadows">Reset launch</button>
     </div>
-    <div class="camera"><button id="detector-pair">Detector pair</button><span>Press +. Compare powers.</span></div>
+    <div class="camera"><button id="detector-pair">Detector pair</button></div>
     <details>
       <summary>Shape the launch · S⁶</summary>
       <label>Lift t <input id="scalar" type="range" min="-1" max="1" step="any" data-key="0.01" data-snap="1"><output id="scalar-out"></output></label>
@@ -736,6 +737,7 @@ body:has(#pin-step:disabled) #pin-report .in-flight { display: none; }
     </details>
   </div>
   <div class="register" id="register">
+    <p class="lead"><b>Will the same sample still fire the alarm in another frame?</b> Keep the cyan sample fixed. Take reading 3 and move Mix at R to 1; compare R copy with R adapt. Orbit adds no reading.</p>
     <label title="Compare the two stations’ reports of the gold mark. Take reading 3 to test which map fits.">Readings <input id="reads" type="range" min="1" max="3" step="1" value="2"><output id="reads-out"></output></label>
     <div class="readings" title="Last coordinate of the mark in each station’s moving frame">S reports<span id="reports-s"></span>R reports<span id="reports-r"></span></div>
     <div class="about" id="destinations" role="status">
@@ -758,6 +760,7 @@ body:has(#pin-step:disabled) #pin-report .in-flight { display: none; }
       <span class="rule">S weights <span id="sent-rule"></span></span>
       <span class="rule">R adapt <span id="adapt-rule"></span></span>
     </div>
+    <p class="lead" id="alarm-comparison" role="status"></p>
     <details>
       <summary>Score = weighted sum of x, y, z</summary>
       <label>Weight x <input id="gain-x" type="range" min="-4" max="4" step="1" value="0"></label>
