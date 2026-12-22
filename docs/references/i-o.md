@@ -27,6 +27,7 @@
 | Input | Ruth Kellerhals, Livio Liechti (2020). [Salem numbers, spectral radii and growth rates of hyperbolic Coxeter groups](https://arxiv.org/html/2008.10965v2). arXiv. | [math/identities/trees](../math/identities/trees.md) [shell-growth](../research/phase/shell/growth.md) |
 | Input | J. L. Kelly (1956). [A New Interpretation of Information Rate](https://doi.org/10.1002/j.1538-7305.1956.tb03809.x). Bell System Technical Journal. | [stake](../research/recursive/stake.md) |
 | Input | Marc Kesseböhmer, Sabrina Kombrink (2012). [Fractal curvature measures and Minkowski content for self-conformal subsets of the real line](https://doi.org/10.1016/j.aim.2012.04.023). Advances in Mathematics 230, 2474–2512. | [material-poles](../research/recursive/material-poles.md) |
+| Input | John C. Kieffer (2007). [Fast Generation of Tunstall Codes](https://doi.org/10.1109/ISIT.2007.4557079). IEEE ISIT, 76–80. | [sparse-cut](../research/recursive/sparse-cut.md) |
 | Check | Kyounghee Kim (2025). [Spectral Growth in $W(E_{10})$: Double Coset Filtration and Hilbert Geometry](https://arxiv.org/html/2511.11525v1). arXiv. | [lattice](../math/ladder/lattice.md) |
 | Input | Oliver King (2000). [A mass formula for unimodular lattices with no roots](https://arxiv.org/abs/math/0012231). arXiv. | [shell](../math/leech/shell.md) |
 | Input | O. Knill (2009). [Probability Theory and Stochastic Processes with Applications](https://people.math.harvard.edu/~knill/books/KnillProbability.pdf). Overseas Press. | [conditioning](../research/recursive/conditioning.md) |

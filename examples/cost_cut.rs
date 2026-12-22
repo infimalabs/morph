@@ -19,6 +19,9 @@ use probe_share::{Costs, branch_masses, halving, share_rule};
 use std::error::Error;
 
 #[cfg(test)]
+#[path = "cost_cut/sparse.rs"]
+mod sparse;
+#[cfg(test)]
 #[path = "cost_cut/tests.rs"]
 mod tests;
 

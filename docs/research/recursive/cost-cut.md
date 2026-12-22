@@ -50,6 +50,8 @@ $$C(t-1-a)\le k\le C(t-a),\qquad C(t-1-b)\le n-k\le C(t-b).$$
 
 These bounds are necessary and sufficient with mean-optimal continuations. At a lower endpoint the previous full subtree is forced; above it the child's least budget is exactly $t$ minus the answer price, so only its last layer is optional. The lower bounds sum to $C(t-1)$ and the upper bounds to $C(t)$. Hence `joint_cut` can always take **$k=\min(C(t-a),n-C(t-1-b))$**. At size six the dear side needs its previous two leaves, not just one.
 
+For one query where even the budget index is too large for a table, [count affordable prefixes directly](sparse-cut.md). This returns the entire interval of joint cuts and a wide worst bill.
+
 Replay: `cargo test --locked --offline --example cost_cut capacity`.
 
 ## The limiting share
