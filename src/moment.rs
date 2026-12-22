@@ -163,6 +163,14 @@ impl Transitions {
     ///
     /// No last-to-first edge is included. The sum is zero with no steps,
     /// and may also cancel to zero on a moving path.
+    ///
+    /// For a verified common translation `p_i → p_i + h`, add
+    /// `det(h, last - first)` to the saved sum: each edge gains
+    /// `det(h, p_{i+1} - p_i)`, so interior samples cancel. Moving the origin
+    /// by `h` instead translates the samples by `-h`. Projected changes and
+    /// the peak stay fixed. Save the signed net displacement if you need this
+    /// requery, widen before subtracting, and check the correction and sum.
+    /// This does not validate an unknown offset or any other calibration change.
     pub fn signed_sweep(&self) -> i128 {
         self.0.as_ref().map_or(0, |b| b.sweep)
     }

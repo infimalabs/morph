@@ -25,7 +25,10 @@ fn check_against_raw(summary: &Transitions, rows: &[Pair]) {
         .map(|w| u128::try_from(distance_squared(w[1], w[0])).unwrap())
         .max();
     assert_eq!(summary.peak_squared_step(), peak);
+    assert_eq!(4 * summary.signed_sweep(), raw_turn_advantage(rows));
+}
 
+fn raw_turn_advantage(rows: &[Pair]) -> i128 {
     // Compare the squared errors of the two quarter-turn predictions.
     let (plus, minus) = rows.windows(2).fold((0, 0), |(plus, minus), w| {
         let (x, y) = w[0];
@@ -34,7 +37,7 @@ fn check_against_raw(summary: &Transitions, rows: &[Pair]) {
             minus + distance_squared(w[1], (y, -x)),
         )
     });
-    assert_eq!(4 * summary.signed_sweep(), minus - plus);
+    minus - plus
 }
 
 #[test]
@@ -42,24 +45,35 @@ fn reordered_rows_change_steps_not_energy() {
     let rows = [(1, 2), (-1, -2), (2, 1), (-2, -1)];
     let reordered = [rows[0], rows[2], rows[1], rows[3]];
     let reversed = [rows[3], rows[2], rows[1], rows[0]];
-    let translated = rows.map(|(x, y)| (x + 2, y));
     let energy = |rows: [Pair; 4]| Gram::capture(rows.map(Ok::<_, ()>)).unwrap();
     assert_eq!(energy(rows), energy(reordered));
-    for (path, peak, sweep) in [
-        (rows, 20, 3),
-        (reordered, 18, -9),
-        (reversed, 20, -3),
-        (translated, 20, -3),
-    ] {
+    for (path, peak, sweep) in [(rows, 20, 3), (reordered, 18, -9), (reversed, 20, -3)] {
         let summary = capture(&path);
         check_against_raw(&summary, &path);
         assert_eq!(summary.peak_squared_step(), Some(peak));
         assert_eq!(summary.signed_sweep(), sweep);
     }
-    assert_eq!(
-        capture(&rows).project(1, 0),
-        capture(&translated).project(1, 0)
-    );
+
+    let (start, end) = (rows[0], rows[3]);
+    let dx = i128::from(end.0) - i128::from(start.0);
+    let dy = i128::from(end.1) - i128::from(start.1);
+    let summary = capture(&rows);
+    let saved = summary.signed_sweep();
+    for (x, y, expected) in [(2_i64, 0_i64, -3), (-2, 0, 9)] {
+        let rebased = || {
+            let correction = i128::from(x)
+                .checked_mul(dy)?
+                .checked_sub(i128::from(y).checked_mul(dx)?)?;
+            saved.checked_add(correction)
+        };
+        let shifted = rows.map(|(u, v)| (u + x, v + y));
+        assert_eq!(rebased(), Some(expected));
+        assert_eq!(4 * expected, raw_turn_advantage(&shifted));
+        let recaptured = capture(&shifted);
+        assert_eq!(recaptured.signed_sweep(), expected);
+        assert_eq!(summary.peak_squared_step(), recaptured.peak_squared_step());
+        assert_eq!(summary.project(1, 0), recaptured.project(1, 0));
+    }
 }
 
 #[test]
