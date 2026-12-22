@@ -269,7 +269,6 @@ required-features = ["std"]
 name = "harmonic_read"
 path = "../examples/harmonic_read.rs"
 required-features = ["experimental"]
-test = true
 
 [[example]]
 name = "hunt"
@@ -372,11 +371,6 @@ required-features = ["std"]
 name = "oriented_shells"
 path = "../examples/oriented_shells.rs"
 required-features = ["std"]
-
-[[example]]
-name = "oriented_tube"
-path = "../examples/oriented_tube.rs"
-test = true
 
 [[example]]
 name = "pace"

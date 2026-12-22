@@ -126,8 +126,6 @@ For **1:5**, $1-z-z^5=(1-z+z^2)(1-z^2-z^3)$. The pairs have $(q,s)=(1,1)$ and $(
 
 The all-size proof is for rounding the **real** share. `Weights::ends` rounds the exact product of the integer size and a **represented** binary64 cut; an error of $\epsilon$ in the cut changes that product by $n\epsilon$. The demo checks the implemented worst-case costs against capacity for every size through 1,000,000. It does not certify a larger binary64 horizon. The rounding rule also matters: rounding the golden share down first costs more than the optimum at size 3, rounding up at size 5.
 
-What if you can **refit the share** for a finite range of sizes? [One share for a whole horizon](search-horizon.md) shows how an arbitrarily small price change can defeat every share through size 21 while leaving one optimal search tree usable at each size.
-
 ### Where does rounding first lose?
 
 **At prices 3:4, the rounded cut first loses at 32 candidates.** A budget of 19 leaves room for $C(16)=17$ candidates after the cheap answer and $C(15)=15$ after the dear one. Even the exact share gives 18:14: $35/64<p<9/16$ by substitution in $p^4=(1-p)^3$. The worst bill rises to 20. The sum increases by one even with optimal continuations: moving a candidate saves one tick at the root but adds $W(18)-W(15)=17-15=2$ in the subtrees. Compare sizes 31 and 32 with `cargo run --locked --offline --release --example cost_cut -- table 3 4 40`.
