@@ -16,6 +16,7 @@ pub(super) fn run() -> Result<(), JsValue> {
     bind_visibility(&app, &document)?;
     forecast::bind(&app, &document)?;
     bind_stream(&app, &document)?;
+    projection::bind(&app, &document)?;
     bind_pose(&app, &document)?;
     bind_centre(&app, &controls, &document)?;
     let canvas = app.borrow().canvas.clone();

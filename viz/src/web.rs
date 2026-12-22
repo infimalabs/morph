@@ -13,6 +13,7 @@ mod frame;
 mod gaps;
 mod neighbors;
 mod orbit;
+mod projection;
 mod register;
 mod render;
 mod shadows;
@@ -317,6 +318,7 @@ struct App {
     gaps: gaps::Controls,
     tree: tree::Controls,
     decision: decision::Controls,
+    projection: projection::Projection,
     /// Layer the scene's labels are positioned in, and its reused spans.
     overlay: Element,
     tags: Vec<HtmlElement>,
@@ -466,6 +468,7 @@ impl App {
             gaps: gaps::Controls::new(document)?,
             tree: tree::Controls::new(document)?,
             decision: decision::Controls::new(document)?,
+            projection: projection::Projection::new(document)?,
             overlay: element("labels")?,
             tags: Vec::new(),
             tagged: Vec::new(),

@@ -12,6 +12,9 @@ const SAMPLED: u32 = 30;
 /// progress asks for the frame after.
 pub(super) fn schedule(app: &Rc<RefCell<App>>) {
     let mut queued = app.borrow_mut();
+    if queued.stale {
+        queued.projection.clear();
+    }
     if queued.queued.is_some() || queued.document.hidden() {
         return;
     }
