@@ -683,6 +683,8 @@ $$Z(s)=\frac{(1-2r)^s}{1-2r^s}.$$
 
 This follows by summing a geometric series where it converges and then continuing the displayed expression. For $s=D+it$, $r^s=r^D e^{it\log r}$. Magnitude determines the real dimension $D=\log 2/\log(1/r)$. Returning to the same phase requires $t\log r$ to be a whole number of turns. The poles therefore sit at $D+2π i n/\log(1/r)$. With $r=e^{-1}$, the real dimension is $\ln 2$ and the imaginary spacing is **exactly $2π$**. With $r=1/4$, the real dimension is **exactly one half** and the spacing is $2π/\log 4$. These poles belong to the geometric zeta function of this particular string. The link to Riemann's zeta function through vibration frequencies is developed in the companion note. [Hambly and Lapidus, Theorem 2.1](https://math.ucr.edu/~lapidus/papers/papers/Random%20fractal%20strings%20-%20their%20zeta%20functions%2C%20etc.pdf) · [Morphic numbers and the spectral connection](morphic-numbers.md)
 
+In [an Euler pressure control](../recursive/pressure-shear.md), changing distant circulation changes the next shear despite matching local initial readings. A supplied strip hierarchy can make two distance poles exchange; level-addressed real moments distinguish the preparations without continuing the poles, until rounding removes the contrast.
+
 ### Can a full-dimensional measure forget the first step?
 
 **One bit beside the final map recovers the first step, however long
