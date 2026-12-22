@@ -14,10 +14,20 @@ Links reset omitted controls. They keep nondefaults, not history, local
 files or text over 512 bytes. Edit Samples to share text again.
 Use `+` for space, `%` and two hex digits for punctuation, `1/0` for checks.
 
-**Guide → Tour of every view** highlights the current address. Back revisits the previous stop.
+**Guide → Tour of every view** highlights the current address. Back revisits
+the previous stop. The prompt tells you which control to change. A link
+restores a recipe: it can load example rows or choose a demo step, but
+does not restore a captured window or an issued turn.
 
-In [Radius test](../README.md#run), **Next point here** cycles through arrivals
-at one centre, including the pin. Picking afresh selects the earliest.
+Stops marked **supported** name operations from the Rust library.
+[Set up the core client](../../docs/rust.md#run-either-client) for its
+named replays; the viewer and its native scene tests need the matching
+checkout. **Viewer comparison** labels a checkout illustration, not a
+library contract; **experimental** names an opt-in operation.
+
+In [Radius test](../README.md#can-a-radius-pick-out-just-the-eight-gold-dots),
+**Next point here** cycles through arrivals at one centre, including the
+pin. Picking afresh selects the earliest.
 **Pin nearest now** resets the group. Links keep the pin, eight neighbours
 and their starting distances. Changing source, count or Golden’s generation
 method clears the pin.
@@ -81,6 +91,17 @@ counts switch to additive drawing.
 
 [Compare sources and paths](lab.md) · [Add stops](sources.md#choose-intermediate-charts) · [Time a walk](sources.md#sample-progress-at-a-given-time)
 
+Orbit changes the observer, not the dots or the state being measured.
+By contrast the radius test changes the route through charts while
+retaining labels, and **Twin shadows** advances the actual mixer.
+Keeping the same eight labels does not guarantee a gap;
+[compare the routes](lab.md#what-does-bend-keep) or run the
+[checkout replay](sources.md#read-lab-addresses-without-a-browser).
+The disk, sphere and square stops start with
+[`cover::powers`](../../src/cover.rs); see [Dot placements](lab.md#dot-placements)
+for which placements survive a count change. One sweep versus Straight
+is a viewer path comparison, not a different cover.
+
 ### Twin shadows
 
 **Can the mark predict its next move?** Open **Explore → Plastic · twin shadows** (`#experiment=shadows`). Two different ellipses put their marks at the same point on the Q ruler. Press **+**. Cyan stays put, orange moves. The marks alone can't tell you which will move.
@@ -118,6 +139,11 @@ fires; **≈ limit** means a nonzero gap below half a displayed unit.
 
 **Mix at R** goes from identity to $T^3$. Changing mix, mark or
 reading count recalibrates; changing sample or **Score** does not.
+
+Orbiting is reversible without new evidence; adapting the alarm to a
+changed receiver needs the frame readings. The on/off result alone cannot
+reconstruct those readings. This is a checkout example: run
+`cargo test --locked --offline -p morph-viz --lib new_reports_retune_the_rule`.
 
 **Drop Y?** At mix 0 use $Z$, at 1 use $Z-X$. At 0.5 try **Start
 positions → Send** $(-1,2,0)$ then $(1,-2,1)$. Both give
@@ -282,7 +308,11 @@ Use the generated demo (`experimental::rank::next_word` with `turn::golden`
 noise between laws), the Ports demo, [text or a file](sources.md), or
 [server-sent events](sources.md#start-a-live-stream).
 
-`experimental::rank::Reader` checks Laws, oldest coefficient first.
+`experimental::rank::Reader` checks ordered samples against Laws, oldest
+coefficient first. It is not the supported [`moment::Gram`](#change-the-direction-after-capture)
+reading in the same view. A new sample advances the forecast; a new
+direction on a capture does not.
+
 After a miss Learn tries the lowest law inferred on 20 samples (`*`),
 then the shortest new [delay](tones.md) $x^q-1$ fitting Error for at least
 $2q+24$ consecutive samples. Changing Laws, Error, Learn or weights replays
@@ -297,12 +327,13 @@ verdict (forecasting law) or owner (cell at `turn::rank(turn::golden(sample), to
 
 ### Change the direction after capture
 
-In **Stream → Paired energy**, choose **Load four example rows**, then
-**Capture ports 1 & 2** and leave **Limit** at 10. Both port totals tie at
+In the Guide, choose **Can two equal energies hide a difference?**
+The stop loads four rows in **Stream → Paired energy**. Press
+**Capture ports 1 & 2** and leave **Limit** at 10. Both port totals are
 10. **Sum ÷ √2** gives 18, **Difference ÷ √2** gives 2. Select each to see
 which crosses the limit. Lower the limit to 2 to see equality on the
-difference. **Load with port 2 negated** replaces the input and clears the
-read; capture again to see 18 and 2 trade places.
+difference. **Load with port 2 negated** replaces the input and clears
+the read; capture again to see 18 and 2 trade places.
 
 Both examples have the same total energy: the normalized sum and difference
 split it between them. Alignment changes that split, not the total. The
@@ -319,24 +350,33 @@ keeps [three sums](../../docs/atlas/sense.md#sensealign--what-two-records-share)
 Changing direction or limit reads only those sums; Stream still keeps
 the original samples for its ordered replay.
 
+Run the [packaged `paired_projection` test](../../docs/rust.md#paired-projection)
+for a different window whose rows expire before the probe is chosen. For
+the four viewer rows, run `cargo test --locked --offline -p morph-viz --lib paired_read_uses_the_whole_prefix`.
+
 ## Credit
 
-Can you resume without saving the balances? Drag the ring or step **After**
-in the fixed-share plot. The cells, their order and their shares stay fixed.
+Choose **Who gets the next turn after a restart?** in the Guide.
+The cells, order and shares in this example stay fixed.
 Cyan follows the balance of the next recipient; the dashed line marks a
-grant from zero. **Carry** keeps the exact balances. **Zero** discards them
-and repeats the original opening. A restart can use either policy.
-At `#view=credit&weights=1+1&total=2`, after one grant **Carry** picks cell 1
-and **Zero** picks cell 0. After two grants both pick cell 0.
+grant from zero. **Carry** keeps the exact balances;
+**Zero** discards them and repeats the original opening.
+After one grant **Carry** picks cell 1 and **Zero** picks cell 0.
+After two grants both pick cell 0. For `credit::serve`, preserve exact
+balances with their cell order and units, not the rounded labels.
+Replay this case with `cargo test --locked --offline -p morph-viz --lib credit_restart_repeats_the_opening`.
 
-Choose **Open turns** in Credit, or open `#view=credit&credit-turn=cut`.
-Step from **At the cut** through **Cancel turn 1** and **Next offer**.
+Choose **Are balances enough to undo an open turn?** and press **Next
+step** twice to go from **At the cut** through cancellation and the next offer.
 At the cut both histories show `(-4, 4)`, with both turns issued to cell 0.
 Cancelling turn 1 at zero measured cost uses its original shares (9:1
 versus 7:3); the same new 7:3 offer then picks cell 1 versus cell 0. The
 [recipe and replay](../../docs/proofs/recipes.md#corerecipeentitle--resume-an-account-after-demand-changes)
 show how to restore verified balances, open tickets and original terms
 together. The demo link restores only the selected step, not an account.
+Run `decisions::settle` in the [core client](../../docs/rust.md#core-client)
+for the same comparison with `credit::Reservations`. The test also
+withholds on a restart image with valid shape but changed issue terms.
 
 With widths `5 3 1 1` on a grid of 10, the first unit goes to the first
 cell. Its balance falls to −0.5; the others are owed 0.3, 0.1 and 0.1.
@@ -367,24 +407,30 @@ prices the old first cut with fresh optimal continuations, not an old tree.
 After an answer, recheck the reached count at the current prices. The
 comparison does not include the cost of getting the quote or switching.
 
-For eight candidates at `2:3`, pin four and select **Check sampled jerk**.
-Enter the last three planned left sizes, oldest first, at equal ticks for
-the same ordered candidates. With limit zero, `4, 4, 4` leaves only four
-in purple; `5, 4, 4` leaves only five. Reprice to `1:1`: four remains best
-on price alone, but no best cut meets both constraints. The pin stays put.
+In the Guide, choose **Which cheapest cuts meet a motion limit?** Open
+**Search cut after repricing** and press **Load 8-target example**.
+It sets prices `2:3`, pin four and zero jerk limit. With observations
+`4, 4, 4` only four is purple. Change **Oldest** to `5`: only five is
+purple. Reprice to `1:1`: four remains best on price alone, but no best
+cut meets both constraints. None of these changes moves the pin.
 
-Return to `2:3` and enter `4..5` for the oldest observation. Neither cut
-is guaranteed at zero; at one, both are. The [sampled jerk](../../docs/rust.md#sampled-jerk)
-limit bounds the absolute third difference at the next tick, not motion
-between ticks. Edits don't advance time. Changing the count clears the
-history; if the order changes, replace the observations too.
+Return to `2:3` and enter `4..5` for **Oldest**. Neither cut is guaranteed
+at zero; at one, both are. This intersects the cheapest interval from
+`search::joint_cut` with the guaranteed interval from
+[`motion::Jerk`](../../docs/rust.md#sampled-jerk); run the linked
+`decisions::sampled_jerk` case for the same eight targets. One exact
+candidate just needs its widened third difference. Keep the three verified
+samples, oldest first, to advance at the next equal tick, not just the
+interval. Edits don't advance time. Changing the count clears the
+history; replace it if the order or cadence changes. The bound says
+nothing about motion between ticks.
 
 ### Service horizon
 
-In Credit, choose **Forecast → Service · compare exact jobs**, or open
-`#view=credit&service-record=exact`. At horizon 2, both batches have 12 total
-units and have received 5. Two jobs are active just before 2. Just after,
-only C remains in the first batch; B and C remain in the second. At 3, C
+Choose **Five units served. Who’s still active?** in the Guide.
+At horizon 2, both batches have 12 total units and have received 5.
+Two jobs are active just before 2. Just after, only C remains in the
+first batch; B and C remain in the second. At 3, C
 alone remains in both. Each job receives up to the horizon in parallel;
 this is a forecast, not an allocation or a release.
 
@@ -399,8 +445,12 @@ ruler positions. It prepares [`search::CapSummary`](../../src/search/cap.rs)
 in job order for the identity decision. Replacing the record rebuilds the
 readings; moving the ruler does not. For three jobs and one horizon a
 direct scan is cheaper than preparing an index.
-Run `cargo test --locked --offline -p morph-viz --lib scene::service::`
-or [replay the rendered comparison](../tests/service.html).
+
+Run `decisions::service` in the [core client](../../docs/rust.md#core-client)
+for those same exact jobs and a direct scan. The
+[rendered comparison](../tests/service.html) and
+`cargo test --locked --offline -p morph-viz --lib scene::service::`
+also check who can remain under bounded durations.
 
 ## Paid
 
@@ -412,11 +462,15 @@ ring to the first worthwhile accuracy at this prior. Step **Correct**
 down once to see the decision reverse. If even a perfect reply wouldn’t
 pay, that prior has no point on the dashed edge.
 
-Set Miss and Alarm to 100. With equally likely worlds, acting without
-a reply costs 50 on average. A perfect reply saves all 50: buy at Fee 49,
-stop at 50. A reply right half the time saves nothing, even if free.
-[`paid_read::price_read`](../../docs/proofs/acquisition.md) compares the saving
-strictly with the fee; the quote does not authorize a purchase.
+Choose **Is a perfect reply worth buying?** in the Guide. It loads
+equal priors, perfect accuracy and an error cost of 100 either way.
+Acting without a reply costs 50 on average. A perfect reply saves all 50:
+buy at **Fee** 49, stop at 50. A reply right half the time saves nothing,
+even if free. [`paid_read::price_read`](../../src/paid_read.rs) requires a
+strict saving; a quote does not authorize a purchase. Run
+`cargo test --locked --offline -p morph-viz --lib no_table_is_bought`
+for this fixture, or [run the packaged paid-read test](../../docs/rust.md#paid-read)
+for a fee tie with a reply that can time out.
 
 Across is the prior probability of world 1 (0 to 128 parts in 128), up
 the reply's accuracy in either world (64 to 128). Each of the 8,385 tables
