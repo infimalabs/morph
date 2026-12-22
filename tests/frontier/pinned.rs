@@ -226,7 +226,7 @@ fn gate(root: &Path) -> (String, String) {
 }
 
 #[test]
-#[ignore = "requires MORPH_RUNNER_SOURCE containing the pinned Spice revision"]
+#[ignore = "requires MORPH_RUNNER_SOURCE containing the pinned revision"]
 fn compare_pinned() {
     let root = env::var_os("MORPH_RUNNER_SOURCE").expect("set MORPH_RUNNER_SOURCE");
     let root = Path::new(&root);

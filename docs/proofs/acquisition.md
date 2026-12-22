@@ -121,10 +121,9 @@ two offers without touching the cells or asking either source. The menu
 keeps a shared stop decision and one bounded action map and informed
 loss per channel. Direct pricing avoids retaining maps for a one-off
 quote. The host still translates evidence, checks identity and performs
-the action. An exact tape locus already in hand needs neither index;
-charge the containing frame before decode, as in the
-[tape reader](https://github.com/infimalabs/spice/blob/c25bf71/tape/src/read.rs#L151-L192).
-The coarse hint is upstream of that contract, not a replacement for it.
+the action. If the exact byte address is already known, skip both
+lookups. Choosing a frame alone need not settle the byte offset.
+In either case, charge the whole frame before decoding it.
 
 Replay the checkout’s [enumerated decisions](https://github.com/infimalabs/morph/blob/HEAD/tests/paid_read_plan/choices.rs),
 storage and accesses with
