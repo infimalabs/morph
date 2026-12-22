@@ -55,6 +55,8 @@ In `budget-caller`, run `cargo test --locked --offline --lib decisions::service 
 
 The scan uses constant space. Preparing the view needs sorted input and one pass to write the sums; each new horizon takes at most two binary searches. In a matching checkout, the [viewer comparison](https://github.com/infimalabs/morph/blob/HEAD/viz/docs/views.md#service-horizon) shows the same batches and lets you vary the possible lengths. That link follows `HEAD`.
 
+If only the [reading](../src/clip.rs) survives, its left slope at 2 still gives the count at 1. Farther back, `[0, 2, 4]` and `[1, 1, 4]` give identical readings at 3. At 1 either batch fits two service slots, but only the second fits one. The same test checks the exact range of possible counts against direct scans.
+
 ### Paired projection
 
 Run `cargo test --locked --offline --test paired_projection` in `budget-caller`. Capture the expected synchronized pairs, returning an error for each invalid or missing item; keep the window binding with the summary. `Gram::project(u, v)` gives an unnormalized squared bill $S$, not a threshold decision. For a nonzero direction and a normalized threshold $p/q$ with $q>0$, compare $qS>p(u^2+v^2)$ in checked arithmetic. Equality does not cross the limit. A changed threshold or direction needs no new samples.
