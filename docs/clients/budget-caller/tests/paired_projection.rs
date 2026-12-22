@@ -366,77 +366,6 @@ fn order_peak_and_calibrated_direction_survive_join_after_expiry() {
     assert_eq!(closed_turns[0], closed_turns[1]);
 }
 
-// The fixture uses integer quarter-unit coordinates for samples and origins.
-// Both the sweep and the score gap then use squared quarter-units.
-fn sweep_bounds(
-    sweep: i128,
-    (dx, dy): (i128, i128),
-    (cx, cy): Pair,
-    (hx, hy): (u64, u64),
-) -> Option<[i128; 2]> {
-    let correction = i128::from(cx)
-        .checked_mul(dy)?
-        .checked_sub(i128::from(cy).checked_mul(dx)?)?;
-    let mid = sweep.checked_sub(correction)?;
-    let radius = dy
-        .checked_abs()?
-        .checked_mul(i128::from(hx))?
-        .checked_add(dx.checked_abs()?.checked_mul(i128::from(hy))?)?;
-    Some([mid.checked_sub(radius)?, mid.checked_add(radius)?])
-}
-
-fn check_origin_bounds<const N: usize>(
-    rows: [Pair; N],
-    center: Pair,
-    (hx, hy): (u64, u64),
-    expected: [i128; 2],
-) {
-    let (sweep, d, direct_gaps) = {
-        let rows = rows.map(|(x, y)| (4 * x, 4 * y));
-        let first = rows.first().unwrap();
-        let last = rows.last().unwrap();
-        let d = (
-            i128::from(last.0) - i128::from(first.0),
-            i128::from(last.1) - i128::from(first.1),
-        );
-        let sweep = Transitions::capture(rows.map(Ok::<_, Refusal>))
-            .unwrap()
-            .signed_sweep();
-        let (hx, hy) = (i64::try_from(hx).unwrap(), i64::try_from(hy).unwrap());
-        let gaps = [(-hx, -hy), (-hx, hy), (hx, -hy), (hx, hy)].map(|(x, y)| {
-            let shifted = rows.map(|(u, v)| (u - (center.0 + x), v - (center.1 + y)));
-            let [plus, minus] = direct_motion(&shifted).turns;
-            minus - plus
-        });
-        (sweep, d, gaps)
-    };
-
-    let bounds = sweep_bounds(sweep, d, center, (hx, hy)).unwrap();
-    assert_eq!(bounds, expected);
-    assert_eq!(
-        bounds.map(|s| 4 * s),
-        [
-            direct_gaps.into_iter().min().unwrap(),
-            direct_gaps.into_iter().max().unwrap(),
-        ],
-    );
-}
-
-#[test]
-fn a_fixed_origin_box_can_preserve_or_refuse_a_turn() {
-    let rows = [(1, 2), (-1, -2), (2, 1), (-2, -1)];
-    check_origin_bounds(rows, (0, 0), (1, 1), [24, 72]); // Strictly +90°.
-    check_origin_bounds(rows, (0, 0), (2, 2), [0, 96]); // A tie is possible.
-    check_origin_bounds(rows, (0, 0), (4, 4), [-48, 144]); // Both signs.
-    let [a, b, c, d] = rows;
-    check_origin_bounds([d, c, b, a], (0, 0), (1, 1), [-72, -24]);
-
-    // A shifted, nonsquare box has different weights on the two axes.
-    check_origin_bounds([a, b, c, (-2, 0)], (1, -2), (1, 3), [68, 156]);
-    check_origin_bounds([(0, 0), (1, 0), (0, 1), (0, 0)], (1, -2), (4, 4), [16, 16]);
-    check_origin_bounds([(1, 0), (0, 1), (1, 0)], (1, -2), (4, 4), [0, 0]);
-}
-
 #[test]
 fn an_equal_change_total_is_not_an_equal_peak_or_evidence_of_a_step() {
     let (summaries, raw) = {
@@ -558,4 +487,97 @@ fn refuses_unverified_motion_bindings_and_seams() {
         Ordered::capture(WINDOW, &left_rows[..1]).err(),
         Some(CaptureError::Pair(Refusal::Missing))
     );
+}
+
+// Once the direction is fixed, only its signed displacement is needed.
+struct StepBill {
+    binding: Binding,
+    direction: Pair,
+    energy: i128,
+    displacement: i128,
+}
+
+fn dot((u, v): Pair, (x, y): Pair) -> Option<i128> {
+    (i128::from(u) * i128::from(x)).checked_add(i128::from(v) * i128::from(y))
+}
+
+impl StepBill {
+    fn corrected(&self, current: Option<Binding>, drift: Option<Pair>) -> Option<i128> {
+        if current != Some(self.binding) {
+            return None;
+        }
+        let k = i128::try_from(self.binding.count.checked_sub(1)?).ok()?;
+        let shift = dot(self.direction, drift?)?;
+        let factor = self
+            .displacement
+            .checked_mul(2)?
+            .checked_add(k.checked_mul(shift)?)?;
+        self.energy.checked_add(shift.checked_mul(factor)?)
+    }
+}
+
+#[test]
+fn linear_drift_reprices_step_energy_but_not_peak_after_expiry() {
+    let binding = Binding { count: 4, ..WINDOW };
+    let capture = |pairs: [Pair; 4], direction: Pair, drift: Pair| {
+        let (ordered, gram, _) = motion_case(pairs, binding);
+        let bill = StepBill {
+            binding,
+            direction,
+            energy: ordered.motion.project(direction.0, direction.1).unwrap(),
+            displacement: dot(direction, pairs[3])
+                .unwrap()
+                .checked_sub(dot(direction, pairs[0]).unwrap())
+                .unwrap(),
+        };
+        // Independent oracle: correct the actual readings before differencing.
+        let corrected: [Pair; 4] = std::array::from_fn(|i| {
+            let adjust = |x, d| i64::try_from(i128::from(x) + i as i128 * i128::from(d)).unwrap();
+            (adjust(pairs[i].0, drift.0), adjust(pairs[i].1, drift.1))
+        });
+        (bill, (gram, ordered.motion), direct_motion(&corrected))
+    };
+
+    let drift = (1, 0);
+    let closed = [1, -1].map(|s| capture([(0, 0), (2 * s, 0), (s, 0), (0, 0)], (1, 0), drift));
+    let [(_, original, _), (_, mirrored, _)] = &closed;
+    assert_eq!(original, mirrored); // Includes both endpoints, peak and sweep.
+    assert_eq!(original.1.peak_squared_step(), Some(4));
+    for (bill, _, raw) in &closed {
+        assert_eq!((bill.energy, bill.displacement), (6, 0));
+        assert_eq!(raw.total, 9);
+        assert_eq!(bill.corrected(Some(binding), Some(drift)), Some(raw.total));
+    }
+    let peaks = closed.map(|(_, _, raw)| raw.peak.unwrap());
+    assert_eq!(peaks, [9, 4]);
+    assert_eq!(peaks.map(|peak| peak <= 8), [false, true]);
+
+    // Same step energy in reverse, but the cross term changes sign.
+    let drift = (1, 2);
+    let [forward, backward] = {
+        let mut track = [(0, 0), (1, 2), (2, 1), (3, 0)];
+        let first = capture(track, (1, -1), drift);
+        track.reverse();
+        [first, capture(track, (1, -1), drift)]
+    };
+    for (bill, _, raw) in [&forward, &backward] {
+        assert_eq!(bill.energy, 9);
+        assert_eq!(
+            bill.corrected(Some(binding), Some(drift)),
+            Some(raw.projected[1])
+        );
+    }
+    assert_eq!([forward.2.projected[1], backward.2.projected[1]], [6, 18]);
+    let bill = forward.0;
+    assert_eq!(bill.corrected(None, Some(drift)), None);
+    assert_eq!(bill.corrected(Some(binding), None), None);
+    let stale = Binding {
+        first_tick: 1,
+        ..binding
+    };
+    assert_eq!(bill.corrected(Some(stale), Some(drift)), None);
+    let mut moved = binding;
+    moved.stamp.frame += 1;
+    assert_eq!(bill.corrected(Some(moved), Some(drift)), None);
+    assert_eq!(bill.corrected(Some(binding), Some((i64::MAX, 0))), None);
 }

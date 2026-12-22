@@ -369,9 +369,8 @@ so a zero sweep means a tie, not a winding count. There is no closing step.
 Only unit-tick acceleration rows give this peak a squared sampled jerk interpretation.
 
 Stream keeps the rows for replay. `moment::Transitions` measures their
-order only on request. One row can give energy but no step. If either
-measurement overflows, the other can still answer. Neither cap changes
-the replay.
+order only on request. One row can give energy but no step; a step overflow
+does not erase a valid energy. Neither cap changes the replay.
 
 Run the [packaged `paired_projection` test](../../docs/rust.md#paired-projection)
 for a different window whose rows expire before the probe is chosen. For

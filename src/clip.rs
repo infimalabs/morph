@@ -20,33 +20,9 @@
 //! assert_eq!(at_two.right_slope(), 1);
 //! assert_eq!(jobs.read(3).total(), 6);
 //! ```
-//!
-//! # What if only the reading survives?
-//!
-//! For the same batch, how many jobs exceed a new limit `t`? At the saved
-//! limit `h`, use [`Reading::right_slope`]. One unit earlier, use
-//! [`Reading::left_slope`]: a whole length exceeds `h - 1` exactly when it
-//! reaches `h`. This works even if the lengths are gone.
-//!
-//! Earlier still, `count() - below()` jobs certainly exceed `t`. Among the
-//! other `m = below()` jobs with sum `s = sum_below()`, exactly `k` more can
-//! exceed `t` if and only if `0 <= k <= m` and
-//!
-//! ```text
-//! k(t + 1) <= s <= m t + k(h - 1 - t).
-//! ```
-//!
-//! Put `k` lengths in `[t + 1, h - 1]` and the rest in `[0, t]`. Their
-//! minima and maxima give the bounds. Adding units up to each maximum
-//! realizes every intermediate sum without changing the saved reading.
-//!
-//! For `h < t < u64::MAX`, any count from zero through `right_slope()`
-//! fits: each length above `h` could be `t` or `t + 1`. At `u64::MAX` none
-//! can exceed the limit. Act on a count comparison only if all possible
-//! counts agree on it. These bounds assume no other information about jobs.
 
-/// A fixed-threshold reading. Counts include duplicates and zero lengths.
-/// A new threshold may leave only [bounds on the active count](index.html#what-if-only-the-reading-survives).
+/// A fixed-threshold reading. Changing the threshold requires the lengths,
+/// not just this summary. Counts include duplicates and zero lengths.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Reading {
     threshold: u64,

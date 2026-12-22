@@ -71,67 +71,6 @@ fn service() {
         assert_eq!(at_most_one(1, 2), (expected == 2).then_some(false));
         assert_eq!(at_most_one(3, 7), Some(true));
     }
-    expired_lengths();
-}
-
-// Possible active counts on the same snapshot, without the original lengths.
-fn active(read: morph::clip::Reading, t: u64) -> RangeInclusive<usize> {
-    let h = read.threshold();
-    if t == u64::MAX {
-        return 0..=0;
-    }
-    if t >= h {
-        let n = read.right_slope();
-        return (if t == h { n } else { 0 })..=n;
-    }
-    let certain = read.left_slope().unwrap(); // h > t, so h is positive
-    if t == h - 1 {
-        return certain..=certain;
-    }
-    let (m, s) = (read.below() as u128, read.sum_below());
-    let excess = s.saturating_sub(m * u128::from(t));
-    let lo = excess.div_ceil(u128::from(h - 1 - t));
-    let hi = m.min(s / u128::from(t + 1));
-    certain + lo as usize..=certain + hi as usize
-}
-
-fn expired_lengths() {
-    use morph::clip::Reading;
-
-    let saved = Reading::scan(&[0, 2, 4], 3);
-    assert_eq!(saved, Reading::scan(&[1, 1, 4], 3));
-    let possible = active(saved, 1);
-    let fits = |slots| {
-        let best = *possible.start() <= slots;
-        (best == (*possible.end() <= slots)).then_some(best)
-    };
-    assert_eq!(fits(0), Some(false));
-    assert_eq!(fits(1), None);
-    assert_eq!(fits(2), Some(true));
-
-    // Sorted triples suffice. Five leaves a witness above every tested limit.
-    let triples = (0..=5).flat_map(|a| (a..=5).flat_map(move |b| (b..=5).map(move |c| [a, b, c])));
-    for h in 0..=4 {
-        for jobs in triples.clone() {
-            let read = Reading::scan(&jobs, h);
-            let mut seen = [[false; 4]; 5];
-            for other in triples.clone().filter(|x| Reading::scan(x, h) == read) {
-                for (t, row) in seen.iter_mut().enumerate() {
-                    row[other.iter().filter(|&&x| x > t as u64).count()] = true;
-                }
-            }
-            for (t, row) in seen.iter().enumerate() {
-                let range = active(read, t as u64);
-                assert_eq!(*row, core::array::from_fn(|n| range.contains(&n)));
-            }
-        }
-    }
-    let top = u64::MAX;
-    let read = Reading::scan(&[top - 1, top - 1, top], top);
-    assert_eq!(active(read, top), 0..=0);
-    assert_eq!(active(read, top - 1), 1..=1);
-    assert_eq!(active(read, top - 2), 3..=3);
-    assert_eq!(active(Reading::scan(&[], 0), 1), 0..=0);
 }
 
 type CountSample = Option<(u64, RangeInclusive<u64>)>;

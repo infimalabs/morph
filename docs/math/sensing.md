@@ -6,7 +6,7 @@ Unless stated otherwise, $x_t$ is an integer count once per tick, within $e$ of 
 
 You need $B$ this tick. An exact meter ($e=0$) reports $A+B=7$. Both $(2,5)$ and $(5,2)$ fit, even with a synchronized copy or rescaling of that total. A meter reporting $A=2$ for the same tick, units and population gives a second independent equation: $B=5$. The previous tick's $A$ leaves both splits possible without a law connecting ticks. A correct reading delivered too late settles the past, not the decision.
 
-This is measurement rank at one tick, not the [order of a law across ticks](#when-does-a-reading-demand-a-higher-rank). Over a window, [identical separate energies](../proofs/acquisition.md#sensealignm-and-sensealigng) can give combined energy $8$ or $0$ depending on which samples coincide.
+This is measurement rank at one tick, not the [order of a law across ticks](#when-does-a-reading-demand-a-higher-rank). Over a window, [identical separate energies](../proofs/alignment.md#sensealignm-and-sensealigng) can give combined energy $8$ or $0$ depending on which samples coincide.
 
 ### Does the smallest error ellipse protect its worst direction?
 

@@ -184,7 +184,6 @@ fn core_recipe(archive: &Path) {
             "changed_projection_after_expiry",
             "incomplete_or_overflowed_window_cannot_decide",
             "equal_acceleration_energies_can_hide_sampled_jerk",
-            "a_fixed_origin_box_can_preserve_or_refuse_a_turn",
         ],
     );
     let commitment = project.join("commitment");

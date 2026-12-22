@@ -55,8 +55,6 @@ In `budget-caller`, run `cargo test --locked --offline --lib decisions::service 
 
 The scan uses constant space. Preparing the view needs sorted input and one pass to write the sums; each new horizon takes at most two binary searches. In a matching checkout, the [viewer comparison](https://github.com/infimalabs/morph/blob/HEAD/viz/docs/views.md#service-horizon) shows the same batches and lets you vary the possible lengths. That link follows `HEAD`.
 
-If only the [reading](../src/clip.rs) survives, its left slope at 2 still gives the count at 1. Farther back, `[0, 2, 4]` and `[1, 1, 4]` give identical readings at 3. At 1 either batch fits two service slots, but only the second fits one. The same test checks the exact range of possible counts against direct scans.
-
 ### Paired projection
 
 Run `cargo test --locked --offline --test paired_projection` in `budget-caller`. Capture the expected synchronized pairs, returning an error for each invalid or missing item; keep the window binding with the summary. `Gram::project(u, v)` gives an unnormalized squared bill $S$, not a threshold decision. For a nonzero direction and a normalized threshold $p/q$ with $q>0$, compare $qS>p(u^2+v^2)$ in checked arithmetic. Equality does not cross the limit. A changed threshold or direction needs no new samples.
@@ -65,7 +63,7 @@ For one known direction, read $2n$ input scalars once and keep one sum. To allow
 
 For order-sensitive questions, capture [`moment::Transitions`](../src/moment.rs) on those same verified rows. It retains the Gram of adjacent differences, the largest squared step and the open signed sweep. Keep each block’s first and last pair for the seam; join only consecutive, nonoverlapping blocks with the same trace, clock, units, calibration, frame and origin. Verify those bindings again before using the summary. It does not recover the steps or their times, or apply to an unverified order, frame or origin.
 
-The test joins two blocks after comparing with a direct scan: the same four pairs in two orders give change totals 58 and 22 and squared peaks 20 and 18, so only the second stays within 19. The original order fits a +90° step better than −90° about the calibrated origin; its reverse fits −90° better at the same peak. The [seam and signed-fit proof](proofs/harmonics.md#ordered-steps-and-signed-fit) gives the assumptions. For a single known question, scan the adjacent pairs once with only the preceding pair and the needed accumulator; retain the wider summary only for later projections or joins.
+The test joins two blocks after comparing with a direct scan: the same four pairs in two orders give change totals 58 and 22 and squared peaks 20 and 18, so only the second stays within 19. The original order fits a +90° step better than −90° about the calibrated origin; its reverse fits −90° better at the same peak. The [seam and signed-fit proof](proofs/alignment.md#ordered-steps-and-signed-fit) also shows why a known drift per tick lets you update step energy from signed displacement and step count, but not the peak. For a single known question, scan the adjacent pairs once with only the preceding pair and the needed accumulator; retain the wider summary only for later projections or joins.
 
 In the matching checkout, [change the direction in Stream](https://github.com/infimalabs/morph/blob/HEAD/viz/docs/views.md#change-the-direction-after-capture) on the same captured rows. The link follows `HEAD`.
 

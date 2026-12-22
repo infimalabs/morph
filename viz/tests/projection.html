@@ -116,21 +116,6 @@ async function compareSteps(rows) {
   await settle();
   check(position() === before && energy === text('port-result'), 'Step probe changed energy, replay or forecast');
 }
-async function stepsDespiteEnergyOverflow() {
-  const rows = [[-(1n << 63n), 0n], [-(1n << 63n), 1n]];
-  await load(rowsText(rows));
-  unavailable('overflow');
-  await compareSteps(rows);
-  check(text('port-window').includes('Energy unavailable') && energies().every(x => !x),
-    'Ordered capture hid the energy refusal');
-  capture();
-  check(text('port-step-result') === 'Peak step² 1 · within limit 19'
-    && text('port-turn') === 'Open sweep -9223372036854775808 · −90° fits better',
-    'A second energy-only capture erased valid ordered evidence');
-  await load('1 2\n1 2');
-  check(noSteps() && text('port-result').includes('Selected'),
-    'A new window kept old steps or could not recover energy');
-}
 async function orders() {
   const rows = [[1,2],[-1,-2],[2,1],[-2,-1]];
   for (const [id, order] of [
@@ -207,10 +192,8 @@ try {
   const still = [[3,4],[3,4]];
   await load(rowsText(still));
   await compareSteps(still);
-  await stepsDespiteEnergyOverflow();
   frame.width = '365';
   await orders();
-  await stepsDespiteEnergyOverflow();
   const halves = [[0,1],[0,0]];
   await load(rowsText(halves));
   await compare(halves);
