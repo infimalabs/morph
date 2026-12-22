@@ -697,6 +697,13 @@ impl StepBill {
     }
 }
 
+fn corrected_rows<const N: usize>(pairs: [Pair; N], drift: Pair) -> [Pair; N] {
+    std::array::from_fn(|i| {
+        let adjust = |x, d| i64::try_from(i128::from(x) + i as i128 * i128::from(d)).unwrap();
+        (adjust(pairs[i].0, drift.0), adjust(pairs[i].1, drift.1))
+    })
+}
+
 #[test]
 fn linear_drift_reprices_step_energy_but_not_peak_after_expiry() {
     let binding = Binding { count: 4, ..WINDOW };
@@ -712,10 +719,7 @@ fn linear_drift_reprices_step_energy_but_not_peak_after_expiry() {
                 .unwrap(),
         };
         // Independent oracle: correct the actual readings before differencing.
-        let corrected: [Pair; 4] = std::array::from_fn(|i| {
-            let adjust = |x, d| i64::try_from(i128::from(x) + i as i128 * i128::from(d)).unwrap();
-            (adjust(pairs[i].0, drift.0), adjust(pairs[i].1, drift.1))
-        });
+        let corrected = corrected_rows(pairs, drift);
         (bill, (gram, ordered.motion), direct_motion(&corrected))
     };
 
@@ -761,4 +765,111 @@ fn linear_drift_reprices_step_energy_but_not_peak_after_expiry() {
     moved.stamp.frame += 1;
     assert_eq!(bill.corrected(Some(moved), Some(drift)), None);
     assert_eq!(bill.corrected(Some(binding), Some((i64::MAX, 0))), None);
+}
+
+#[derive(Debug, PartialEq)]
+struct StepEnvelope {
+    binding: Binding,
+    displacement: (i128, i128),
+    energy: i128,
+}
+
+impl StepEnvelope {
+    fn certify(&self, current: Option<Binding>, drift: Option<Pair>, cap: u128) -> Option<()> {
+        let k = i128::try_from(self.binding.count.checked_sub(1)?).ok()?;
+        if k == 0 || current != Some(self.binding) {
+            return None;
+        }
+        let (x, y) = self.displacement;
+        let (dx, dy) = drift?;
+        let norm = |x: i128, y: i128| x.checked_mul(x)?.checked_add(y.checked_mul(y)?);
+        let a = norm(
+            x.checked_add(k.checked_mul(i128::from(dx))?)?,
+            y.checked_add(k.checked_mul(i128::from(dy))?)?,
+        )?;
+        let scatter = k.checked_mul(self.energy)?.checked_sub(norm(x, y)?)?;
+        let b = (k - 1).checked_mul(scatter)?;
+        let q = k
+            .checked_mul(k)?
+            .checked_mul(i128::try_from(cap).ok()?)?
+            .checked_sub(a)?
+            .checked_sub(b)?;
+        if q < 0 {
+            return None;
+        }
+        if a == 0 || b == 0 {
+            return Some(());
+        }
+        (q.checked_mul(q)? >= a.checked_mul(b)?.checked_mul(4)?).then_some(())
+    }
+}
+
+#[test]
+fn drift_corrected_peak_caps_can_be_certified_without_replay() {
+    fn capture<const N: usize>(pairs: [Pair; N], drift: Pair) -> (StepEnvelope, RawMotion) {
+        let binding = Binding { count: N, ..WINDOW };
+        let rows: [Row; N] = std::array::from_fn(|i| row(i, pairs[i]));
+        let motion = Ordered::capture(binding, &rows).unwrap().motion;
+        let first = pairs[0];
+        let last = pairs[N - 1];
+        let saved = StepEnvelope {
+            binding,
+            displacement: (
+                i128::from(last.0) - i128::from(first.0),
+                i128::from(last.1) - i128::from(first.1),
+            ),
+            energy: motion
+                .project(1, 0)
+                .unwrap()
+                .checked_add(motion.project(0, 1).unwrap())
+                .unwrap(),
+        };
+        (saved, direct_motion(&corrected_rows(pairs, drift)))
+    }
+
+    let drift = (-2, 0);
+    let (saved, raw) = capture([(0, 0), (0, 0), (2, 0), (6, 0)], drift);
+    let binding = Some(saved.binding);
+    assert_eq!((raw.total, raw.peak), (8, Some(4)));
+    assert_eq!(saved.certify(binding, Some(drift), 6), Some(()));
+    assert_eq!(saved.certify(binding, Some(drift), 5), None);
+    assert_eq!(saved.certify(None, Some(drift), 6), None);
+    assert_eq!(saved.certify(binding, None, 6), None);
+    let changed = Binding {
+        first_tick: 1,
+        ..saved.binding
+    };
+    assert_eq!(saved.certify(Some(changed), Some(drift), 6), None);
+    assert_eq!(saved.certify(binding, Some(drift), u128::MAX), None);
+    assert_eq!(saved.certify(binding, Some((i64::MAX, 0)), 6), None);
+
+    let no_drift = Some((0, 0));
+    let (equal, raw) = capture([(0, 0), (2, 0), (1, 0), (0, 0)], (0, 0));
+    assert_eq!(raw.peak, Some(4));
+    assert_eq!(equal.certify(Some(equal.binding), no_drift, 4), Some(()));
+    assert_eq!(equal.certify(Some(equal.binding), no_drift, 3), None);
+
+    let drift = (1, 0);
+    let (positive, hit) = capture([(0, 0), (2, 0), (1, 0), (0, 0)], drift);
+    let (negative, fit) = capture([(0, 0), (-2, 0), (-1, 0), (0, 0)], drift);
+    assert_eq!((hit.peak, fit.peak), (Some(9), Some(4)));
+    assert_eq!(positive, negative);
+    for (cap, expected) in [(8, None), (9, Some(()))] {
+        assert_eq!(
+            positive.certify(Some(positive.binding), Some(drift), cap),
+            expected
+        );
+    }
+
+    let drift = (0, 1);
+    let (single, raw) = capture([(0, 0), (3, 4)], drift);
+    assert_eq!(raw.peak, Some(34));
+    assert_eq!(
+        single.certify(Some(single.binding), Some(drift), 34),
+        Some(())
+    );
+    assert_eq!(single.certify(Some(single.binding), Some(drift), 33), None);
+    let (empty, raw) = capture([(0, 0)], drift);
+    assert_eq!(raw.peak, None);
+    assert_eq!(empty.certify(Some(empty.binding), Some(drift), 34), None);
 }
