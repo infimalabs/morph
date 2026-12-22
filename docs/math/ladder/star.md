@@ -198,6 +198,10 @@ has a **double** root at one and only turns otherwise. The replay
 checks the signs and multiplicities on the marked laps for $c=1$
 through $6$ at every twelfth of full gain.
 
+Here the path stays fixed and the gain changes. For the opposite question,
+[changing the return path at fixed phase delay](trees.md#does-the-same-delay-preserve-a-growth-limit)
+can break a growth limit even when both returns are lossless.
+
 **The same reset inside the closed eight.** Let $H$ insert the four core entries and zero the tail. On the labelled $E_8$ lap put $L=C^3+C^{-3}$ and $J=C^{10}$. The [golden and third-turn laws](../golden/fold.md#which-other-rungs-are-norms-from-a-quadratic-field) give $L^2=L+I$ and $J^2+J+I=0$. Applying the sweep above to the four columns gives
 
 $$\det[H,LH]=1,\quad \det[H,JH]=-1,\quad

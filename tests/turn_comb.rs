@@ -6,6 +6,8 @@
 
 #[path = "turn_comb/restart.rs"]
 mod restart;
+#[path = "turn_comb/return_law.rs"]
+mod return_law;
 
 use core::f64::consts::{PI, TAU};
 use morph::experimental::cartan::Cartan;
