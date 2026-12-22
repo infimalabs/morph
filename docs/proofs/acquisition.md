@@ -1899,13 +1899,7 @@ As successive unit-tick accelerations at $0$ and $1$, the two records have energ
 
 ### Ordered steps and signed fit
 
-For a verified block $z_0,\ldots,z_{n-1}$ of planar pairs, put $d_i=z_{i+1}-z_i$. The ordered summary keeps $M=\sum_i d_i d_i^\mathsf{T}$, the maximum $\|d_i\|^2$ (absent if there is no step), and $S=\sum_i\det(z_i,z_{i+1})$ over the open path. A late direction reads $u^\mathsf{T}Mu$; normalization uses the same checked comparison as for raw pair energy. Neither maximum nor sum identifies where a step happened. If the rows are accelerations, squared steps are squared sampled jerk only for unit ticks in the stated units.
-
-For consecutive nonempty blocks $L,R$, let $r$ be the last pair of $L$, $s$ the first of $R$, and $d=s-r$. The combined edges consist exactly of the left edges, $(r,s)$ and the right edges. Thus add $dd^\mathsf{T}$ to the sum of the two matrices, take the maximum over both peaks and $\|d\|^2$, and add $\det(r,s)$ to the two sweeps. Retain the outer endpoints; a verified empty block adds no edge. This partitions the same edges under any successful grouping, though checked signed arithmetic can refuse a different grouping. Both scans read $2n$ input scalars. For a single known query, retain only the previous pair and the relevant running value. The ordered summary retains nine numeric slots per nonempty block (four endpoint coordinates, three matrix entries, one peak and one sweep, with absence represented separately) plus the binding; join reads only the two summaries.
-
-With $z=x+iy$, $\operatorname{Im}(\bar z_i z_{i+1})=\det(z_i,z_{i+1})$. Let $R_\pm$ rotate by $\pm90^\circ$ about the calibrated origin and $E_\pm=\sum_i\|z_{i+1}-R_\pm z_i\|^2$. Expanding each square gives $E_- - E_+=4S$: positive $S$ favors $+90^\circ$, negative favors $-90^\circ$, zero is a tie. This only compares two specified fits to the observed steps. Adding the same vector $h$ to every coordinate adds $\det(h,z_{n-1}-z_0)$ to $S$ by telescoping; moving the origin by $h$ subtracts that term. Reversal negates $S$ and leaves the difference Gram and peak unchanged.
-
-In the [packaged replay](../clients/budget-caller/tests/paired_projection.rs), $a=(1,2), b=(2,1)$ give open orders $(a,-a,b,-b)$ and $(a,b,-a,-b)$ with the same endpoints and raw Gram, but squared change totals $58,22$ and peaks $20,18$. For the first order the two raw residuals are $24,36$; reversal swaps them. Adding $(2,0)$ to the first order changes $S$ from $3$ to $-3$ without changing a difference. Adding the last-to-first edge instead erases this particular open signal, not every signed sweep. No uncalibrated direction, winding, between-tick bound or forecast follows.
+See [ordered steps and signed fit](harmonics.md#ordered-steps-and-signed-fit) for adjacent-block summaries, turn preference and the bound for an uncertain origin.
 
 ## Selection boundary
 
