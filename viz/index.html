@@ -195,6 +195,10 @@ body:not([data-feed=ports], [data-feed=text]:has(#aligned:checked)) #port-probe 
 #port-probe { margin-top: 6px; border-top: 1px solid #35404c; padding-top: 6px; }
 #port-probe label { grid-template-columns: 70px minmax(0, 1fr); }
 #port-window, #port-result { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+#port-examples a { color: #79b8ff; }
+#port-readings { width: 100%; table-layout: fixed; text-align: left; font-variant-numeric: tabular-nums; }
+#port-readings:has(#port-energy-x:empty) { display: none; }
+#port-readings td { text-align: right; overflow-wrap: anywhere; }
 #port-result { color: #59d6db; }
 #stream-steps { display: flex; gap: 6px; align-items: center; }
 #stream-steps a { color: #79b8ff; padding: 3px; }
@@ -840,6 +844,11 @@ body:has(#pin-step:disabled) #pin-report .in-flight { display: none; }
       </footer>
     </div>
     </div>
+    <p id="port-examples" class="note">Paired energy:
+      <a id="port-example" href="#view=stream&amp;feed=text&amp;aligned=1&amp;samples=1+2%0A-1+-2%0A2+1%0A-2+-1">Load four example rows</a> or
+      <a id="port-example-negated" href="#view=stream&amp;feed=text&amp;aligned=1&amp;samples=1+-2%0A-1+2%0A2+-1%0A-2+1">load with port 2 negated</a>.
+      Either replaces the current input; capture separately.
+    </p>
     <div id="port-probe">
       <button id="port-capture" type="button">Capture ports 1 &amp; 2</button>
       <span id="port-window"></span>
@@ -852,7 +861,16 @@ body:has(#pin-step:disabled) #pin-report .in-flight { display: none; }
         </select>
       </label>
       <label>Limit <input id="port-limit" type="text" inputmode="numeric" value="10"></label>
-      <p class="note">Squared total over the rows read so far. Use simultaneous ports in the same count units.</p>
+      <p class="note">Use simultaneous ports in the same count units. The two port energies add to the same total as the sum and difference energies: alignment shifts energy between those two directions.</p>
+      <table id="port-readings" aria-label="Squared totals over the captured rows">
+        <tbody>
+          <tr><th scope="row">Port 1</th><td id="port-energy-x"></td></tr>
+          <tr><th scope="row">Port 2</th><td id="port-energy-y"></td></tr>
+          <tr><th scope="row">Sum ÷ √2</th><td id="port-energy-sum"></td></tr>
+          <tr><th scope="row">Difference ÷ √2</th><td id="port-energy-difference"></td></tr>
+        </tbody>
+      </table>
+      <p class="note">Direction and limit read the three saved sums, not the forecast. Changing the input or replay position requires a new capture.</p>
       <div id="port-result" role="status"></div>
     </div>
   </div>

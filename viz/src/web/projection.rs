@@ -3,11 +3,50 @@
 use super::*;
 use morph::moment::Gram;
 
+const DIRECTIONS: [(&str, i64, i64); 4] = [
+    ("x", 1, 0),
+    ("y", 0, 1),
+    ("sum", 1, 1),
+    ("difference", 1, -1),
+];
+
+struct Energy {
+    whole: u128,
+    half: bool,
+}
+
+impl Energy {
+    fn read(gram: &Gram, u: i64, v: i64) -> Option<Self> {
+        let bill = gram.project(u, v)? as u128;
+        let norm = (u * u + v * v) as u128;
+        Some(Self {
+            whole: bill / norm,
+            half: !bill.is_multiple_of(norm),
+        })
+    }
+
+    fn side(&self, limit: u128) -> &'static str {
+        // The remainder is at most one half. Never double the limit.
+        match (self.whole.cmp(&limit), self.half) {
+            (core::cmp::Ordering::Less, _) => "below",
+            (core::cmp::Ordering::Equal, false) => "equal to",
+            _ => "above",
+        }
+    }
+}
+
+impl core::fmt::Display for Energy {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "{}{}", self.whole, if self.half { ".5" } else { "" })
+    }
+}
+
 pub(super) struct Projection {
     gram: Option<Gram>,
     direction: HtmlSelectElement,
     limit: HtmlInputElement,
     window: Readout,
+    readings: [Readout; DIRECTIONS.len()],
     result: Readout,
 }
 
@@ -18,6 +57,12 @@ impl Projection {
             direction: element(document, "port-direction")?.dyn_into()?,
             limit: element(document, "port-limit")?.dyn_into()?,
             window: Readout::new(element(document, "port-window")?),
+            readings: [
+                Readout::new(element(document, "port-energy-x")?),
+                Readout::new(element(document, "port-energy-y")?),
+                Readout::new(element(document, "port-energy-sum")?),
+                Readout::new(element(document, "port-energy-difference")?),
+            ],
             result: Readout::new(element(document, "port-result")?),
         })
     }
@@ -26,8 +71,15 @@ impl Projection {
         if !self.window.shown.is_empty() {
             self.gram = None;
             self.window.show("Unavailable · capture the new window.");
-            self.result.show("");
+            self.clear_readings();
         }
+    }
+
+    fn clear_readings(&mut self) {
+        for reading in &mut self.readings {
+            reading.show("");
+        }
+        self.result.show("");
     }
 
     fn capture(&mut self, capture: Result<(usize, Gram), &'static str>) {
@@ -35,46 +87,45 @@ impl Projection {
             Ok((rows, gram)) => {
                 self.gram = Some(gram);
                 self.window.show(&format!("Rows 1–{rows} · {rows} pairs"));
+                self.show_readings(&gram);
                 self.show();
             }
             Err(reason) => {
                 self.gram = None;
                 self.window.show(&format!("Unavailable · {reason}"));
-                self.result.show("");
+                self.clear_readings();
+            }
+        }
+    }
+
+    fn show_readings(&mut self, gram: &Gram) {
+        for (reading, (_, u, v)) in self.readings.iter_mut().zip(DIRECTIONS) {
+            if let Some(energy) = Energy::read(gram, u, v) {
+                reading.show(&energy.to_string());
+            } else {
+                reading.show("Unavailable");
             }
         }
     }
 
     fn show(&mut self) {
         let Some(gram) = self.gram else { return };
-        let (u, v) = match self.direction.value().as_str() {
-            "x" => (1, 0),
-            "y" => (0, 1),
-            "sum" => (1, 1),
-            "difference" => (1, -1),
-            _ => return self.result.show("Choose a direction."),
+        let direction = self.direction.value();
+        let Some((_, u, v)) = DIRECTIONS
+            .into_iter()
+            .find(|&(name, _, _)| name == direction)
+        else {
+            return self.result.show("Choose a direction.");
         };
         let Ok(limit) = self.limit.value().trim().parse::<u128>() else {
             return self.result.show("Enter a whole nonnegative limit.");
         };
-        let (Some(bill), Some(fixed)) = (gram.project(u, v), gram.project(1, 0)) else {
+        let Some(energy) = Energy::read(&gram, u, v) else {
             return self.result.show("Unavailable · projection overflow.");
         };
-        let norm = (u * u + v * v) as u128;
-        // The only denominators are one and two. Compare without doubling
-        // a possibly maximal limit or rounding away a half count squared.
-        let whole = bill as u128 / norm;
-        let half = !(bill as u128).is_multiple_of(norm);
-        let verdict = if whole < limit {
-            "below"
-        } else if whole == limit && !half {
-            "equal to"
-        } else {
-            "above"
-        };
-        let fraction = if half { ".5" } else { "" };
         self.result.show(&format!(
-            "Port 1: {fixed} · Selected: {whole}{fraction} · {verdict} {limit}"
+            "Selected: {energy} · {} limit {limit}",
+            energy.side(limit)
         ));
     }
 }
