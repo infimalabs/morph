@@ -909,6 +909,9 @@ body:has(#pin-step:disabled) #pin-report .in-flight { display: none; }
     </div>
     <details id="search-cut" class="credit">
       <summary>Search cut after repricing</summary>
+      <p class="lead">Where should the first question split an ordered list? Each answer costs its side’s price. Best cuts minimize both the worst bill and the average for equally likely targets.</p>
+      <button type="button" id="cut-example">Load 8-target example</button>
+      <p class="note">Keep the pin at 4. Change only Oldest to 5, then 4..5. Which best cuts still meet the limit?</p>
       <label>Candidates <input id="cut-count" type="text" inputmode="numeric" value="4"></label>
       <label>Pinned left size <input id="cut-pin" type="text" inputmode="numeric" value="2"></label>
       <label>Left price <input id="cut-left-price" type="text" inputmode="numeric" value="2"></label>
@@ -936,7 +939,7 @@ body:has(#pin-step:disabled) #pin-report .in-flight { display: none; }
         <span id="cut-best"></span><br><span id="cut-retained"></span>
         <span id="cut-result"></span>
       </output>
-      <p class="note">Cyan: every jointly optimal left size. Gold: the pinned first cut, with continuations chosen at the current prices.</p>
+      <p class="note">Cyan: best left sizes. Gold: fixed first cut. Both use the best later cuts at these prices.</p>
     </details>
   </div>
   <details id="guide">
