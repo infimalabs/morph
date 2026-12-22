@@ -1,6 +1,10 @@
 //! Generated observations only: no runtime surface, input files, or fitted rate.
 use std::ops::{Add, Div, Mul, Neg, Sub};
 
+#[cfg(test)]
+#[path = "oriented_tube/strain.rs"]
+mod strain;
+
 // Integer endpoints on a shared grid; round each operation outwards.
 const GRID: i128 = 10i128.pow(16);
 

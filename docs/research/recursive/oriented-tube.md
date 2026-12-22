@@ -44,6 +44,8 @@ support is the same under either clock: positive bounded passage durations
 make unbounded count equivalent to unbounded elapsed time. Equal support
 does not imply equal conditional weights.
 
+For the [limiting clock weights and a strain comparison](tube-strain.md), keep the distinction between escape, carried tags and geometric content.
+
 ## Can a moving ruler reverse the lead?
 
 For $(r_L,r_R)=(e^{-\sqrt2},e^{-2})$, use $z=g e^{-2t}$. The bounded replay
