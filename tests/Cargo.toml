@@ -269,6 +269,7 @@ required-features = ["std"]
 name = "harmonic_read"
 path = "../examples/harmonic_read.rs"
 required-features = ["experimental"]
+test = true
 
 [[example]]
 name = "hunt"
