@@ -8,7 +8,7 @@ cargo run --locked --offline --release --example tour -- 'packet()'
 
 The tour checks both histories. [Read the packet recipe, its result and the wrong-history control](#send-the-address-not-the-event-log). Use a trusted checkout: the tour runs recipes through `/bin/sh`; Cargo's `--offline` does not restrict the shell.
 
-Choose a capability in the [library guide](../README.md). For more runs, replace `-- 'packet()'` with `-- --list`, then pass part of a listed command. An empty selection, failed recipe or mismatched quote exits nonzero. Running without a filter also checks [recorded replays](../README.md#replay-recordings), which need separate setup. [Recipe and quote rules](../tour.md#write-a-checked-recipe).
+Choose a shipped operation in the [Rust decision guide](../rust.md), or a generated comparison in the [checkout map](../README.md). For more runs, replace `-- 'packet()'` with `-- --list`, then pass part of a listed command. An empty selection, failed recipe or mismatched quote exits nonzero. Running without a filter also checks [recorded replays](../README.md#replay-recordings), which need separate setup. [Recipe and quote rules](../tour.md#write-a-checked-recipe).
 
 For another domain, see the [scalar handout](session.md), [pool comparisons](thread-pool.md), [geometry](../math/README.md), or [coordination studies](../research/coordination/review.md#when-is-the-next-review-check-worth-buying). The [pump trial](../math/pump.md#is-another-reading-worth-buying) prices measurements for that plant, not for arbitrary reviews.
 
