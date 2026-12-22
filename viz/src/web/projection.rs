@@ -77,13 +77,13 @@ impl Projection {
 
     pub(super) fn clear(&mut self) {
         if !self.window.shown.is_empty() {
-            self.gram = None;
-            self.window.show("Unavailable · capture the new window.");
-            self.clear_readings();
+            self.refuse("capture the new window.");
         }
     }
 
-    fn clear_readings(&mut self) {
+    fn refuse(&mut self, reason: &str) {
+        self.gram = None;
+        self.window.show(&format!("Unavailable · {reason}"));
         for reading in &mut self.readings {
             reading.show("");
         }
@@ -93,26 +93,23 @@ impl Projection {
         self.turn.show("");
     }
 
-    fn capture(&mut self, capture: Result<(usize, Gram), &'static str>) {
-        match capture {
-            Ok((rows, gram)) => {
-                self.gram = Some(gram);
-                self.window.show(&format!("Rows 1–{rows} · {rows} pairs"));
-                self.show_readings(&gram);
-                self.show();
-            }
-            Err(reason) => {
-                self.gram = None;
-                self.window.show(&format!("Unavailable · {reason}"));
-                self.clear_readings();
-            }
-        }
+    fn capture_energy(&mut self, rows: usize, gram: Option<Gram>) {
+        let Some(gram) = gram else {
+            return self.window.show(&format!(
+                "Rows 1–{rows} · Energy unavailable (capture overflow)."
+            ));
+        };
+        self.gram = Some(gram);
+        self.window.show(&format!("Rows 1–{rows} · {rows} pairs"));
+        self.show_readings(&gram);
+        self.show();
     }
 
-    fn capture_steps(&mut self, steps: Result<Transitions, &'static str>) {
-        let steps = match steps {
-            Ok(steps) => steps,
-            Err(reason) => return self.step_result.show(&format!("Unavailable · {reason}")),
+    fn capture_steps(&mut self, steps: Option<Transitions>) {
+        let Some(steps) = steps else {
+            return self
+                .step_result
+                .show("Unavailable · step capture overflow.");
         };
         self.peak = steps.peak_squared_step();
         if self.peak.is_none() {
@@ -187,6 +184,33 @@ impl App {
             .stream()
             .ok_or("use Aligned rows with Rows blank.")
     }
+
+    fn capture_projection(&mut self, ordered: bool) {
+        let need_energy = self.projection.gram.is_none();
+        let need_steps = ordered && self.projection.peak.is_none();
+        if !need_energy && !need_steps {
+            return;
+        }
+        let readings = self
+            .port_stream()
+            .and_then(|stream| stream.port_pairs())
+            .map(|pairs| {
+                let energy = need_energy.then(|| (pairs.len(), Gram::capture(pairs.clone()).ok()));
+                let steps = need_steps.then(|| Transitions::capture(pairs).ok());
+                (energy, steps)
+            });
+        match readings {
+            Ok((energy, steps)) => {
+                if let Some((rows, gram)) = energy {
+                    self.projection.capture_energy(rows, gram);
+                }
+                if let Some(steps) = steps {
+                    self.projection.capture_steps(steps);
+                }
+            }
+            Err(reason) => self.projection.refuse(reason),
+        }
+    }
 }
 
 pub(super) fn bind(app: &Rc<RefCell<App>>, document: &Document) -> Result<(), JsValue> {
@@ -194,15 +218,7 @@ pub(super) fn bind(app: &Rc<RefCell<App>>, document: &Document) -> Result<(), Js
         let capture = app.clone();
         let button = element(document, id)?;
         listen(&button, "click", move |_: Event| {
-            let mut page = capture.borrow_mut();
-            if page.projection.gram.is_none() {
-                let window = page.port_stream().and_then(|stream| stream.capture_ports());
-                page.projection.capture(window);
-            }
-            if ordered && page.projection.gram.is_some() && page.projection.peak.is_none() {
-                let steps = page.port_stream().and_then(|stream| stream.capture_steps());
-                page.projection.capture_steps(steps);
-            }
+            capture.borrow_mut().capture_projection(ordered);
         })?;
     }
     let peak = app.clone();
