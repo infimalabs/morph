@@ -130,6 +130,8 @@ The proof rounds the **real** share. `Weights::ends` multiplies by a **represent
 
 What if you can **refit the share** for a finite range of sizes? [One share for a whole horizon](search-horizon.md) shows how an arbitrarily small price change can defeat every share through size 21 while leaving one optimal search tree usable at each size.
 
+For a range of fixed quotes, [how many policies suffice](price-cells.md)? The cut may depend on the remaining size even when the price needs no further refinement.
+
 ### Where does rounding first lose?
 
 **At prices 3:4, the rounded cut first loses at 32 candidates.** A budget of 19 leaves room for $C(16)=17$ candidates after the cheap answer and $C(15)=15$ after the dear one. Even the exact share gives 18:14: $35/64<p<9/16$ by substitution in $p^4=(1-p)^3$. The worst bill rises to 20. The sum increases by one even with optimal continuations: moving a candidate saves one tick at the root but adds $W(18)-W(15)=17-15=2$ in the subtrees. Compare sizes 31 and 32 with `cargo run --locked --offline --release --example cost_cut -- table 3 4 40`.
