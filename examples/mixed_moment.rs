@@ -1,4 +1,5 @@
 //! Retain a two-channel quadratic moment, then choose a projection after sealing.
+use morph::moment::{CaptureError, Gram};
 use std::fmt;
 
 const SEED: u64 = 0x6a09_e667_f3bc_c909;
@@ -40,6 +41,16 @@ impl Reading {
             y: None,
         }
     }
+
+    fn pair(&self) -> Result<(i64, i64), Unknown> {
+        let (Some(x), Some(y)) = (self.x, self.y) else {
+            return Err(Unknown::Dropped);
+        };
+        if self.x_tick != self.y_tick {
+            return Err(Unknown::Delayed);
+        }
+        Ok((x, y))
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -57,13 +68,6 @@ impl fmt::Display for Unknown {
             Self::Overflow => f.write_str("exact i128 accumulator overflowed"),
         }
     }
-}
-
-#[derive(Clone, Copy)]
-struct Gram {
-    a: i128,
-    b: i128,
-    c: i128,
 }
 
 #[derive(Clone, Copy)]
@@ -88,10 +92,10 @@ struct Pca {
 }
 
 impl Pca {
-    fn from_gram(gram: Gram) -> Self {
-        let a = gram.a as f64;
-        let b = gram.b as f64;
-        let c = gram.c as f64;
+    fn from_moments(fixed: FixedProjections, complex: ComplexMoment) -> Self {
+        let a = fixed.x as f64;
+        let b = (complex.square_im / 2) as f64;
+        let c = fixed.y as f64;
         let mean = (a + c) / 2.0;
         let radius = ((a - c).mul_add((a - c) / 4.0, b * b)).sqrt();
         Self {
@@ -126,7 +130,10 @@ fn square(value: i128) -> Result<i128, Unknown> {
 }
 
 fn seal(readings: &[Reading]) -> Result<Sealed, Unknown> {
-    let mut gram = Gram { a: 0, b: 0, c: 0 };
+    let gram = Gram::capture(readings.iter().map(Reading::pair)).map_err(|error| match error {
+        CaptureError::Pair(error) => error,
+        CaptureError::Overflow => Unknown::Overflow,
+    })?;
     let mut complex = ComplexMoment {
         total: 0,
         square_re: 0,
@@ -139,19 +146,10 @@ fn seal(readings: &[Reading]) -> Result<Sealed, Unknown> {
     };
 
     for reading in readings {
-        let (Some(x), Some(y)) = (reading.x, reading.y) else {
-            return Err(Unknown::Dropped);
-        };
-        if reading.x_tick != reading.y_tick {
-            return Err(Unknown::Delayed);
-        }
+        let (x, y) = reading.pair()?;
         let (x, y) = (i128::from(x), i128::from(y));
         let (xx, yy) = (square(x)?, square(y)?);
         let xy = x.checked_mul(y).ok_or(Unknown::Overflow)?;
-
-        checked_add(&mut gram.a, xx)?;
-        checked_add(&mut gram.b, xy)?;
-        checked_add(&mut gram.c, yy)?;
 
         checked_add(
             &mut complex.total,
@@ -173,19 +171,13 @@ fn seal(readings: &[Reading]) -> Result<Sealed, Unknown> {
         )?;
         checked_add(&mut fixed.y, yy)?;
     }
-    assert_eq!(complex.total, gram.a + gram.c);
-    assert_eq!(complex.square_re, gram.a - gram.c);
-    assert_eq!(complex.square_im, 2 * gram.b);
-    assert_eq!(fixed.x, gram.a);
-    assert_eq!(fixed.diagonal, gram.a + 2 * gram.b + gram.c);
-    assert_eq!(fixed.y, gram.c);
 
     Ok(Sealed {
         pairs: readings.len(),
         gram,
         complex,
         fixed,
-        pca: Pca::from_gram(gram),
+        pca: Pca::from_moments(fixed, complex),
     })
 }
 
@@ -309,10 +301,7 @@ impl Stored {
             Self::Total(t) => return Some(Energy::Ratio(t, 2)),
             Self::Eigen(p) => return Some(Energy::Approx(p.energy(q))),
             Self::Marginals(a, c) => uu.checked_mul(a)?.checked_add(vv.checked_mul(c)?)?,
-            Self::Real(g) => uu
-                .checked_mul(g.a)?
-                .checked_add(uv.checked_mul(g.b)?.checked_mul(2)?)?
-                .checked_add(vv.checked_mul(g.c)?)?,
+            Self::Real(g) => g.project(q.u, q.v)?,
             Self::Projections(f) => f.numerator(uu, uv, vv)?,
             Self::Complex(m) => m.numerator(q, uu - vv, uv)?,
         };
@@ -405,7 +394,7 @@ fn score_query(s: &Sealed, truth: Energy, q: Query, stats: &mut [Stats; 7]) {
     stats[Arm::Raw.index()].decisions += 1;
     for (arm, record) in [
         (Arm::Total, Stored::Total(s.complex.total)),
-        (Arm::Marginals, Stored::Marginals(s.gram.a, s.gram.c)),
+        (Arm::Marginals, Stored::Marginals(s.fixed.x, s.fixed.y)),
         (Arm::Complex, Stored::Complex(s.complex)),
         (Arm::Gram, Stored::Real(s.gram)),
         (Arm::Pca, Stored::Eigen(s.pca)),
@@ -465,9 +454,9 @@ fn score_fixture(
     println!(
         "  {name:<18} sealed {} pairs: A={} B={} C={} raw-bytes={}",
         sealed.pairs,
-        sealed.gram.a,
-        sealed.gram.b,
-        sealed.gram.c,
+        sealed.fixed.x,
+        sealed.complex.square_im / 2,
+        sealed.fixed.y,
         16 * sealed.pairs
     );
     for query in QUERIES {
@@ -681,7 +670,7 @@ fn verdict(stats: &[Stats; 7], baseline: Arm, queries: usize) {
         "Complex preference: fail. Complex T,S, real Gram A,B,C and fixed 0/45/90 use the same 48 bytes, 3 query reads and make identical exact decisions."
     );
     println!(
-        "Frozen PCA uses fewer bytes but made {} wrong decision(s); raw pairs preserve event order, which no sealed three-field summary can recover. No API or default changes.",
+        "Frozen PCA uses fewer bytes but made {} wrong decision(s); raw pairs preserve event order, which no sealed three-field summary can recover.",
         pca.wrong
     );
 }
@@ -693,4 +682,14 @@ fn main() {
     let queries = windows * QUERIES.len();
     report_totals(&stats, windows, pairs, queries);
     verdict(&stats, baseline, queries);
+}
+
+#[test]
+fn retained_projection_matches_raw_on_all_held_out_decisions() {
+    let (stats, _, _) = fixtures();
+    let gram = stats[Arm::Gram.index()];
+    let marginals = stats[Arm::Marginals.index()];
+    assert_eq!((gram.decisions, gram.wrong), (42, 0));
+    assert_eq!((marginals.decisions, marginals.wrong), (42, 4));
+    check_query_overflow();
 }

@@ -328,6 +328,7 @@ test = true
 [[example]]
 name = "mixed_moment"
 path = "../examples/mixed_moment.rs"
+test = true
 
 [[example]]
 name = "mode_envelope"

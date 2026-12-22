@@ -34,6 +34,7 @@ What a reading can and cannot decide, what it is worth, and how looks are ordere
 - **GA**: Chart E(n) with one basis vector per sample time. The scalar part of the product XY is the cross term and the scalar part of (X + Y)² is the energy of the sum. The grade-2 part X∧Y is zero exactly when the records are proportional.
 - **Compose**: Records on different clocks are refused, not interpolated. Under a linear change of readers the table changes on both sides (BRIDGE.PAIR). This is a quadratic question about the past and not a forecast.
 - **Witness**: `examples/atlas/sense.rs` (`align`) computes the products in the algebra and calls `evidence::decide`, which returns `Stale` for readings on epochs 3 and 4.
+- **Caller**: [Paired projection](../rust.md#paired-projection) reuses one checked Gram summary after the samples expire; a changed binding refuses the read.
 - **Evidence**: [SENSE.ALIGN.M and SENSE.ALIGN.G](https://github.com/infimalabs/morph/blob/HEAD/docs/proofs/acquisition.md); [ALIGNED.SPLITS](https://github.com/infimalabs/morph/blob/HEAD/docs/proofs/rulers.md) (two rulers of m and n equal bins on one quantity resolve m + n − gcd(m, n) intervals, and a move inside one interval stays invisible); `examples/paid_read.rs`.
 
 ## SENSE.VALUE — What a reading is worth

@@ -71,6 +71,10 @@ const CORE_SOURCES: &[(&str, &[u8])] = &[
         "tests/search_horizon.rs",
         include_bytes!("../docs/clients/budget-caller/tests/search_horizon.rs"),
     ),
+    (
+        "tests/paired_projection.rs",
+        include_bytes!("../docs/clients/budget-caller/tests/paired_projection.rs"),
+    ),
 ];
 const MACHINE_SOURCES: &[(&str, &[u8])] = &[(
     "src/main.rs",
@@ -171,6 +175,15 @@ fn core_recipe(archive: &Path) {
         &project,
         &["--test", "search_horizon"],
         &["a_common_cut_table_outlives_its_share"],
+    );
+    run_cases(
+        &project,
+        &["--test", "paired_projection"],
+        &[
+            "changed_projection_after_expiry",
+            "incomplete_or_overflowed_window_cannot_decide",
+            "equal_acceleration_energies_can_hide_sampled_jerk",
+        ],
     );
     let commitment = project.join("commitment");
     assert!(!commitment.exists());
