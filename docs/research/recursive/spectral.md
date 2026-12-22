@@ -77,7 +77,7 @@ $$Z(s)=\frac{1}{1-c_0^s-c_1^s}.$$
 
 This function counts cylinders. Its poles describe recurrence in logarithmic scale. A drum or Laplacian spectrum would require an operator and boundary conditions. The same denominator occurs in the geometric zeta functions of separated self-similar fractal strings. [Lapidus and van Frankenhuijsen, theorems 3.1–3.2](https://www.esi.ac.at/preprints/esi673.pdf)
 
-A time-varying [bound pole pair](pole-exchange.md) makes a different demand: an unordered return loses the label continuation. The paired phase record and the tube readings need not recover the same information.
+A smooth change of coordinates on a fixed string can change residues but cannot move a pole continuously. A [material strip in a shear](material-poles.md) measures a different distance: two poles exchange places while the leading layer law stays the same. To tell that exchange from a returning unordered pair, keep a [bound phase record](pole-exchange.md); tube readings and paired phase readings need not distinguish the same histories.
 
 At $s=D+it$ the two terms in the denominator's sum have positive magnitudes adding to one. Their sum equals one precisely when both phases return to zero. Thus $t\log c_j$ must be an integer multiple of $2π$ for each child. The following spacings use natural logs and angular frequency.
 

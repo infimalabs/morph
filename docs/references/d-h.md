@@ -129,6 +129,7 @@
 | Input | Paul Heckbert (1982). [Color Image Quantization for Frame Buffer Display](https://www.cs.cmu.edu/~ph/ciq.ps.gz). SIGGRAPH, pp. 297–307, “The Median Cut Algorithm”; DOI `10.1145/800064.801294`. | [palette](../research/palette.md) |
 | Input | G. Heckman (2018). [Coxeter groups](https://www.math.ru.nl/~heckman/CoxeterGroups.pdf). Radboud University notes. | [lattice](../math/ladder/lattice.md) |
 | Input | M. Hein, J. Eisert, H. J. Briegel (2003). [Multi-party entanglement in graph states](https://arxiv.org/abs/quant-ph/0307130). arXiv. | [after-discard](../research/phase/after-discard.md) |
+| Input | Doug Hensley, Francis Edward Su (2001). [Random walks with badly approximable numbers](https://arxiv.org/abs/math/0102206). arXiv, Theorem 1 and (12). | [tube-error](../research/recursive/tube-error.md) |
 | Input | D. Hestenes, H. Li, A. Rockwood (2000). [A Unified Algebraic Framework for Classical Geometry](https://davidhestenes.net/geocalc/html/UAFCG.html). Geometric Computing with Clifford Algebra, Springer (author copy). | [gamma-and-places](../research/recursive/gamma-and-places.md) |
 | Input | Eriko Hironaka (2001). [The Lehmer Polynomial and Pretzel Links](https://doi.org/10.4153/CMB-2001-044-x). Canadian Mathematical Bulletin. | [shell-growth](../research/phase/shell/growth.md) |
 | Input | Daniel S. Hirschberg (1973). [A class of dynamic memory allocation algorithms](https://dl.acm.org/doi/abs/10.1145/362375.362392). Communications of the ACM. | [splits](../research/recursive/two/splits.md) |
