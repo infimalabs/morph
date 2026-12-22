@@ -77,6 +77,7 @@
 //! | [`ring`] | Compute with exact golden, plastic and heptagon integers in their power bases. Checked operations refuse intermediate `i128` exhaustion. No `std` required. |
 //! | [`line`](mod@line) | Given exact abscissas and closed ordinate bands, find one line meeting all of them or exclude every line. A support witness is not a motion forecast. No `std` required. |
 //! | [`moment`] | Keep three checked sums of products to measure a late projection of two synchronized channels. The caller validates the paired window. |
+//! | [`motion::Jerk`] | From three equal-tick bands, find every legal next count that meets the jerk limit for every compatible history. See **Sampled jerk** in `docs/rust.md` for signed positions and the Credit replay. |
 //! | `machine` (`std`) | Compile a complete command table into executable classes. Migrate a checkpoint or replay a word that separates two possible starts. |
 //! | [`determinant_in_place`] | Signed determinant of a square integer matrix. On success a row swap negates it and dependent rows give `Some(0)`. Non-square input or `i128` overflow gives `None`, even if the determinant would fit. The rows serve as scratch. |
 //! | `polynomial` (`std`) | Divide, invert and compose integer polynomials. `cadence` finds the first return to a nonzero scalar multiple within a step limit. `alias` reports root images that merge when sampling every `k` steps, or loss of multiplicity at zero. |

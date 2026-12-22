@@ -29,13 +29,13 @@ What a reading can and cannot decide, what it is worth, and how looks are ordere
 
 - **Arrow**: reading; forgets; aligns.
 - **Information**: Forgets everything but sums of products. The two energies alone also forget the cross term, which is the part that says how the records line up.
-- **Status**: proved: the energy of a sum is the two energies plus twice the cross term. finite outcome: a detector that compared growth at separate spans did not justify trimming ahead, since nested counts can count one change three times, and a fixed rule over past lags failed both of its stated tests.
-- **Plain**: Two records x and y are sampled on one clock in calibrated units. Keeping the table of sums of xᵢ², xᵢyᵢ and yᵢ² gives the energy of any later combination of the two. Records (1, 2) and (2, −1) each have energy 5 and their sum has energy 10; (1, 2) with itself sums to 20. The difference is twice the cross term. Shifting one record by a sample moves the cross term from 5 to 4, so the alignment is part of the reading. Energies add only when the cross term is zero.
+- **Status**: proved: the energy of a sum is the two energies plus twice the cross term.
+- **Plain**: Sample x and y on one clock in calibrated units. The sums of xᵢ², xᵢyᵢ and yᵢ² give the energy of any later linear combination. Records (1, 2) and (2, −1) each have energy 5 and their sum has energy 10; (1, 2) with itself sums to 20. Shift one copy by a sample: the cross term drops from 5 to 4 with cyclic wrap, but to 2 if only the overlap counts. The window boundary is part of the reading.
 - **GA**: Chart E(n) with one basis vector per sample time. The scalar part of the product XY is the cross term and the scalar part of (X + Y)² is the energy of the sum. The grade-2 part X∧Y is zero exactly when the records are proportional.
 - **Compose**: Records on different clocks are refused, not interpolated. Under a linear change of readers the table changes on both sides (BRIDGE.PAIR). This is a quadratic question about the past and not a forecast.
 - **Witness**: `examples/atlas/sense.rs` (`align`) computes the products in the algebra and calls `evidence::decide`, which returns `Stale` for readings on epochs 3 and 4.
 - **Caller**: [Paired projection](../rust.md#paired-projection) reuses one checked Gram summary after the samples expire; a changed binding refuses the read.
-- **Evidence**: [SENSE.ALIGN.M and SENSE.ALIGN.G](https://github.com/infimalabs/morph/blob/HEAD/docs/proofs/acquisition.md); [ALIGNED.SPLITS](https://github.com/infimalabs/morph/blob/HEAD/docs/proofs/rulers.md) (two rulers of m and n equal bins on one quantity resolve m + n − gcd(m, n) intervals, and a move inside one interval stays invisible); `examples/paid_read.rs`.
+- **Evidence**: [SENSE.ALIGN.M and SENSE.ALIGN.G](../proofs/acquisition.md#sensealignm-and-sensealigng).
 
 ## SENSE.VALUE — What a reading is worth
 
