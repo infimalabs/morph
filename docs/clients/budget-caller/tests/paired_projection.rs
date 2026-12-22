@@ -1,8 +1,16 @@
-use morph::moment::{CaptureError, Gram};
+use morph::moment::{CaptureError, Gram, Transitions};
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Stamp {
+    trace: u64,
+    calibration: u64, // includes channel order, units and equal cadence
+    frame: u64,
+    origin: Pair,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Binding {
-    calibration: u64,
+    stamp: Stamp,
     first_tick: usize,
     count: usize,
 }
@@ -17,6 +25,36 @@ enum Refusal {
     Misaligned,
 }
 
+impl Binding {
+    fn pairs(
+        self,
+        rows: &[Row],
+    ) -> Result<impl Iterator<Item = Result<Pair, Refusal>>, CaptureError<Refusal>> {
+        if rows.len() != self.count {
+            return Err(CaptureError::Pair(Refusal::Missing));
+        }
+        Ok(rows.iter().enumerate().map(move |(i, &row)| {
+            let (Some((tx, x)), Some((ty, y))) = row else {
+                return Err(Refusal::Missing);
+            };
+            if tx != ty || Some(tx) != self.first_tick.checked_add(i) {
+                return Err(Refusal::Misaligned);
+            }
+            Ok((x, y))
+        }))
+    }
+
+    fn then(self, next: Self) -> Option<Self> {
+        if self.stamp != next.stamp || self.first_tick.checked_add(self.count)? != next.first_tick {
+            return None;
+        }
+        Some(Self {
+            count: self.count.checked_add(next.count)?,
+            ..self
+        })
+    }
+}
+
 struct Sealed {
     binding: Binding,
     gram: Gram,
@@ -24,33 +62,55 @@ struct Sealed {
 
 impl Sealed {
     fn capture(binding: Binding, rows: &[Row]) -> Result<Self, CaptureError<Refusal>> {
-        if rows.len() != binding.count {
-            return Err(CaptureError::Pair(Refusal::Missing));
-        }
-        let gram = Gram::capture(rows.iter().enumerate().map(|(i, &row)| {
-            let (Some((tx, x)), Some((ty, y))) = row else {
-                return Err(Refusal::Missing);
-            };
-            if tx != ty || Some(tx) != binding.first_tick.checked_add(i) {
-                return Err(Refusal::Misaligned);
-            }
-            Ok((x, y))
-        }))?;
+        let gram = Gram::capture(binding.pairs(rows)?)?;
         Ok(Self { binding, gram })
     }
 
     fn above(&self, current: Binding, (u, v): Pair, (num, den): (i128, i128)) -> Option<bool> {
-        if current != self.binding || den <= 0 || (u, v) == (0, 0) {
+        if current != self.binding {
             return None;
         }
-        let (uu, vv) = (i128::from(u).pow(2), i128::from(v).pow(2));
-        let norm = uu.checked_add(vv)?;
-        Some(self.gram.project(u, v)?.checked_mul(den)? > num.checked_mul(norm)?)
+        above_limit(self.gram.project(u, v)?, (u, v), (num, den))
+    }
+}
+
+fn above_limit(bill: i128, (u, v): Pair, (num, den): (i128, i128)) -> Option<bool> {
+    if den <= 0 || (u, v) == (0, 0) {
+        return None;
+    }
+    let norm = i128::from(u).pow(2).checked_add(i128::from(v).pow(2))?;
+    Some(bill.checked_mul(den)? > num.checked_mul(norm)?)
+}
+
+struct Ordered {
+    binding: Binding,
+    motion: Transitions,
+}
+
+impl Ordered {
+    fn capture(binding: Binding, rows: &[Row]) -> Result<Self, CaptureError<Refusal>> {
+        let motion = Transitions::capture(binding.pairs(rows)?)?;
+        Ok(Self { binding, motion })
+    }
+
+    fn join(&self, next: &Self) -> Option<Self> {
+        let binding = self.binding.then(next.binding)?;
+        let motion = self.motion.join(&next.motion)?;
+        Some(Self { binding, motion })
+    }
+
+    fn read(&self, current: Option<Binding>) -> Option<&Transitions> {
+        (current == Some(self.binding)).then_some(&self.motion)
     }
 }
 
 const WINDOW: Binding = Binding {
-    calibration: 1,
+    stamp: Stamp {
+        trace: 1,
+        calibration: 1,
+        frame: 1,
+        origin: (0, 0),
+    },
     first_tick: 0,
     count: 2,
 };
@@ -85,7 +145,10 @@ fn changed_projection_after_expiry() {
     assert_eq!(sealed.above(WINDOW, (0, 0), (1, 1)), None);
     assert_eq!(sealed.above(WINDOW, (1, 1), (1, 0)), None);
     let recalibrated = Binding {
-        calibration: 2,
+        stamp: Stamp {
+            calibration: 2,
+            ..WINDOW.stamp
+        },
         ..WINDOW
     };
     assert_eq!(sealed.above(recalibrated, (1, 1), (5, 2)), None);
@@ -160,4 +223,268 @@ fn equal_acceleration_energies_can_hide_sampled_jerk() {
     // The raw limit is 3; for (-1, 1) the normalized limit is 3/2.
     assert_eq!(a.above(WINDOW, (-1, 1), (3, 2)), Some(true));
     assert_eq!(b.above(WINDOW, (-1, 1), (3, 2)), Some(false));
+}
+
+const DIRECTIONS: [Pair; 3] = [(1, 1), (1, -1), (-2, 3)];
+
+struct RawMotion {
+    projected: [i128; DIRECTIONS.len()],
+    total: i128,
+    peak: Option<u128>,
+    turns: [i128; 2],
+}
+
+fn direct_motion(pairs: &[Pair]) -> RawMotion {
+    let mut raw = RawMotion {
+        projected: [0; DIRECTIONS.len()],
+        total: 0,
+        peak: None,
+        turns: [0; 2],
+    };
+    for step in pairs.windows(2) {
+        let (x, y) = step[0];
+        let (s, t) = step[1];
+        let (x, y, s, t) = (i128::from(x), i128::from(y), i128::from(s), i128::from(t));
+        let squared_step = (s - x).pow(2) + (t - y).pow(2);
+        raw.total += squared_step;
+        raw.peak = raw.peak.max(Some(squared_step.unsigned_abs()));
+        for (bill, (u, v)) in raw.projected.iter_mut().zip(DIRECTIONS) {
+            let (u, v) = (i128::from(u), i128::from(v));
+            *bill += ((u * s + v * t) - (u * x + v * y)).pow(2);
+        }
+        // Raw residuals against the independently rotated previous pair, ±90°.
+        raw.turns[0] += (s + y).pow(2) + (t - x).pow(2);
+        raw.turns[1] += (s - y).pow(2) + (t + x).pow(2);
+    }
+    raw
+}
+
+fn squared_changes(motion: &Transitions) -> i128 {
+    motion.project(1, 0).unwrap() + motion.project(0, 1).unwrap()
+}
+
+fn motion_case(pairs: [Pair; 4], binding: Binding) -> (Ordered, Gram, RawMotion) {
+    let raw = direct_motion(&pairs);
+    let rows: [Row; 4] = std::array::from_fn(|tick| row(tick, pairs[tick]));
+    let gram = Sealed::capture(binding, &rows).unwrap().gram;
+    for (u, v) in DIRECTIONS {
+        assert_eq!(gram.project(u, v), Some(raw_bill(&pairs, (u, v))));
+    }
+    let [left, right] = [
+        Binding {
+            count: 2,
+            ..binding
+        },
+        Binding {
+            first_tick: 2,
+            count: 2,
+            ..binding
+        },
+    ];
+    let first = Ordered::capture(left, &rows[..2]).unwrap();
+    let second = Ordered::capture(right, &rows[2..]).unwrap();
+    (first.join(&second).unwrap(), gram, raw)
+}
+
+#[test]
+fn order_peak_and_calibrated_direction_survive_join_after_expiry() {
+    let binding = Binding { count: 4, ..WINDOW };
+    let translated_binding = Binding {
+        stamp: Stamp {
+            origin: (-2, 0),
+            ..WINDOW.stamp
+        },
+        ..binding
+    };
+    let (cases, closed, closed_turns) = {
+        let (a, b, neg_a, neg_b) = ((1, 2), (2, 1), (-1, -2), (-2, -1));
+        let first = [a, neg_a, b, neg_b];
+        let reordered = [a, b, neg_a, neg_b];
+        assert_eq!((first[0], first[3]), (reordered[0], reordered[3]));
+        let mut reversed = first;
+        reversed.reverse();
+        let translated = first.map(|(x, y)| (x + 2, y));
+        let closed = [a, neg_a, b, neg_b, a];
+        let cases = [
+            motion_case(first, binding),
+            motion_case(reordered, binding),
+            motion_case(reversed, binding),
+            motion_case(translated, translated_binding),
+        ];
+        let turns = direct_motion(&closed).turns;
+        (
+            cases,
+            Transitions::capture(closed.map(Ok::<_, Refusal>)).unwrap(),
+            turns,
+        )
+    };
+
+    let raw = cases.each_ref().map(|(_, _, raw)| raw);
+    let gram = |i: usize| [(1, 0), (0, 1), (1, 1)].map(|(u, v)| cases[i].1.project(u, v).unwrap());
+    assert_eq!(gram(0), [10, 10, 36]);
+    assert_eq!(gram(0), gram(1));
+    assert_eq!(gram(0), gram(2));
+    assert_eq!(raw.map(|r| r.total), [58, 22, 58, 58]);
+    assert_eq!(
+        raw.map(|r| r.peak),
+        [Some(20), Some(18), Some(20), Some(20)]
+    );
+    assert_eq!(
+        raw.map(|r| r.turns),
+        [[24, 36], [48, 12], [36, 24], [64, 52]]
+    );
+    let current = [binding, binding, binding, translated_binding];
+    let motions: [&Transitions; 4] =
+        std::array::from_fn(|i| cases[i].0.read(Some(current[i])).unwrap());
+    assert_eq!(motions.map(Transitions::signed_sweep), [3, -9, -3, -3]);
+    const PEAK_LIMIT: u128 = 19;
+    const PROJECTION_LIMIT: i128 = 19;
+    assert_eq!(
+        motions.map(|m| m.peak_squared_step().is_some_and(|peak| peak <= PEAK_LIMIT)),
+        [false, true, false, false],
+    );
+    for (motion, raw) in motions.into_iter().zip(raw) {
+        assert_eq!(squared_changes(motion), raw.total);
+        assert_eq!(motion.peak_squared_step(), raw.peak);
+        assert_eq!(4 * motion.signed_sweep(), raw.turns[1] - raw.turns[0]);
+        for ((u, v), bill) in DIRECTIONS.into_iter().zip(raw.projected) {
+            let observed = motion.project(u, v).unwrap();
+            assert_eq!(observed, bill);
+            let direct = bill > PROJECTION_LIMIT * (i128::from(u).pow(2) + i128::from(v).pow(2));
+            assert_eq!(
+                above_limit(observed, (u, v), (PROJECTION_LIMIT, 1)),
+                Some(direct),
+            );
+        }
+    }
+    let above =
+        |i: usize, (u, v), limit| above_limit(motions[i].project(u, v).unwrap(), (u, v), limit);
+    assert_eq!(above(0, (1, 1), (PROJECTION_LIMIT, 1)), Some(true));
+    assert_eq!(above(1, (1, 1), (PROJECTION_LIMIT, 1)), Some(false));
+    assert_eq!(above(0, (1, -1), (4, 1)), Some(false));
+    assert_eq!(closed.signed_sweep(), 0);
+    assert_eq!(closed_turns[0], closed_turns[1]);
+}
+
+#[test]
+fn an_equal_change_total_is_not_an_equal_peak_or_evidence_of_a_step() {
+    let (summaries, raw) = {
+        let tracks = [
+            [(0, 0), (2, 0), (2, 0), (2, 0), (2, 0)],
+            [(0, 0), (1, 0), (2, 0), (3, 0), (2, 0)],
+        ];
+        (
+            tracks.map(|pairs| Transitions::capture(pairs.map(Ok::<_, Refusal>)).unwrap()),
+            tracks.map(|pairs| direct_motion(&pairs)),
+        )
+    };
+    assert_eq!(raw.each_ref().map(|r| r.total), [4, 4]);
+    assert_eq!(raw.each_ref().map(|r| r.peak), [Some(4), Some(1)]);
+    for (summary, raw) in summaries.iter().zip(raw) {
+        assert_eq!(squared_changes(summary), raw.total);
+        assert_eq!(summary.peak_squared_step(), raw.peak);
+    }
+
+    let tick = row(1, (2, 3));
+    let one = Binding {
+        count: 1,
+        first_tick: 1,
+        ..WINDOW
+    };
+    let single = Ordered::capture(one, &[tick]).unwrap();
+    let still = Ordered::capture(WINDOW, &[row(0, (2, 3)), tick]).unwrap();
+    assert_eq!(
+        squared_changes(&single.motion),
+        squared_changes(&still.motion)
+    );
+    assert_eq!(single.motion.peak_squared_step(), None);
+    assert_eq!(still.motion.peak_squared_step(), Some(0));
+}
+
+#[test]
+fn refuses_unverified_motion_bindings_and_seams() {
+    let left_rows = [row(0, (1, 2)), row(1, (-1, -2))];
+    let left = Ordered::capture(WINDOW, &left_rows).unwrap();
+    let right = Binding {
+        first_tick: 2,
+        ..WINDOW
+    };
+    let capture = |binding: Binding| {
+        let t = binding.first_tick;
+        Ordered::capture(binding, &[row(t, (2, 1)), row(t + 1, (-2, -1))]).unwrap()
+    };
+    let right_valid = capture(right);
+    let joined = left.join(&right_valid).unwrap();
+    let binding = Binding { count: 4, ..WINDOW };
+    assert_eq!(
+        joined.read(Some(binding)).map(Transitions::signed_sweep),
+        Some(3)
+    );
+    assert!(joined.read(None).is_none());
+    assert!(
+        joined
+            .read(Some(Binding {
+                first_tick: 1,
+                ..binding
+            }))
+            .is_none()
+    );
+    assert!(right_valid.join(&left).is_none());
+    for rejected in [
+        Binding {
+            first_tick: 1,
+            ..right
+        }, // overlap
+        Binding {
+            first_tick: 3,
+            ..right
+        }, // gap
+        Binding {
+            stamp: Stamp {
+                calibration: 2,
+                ..right.stamp
+            },
+            ..right
+        },
+        Binding {
+            stamp: Stamp {
+                frame: 2,
+                ..right.stamp
+            },
+            ..right
+        },
+        Binding {
+            stamp: Stamp {
+                origin: (2, 0),
+                ..right.stamp
+            },
+            ..right
+        },
+        Binding {
+            stamp: Stamp {
+                trace: 2,
+                ..right.stamp
+            },
+            ..right
+        },
+    ] {
+        assert!(left.join(&capture(rejected)).is_none(), "{rejected:?}");
+    }
+    for (rows, refusal) in [
+        ([left_rows[1], left_rows[0]], Refusal::Misaligned),
+        (
+            [left_rows[0], (Some((1, -1)), Some((2, -2)))],
+            Refusal::Misaligned,
+        ),
+        ([left_rows[0], (Some((1, -1)), None)], Refusal::Missing),
+    ] {
+        assert_eq!(
+            Ordered::capture(WINDOW, &rows).err(),
+            Some(CaptureError::Pair(refusal))
+        );
+    }
+    assert_eq!(
+        Ordered::capture(WINDOW, &left_rows[..1]).err(),
+        Some(CaptureError::Pair(Refusal::Missing))
+    );
 }

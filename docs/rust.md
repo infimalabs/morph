@@ -59,6 +59,10 @@ Run `cargo test --locked --offline --test paired_projection` in `budget-caller`.
 
 For one known direction, read $2n$ input scalars once and keep one sum. To allow a late direction, keep three sums with the same $2n$ capture reads and read the three sums per query; rescoring the raw pairs keeps $2n$ scalars and reads them again per query. These count logical scalars, not elapsed time. The archive also compares unit-tick planar acceleration tracks with equal individual energies but sampled jerk bills 5 and 1 at the same step. This is not a bound between ticks, and a window total does not recover the actual peak or its time. See [SENSE.ALIGN](atlas/sense.md#sensealign--what-two-records-share).
 
+For order-sensitive questions, capture [`moment::Transitions`](../src/moment.rs) on those same verified rows. It retains the Gram of adjacent differences, the largest squared step and the open signed sweep. Keep each block’s first and last pair for the seam; join only consecutive, nonoverlapping blocks with the same trace, clock, units, calibration, frame and origin. Verify those bindings again before using the summary. It does not recover the steps or their times, or apply to an unverified order, frame or origin.
+
+The test joins two blocks after comparing with a direct scan: the same four pairs in two orders give change totals 58 and 22 and squared peaks 20 and 18, so only the second stays within 19. The original order fits a +90° step better than −90° about the calibrated origin; its reverse fits −90° better at the same peak. The [seam and signed-fit proof](proofs/acquisition.md#ordered-steps-and-signed-fit) gives the assumptions. For a single known question, scan the adjacent pairs once with only the preceding pair and the needed accumulator; retain the wider summary only for later projections or joins.
+
 In the matching checkout, [change the direction in Stream](https://github.com/infimalabs/morph/blob/HEAD/viz/docs/views.md#change-the-direction-after-capture) on the same captured rows. The link follows `HEAD`.
 
 ### Sampled jerk
