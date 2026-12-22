@@ -117,6 +117,7 @@ pub mod line;
 #[cfg(feature = "std")]
 pub mod machine;
 pub mod menu;
+pub mod motion;
 pub mod paid_read;
 pub mod partition;
 #[cfg(feature = "std")]

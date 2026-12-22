@@ -184,6 +184,7 @@ fn core_recipe(archive: &Path) {
             "decisions::price_boundary",
             "decisions::search",
             "decisions::priced_search",
+            "decisions::sampled_jerk",
             "decisions::settle",
         ],
     );

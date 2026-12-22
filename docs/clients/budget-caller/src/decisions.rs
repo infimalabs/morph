@@ -1,6 +1,8 @@
 // These fixtures keep the approved host state separately. A shape check
 // alone cannot authenticate a resumed scan or reservation book.
+use core::ops::RangeInclusive;
 use morph::credit::{ReservationError, Reservations};
+use morph::motion::Jerk;
 use morph::partition::{Partition, RankSpan, SpanError, ordered};
 use morph::price::{
     Alternative::{Ready, Unpriced},
@@ -69,6 +71,92 @@ fn service() {
         assert_eq!(at_most_one(1, 2), (expected == 2).then_some(false));
         assert_eq!(at_most_one(3, 7), Some(true));
     }
+}
+
+type CountSample = Option<(u64, RangeInclusive<u64>)>;
+
+fn observed_jerk(samples: [CountSample; 3], next_tick: u64) -> Option<Jerk> {
+    // This host has already checked sample identity, frame and count units.
+    // A gap on the host's fixed tick clock isn't another count band.
+    let [Some((a, x)), Some((b, y)), Some((c, z))] = samples else {
+        return None;
+    };
+    if a.checked_add(1) != Some(b)
+        || b.checked_add(1) != Some(c)
+        || c.checked_add(1) != Some(next_tick)
+    {
+        return None;
+    }
+    Jerk::from_bands([x, y, z])
+}
+
+#[test]
+fn sampled_jerk() {
+    use morph::search::joint_cut;
+
+    let read = |oldest| observed_jerk([Some((0, oldest)), Some((1, 4..=4)), Some((2, 4..=4))], 3);
+    let four = read(4..=4).unwrap();
+    let five = read(5..=5).unwrap();
+    let uncertain = read(4..=5).unwrap();
+
+    // Bind both prices to the same eight ordered targets. Apply the jerk
+    // constraint only to jointly optimal cuts; don't silently relax either.
+    let initial = joint_cut(8, 2, 3).unwrap();
+    let changed = joint_cut(8, 1, 1).unwrap();
+    assert_eq!(four.admissible(initial.left.clone(), 0), Some(4..=4));
+    assert_eq!(five.admissible(initial.left.clone(), 0), Some(5..=5));
+    assert_eq!(four.admissible(changed.left.clone(), 0), Some(4..=4));
+    assert_eq!(five.admissible(changed.left, 0), None);
+    assert_eq!(uncertain.admissible(initial.left.clone(), 0), None);
+    assert_eq!(uncertain.admissible(initial.left, 1), Some(4..=5));
+    // Holding the fixed cut at four works in one exact history, not both.
+    assert_eq!(
+        [four.worst(4), five.worst(4), uncertain.worst(4)],
+        [0, 1, 1]
+    );
+
+    let missing = [Some((0, 4..=4)), None, Some((2, 4..=4))];
+    assert!(observed_jerk(missing, 3).is_none());
+    let gap = [Some((0, 4..=4)), Some((1, 4..=4)), Some((3, 4..=4))];
+    assert!(observed_jerk(gap, 4).is_none());
+    let stale = [Some((0, 4..=4)), Some((1, 4..=4)), Some((2, 4..=4))];
+    assert!(observed_jerk(stale, 4).is_none());
+
+    sampled_jerk_continuation();
+}
+
+fn sampled_jerk_continuation() {
+    let verified = |counts: [u64; 3], at| {
+        let [a, b, c] = counts;
+        observed_jerk(
+            [
+                Some((at, a..=a)),
+                Some((at + 1, b..=b)),
+                Some((at + 2, c..=c)),
+            ],
+            at + 3,
+        )
+        .unwrap()
+    };
+    // A changed service floor narrows the legal capacity, not the observations.
+    let capacity = verified([2, 3, 4], 0);
+    assert_eq!(capacity.admissible(3..=8, 1), Some(4..=6));
+    assert_eq!(capacity.admissible(6..=8, 1), Some(6..=6));
+    assert_eq!(capacity.admissible(7..=8, 1), None);
+
+    for ([a, b, c], after) in [([0, 1, 4], 16), ([3, 2, 4], 17)] {
+        let before = verified([a, b, c], 0);
+        assert_eq!(before.admissible(0..=8, 0), None); // no fabricated sample
+        assert_eq!(before.admissible(9..=17, 0), Some(9..=9));
+        // Only now does the host observe 9 at tick 3 and shift the window.
+        let resumed = verified([b, c, 9], 1);
+        assert_eq!(resumed.admissible(9..=17, 0), Some(after..=after));
+    }
+
+    let current = verified([4, 4, 4], 0);
+    let total = |first, forced| current.worst(first) + verified([4, 4, first], 1).worst(forced);
+    assert_eq!([total(4, 4), total(5, 4)], [0, 4]);
+    assert_eq!([total(4, 7), total(5, 7)], [3, 1]);
 }
 
 #[test]
