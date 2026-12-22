@@ -1,8 +1,8 @@
 # Morph
 
-Morph is a Rust library for dividing whole units and continuing a decision when its inputs change. What can you reuse, and what must you check again?
+Morph is a Rust library for dividing whole units and continuing a decision when its inputs change. Use it to recover an address, carry an allocation, or decide what to check again after a change in price, limit or evidence.
 
-[Choose by decision](docs/rust.md) or [try two short examples](#try-it).
+[Choose a Rust operation](docs/rust.md), [set up the dependency](#try-it), or try the two short examples below.
 
 ## Who gets the next unit after a restart?
 
@@ -39,7 +39,7 @@ Save `bits()` with the recipient order, unit and position in the requests. [`owe
 
 ### Try it
 
-Use Rust and Cargo 1.97.1 or newer. The decision APIs and arithmetic kernel ship in one `morph` crate. A registry dependency such as `morph = "0.1.0"` does not select this repository.
+Use Rust and Cargo 1.97.1 or newer. The decision APIs and arithmetic kernel ship together in `morph`; there is no separate dependency for the decision layer. A registry dependency such as `morph = "0.1.0"` does not select this repository.
 
 **Local trial.** In your application, run `cargo add --offline --path ../morph-0.1.0` with the path to a trusted unpacked archive or checkout. A lockfile does not freeze the bytes at a local path.
 
@@ -94,7 +94,7 @@ What if the missing information was never recorded? Two routes are equally likel
 
 ## Full source checkout
 
-Use the [Rust guide](docs/rust.md) and [Atlas](docs/atlas/README.md) from the resolved source. The viewer and checkout replays need the matching checkout. Archive metadata `.cargo_vcs_info.json`, if present, locates it by `git.sha1` but does not verify the archive. `HEAD` links are for discovery.
+For library use, the archive already contains the [Rust decision guide](docs/rust.md), its client fixtures, and the [Atlas](docs/atlas/README.md). The viewer, checkout replays and some proofs need the matching checkout. Archive metadata `.cargo_vcs_info.json`, if present, locates it by `git.sha1` but does not verify the archive. `HEAD` links are for discovery.
 
 In that checkout, run `cargo fetch --locked`. Open local `docs/README.md` for decisions about changed inputs, missing approvals and direct alternatives, or `viz/README.md` to run the viewer.
 

@@ -2,7 +2,7 @@
 
 Morph divides a whole into whole units and asks what a caller can still recover when something changes. **Make the next change cheap.** Keep enough state to continue rather than reconstructing it from scratch.
 
-That carried state is a standing hedge. When every condition stays fixed, a rule tuned to those conditions can beat Morph; Morph aims to [come close](docs/feedback.md#how-close-does-one-unchanged-rule-stay), not to win. Do not chase the remaining margin: before optimizing, name the decision the gain would change, and stop when the difference changes none or is lost in measurement noise. The hedge can pay when conditions change without warning; its test is whether the caller then acts without starting over, sees what was hidden and saves time. Adapting with nothing to tune is the experimental part; say which choices the host still makes.
+That carried state is a standing hedge. When conditions stay fixed, a tuned rule can beat Morph; Morph aims to [come close](docs/feedback.md#how-close-does-one-unchanged-rule-stay), not win every case. Don't make a win on the fixed case a condition of adoption. The working expectation, not a guarantee, is that Morph will often stay near the best available result or beat a fixed rule once conditions start moving. Test an unannounced change: what can the caller still see, what can they do next without starting over, and what did that cost? A fixed rule may not produce that information; if it does, count what it costs to obtain and keep it. Before optimizing, name the decision the gain would change. Stop when it changes none or falls within measurement noise. Adapting with nothing to tune is the experimental part; say which choices the host still makes.
 
 In the [byte example](README.md#which-record-owns-this-byte), a position and a `(record, offset)` pair are interchangeable on the same ordered boundaries. A [running allocation](src/lib.rs) needs something different: the credit left by the last grant. Test the next grant after a restart, not just the total before it.
 
@@ -17,6 +17,8 @@ In the [byte example](README.md#which-record-owns-this-byte), a position and a `
 ## What establishes the claim?
 
 Prefer one fast, in-process Rust test that exercises a family and its nearest failure. Check the answer by an independent route. For example, build the observation matrix from the actual steps and check the predicted spectrum with exact arithmetic. A finite sweep establishes only the cases tried unless an argument covers the rest.
+
+Share consequential mathematics with the team as soon as you find it: a surprising example, failed hypothesis, or invariant is most useful while it can still change the argument or the next experiment. Include what it changes and where it holds.
 
 Do not commit downloaded or supplied recordings, datasets, logs, or extracts and normalized copies of them, even if small or publicly licensed. Use `corpus sync` on demand with an ignored cache such as `target/replay`, or accept a file the caller supplies. Keep build and default tests independent of those files. Independently generated controls may be checked in; identify how they were made and keep source citations with any recorded replay.
 
