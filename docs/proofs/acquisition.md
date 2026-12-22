@@ -48,6 +48,42 @@ would now pick the wrong column. The calibration and battery examples
 keep their own reply checks and use the same planner. Replay with
 `cargo test --locked --offline -p morph-checkout --no-default-features --test paid_read_plan`.
 
+### What if the reply row will be unavailable?
+
+For one verified reply, bind the saved record to the issuing model and
+the roster of \(A\ge1\) stable actions. Order that row by loss, breaking
+ties in the original action order. If at most \(k<A\) actions can be
+withdrawn, save the first \(k+1\) identities. Choose the first still
+legal; at least one survives, and no action later in the order can beat
+it. Do not buy or verify another reply to recover that order.
+
+These prefixes are exactly the distinguishable cases. Equal prefixes
+give the same answer after every allowed withdrawal. Two different
+prefixes first disagree after a common start of length at most \(k\).
+Withdraw just that start: each order now chooses its own next action.
+Thus there are \(A!/(A-k-1)!\) classes, or
+\((A-1)!/(A-k-1)!\) additional classes when the winner is already
+known. For \(C\) classes the minimum fixed-width encoding uses
+\(\lceil\log_2 C\rceil\) bits given the roster and the bound; the class
+count is not a word count. If the prefix reaches the last member of
+the roster, infer that member from the others.
+
+The [packaged comparison](../rust.md#paid-read) keeps two identities
+for three actions and one possible withdrawal. Resume checks at most
+two candidates in order without loading losses, instead of checking
+the three actions and comparing their surviving loss entries. This
+counts reads after preparation, not the cost of finding the prefix. If
+the verified loss row can be rescanned, no additional order is needed.
+
+The binding must establish unchanged losses and tie order for every
+surviving action. For example, rows \((0,1,2)\) and \((0,1,4)\) have
+the same order; withdraw action 0 and add 2 to action 1, and the
+winners are now action 2 and action 1 respectively. Without a
+verified row, withhold if the binding fails, the withdrawal bound
+is exceeded, or the roster changes. A pruned joint table is not
+this record: it may never have kept the surviving alternative. A
+fallback identity does not authorize the action.
+
 ### Which one of several observations should I buy?
 
 **Buy the cheapest way to settle the action, not necessarily the exact
