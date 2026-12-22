@@ -51,7 +51,7 @@ const STOPS: &[Stop] = &[
         href: "#view=credit&weights=1+1&total=2",
         question: "Who gets the next turn after a restart?",
         operation: path!("Credit · supported · ", [credit::serve]),
-        action: "With equal weights, compare the first cells under Keep and Restart. Press +1. When does forgetting the balances change the recipient?",
+        action: "With equal weights, compare the first recipient under Carry and Zero. Press +1. When does forgetting the balances change the recipient?",
     },
     Stop {
         href: "#view=credit&credit-turn=cut",
