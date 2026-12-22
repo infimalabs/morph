@@ -193,6 +193,16 @@ Pairs give the lower columns and the two bracketings above give the diagonals se
 
 For $d\ne0$ the index is $|d|^5$ since $\det C=d^2$. Supplying the identity for free lets the two diagonal entries agree modulo $d$ instead of both vanishing modulo $d$, giving index $|d|^4$. Over the rationals either construction then fills all eight slots.
 
+**Does a zero Gram identify the generated space?** No. Use $U_i=U(e_i)$ and $V_i=V(e_i)$ for the marked axes. The triples $(U_1,U_2,U_3)$ and $(U_1,U_2,V_3)$ both have zero split Gram. The first generates the eight slots by the rule above; the only nonzero products within the second span are $U_1U_2=V_3$ and its negative in reverse order. It generates three slots, or four if the unit is supplied. The associator of the first ordered triple is $E_--E_+$, and of the second is zero. One calibrated signed diagonal distinguishes these two choices; a zero diagonal is not a general test of the generated space.
+
+**Does an observed basis identify the next step?** Let $x_0,x_1,x_2$ be consecutive columns forming an integer basis, with one unknown fixed $T\in\mathrm{SL}_3(\mathbb Z)$. In that basis its first two columns are fixed by $Tx_0=x_1$ and $Tx_1=x_2$. The coefficient of $x_0$ in $Tx_2$ is its determinant, hence the exact possibilities are $x_3=x_0+p x_1+q x_2$ for arbitrary integers $p,q$. Conversely each such last column gives a fixed integral step with determinant one. A linear reading of $x_3$ agrees for every such step exactly when it vanishes on both $x_1,x_2$, that is, it is a multiple of the signed reader $x_1\times x_2$.
+
+The next face $x_2\times x_3=x_2\times x_0+p(x_2\times x_1)$ fixes $p$, not $q$. The same prior reader on $x_4=x_1+p x_2+q x_3$ now reads $q\det[x_0,x_1,x_2]$. For $(x_0,x_1,x_2)=(e_1,e_3,e_2)$, the steps $(p,q)=(1,0),(1,1)$ both give face $e_1-e_3$ but later read $0$ and $-1$. If the step is supplied, advance directly (plastic uses $p=1,q=0$). With only the basis and face, measure the unresolved projection needed for the decision or withhold the forecast; an entire new frame is unnecessary.
+
+The [ordinary Gray reader](../identities/frames.md#read-ordinary-octonions-in-gray-order) asks the inverse question: the bracketed steps are supplied but the starting state is not. With the real-part probe and two independent first letters, choosing the third inside their quaternion subalgebra leaves four directions blind. An orthogonal third letter can have the same triple Gram and recover all eight. Waiting with the same blind probe and steps cannot help; changing the probe can.
+
+Replay: `cargo test --locked --offline --features experimental --example atlas imaginary_triple_generation_does_not_identify_the_step`.
+
 More plastic ticks cannot help: $T^3=T+I$ keeps the upper lattice unchanged in both directions. Even equal determinants can require different repairs. Both primitive seeds below have $d=-25$. Count extra fixed upper vectors, not new clocks:
 
 * For $s=(-2,3,0)$, one suffices: $Ts\times T^2s=(-1,-9,3)$, so $e_1,Ts,T^2s$ form an integer basis.
