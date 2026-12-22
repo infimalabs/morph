@@ -319,7 +319,8 @@ body:not([data-to=route]) #waypoints:not(:has(li)) { display: none; }
 #tour small { margin: 0; font-size: 12px; color: #9fb0c0; }
 #tour a:is(:hover, :focus-visible, [aria-current]) { background: #152435; color: #79b8ff; }
 #tour a[aria-current] { box-shadow: inset 3px 0 #58a6ff; }
-#guide[open] + #tour-action, #tour-action:empty { display: none; }
+#guide[open] ~ :is(#tour-action, #first-question), #tour-action:empty { display: none; }
+#radius-example { display: block; padding-top: 4px; text-decoration: underline; }
 @media (max-width: 380px) {
   #shadows table, #clock-word { font-size: 11px; }
 }
@@ -502,6 +503,7 @@ body:has(#pin-step:disabled) #pin-report .in-flight { display: none; }
 </svg>
 <div id="pin-report">
   <div id="retained"></div>
+  <p class="note" id="radius-continuation" hidden>Keep the pin. At Progress 0.99, open Via, choose sphere and press Add. Compare the gap.</p>
   <div id="radius-gauge" aria-hidden="true"></div>
   <small class="at-rest">◆ Farthest from pin<span>○ Nearest outsider</span></small>
   <small class="in-flight">◆ Limiting gold<span>○ Limiting outsider</span></small>
@@ -594,6 +596,11 @@ body:has(#pin-step:disabled) #pin-report .in-flight { display: none; }
   </div>
   </details>
   <p id="tour-action" class="about lead" role="status"></p>
+  <p id="first-question" class="about lead lab" hidden>
+    <b>Can a radius pick out just the eight nearest dots?</b>
+    Change the route. The same eight stay nearest, but an outsider can tie the eighth.
+    <a id="radius-example">Try the radius test</a>
+  </p>
   <label>View
     <select id="view">
       <option value="lab" selected>Lab</option>
