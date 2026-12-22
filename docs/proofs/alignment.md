@@ -34,6 +34,23 @@ The closed axial paths $(1,7,1)$ and $(-5,1,-5)$ both have raw energy $51$, chan
 
 For turns with different cosines, the same origin correction is not enough: moving the origin to $1$ on the first axis leaves the identity cost $8$ for both $(0,2,0)$ and $(0,-2,0)$, but their half-turn costs become $0$ and $32$. Before recentering, both summaries and endpoints agree. Updating $A$ also needs the sum of the endpoints of every edge projected along the shift (interior samples count twice). Keep that information if planned; otherwise replay or withhold.
 
+#### Can sample error change the preferred turn?
+
+Use the direct sweep for exact rows and the displacement correction above for one uncertain origin. **Equal displayed endpoints do not prove closure.** For example, take the corners of a side-10 square in positive order starting at $(0,0)$, first moving right. Allow each coordinate to be off by at most 4. Reusing the first sample for the return gives $8\le S\le648$, so $+90^\circ$ still wins. An independent fifth sample displaying $(0,0)$ instead permits
+$(-4,4),(6,4),(6,6),(4,6),(4,-4)$ with $S=-56$, as well as the displayed $S=200$.
+
+Let the true rows be $z_i+e_i$ about a fixed origin, with independent boxes $|e_{ix}|\le a_i$, $|e_{iy}|\le b_i$. Use cyclic neighbors only for verified reuse; on an open path substitute zero for a missing neighbor. Write $v_i=z_{i+1}-z_{i-1}$. Collecting the two linear terms at each row gives
+$$S_{\rm true}-S=\sum_i\det(e_i,v_i)+\sum_{i\to j}\det(e_i,e_j).$$
+The second sum uses only the actual edges. Thus a first pass needs only neighboring rows and running sums: bound the absolute error by
+$$\sum_i(a_i|v_{iy}|+b_i|v_{ix}|)+\sum_{i\to j}(a_i b_j+b_i a_j).$$
+For the closed square with uniform radius $r$ this gives $80r+8r^2$: at 2 it certifies positive sweep, at 3 it cannot. But for four true vertices $p_i$ the sum is exactly $\det(p_2-p_0,p_3-p_1)$. For $0\le r\le5$ both products after accounting for sign lie between $(10-2r)^2$ and $(10+2r)^2$. The inset and outset squares attain both bounds together, giving $[32,512]$ at 3.
+
+For a general window, if the first pass withholds and the boxes remain, the exact extremes occur at corners: fixing every other row leaves an affine function of this row. Start with sweep zero at each first corner. At each new corner $q$, take the minimum of the four previous lower bounds plus their respective $\det(p,q)$; likewise maximize the upper bounds. This keeps exactly the extremes of paths ending at $q$, since the next edge sees only $q$. For a verified return, condition on each first corner separately and add the edge back to **that same corner** before taking extremes. Both methods read the same boxes and use constant working space; the second compares up to 16 edges per step per pass, one pass for open paths or four for closure. If an independent common origin box also applies, condition on each origin corner for the open path: the correction is affine in the origin for each **true** displacement. It cancels for closure.
+
+Keep just the resulting bounds for the verified rows, order, frame, origin, closure and error model. Do not reuse them for wider errors. Refuse a strict fit if zero is possible, a binding is missing or stale, or checked arithmetic fails. The [caller check](../clients/budget-caller/tests/paired_projection.rs) compares the corner pass with both raw rotation errors on every short corner path.
+
+#### Constant drift per step
+
 Unlike a [constant translation](../../src/moment.rs), a correction $z_t\mapsto z_t+t d$ adds $d$ to **each step**. For a fixed direction $u$, keep the projected step energy $E=u^\mathsf{T}Mu$, the signed displacement $D=u\cdot(z_k-z_0)$ and the number $k$ of steps. The projected steps sum to $D$. Adding $s=u\cdot d$ to each and expanding the squares gives $E'=E+s(2D+ks)$. Equivalently $kE-D^2$ stays fixed since $D'=D+ks$. Check the arithmetic and refuse transfer without verified unit ticks, a shared frame and a known constant drift. If $u,d$ are known at capture, sum the corrected squared projections directly.
 
 The peak needs different evidence. On the first axis, $(0,2,1,0)$ and its negative have identical endpoints, raw and difference Grams, peak $4$ and zero sweep. Adding one to every step gives $(3,0,0)$ versus $(-1,2,2)$: both energies rise from $6$ to $9$, but only the second peak stays within $8$. Replay the steps or withhold that decision at $8$.
@@ -47,6 +64,18 @@ Steps $(0,2,4)$ along one axis corrected by $-2$ give total $8$, but the squared
 **If the ordered block is still saved**, try one projection after an inconclusive scalar check. Put $p=D'$ and $w=kv-p$. The corrected and original centered steps agree, so centered Cauchy–Schwarz along $p$ gives $|p\cdot w|^2\le R=(k-1)(kM[p]-(p\cdot D)^2)$, where $M[p]=\sum_i(p\cdot d_i)^2$ is `Transitions::project(p)` on the original steps. Since $R\le AB$, expanding $\|p+w\|^2$ bounds it by $A+B+2\sqrt R$. Keep the same $Q\ge0$ check and compare $Q^2$ with $4R$ instead of $4AB$. Get $D$ through `endpoints()` and the projection from the **same** verified block; the caller supplies the count and verifies the correction. Keep a scalar success without attempting the projection: even two identical steps of size $2^{31}$ have a projected bill of $2^{127}$ along their sum.
 
 The replay compares steps $((0,0),(3,1),(3,-1))$ and $((2,2),(3,-1),(1,-1))$. Both have $k=3$, $D=(6,0)$, $E=20$ and old squared peak $P=10$. After correction $(-2,3)$, both totals are $35$ but direct peaks are $17$ and $25$. At cap $22$, $Q^2=4761$ is below $4AB=15552$ but above $4R=3888$ for the first trace only (the second needs $11664$). The bound $P+\|d\|^2+2\sqrt{M[d]}$ starts at $23$ before the projection term, and even centering that term along $d$ gives $15+2\sqrt{28}>22$ on the safe trace. One extra query on the already retained step Gram clears the first cap and withholds on the second. It recovers neither peak. If the block was discarded, keep only the scalar record rather than retaining it by default; if the correction is already known, the direct raw peak needs no saved block.
+
+#### A cap on the squared sweep bill
+
+For an open trace at verified unit ticks about one fixed calibrated origin, let $a_i=\det(z_i,z_{i+1})$ and $J=\sum_i a_i^2$. On each unit interval the linear interpolant has constant signed area rate $a_i$ with the no-half convention: $\det(z_i+t d_i,d_i)=\det(z_i,d_i)$. Thus $J$ integrates the squared rate for **that interpolant**, not for unknown between-tick motion. It is not angular speed.
+
+If the caller already kept the raw Gram $G$, squared step peak $P$, endpoints and signed sweep $S$, then for $k>0$ verified steps,
+$$
+\frac{S^2}{k}\le J\le(\operatorname{tr}G-\|z_k\|^2)P.
+$$
+Cauchy–Schwarz gives the lower bound; each $\det(z_i,d_i)^2\le\|z_i\|^2\|d_i\|^2$ gives the upper one, which omits the final sample. An inclusive cap clears at or above the upper bound and fails strictly below the lower bound. The rows $(0,0),(1,0),(1,1)$ clear cap $1$ by the upper bound. A cap between the bounds may need a new capture.
+
+In the [packaged replay](../clients/budget-caller/tests/paired_projection.rs), $z_i=(i,y_i)$ with $y=(0,1,-1,0,0,0)$ or $(0,0,1,-1,0,0)$ gives identical raw Gram $(55,-1,2)$, step Gram $(5,0,6)$, peak $5$, endpoints $(0,0),(5,0)$ and sweep $0$. Yet the bills are $18$ and $42$: at cap $30$ the old readings must withhold. Keep one checked sum $J$ for late caps; joins also need boundary rows and add $\det(r,s)^2$ for the one missing seam. For one known query, scan once with the previous pair and a running sum, without preparing either Gram. The replay compares the scan and every cut with direct midpoint-rate integration. Refuse missing or misaligned rows, unverified unit ticks, stale or changed origin or capture binding, and checked overflow. A new origin needs another scan in the new coordinates.
 
 ### Does a saved sweep settle a later sampled repeat?
 
@@ -78,7 +107,7 @@ rows, versus \(N\) squared differences for one known lag. Retaining the
 table costs \(N\) scalars plus the binding and, if needed, the anchor;
 walking it costs at most \(N\) updates per late query.
 
-The [client](../clients/budget-caller/tests/paired_projection.rs) checks
+The [client](../clients/budget-caller/tests/paired_projection/sweeps.rs) checks
 \((2,-1,-1,2,-1,-1)\) and the same sequence plus \((1,-1,1,-1,1,-1)\).
 For the first sequence \(x\), \(x_{i+3}=x_i\), so its dot products
 with the alternating sequence (at any lag) vanish in pairs. The added
