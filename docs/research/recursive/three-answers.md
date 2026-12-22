@@ -50,6 +50,43 @@ Let the costs be $(a,a,b)$ in that order and the ideal shares $(p,p,1-2p)$ with 
 - **Golden, `(2,2,3)`:** $x=1/\varphi$, $p=x^2$. Capacities start $1,1,2$ then obey $C(t)=2C(t-2)+C(t-3)$; these are the Fibonacci numbers $F_{t+1}$ since the ordinary Fibonacci recurrence implies this one. For $t\ge2$, $d_t=(-1)^{t+1}x^{t+1}$ (check $t=2,3$, then use the Fibonacci recurrence). Its largest magnitude is $x^3<1/4$.
 - **Supersilver, `(1,1,3)`:** $p=x$, $2p+p^3=1$, $g=1/p$. Capacities start $1,2,4$ then obey $C(t)=2C(t-1)+C(t-3)$. In $d_t=pC(t)-C(t-1)$ the $g^t$ term cancels. The other two roots of $z^3-2z^2-1$ have sum $s=2-g$ and product $p$; thus $d_{t+2}=s d_{t+1}-p d_t$ for $t\ge1$. Put $E_t=d_{t+1}^2-sd_{t+1}d_t+pd_t^2$. Substitution gives $E_{t+1}=pE_t$; completing the square gives $d_t^2\le E_t/(p-s^2/4)$. Substitution in $2p+p^3=1$ brackets $.453<p<.454$, so $|s|<.21$. From $d_1=2p-1$, $d_2=4p-2$ we get $|d_1|<.094$, $|d_2|<.188$, $E_1<.044$. For all $t\ge2$, $d_t^2<.454\cdot.044/(.453-.21^2/4)<1/16$. This covers *every* budget, including those where the expensive answer is unavailable.
 
+## Which strict splits minimize both bills?
+
+At the two station misses below, the repair is to share **expansions** between the two cheap branches rather than round two ends. This keeps the same three truthful ordered answers. Under an equal prior, the minimum total leaf bill is also the minimum mean bill after division by the number of candidates.
+
+Expanding a word of price $s$ in a compulsory $d$-answer tree adds $d-1$ leaves and adds $(d-1)s+\sum_i c_i$ to the total bill. The peak bill is the largest expanded word price plus $\max_i c_i$: the deepest expansion in price has no internal child. Choose the required number of cheapest words, including the root; every parent is strictly cheaper. This minimizes both bills separately and together. At a full threshold $t$ the choice is forced for either objective. Define $N(t)=1$ below zero and $N(t)=\sum_i N(t-c_i)$ for $t\ge0$; this is $C(t+\max_i c_i)$ under the strict budget convention when $t\ge0$. The three forced widths are $N(t-c_i)$. Between successive full rows, any path that increments just one child by two per new expansion and matches both endpoints allocates only ties at the next price: each child's increment is between zero and its available ties. Recursing gives the same two optima at partial rows.
+
+At a querying size $n=2m+1$ let $y=m-1$ expansions remain after the root. If $U$ go to the cheap group, take widths
+
+$$ (1+2\lfloor U/2\rfloor,\ 1+2\lceil U/2\rceil,\ 1+2(y-U)). $$
+
+Increasing $y$ by one with an increment of either zero or one in $U$ increases exactly one width. At full rows the cheap widths must be equal; with cheap price $a$ the required $U_*=N(t-a)-1$ is even. It remains to match $U_*$.
+
+- **Prices $(1,1,k)$, $k$ a positive integer.** Let $2p+p^k=1$. Take $U$ to be nearest integer to $pn-1$, clamped to $[0,y]$. It grows by zero or one per expansion since $0<2p<1$. For $k=1$, the full tree is balanced and the formula gives its required $U_*$. For $k\ge2$, put $e_t=N(t-1)-pN(t)$, equal to $1-p$ at negative $t$. Using $N(t)=2N(t-1)+N(t-k)$ and $1-p^k=2p$, the intermediate terms telescope to
+
+  $$ e_t=-\sum_{j=1}^{k-1}p^{k-j}e_{t-j}\qquad(t\ge0). $$
+
+  The absolute coefficient sum is $(3p-1)/(1-p)<1$, so induction starting from $1-p$ gives $|e_t|\le3p-1<1/2$ for $t\ge0$. Thus rounding $pn-1$ gives $U_*$ at every full row.
+- **Prices $(2,2,3)$.** Set $x=(\sqrt5-1)/2$, $p=x^2=1-x$. Take $U=\lfloor(y+1)p\rfloor+\lfloor(y+2)p\rfloor$. It starts at zero, and the change is the difference of two floors whose arguments are $2p<1$ apart. Here
+
+  $$ e_t=N(t-2)-pN(t)=(-1)^t(x-2x^{t+2})\qquad(t\ge0). $$
+
+  The initial $e_t$ are $1-3p,1-3p,3-7p$ at $t=0,1,2$. The recurrence has characteristic polynomial $(z+1)(z^2-z-1)$, giving the stated expression from those initial values. Since $|e_t|<x$, at a full row both arguments $(pn-1+x)/2$ and $(pn-1+2-x)/2$ lie strictly between $U_*/2$ and $U_*/2+1$. Both floors give $U_*/2$. Nearest rounding $pn-1$ alone already misses at 17: it gives five expansions to the cheap group instead of six.
+
+The example uses exact comparisons on its bounded inputs. In the golden formula, $\lfloor lp\rfloor=(3l-\lfloor\sqrt{5l^2}\rfloor-1)\mathbin{\mathrm{div}}2$ for positive integer $l$. For $(1,1,k)$ binary-search the integer thresholds $(2U+3)/(2n)$ using $2z+z^k\le1$. Below $1/2$, a rational $z=a/b$ has $1-2z\ge1/b$; when $2^k\ge b$ the comparison needs no integer powers. Otherwise the tested denominators are at most 510 and the powers fit in `u128`. This is not a binary64 claim. A singleton stops and an even size cannot query in the strict model.
+
+```sh
+cargo run --offline --locked --release --example three_answers -- 101
+```
+
+| Prices | Size | Direct strict split | Peak | Total |
+|---|---:|---|---:|---:|
+| $(2,2,3)$ | 17 | $(7,7,3)$ | 7 | 102 |
+| $(1,1,3)$ | 15 | $(7,7,1)$ | 5 | 55 |
+| $(1,1,6)$ | 101 | $(49,51,1)$ | 11 | 786 |
+
+An independent ordered-cut oracle minimizes the peak and total separately over every positive odd triple; the example also plants each target and follows the actual direct cuts. The tests compare through 101 for the golden prices and $(1,1,k)$ with $k=1,\ldots,8,10,100,1000$. When the expensive answer moves to the middle, the direct cut keeps each width with its price: $(2,3,2)$ uses $(7,3,7)$ at 17. At $(1,1,100)$ and size 3, strict peak and total are 100 and 102; the optional binary split costs 2 and 5. A nonuniform prior or an unavailable answer changes the model, not the precision of the weights.
+
 ## Results and limits
 
 Peak excess over the optimum in the release run through **81 candidates**, in cost units; `+k @ n` gives the first size attaining the peak. A zero means a tie throughout the tested range. Only odd sizes are compared in the strict case.
@@ -74,4 +111,4 @@ The strict golden counterexample is a **full** size: $n=17$, $t=7$, child capaci
 | +1 plastic | Binary `(2,3)` proved minimax for real shares at every size. |
 | +2 golden | Binary `(1,2)` and permissive ternary `(2,2,3)` both proved minimax for real shares. Strict ternary pair allocation first misses at 17. |
 
-The [binary proofs and measured horizons](cost-cut.md) use **nonempty** children. Here the two all-size ternary proofs concern the mathematical shares, not the accuracy of binary64 at arbitrarily large $n$. The printed diagnostics use normalized binary64 weights and the kernel's whole-number ends; they are finite comparisons, including for the `(1,2,3)` control. The capacity optimum is integer-only and needs no root solver. Use that table when the cost model or legality of empty answers changes. Nothing new is required in the kernel.
+The [binary proofs and measured horizons](cost-cut.md) use **nonempty** children. The ternary proofs here assume exact arithmetic. The printed ends, thirds and separate-width comparisons use binary64 weights; the direct strict split and capacity oracle use integer comparisons. If the costs or legality of empty answers changes, choose the matching model before picking a rule.
