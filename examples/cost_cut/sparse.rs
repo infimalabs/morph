@@ -1,7 +1,7 @@
 //! One exact ordered query, without allocating a row per budget tick.
 use core::ops::RangeInclusive;
 
-// All live factors and the previous (uncapped) coefficient fit in u64.
+// In cut, both live factors fit in u64. Other callers bound the product directly.
 fn choose(top: u128, k: u128, cap: u128) -> u128 {
     let k = k.min(top - k);
     let mut value = 1;
@@ -15,7 +15,7 @@ fn choose(top: u128, k: u128, cap: u128) -> u128 {
 }
 
 // Count affordable prefixes, including the empty one. Group by dear letters.
-fn rank(t: u128, a: u128, b: u128, cap: u128) -> u128 {
+pub(super) fn rank(t: u128, a: u128, b: u128, cap: u128) -> u128 {
     let mut count = 0;
     for j in 0..=t / b {
         let cheap = (t - j * b) / a;

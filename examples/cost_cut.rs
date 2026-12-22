@@ -19,6 +19,9 @@ use probe_share::{Costs, branch_masses, halving, share_rule};
 use std::error::Error;
 
 #[cfg(test)]
+#[path = "cost_cut/cells.rs"]
+mod cells;
+#[cfg(test)]
 #[path = "cost_cut/continuation.rs"]
 mod continuation;
 #[cfg(test)]
