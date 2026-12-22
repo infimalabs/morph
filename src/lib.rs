@@ -3,26 +3,16 @@
 #![warn(missing_docs)]
 
 //! Divide whole units, choose under a budget and resume after an input changes.
-//! In the dependency you resolved, start with `README.md` to check its source
-//! and features, then use `docs/rust.md` to compare direct code with saved state.
-//! The [upstream Rust guide][guide] follows `HEAD` and may differ from this build.
+//! In the dependency you resolved, use `README.md` to check its source and
+//! features. The shipped `docs/rust.md` chooses between direct code and saved
+//! state, with runnable clients. The [upstream Rust guide][guide] follows `HEAD`
+//! and may differ from this build.
 //!
 #![doc = concat!("[guide]: ", env!("CARGO_PKG_REPOSITORY"), "/blob/HEAD/docs/rust.md")]
 //!
-//! - **Repack records:** [`partition::RankSpan`] keeps possible ranks, not a guessed byte.
-//! - **Change a limit or fee:** keep cuts by [`partition::ordered::by_count`],
-//!   the winning interval from [`price::select`] or exact spend rows in [`menu::Table`].
-//! - **Resume a scan:** [`search::Cursor::transfer`] requires a verified unchanged prefix.
-//! - **Correct an open charge:** [`credit::Reservations`] keeps the issue terms, not proof of delivery.
-//! - **Buy one observation:** [`paid_read::ReadMenu`] compares channels, not authorization.
-#![cfg_attr(
-    feature = "std",
-    doc = "- **Change a command table:** [`machine::Machine::carry`] keeps all possible openings (`std`)."
-)]
-#![cfg_attr(
-    not(feature = "std"),
-    doc = "- **Change a command table:** enable `std` for `machine::Machine::carry`."
-)]
+//! The decision APIs and arithmetic kernel share this crate. Use the operation's
+//! documentation for what it retains, when it refuses, and what it assumes.
+//! The caller still owns identity, freshness, permissions and external effects.
 //!
 //! With the default `std` feature, this example tilts odds of 1:2 by a factor of six.
 //! It uses the resulting 3:1 split first to address eight slots, then to grant service
@@ -59,7 +49,8 @@
 //! [`credit::Share`] rounds a fraction down to a multiple of 2⁻⁶⁴. Its grant
 //! bound applies to that represented share, not the unrounded input.
 //!
-//! For proofs in the source checkout, see `docs/proofs/README.md` (CORE.TABLE).
+//! For proofs and their hypotheses, start with `docs/atlas/README.md` in the
+//! resolved source. It marks which witnesses need the matching checkout.
 //!
 //! A signed imbalance is not a share. At even odds the former is zero and the latter is one half:
 //!
@@ -80,13 +71,13 @@
 //! | [`turn`] | An odd step permutes the `u64` positions. Mapping to a rank can lose the position. The permutation does not guarantee fair grants as shares change. |
 //! | [`cubic`] | For `q` in `[-2, 2]`, `Forward` selects the positive root of `r³ = 1 + q r`. `Reciprocal` selects `1/r` at the **same** `q`. Other charges are refused. Conversion to [`LogScale`] requires `std`. |
 //! | [`cover`] | Fetch point `i` directly with [`cover::golden`] (two shares) or [`cover::plastic`] (three). Adding points can change the last share, the slot midpoint. With `std`, `cover::rests` enumerates points from distinct real roots. |
+//! | [`clip`] | Sum lengths capped at one threshold and count both sides of a tie. Reuse ordered lengths when the threshold changes. |
 //! | `clocks` (`std`) | Enumerate points in order. `cover::crystal(8).nth(7)` walks past seven points. `cover::plastic(7, 8)` computes point 7 directly. The lattice separation bound does not carry over to the ball. |
-//! | [`search`] | Unknown slots remain open. A witness establishes a match in one scope, not a right to act. |
-//! | [`paid_read`] | Price one reply against stopping. A tie stops. |
-//! | [`price`] | A changed rival or eligibility can invalidate the winning interval. |
-//! | [`menu`] | Choose one entry per independent menu under a shared ceiling. |
+//! | [`search`], [`paid_read`], [`price`], [`menu`] | Resume a scan, price a reply, rank repeated quotes or choose under a shared ceiling. These modules are usable without `std`. |
 //! | [`ring`] | Compute with exact golden, plastic and heptagon integers in their power bases. Checked operations refuse intermediate `i128` exhaustion. No `std` required. |
 //! | [`line`](mod@line) | Given exact abscissas and closed ordinate bands, find one line meeting all of them or exclude every line. A support witness is not a motion forecast. No `std` required. |
+//! | [`moment`] | Keep three checked sums of products to measure a late projection of two synchronized channels. The caller validates the paired window. |
+//! | [`motion::Jerk`] | From three equal-tick bands, find every legal next count that meets the jerk limit for every compatible history. See **Sampled jerk** in `docs/rust.md` for signed positions and the Credit replay. |
 //! | `machine` (`std`) | Compile a complete command table into executable classes. Migrate a checkpoint or replay a word that separates two possible starts. |
 //! | [`determinant_in_place`] | Signed determinant of a square integer matrix. On success a row swap negates it and dependent rows give `Some(0)`. Non-square input or `i128` overflow gives `None`, even if the determinant would fit. The rows serve as scratch. |
 //! | `polynomial` (`std`) | Divide, invert and compose integer polynomials. `cadence` finds the first return to a nonzero scalar multiple within a step limit. `alias` reports root images that merge when sampling every `k` steps, or loss of multiplicity at zero. |
@@ -111,6 +102,7 @@
 #[cfg(any(test, feature = "std"))]
 extern crate std;
 
+pub mod clip;
 #[cfg(feature = "std")]
 pub mod clocks;
 pub mod cover;
@@ -127,6 +119,8 @@ pub mod line;
 #[cfg(feature = "std")]
 pub mod machine;
 pub mod menu;
+pub mod moment;
+pub mod motion;
 pub mod paid_read;
 pub mod partition;
 #[cfg(feature = "std")]

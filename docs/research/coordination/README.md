@@ -4,7 +4,7 @@ For the next action, start with the [checkout decisions](../../README.md#what-sh
 
 ## How do I decide after a command set changes?
 
-The [workflow replay](../../../tests/support/workflow_preflight.rs) changes the command table while the opening phase is uncertain. It uses generated flows and [Spice's adjacent- and final-phase rules at `c25bf71`](https://github.com/infimalabs/spice/blob/c25bf71e88ebf659222fbf8ebaeed2cf8ffb00d6/board/src/phase.rs#L29-L87), not claims from a live board. Compare with direct phase tests when the opening is known, or the [session's parity rule](../../examples/session.md#can-useful-commands-run-while-repair-is-in-flight) for its fixed menu. The [ring election replay](../recursive/ring/election.md) shows the opposite limit: some equal infinite readings leave the role unknown.
+The [workflow replay](../../../tests/support/workflow_preflight.rs) changes the command table while the opening phase is uncertain. It uses generated flows with [pinned adjacent- and final-phase rules](https://github.com/infimalabs/spice/blob/c25bf71e88ebf659222fbf8ebaeed2cf8ffb00d6/board/src/phase.rs#L29-L87), not claims from a live board. Compare with direct phase tests when the opening is known, or the [session's parity rule](../../examples/session.md#can-useful-commands-run-while-repair-is-in-flight) for its fixed menu. The [ring election replay](../recursive/ring/election.md) shows the opposite limit: some equal infinite readings leave the role unknown.
 
 The workflow tables use 13 state readings and 13 or 52 destinations. Compile with two temporary index arrays and at most 13 refinement rounds per table. Reopening scans old class indices at most twice and saves two words per compatible opening. Prediction and application each take a pass over survivors; a delayed reply takes one more pass **by opening**, without replaying command history. A separating word shows that openings can disagree, not which one is real. The host must verify request identity, scope and order before submitting a delayed reply. See [`machine`](../../../src/machine.rs) for table binding, observations and refusals.
 
@@ -49,7 +49,7 @@ The [two-source control](../../../tests/page/forms.rs) refuses a 150-byte row at
 
 The [reader](../../../tests/page/reader.rs) lists 2,029 tracked addresses at `51b79dc` without reading all their bodies. A continuation binds the snapshot, ordered view and policy, first withheld record and limits. A record that does not fit closes the page; do not measure the suffix or silently substitute a thinner form. Reopen the named snapshot, not the same offset in changed text. Explicit requests still control; widen or use named export if the handles do not fit. Neither a continuation nor missing evidence grants permission to read or act.
 
-Set `MORPH_RUNNER_SOURCE` to a local Spice repository containing `558b1af`. Cache its dependencies or set `MORPH_RUNNER_VENDOR` to the vendor directory for that lockfile. The disposable build checks the pinned `wire/src/output.rs` and atomic export:
+Set `MORPH_RUNNER_SOURCE` to a local repository containing the [pinned consumer source](https://github.com/infimalabs/spice/tree/558b1af6255e423fd98383be15fa2d9896adc1c3). Cache its dependencies or set `MORPH_RUNNER_VENDOR` to the vendor directory for that lockfile. The disposable build checks the pinned `wire/src/output.rs` and atomic export:
 
 ```sh
 cargo test --locked --offline -p morph-checkout --test page -- --ignored --nocapture
@@ -154,7 +154,7 @@ the transformations and encoded lengths, and changes the budget on the
 same measurements. The storage count covers the occupied slots of the
 intermediate keyed row vector, not nested allocations, the validated input
 or the output. The counts are not elapsed times. With an offline
-Cargo cache for the pinned Spice binary and `MORPH_RUNNER_SOURCE` as above:
+Cargo cache for the pinned consumer build and `MORPH_RUNNER_SOURCE` as above:
 
 ```sh
 cargo test --locked --offline -p morph-checkout --test projection -- --include-ignored --nocapture
@@ -173,7 +173,7 @@ for what the retained measurements can decide about the next page.
 
 ### Should a locked proof lookup reread its selected receipt?
 
-No. At [Spice `c25bf71`](https://github.com/infimalabs/spice/blob/c25bf71e88ebf659222fbf8ebaeed2cf8ffb00d6/gate/src/evidence_store.rs#L678-L729),
+No. In the [pinned action-index implementation](https://github.com/infimalabs/spice/blob/c25bf71e88ebf659222fbf8ebaeed2cf8ffb00d6/gate/src/evidence_store.rs#L678-L729),
 the ordinary action-index reader already checks the receipt's digest, schema
 and action binding. Return that checked receipt beside the index so single
 and exact batch lookups can consume it. The ordinary hit goes from two

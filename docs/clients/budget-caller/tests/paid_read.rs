@@ -85,4 +85,83 @@ fn paid_read() {
         assert_eq!(choose(losses, reply, [false; 3]), None);
         assert_eq!(choose(losses, None, [false, true, true]), None);
     }
+
+    check_retained_order(1, &issued, left);
+    check_retained_order(2, &rival, right);
+
+    // Preserving the old ranking is not enough after relative repricing.
+    let after = |row: [u64; 3]| if row[1] + 2 <= row[2] { 1 } else { 2 };
+    assert_eq!((after([0, 1, 2]), after([0, 1, 4])), (2, 1));
+}
+
+fn check_retained_order(model: u8, plan: &ReadPlan<3>, losses: [[u64; 3]; 3]) {
+    // An issued reply can retain a short loss order instead of its row.
+    // Model-bound one-hot IDs let the host report withdrawals in one mask.
+    // Array order, not numerical ID, breaks ties.
+    const ACTIONS: [u8; 3] = [4, 1, 2];
+    const K: usize = 1;
+    #[derive(Clone, Copy, Eq, PartialEq)]
+    struct Basis {
+        model: u8,
+        reply: usize,
+        loss_order_generation: u8,
+    }
+    struct Retained {
+        basis: Basis,
+        first: [u8; K + 1],
+    }
+    impl Retained {
+        // The host supplies this basis only after verifying the receipt,
+        // roster and unchanged loss/tie generation. No row or reader here.
+        fn resume(&self, verified: Option<Basis>, withdrawn: u8) -> Option<u8> {
+            if verified != Some(self.basis) || withdrawn.count_ones() as usize > K {
+                return None;
+            }
+            self.first.iter().copied().find(|id| withdrawn & id == 0)
+        }
+    }
+    let read = plan.at_fee(1).unwrap();
+    for (reply, row) in losses.into_iter().enumerate() {
+        // One verified reply before restart; losses are available here.
+        let basis = Basis {
+            model,
+            reply,
+            loss_order_generation: 1,
+        };
+        let mut positions = [0, 1, 2];
+        positions.sort_unstable_by_key(|&i| (row[i], i));
+        assert_eq!(read.act(|| Some(reply)), Some(positions[0]));
+        let retained = Retained {
+            basis,
+            first: core::array::from_fn(|i| ACTIONS[positions[i]]),
+        };
+
+        for withdrawn in 0u8..(1 << ACTIONS.len()) {
+            let direct = row
+                .into_iter()
+                .enumerate()
+                .filter(|&(i, _)| withdrawn & ACTIONS[i] == 0)
+                .min_by_key(|&(_, loss)| loss)
+                .map(|(i, _)| ACTIONS[i]);
+            let expected = if withdrawn.count_ones() as usize <= K {
+                direct
+            } else {
+                None
+            };
+            assert_eq!(retained.resume(Some(basis), withdrawn), expected);
+        }
+
+        let withdrawn = ACTIONS[positions[0]];
+        for unverified in [
+            None,
+            Some(Basis { model: 3, ..basis }),
+            Some(Basis { reply: 3, ..basis }),
+            Some(Basis {
+                loss_order_generation: 2,
+                ..basis
+            }),
+        ] {
+            assert_eq!(retained.resume(unverified, withdrawn), None);
+        }
+    }
 }

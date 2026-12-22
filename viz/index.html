@@ -15,6 +15,8 @@
 <link data-trunk rel="copy-file" href="tests/memory.html" data-target-path="tests">
 <link data-trunk rel="copy-file" href="tests/spacing.html" data-target-path="tests">
 <link data-trunk rel="copy-file" href="tests/walks.html" data-target-path="tests">
+<link data-trunk rel="copy-file" href="tests/service.html" data-target-path="tests">
+<link data-trunk rel="copy-file" href="tests/projection.html" data-target-path="tests">
 <style>
 :root { color-scheme: dark; --backdrop: #0d1117; }
 html, body { margin: 0; height: 100%; background: var(--backdrop); color: #d7dde4; font: 13px/1.45 ui-sans-serif, -apple-system, "Segoe UI", sans-serif; }
@@ -189,6 +191,11 @@ body[data-view=stream]:not([data-feed=url]) .stream-url,
 body:not([data-view=stream]) .stream-rows,
 body[data-view=stream]:not([data-feed=text]):not([data-feed=url]) .stream-rows { display: none; }
 .stream.camera label { margin-left: 0; }
+body:not([data-feed=ports], [data-feed=text]:has(#aligned:checked)) #port-probe { display: none; }
+#port-probe { margin-top: 6px; border-top: 1px solid #35404c; padding-top: 6px; }
+#port-probe label { grid-template-columns: 70px minmax(0, 1fr); }
+#port-window, #port-result { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+#port-result { color: #59d6db; }
 #stream-steps { display: flex; gap: 6px; align-items: center; }
 #stream-steps a { color: #79b8ff; padding: 3px; }
 #stream-steps button { min-width: 38px; font-variant-numeric: tabular-nums; }
@@ -231,15 +238,20 @@ body[data-view=stream] #details[open] { height: 12lh; overflow: auto; }
 #decision .ribbon b { border-radius: 4px; text-align: center; color: #0d1117; }
 #decision .ribbon b:first-of-type { outline: 1px solid white; }
 #open-credit { margin: 6px 0 10px; padding: 8px; border: 1px solid #54687d; border-radius: 6px; }
-#open-credit table { width: 100%; table-layout: fixed; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-#open-credit th, #open-credit td { padding: 3px 4px; text-align: left; vertical-align: top; }
-#open-credit thead th { color: #9dcfff; }
-#open-credit tbody th { font-weight: 400; }
+:is(#open-credit, #service) table { width: 100%; table-layout: fixed; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+:is(#open-credit, #service) :is(th, td) { padding: 3px 4px; text-align: left; vertical-align: top; }
+:is(#open-credit, #service) thead th { color: #9dcfff; }
+:is(#open-credit, #service) tbody th { font-weight: 400; }
 #open-credit td { white-space: pre-line; }
-#open-credit tbody tr { border-top: 1px solid #30363d; }
+:is(#open-credit, #service) tbody tr { border-top: 1px solid #30363d; }
 #open-credit-picks { color: #76e7a0; }
 #open-credit-note { margin: 6px 0; }
 #open-credit .camera { margin: 0 0 4px; }
+#service label { grid-template-columns: auto minmax(0, 1fr) min-content; }
+#service output { min-width: 1.5em; }
+#service th:first-child { width: 27%; }
+#service-table:not([data-pair]) tr > :last-child,
+#service:not(:has(#service-table[data-pair])) .service-pair { display: none; }
 #fixed-share-label { display: none; }
 body[data-view=credit]:has(#open-credit:not([hidden])) #fixed-share-label { display: block; }
 #quote[data-action=Buy] { color: #76e7a0; }
@@ -249,6 +261,19 @@ body[data-view=credit]:has(#open-credit:not([hidden])) #fixed-share-label { disp
   linear-gradient(to right, #6ff8f0 var(--reply), #ffd37b var(--reply) var(--cost), #242b36 var(--cost)) left bottom / 100% 5px no-repeat; }
 #quote-threshold { padding: 4px 8px; }
 #quote-threshold:disabled { color: #9ba8b7; cursor: default; }
+#search-cut { margin-top: 10px; border-top: 1px solid #30363d; padding-top: 4px; }
+#search-cut label { grid-template-columns: 104px minmax(0, 1fr); }
+#search-cut:not(:has(#cut-motion:checked)) #cut-samples { display: none; }
+#cut-history { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+#cut-history label { display: block; }
+#cut-rail { margin: 0 7px; }
+#cut-rail svg { display: block; width: 100%; height: 22px; overflow: visible; }
+#cut-rail line { vector-effect: non-scaling-stroke; stroke: #54687d; stroke-width: 2px; }
+#cut-rail :is(#cut-band, #cut-certified) { stroke: #6ff8f0; stroke-width: 6px; stroke-linecap: round; }
+#cut-rail #cut-certified { stroke: #d2a8ff; }
+#cut-result:not(:empty) { display: block; color: #d2a8ff; }
+#cut-rail #cut-marker { stroke: #ffd37b; stroke-width: 2px; }
+#cut-reading { display: block; text-align: left; overflow-wrap: anywhere; text-wrap: balance; }
 #forecast-marks { position: fixed; inset: 0; pointer-events: none; fill: none; stroke-width: 2; stroke-linejoin: round; }
 #forecast-marks path { filter: drop-shadow(0 0 1px #000); }
 #delay-walk, #observed { stroke: white; }
@@ -542,6 +567,33 @@ body:has(#pin-step:disabled) #pin-report .in-flight { display: none; }
       <option value="paid">Paid</option>
     </select><span></span>
   </label>
+  <label class="credit">Forecast
+    <select id="service-record">
+      <option value="off">Off</option>
+      <option value="exact">Service · compare exact jobs</option>
+      <option value="bounded">Service · bounded durations</option>
+      <option value="reordered">Service · reorder bounded jobs</option>
+      <option value="coincident">Service · coincident finishes</option>
+    </select><span></span>
+  </label>
+  <section id="service" class="credit about" aria-label="Parallel service forecast" hidden>
+    <p class="lead">Each job gets up to this many whole units in parallel. This forecasts completion; no work is released.</p>
+    <label>Service horizon <input id="service-z" type="range" min="0" step="1" value="2" data-key="1"><output id="service-tick" for="service-z"></output></label>
+    <table id="service-table">
+      <thead><tr><th scope="col">Reading</th><th scope="col">Record 1</th><th scope="col">Record 2</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Durations</th><td id="service-left-jobs"></td><td id="service-right-jobs"></td></tr>
+        <tr><th scope="row">Total</th><td id="service-left-total"></td><td id="service-right-total"></td></tr>
+        <tr><th scope="row">Served</th><td id="service-left-served"></td><td id="service-right-served"></td></tr>
+        <tr><th scope="row">Active before</th><td id="service-left-before"></td><td id="service-right-before"></td></tr>
+        <tr><th scope="row">Finish here</th><td id="service-left-finish"></td><td id="service-right-finish"></td></tr>
+        <tr><th scope="row">Active after</th><td id="service-left-after"></td><td id="service-right-after"></td></tr>
+        <tr aria-live="polite"><th scope="row">Last active</th><td id="service-left-last"></td><td id="service-right-last"></td></tr>
+      </tbody>
+    </table>
+    <p class="note">? marks a possible finish. At zero there is no earlier reading.</p>
+    <p class="note service-pair">At 2, total and served units agree. Those two totals alone cannot tell who remains.</p>
+  </section>
   <label class="credit">Open turns
     <select id="credit-turn">
       <option value="" selected>Fixed-share plot</option>
@@ -788,6 +840,21 @@ body:has(#pin-step:disabled) #pin-report .in-flight { display: none; }
       </footer>
     </div>
     </div>
+    <div id="port-probe">
+      <button id="port-capture" type="button">Capture ports 1 &amp; 2</button>
+      <span id="port-window"></span>
+      <label>Direction
+        <select id="port-direction">
+          <option value="x">Port 1</option>
+          <option value="y">Port 2</option>
+          <option value="sum">Sum ÷ √2</option>
+          <option value="difference">Difference ÷ √2</option>
+        </select>
+      </label>
+      <label>Limit <input id="port-limit" type="text" inputmode="numeric" value="10"></label>
+      <p class="note">Squared total over the rows read so far. Use simultaneous ports in the same count units.</p>
+      <div id="port-result" role="status"></div>
+    </div>
   </div>
   <div class="lab" id="aperture">
     <label>Detector
@@ -840,6 +907,37 @@ body:has(#pin-step:disabled) #pin-report .in-flight { display: none; }
       <label>Fee <input id="fee" type="range" min="0" max="100" step="1" value="10"><output id="fee-out"></output></label>
       <p class="lead">Drag the ring. Orbit to see the gap between losses.</p>
     </div>
+    <details id="search-cut" class="credit">
+      <summary>Search cut after repricing</summary>
+      <label>Candidates <input id="cut-count" type="text" inputmode="numeric" value="4"></label>
+      <label>Pinned left size <input id="cut-pin" type="text" inputmode="numeric" value="2"></label>
+      <label>Left price <input id="cut-left-price" type="text" inputmode="numeric" value="2"></label>
+      <label>Right price <input id="cut-right-price" type="text" inputmode="numeric" value="3"></label>
+      <div class="camera"><label><input type="checkbox" id="cut-motion">Check sampled jerk</label></div>
+      <div id="cut-samples">
+        <p class="note">Last three planned left sizes for the same ordered candidates, one per tick. Enter a size or a range like 4..5, including both ends.</p>
+        <div id="cut-history">
+          <label>Oldest<input id="cut-oldest" type="text"></label>
+          <label>Middle<input id="cut-middle" type="text"></label>
+          <label>Latest<input id="cut-latest" type="text"></label>
+        </div>
+        <label>Jerk limit <input id="cut-limit" type="text" inputmode="numeric" value="0"></label>
+        <p class="note">Purple: best cuts within the limit for every history. Jerk is the absolute change in acceleration per equal tick. Edits don’t advance time.</p>
+      </div>
+      <div id="cut-rail" hidden aria-hidden="true">
+        <svg viewBox="0 0 100 22" preserveAspectRatio="none">
+          <line x2="100" y1="6" y2="6"/>
+          <line id="cut-band" y1="6" y2="6"/>
+          <line id="cut-certified" y1="16" y2="16" display="none"/>
+          <line id="cut-marker" y1="1" y2="21"/>
+        </svg>
+      </div>
+      <output id="cut-reading" aria-live="polite">
+        <span id="cut-best"></span><br><span id="cut-retained"></span>
+        <span id="cut-result"></span>
+      </output>
+      <p class="note">Cyan: every jointly optimal left size. Gold: the pinned first cut, with continuations chosen at the current prices.</p>
+    </details>
   </div>
   <details id="guide">
   <summary>Guide</summary>

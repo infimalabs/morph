@@ -89,6 +89,8 @@ The twin reflects $u$ across the plane perpendicular to $v$ at launch (no change
 
 **What should software save?** Try **Detector pair**. The spokes are the real and imaginary parts of three channels, with reference $t$. Both inputs $(t,x,y,z)=(1,1,\pm1+i,0)/2$ give identical [quadrature port powers](../../docs/research/recursive/dimension-dial.md#a-quadratic-three-ball-shadow-of-the-six-sphere). Press **+** to mix $(x,y,z)\mapsto(y,z,x+y)$. Power differences still agree. Total power is now 2 versus 1, so the same numerator gives radii ¼ and ½. Replay with [`morph_viz::scene::mixer::measure`](../src/scene/mixer.rs): pass $t$, the two triples and the played letters. Keep the ordered spokes to remake the twin; to forecast each mark separately, [keep its ellipse and oriented area](../../docs/research/recursive/dimension-dial.md#what-can-a-shadow-logger-discard), not Q alone.
 
+For a different question, the [paired projection](../../docs/rust.md#paired-projection) keeps three sums to measure energy in a new direction after two channels’ samples expire. Those sums are unchanged if you reorder the pairs together. They cannot replay the mixer.
+
 **Swap one step.** Reset, scrub to 3 and swap plastic T for padded golden G, $(y,x+y,-z)$. Only the underlined step changes. T turns G’s output a quarter turn about x. So before switching T to G, read $-Q_y$ to predict the new $Q_z$; in reverse read $Q_y$. Each radius stays fixed. Advance to 4: now even radii differ between schedules. A camera turn can’t do that. **Clock** replaces the schedule. The [return circuit](../../docs/math/recurrences/steps.md#what-can-forward-switches-undo) restores both pairs at 24.
 
 **Which six coordinates?** With **Detector pair**, try `TG` then `GT` at tick 2. Cyan Q is $(1/4,0,0)$ versus $(0,-2/19,0)$. In the [six-slot register](../../docs/research/recursive/six/walk.md#six-coefficients-one-number) on $1,\rho,\rho^2,\phi,\phi\rho,\phi\rho^2$, multiplying by golden then plastic or plastic then golden gives the same result. No change of basis can make commuting steps depend on order.
@@ -293,6 +295,33 @@ override. The path joins all $k$ inputs even if a point shows only three.
 Chart changes and box doubling redraw all dots. Color by grant (`credit::serve`),
 verdict (forecasting law) or owner (cell at `turn::rank(turn::golden(sample), total)`).
 
+### Change the direction after capture
+
+Select **Feed → text**, leave **Rows** blank and check **Aligned rows**.
+Paste these simultaneous whole counts, one tick per line:
+
+```text
+1 2
+-1 -2
+2 1
+-2 -1
+```
+
+After eight samples, **Capture ports 1 & 2** takes rows 1–4. Set **Limit**
+to 10. Each port ties. **Sum ÷ √2** gives 18, **Difference ÷ √2** gives
+2. Lower the limit to 2 to see equality. Negate the second column and
+capture again: the individual totals stay at 10 but 18 and 2 trade places.
+The limit applies to the sum of squares along a unit direction, not an
+average, peak or forecast.
+
+Use the same clock and count units for both ports. A partial row, gap or
+overflow withholds the reading. Changing the input or replay position
+requires a fresh capture. For a known direction, one running sum suffices.
+For a late choice, [`moment::Gram`](../../docs/rust.md#paired-projection)
+keeps [three sums](../../docs/atlas/sense.md#sensealign--what-two-records-share).
+Changing direction or limit reads only those sums; Stream still keeps
+the original samples for its ordered replay.
+
 ## Credit
 
 Drag the ring or step **After** to choose a restart. The cyan line follows
@@ -321,6 +350,57 @@ The [proof](../../docs/proofs/credit/serve.md) allows changing
 shares. The [native check](#native-checks) follows these four cells for
 2,000 turns; [putting cells to sleep](../../docs/research/recursive/idle.md)
 changes the bound.
+
+### Search cut after repricing
+
+In **Credit**, open **Search cut after repricing**. With four candidates and
+a pinned left size of two, enter prices `2:3`, `1:2`, then `2:5`. Cyan first
+marks two, then the inclusive range two to three, then three. Gold stays
+at two. Under the last quote, moving the first cut reduces the worst bill
+from 10 to 9. Clearing a price withholds the comparison; changing the
+candidate count does not move the pin.
+
+[`search::joint_cut`](../../src/search/cut.rs) minimizes both the worst and
+the uniform mean bill. At six candidates and prices `100:200`, pin five
+to see the same worst bill as the best cuts but a larger mean. A pinned bill
+prices the old first cut with fresh optimal continuations, not an old tree.
+After an answer, recheck the reached count at the current prices. The
+comparison does not include the cost of getting the quote or switching.
+
+For eight candidates at `2:3`, pin four and select **Check sampled jerk**.
+Enter the last three planned left sizes, oldest first, at equal ticks for
+the same ordered candidates. With limit zero, `4, 4, 4` leaves only four
+in purple; `5, 4, 4` leaves only five. Reprice to `1:1`: four remains best
+on price alone, but no best cut meets both constraints. The pin stays put.
+
+Return to `2:3` and enter `4..5` for the oldest observation. Neither cut
+is guaranteed at zero; at one, both are. The [sampled jerk](../../docs/rust.md#sampled-jerk)
+limit bounds the absolute third difference at the next tick, not motion
+between ticks. Edits don't advance time. Changing the count clears the
+history; if the order changes, replace the observations too.
+
+### Service horizon
+
+In Credit, choose **Forecast → Service · compare exact jobs**, or open
+`#view=credit&service-record=exact`. At horizon 2, both batches have 12 total
+units and have received 5. Two jobs are active just before 2. Just after,
+only C remains in the first batch; B and C remain in the second. At 3, C
+alone remains in both. Each job receives up to the horizon in parallel;
+this is a forecast, not an allocation or a release.
+
+Choose **bounded durations** and move from 2 to 3 to 8. Two jobs may remain
+at 2; C must remain at 3; at 8 even C may already be finished. A question
+mark means the job can finish exactly at that horizon. Reorder the bounded
+jobs to check that the witnesses follow their names, not their ranks.
+
+The viewer sorts the lower and upper durations separately, prepares
+[`clip::Lengths`](../../src/clip.rs) and saves its readings for the ten
+ruler positions. It prepares [`search::CapSummary`](../../src/search/cap.rs)
+in job order for the identity decision. Replacing the record rebuilds the
+readings; moving the ruler does not. For three jobs and one horizon a
+direct scan is cheaper than preparing an index.
+Run `cargo test --locked --offline -p morph-viz --lib scene::service::`
+or [replay the rendered comparison](../tests/service.html).
 
 ## Paid
 

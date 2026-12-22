@@ -143,14 +143,16 @@ fn align() -> String {
         assert_eq!(e.dot(&sum, &sum), energy);
         assert_eq!(energy, 5.0 + 5.0 + 2.0 * cross);
     }
-    // Shifting one record by a sample changes the cross term from 5 to 4.
+    // A cyclic shift pairs both samples; cropping keeps just the overlap.
     let shifted = e.vector(&[2.0, 1.0]);
     assert_eq!(e.dot(&x, &shifted), 4.0);
+    let overlap = e.vector(&[0.0, 1.0]);
+    assert_eq!(e.dot(&x, &overlap), 2.0);
     // Readings are comparable only on one epoch; the reader refuses otherwise.
     assert_eq!(decide(0b01, 0b01, None, 3, 4), Verdict::Stale);
     "records (1, 2) and (2, −1) each have energy 5 and sum to energy 10; (1, 2) with itself \
      sums to 20; the difference is twice the cross term, which neither energy shows; a \
-     one-sample shift moves the cross term from 5 to 4"
+     one-sample shift moves the cross term from 5 to 4 cyclically or 2 on the overlap"
         .into()
 }
 

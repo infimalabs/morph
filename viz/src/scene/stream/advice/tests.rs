@@ -104,3 +104,29 @@ fn skipping_or_rounding_must_not_manufacture_a_copy() {
         assert!(show(&stream).contains("Cannot check aligned ports"));
     }
 }
+
+#[test]
+fn paired_read_uses_the_whole_prefix_and_only_the_first_two_ports() {
+    let mut settings = Settings::default();
+    settings.align("1 2 7\n-1 -2 7\n2 1 7\n-2 -1 7");
+    let mut stream = reader(&settings);
+    assert!(stream.capture_ports().is_err());
+    for row in [[1, 2, 7], [-1, -2, 7], [2, 1, 7], [-2, -1, 7]] {
+        stream.push(row[0]);
+        stream.push(row[1]);
+        assert!(stream.capture_ports().is_err());
+        stream.push(row[2]);
+    }
+    let (rows, read) = stream.capture_ports().unwrap();
+    assert_eq!(rows, 4);
+    for (u, v) in [(1, 0), (0, 1), (1, 1), (1, -1)] {
+        let raw = stream
+            .words()
+            .chunks_exact(3)
+            .map(|r| i128::from(u * r[0] + v * r[1]).pow(2))
+            .sum();
+        assert_eq!(read.project(u, v), Some(raw));
+    }
+    stream.miss();
+    assert!(stream.capture_ports().is_err());
+}

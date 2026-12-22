@@ -1,0 +1,111 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Paired Stream projection</title>
+<pre id="result" role="status">Opening Stream…</pre>
+<iframe title="Viewer under test" width="1060" height="760"></iframe>
+<script type="module">
+const result = document.querySelector('#result');
+const frame = document.querySelector('iframe');
+const win = frame.contentWindow;
+const byId = id => win.document.getElementById(id);
+const text = id => byId(id).textContent;
+function check(ok, message) {
+  if (!ok) throw new Error(message);
+}
+async function until(ready) {
+  const deadline = performance.now() + 10000;
+  while (!ready()) {
+    check(performance.now() < deadline, `Timed out: ${ready}`);
+    await new Promise(resolve => requestAnimationFrame(resolve));
+  }
+}
+function edit(id, value) {
+  const node = byId(id);
+  if (node.type === 'checkbox') node.checked = value;
+  else node.value = value;
+  for (const event of ['input', 'change']) node.dispatchEvent(new win.Event(event, {bubbles: true}));
+}
+async function settle() {
+  await until(() => win.morph && !win.morph.state().queued && !win.morph.state().stale);
+}
+function capture() {
+  byId('port-capture').click();
+}
+function unavailable(reason) {
+  check(!text('port-result') && text('port-window').includes(reason), `${reason}: ${text('port-window')} ${text('port-result')}`);
+}
+async function load(samples) {
+  edit('samples', samples);
+  check(!text('port-result'), 'Old verdict survived an edit');
+  await settle();
+  capture();
+}
+function position() {
+  return JSON.stringify([text('port-window'), text('summary'), text('forecast'), win.morph.state().points]);
+}
+async function compare(rows) {
+  await load(rows.map(row => row.join(' ')).join('\n'));
+  check(text('port-window').includes(`1–${rows.length}`), text('port-window'));
+  const before = position();
+  for (const [name, u, v] of [['x',1,0], ['y',0,1], ['sum',1,1], ['difference',1,-1]]) {
+    edit('port-direction', name);
+    const fixed = rows.reduce((s, [x]) => s + x*x, 0);
+    const total = rows.reduce((s, [x,y]) => s + (u*x + v*y)**2, 0) / (u*u + v*v);
+    for (const limit of [10, 0, 18, 19]) {
+      edit('port-limit', limit);
+      const side = total > limit ? 'above' : total < limit ? 'below' : 'equal to';
+      const expected = `Port 1: ${fixed} · Selected: ${total} · ${side} ${limit}`;
+      check(text('port-result') === expected, `${name}: expected ${expected}, got ${text('port-result')}`);
+    }
+  }
+  await settle();
+  check(position() === before, 'Probe edits changed the window, feed or forecast');
+}
+try {
+  frame.src = '../#view=stream&feed=ports&stop=11';
+  await until(() => win.document.body?.dataset.feed === 'ports');
+  await settle();
+  capture();
+  unavailable('partial row');
+  byId('next-sample').click();
+  await settle();
+  capture();
+  check(text('port-window').includes('1–3'), 'Did not capture the completed row');
+  byId('previous-sample').click();
+  await settle();
+  unavailable('new window');
+  edit('feed', 'text');
+  edit('aligned', true);
+  for (const sign of [1, -1]) {
+    await compare([1,-1,2,-2].map((x, i) => [x, sign * [2,-2,1,-1][i]]));
+  }
+  edit('port-limit', '');
+  check(text('port-result').includes('Enter'), 'Missing limit treated as zero');
+  edit('port-limit', 10);
+  edit('aligned', false);
+  await settle();
+  edit('aligned', true);
+  await settle();
+  unavailable('new window');
+  for (const bad of ['', '1 2\n3', '1 2\n\n3 4', '1 2\n? 4', '1 2\n3.5 4', '9007199254740993 2']) {
+    await load(bad);
+    unavailable('Unavailable');
+  }
+  const min = '-9223372036854775808';
+  await load(`${min} 0\n${min} 0`);
+  unavailable('overflow');
+  await load(`${min} ${min}`);
+  edit('port-direction', 'sum');
+  check(text('port-result').includes('projection overflow'), 'Projection overflow not withheld');
+  edit('port-direction', 'x');
+  check(text('port-result').includes(String(1n << 126n)), 'Lost exact large reading');
+  frame.width = '365';
+  await compare([[0,1],[0,0]]);
+  const probe = byId('port-probe');
+  check(probe.clientWidth > 0 && probe.scrollWidth <= probe.clientWidth + 1, 'Hidden or overflowing controls');
+  result.textContent = 'PASS: paired energy, fixed forecast, limits, incomplete rows, invalid input, overflow and recovery';
+} catch (error) {
+  result.textContent = `FAIL: ${error.message}`;
+  throw error;
+}
+</script>

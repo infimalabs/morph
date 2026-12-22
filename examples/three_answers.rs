@@ -123,24 +123,128 @@ fn expand(parts: Triple, strict: bool) -> Triple {
     }
 }
 
-// Plant each boundary in the ordered range and answer both cut comparisons.
-fn replay(cuts: &[Triple], costs: Triple, n: usize) -> usize {
-    (0..n)
-        .map(|target| {
-            let (mut lo, mut len, mut paid) = (0, n, 0);
-            while len > 1 {
-                let widths = cuts[len];
-                let (left, right) = (lo + widths[0], lo + widths[0] + widths[1]);
-                let answer = usize::from(target >= left) + usize::from(target >= right);
-                lo = [lo, left, right][answer];
-                len = widths[answer];
-                paid += costs[answer];
+// Is the rational a/b at or below the root of 2p + p^k = 1?
+fn below_share(a: usize, b: usize, k: usize) -> bool {
+    if 2 * a >= b {
+        return false;
+    }
+    // Here 1 - 2a/b >= 1/b and (a/b)^k < 2^-k. Only the
+    // exponents with 2^k < b need integer powers (b <= 510).
+    if k >= (usize::BITS - b.leading_zeros()) as usize {
+        return true;
+    }
+    let (a, b, k) = (a as u128, b as u128, k as u32);
+    (b - 2 * a) * b.pow(k - 1) >= a.pow(k)
+}
+
+fn strict_cut(costs: Triple, n: usize) -> Option<Triple> {
+    if !(3..=255).contains(&n) || n.is_multiple_of(2) {
+        return None;
+    }
+    let y = (n - 3) / 2;
+    let dear = (0..3).max_by_key(|&i| costs[i]).unwrap();
+    let [i, j] = match dear {
+        0 => [1, 2],
+        1 => [0, 2],
+        _ => [0, 1],
+    };
+    let u = match [costs[i], costs[j], costs[dear]] {
+        [1, 1, k] if k > 0 => {
+            let (mut lo, mut hi) = (0, y);
+            while lo < hi {
+                let u = (lo + hi) / 2;
+                if below_share(2 * u + 3, 2 * n, k) {
+                    lo = u + 1;
+                } else {
+                    hi = u;
+                }
             }
-            assert_eq!((lo, len), (target, 1));
-            paid
-        })
-        .max()
-        .unwrap()
+            lo
+        }
+        [2, 2, 3] => {
+            let floor = |l: usize| (3 * l - (5 * l * l).isqrt() - 1) / 2;
+            floor(y + 1) + floor(y + 2)
+        }
+        _ => return None,
+    };
+    let mut parts = [1; 3];
+    parts[i] += 2 * (u / 2);
+    parts[j] += 2 * u.div_ceil(2);
+    parts[dear] += 2 * (y - u);
+    Some(parts)
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Bill {
+    peak: usize,
+    total: usize,
+}
+
+fn fork(parts: Triple, costs: Triple, earlier: &[Bill]) -> Bill {
+    let mut bill = Bill::default();
+    for (n, c) in parts.into_iter().zip(costs) {
+        bill.peak = bill.peak.max(c + earlier[n].peak);
+        bill.total += c * n + earlier[n].total;
+    }
+    bill
+}
+
+fn strict_optima(costs: Triple, bound: usize) -> (Vec<Triple>, Vec<Bill>) {
+    let mut cuts = vec![[0; 3]; bound + 1];
+    let mut best = vec![Bill::default(); bound + 1];
+    for n in (3..=bound).step_by(2) {
+        let mut opt = Bill {
+            peak: INF,
+            total: INF,
+        };
+        for a in (1..n - 1).step_by(2) {
+            for b in (1..n - a).step_by(2) {
+                let bill = fork([a, b, n - a - b], costs, &best[..n]);
+                opt.peak = opt.peak.min(bill.peak);
+                opt.total = opt.total.min(bill.total);
+            }
+        }
+        let parts = strict_cut(costs, n).expect("supported strict prices and size");
+        assert_eq!(fork(parts, costs, &best[..n]), opt, "{costs:?} at n={n}");
+        cuts[n] = parts;
+        best[n] = opt;
+    }
+    (cuts, best)
+}
+
+fn strict_study(costs: Triple, bound: usize, witness: usize) {
+    let (cuts, best) = strict_optima(costs, bound);
+    let n = bound - usize::from(bound.is_multiple_of(2));
+    assert_eq!(replay(&cuts, costs, n), best[n]);
+    if witness <= n {
+        let Bill { peak, total } = replay(&cuts, costs, witness);
+        assert_eq!(best[witness], Bill { peak, total });
+        println!(
+            "strict {costs:?} n={witness}: {:?}, peak {peak}, total {total}",
+            cuts[witness]
+        );
+    }
+    println!("strict {costs:?}: both optima through {n} candidates");
+}
+
+// Plant each boundary in the ordered range and answer both cut comparisons.
+fn replay(cuts: &[Triple], costs: Triple, n: usize) -> Bill {
+    let mut bill = Bill::default();
+    for target in 0..n {
+        let (mut lo, mut len, mut paid) = (0, n, 0);
+        while len > 1 {
+            let widths = cuts[len];
+            let (left, right) = (lo + widths[0], lo + widths[0] + widths[1]);
+            let answer = usize::from(target >= left) + usize::from(target >= right);
+            lo = [lo, left, right][answer];
+            len = widths[answer];
+            paid += costs[answer];
+        }
+        assert_eq!((lo, len), (target, 1));
+        bill.peak = bill.peak.max(paid);
+        bill.total += paid;
+    }
+    bill
 }
 
 fn study(costs: Triple, strict: bool, bound: usize) {
@@ -211,7 +315,7 @@ fn study(costs: Triple, strict: bool, bound: usize) {
         "independent raw quota sum missed {raw_off} times; first (size,budget,sum) {mismatch:?}; repaired cost differed from ends at {different_costs} sizes"
     );
     let n = bound - usize::from(strict && bound.is_multiple_of(2));
-    let paid = replay(&ends_plan, costs, n);
+    let paid = replay(&ends_plan, costs, n).peak;
     assert_eq!(paid, bills[1][n]);
     println!("planted and recovered all {n} boundaries; maximum paid {paid}");
 }
@@ -250,5 +354,45 @@ fn main() -> Result<(), Box<dyn Error>> {
             study(costs, strict, bound);
         }
     }
+    for (costs, witness) in [([2, 2, 3], 17), ([1, 1, 3], 15), ([1, 1, 6], 101)] {
+        strict_study(costs, bound, witness);
+    }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn expansion_split_matches_both_exhaustive_optima() {
+        for costs in (1..=8)
+            .chain([10, 100, 1000])
+            .map(|k| [1, 1, k])
+            .chain([[2, 2, 3]])
+        {
+            let (cuts, best) = strict_optima(costs, 101);
+            assert_eq!(replay(&cuts, costs, 101), best[101]);
+        }
+    }
+
+    #[test]
+    fn strict_repairs_change_the_first_missed_bills() {
+        for (costs, n, parts, peak, total) in [
+            ([2, 2, 3], 17, [7, 7, 3], 7, 102),
+            ([2, 3, 2], 17, [7, 3, 7], 7, 102),
+            ([1, 1, 3], 15, [7, 7, 1], 5, 55),
+            ([1, 1, 6], 101, [49, 51, 1], 11, 786),
+            ([1, 1, 100], 3, [1, 1, 1], 100, 102),
+        ] {
+            let (cuts, _) = strict_optima(costs, n);
+            assert_eq!(cuts[n], parts);
+            assert_eq!(replay(&cuts, costs, n), Bill { peak, total });
+        }
+        let costs = [1, 1, 100];
+        let optional = [[0; 3], [0; 3], [1, 1, 0], [1, 2, 0]];
+        assert_eq!(replay(&optional, costs, 3), Bill { peak: 2, total: 5 });
+        assert_eq!(strict_cut(costs, 4), None);
+        assert_eq!(strict_cut(costs, 1), None);
+    }
 }

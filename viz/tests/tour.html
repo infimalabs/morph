@@ -125,6 +125,109 @@ try {
   check(balances() === '(-4, 4) / (-4, 4)', 'Back did not restore the cut');
   await navigate(cancelled);
   check(balances() === '(-3, 3) / (-1, 1)', 'Opening the intermediate address lost the comparison');
+  const cut = () => [text('cut-best'), text('cut-retained')].join(' ');
+  field('search-cut').querySelector('summary').click();
+  check(cut().includes('Best left size: 2 · Worst bill: 6') && !field('cut-rail').hidden, cut());
+  await edit('cut-left-price', '1');
+  await edit('cut-right-price', '2');
+  check(cut().includes('Best left size: 2–3 · Worst bill: 4') &&
+    cut().includes('Pinned left size 2: jointly optimal'), cut());
+  check(field('cut-band').getAttribute('x1') === '50.000000' &&
+    field('cut-band').getAttribute('x2') === '75.000000', 'Tie rail lost an endpoint');
+  await edit('cut-left-price', '2');
+  await edit('cut-right-price', '5');
+  check(cut().includes('Best left size: 3 · Worst bill: 9') &&
+    cut().includes('Pinned left size 2: not jointly optimal · Worst bill: 10 · Excess: 1'), cut());
+  await edit('cut-left-price', '5');
+  await edit('cut-right-price', '2');
+  check(cut().includes('Best left size: 1 · Worst bill: 9') && field('cut-pin').value === '2', cut());
+  await edit('cut-left-price', '2');
+  await edit('cut-right-price', '');
+  check(cut().trim() === 'Comparison withheld: enter both positive answer prices.' && field('cut-rail').hidden, cut());
+  await edit('cut-count', '1');
+  check(cut().trim() === 'No first cut with fewer than two candidates.', cut());
+  await edit('cut-right-price', '5');
+  await edit('cut-count', '2');
+  check(cut().includes('Best left size: 1 · Worst bill: 5') &&
+    cut().includes('Pinned left size is not legal') && field('cut-pin').value === '2', cut());
+  await edit('cut-count', '6');
+  await edit('cut-pin', '5');
+  await edit('cut-left-price', '100');
+  await edit('cut-right-price', '200');
+  check(cut().includes('Best left size: 3–4 · Worst bill: 500') &&
+    cut().includes('not jointly optimal · Worst bill: 500 · Excess: 0'), cut());
+  await edit('cut-pin', '4');
+  await edit('cut-right-price', '201');
+  check(cut().includes('Best left size: 4 · Worst bill: 501') &&
+    cut().includes('Pinned left size 4: jointly optimal'), cut());
+  await edit('cut-right-price', '199');
+  check(cut().includes('Best left size: 3–4 · Worst bill: 498') &&
+    cut().includes('Pinned left size 4: jointly optimal'), cut());
+  await edit('cut-count', '4');
+  await edit('cut-pin', '3');
+  check(cut().includes('Best left size: 2 · Worst bill: 398') &&
+    cut().includes('Pinned left size 3: not jointly optimal · Worst bill: 399 · Excess: 1'), cut());
+  await edit('cut-count', '3');
+  await edit('cut-pin', '1');
+  await edit('cut-left-price', '1');
+  await edit('cut-right-price', '18446744073709551615');
+  check(cut().includes('Best left size: 2 · Worst bill: 18446744073709551616') &&
+    cut().includes('Worst bill: 36893488147419103230 · Excess: 18446744073709551614'), cut());
+  await edit('cut-count', '8');
+  await edit('cut-pin', '4');
+  await edit('cut-left-price', '2');
+  await edit('cut-right-price', '3');
+  const motion = () => text('cut-result');
+  const certified = field('cut-certified');
+  const checkRange = (lo, hi) => check(
+    !certified.hasAttribute('display') && Number(certified.getAttribute('x1')) === lo &&
+    Number(certified.getAttribute('x2')) === hi, `Wrong guaranteed range: ${motion()}`);
+  field('cut-motion').click();
+  await edit('cut-middle', '4');
+  await edit('cut-latest', '4');
+  await edit('cut-oldest', '4');
+  checkRange(50, 50);
+  check(motion().includes('Best within limit: 4 · Pin: worst jerk 0 (within limit)'), motion());
+  await edit('cut-oldest', '5');
+  checkRange(62.5, 62.5);
+  check(motion().includes('Best within limit: 5 · Pin: worst jerk 1 (exceeds limit)'), motion());
+  await edit('cut-oldest', '4..5');
+  check(motion().includes('No best cut guaranteed') && certified.getAttribute('display') === 'none', motion());
+  await edit('cut-limit', '1');
+  checkRange(50, 62.5);
+  check(motion().includes('Best within limit: 4–5') && cut().includes('Best left size: 4–5'), motion());
+  await edit('cut-oldest', '5');
+  await edit('cut-limit', '0');
+  await edit('cut-left-price', '1');
+  await edit('cut-right-price', '1');
+  check(cut().includes('Best left size: 4 ·') && motion().includes('No best cut guaranteed') &&
+    field('cut-pin').value === '4' && field('cut-marker').getAttribute('x1') === '50.000000', cut());
+  await edit('cut-right-price', '');
+  check(field('cut-rail').hidden && motion().includes('withheld'), motion());
+  await edit('cut-right-price', '1');
+  check(motion().includes('No best cut guaranteed') && field('cut-oldest').value === '5' &&
+    field('cut-middle').value === '4' && field('cut-latest').value === '4', 'Edits advanced motion');
+  for (const invalid of ['', '5..4', '0', '4..8']) {
+    await edit('cut-oldest', invalid);
+    check(motion().includes('withheld') && cut().includes('Best left size: 4 ·'), motion());
+  }
+  await edit('cut-oldest', '4');
+  // The zero-jerk positions lie below zero. Don't clip them before applying the limit.
+  await edit('cut-middle', '6..7');
+  await edit('cut-limit', '8');
+  check(motion().includes('No best cut guaranteed') && motion().includes('worst jerk 9'), motion());
+  await edit('cut-limit', '9');
+  checkRange(50, 50);
+  await edit('cut-limit', '-1');
+  check(motion().includes('nonnegative') && certified.getAttribute('display') === 'none', motion());
+  await edit('cut-limit', '340282366920938463463374607431768211455');
+  await edit('cut-pin', '8');
+  checkRange(50, 50);
+  check(cut().includes('not legal') && !motion().includes('Pin:'), cut());
+  await edit('cut-count', '9');
+  check(motion().includes('withheld') && certified.getAttribute('display') === 'none', motion());
+  field('cut-motion').click();
+  check(!motion(), 'Optional jerk comparison still shown');
   const comparisons = stops.filter(stop => stop.hash.includes('neighbors='));
   check(comparisons.length === 1, 'Expected one Radius test');
   const [radius] = comparisons;

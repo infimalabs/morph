@@ -13,6 +13,9 @@ pub mod exact;
 #[path = "harmonic_read/layer.rs"]
 mod layer;
 #[cfg(test)]
+#[path = "harmonic_read/material_poles.rs"]
+mod material_poles;
+#[cfg(test)]
 #[path = "harmonic_read/polarizer.rs"]
 mod polarizer;
 #[cfg(test)]

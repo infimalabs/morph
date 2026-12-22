@@ -281,6 +281,7 @@ impl App {
         if read == before {
             return more;
         }
+        self.projection.clear();
         let computed = now();
         if from == 0 {
             self.points.upload(&self.gl, &self.scene.points);

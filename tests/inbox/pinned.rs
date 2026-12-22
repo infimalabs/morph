@@ -163,7 +163,7 @@ fn install(root: &Path) {
 }
 
 #[test]
-#[ignore = "requires MORPH_RUNNER_SOURCE at the trial pin and offline Spice dependencies"]
+#[ignore = "requires MORPH_RUNNER_SOURCE at the trial pin and offline dependencies"]
 fn pinned_room_drain() {
     let root = env::temp_dir().join(format!("morph-inbox-{}", std::process::id()));
     fs::create_dir(&root).unwrap();

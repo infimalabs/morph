@@ -19,6 +19,25 @@ use probe_share::{Costs, branch_masses, halving, share_rule};
 use std::error::Error;
 
 #[cfg(test)]
+#[path = "cost_cut/cells.rs"]
+mod cells;
+#[cfg(test)]
+#[path = "cost_cut/continuation.rs"]
+mod continuation;
+#[cfg(test)]
+#[path = "cost_cut/precision.rs"]
+mod precision;
+// The price and cell witnesses count prefixes under their own bounds.
+#[cfg(test)]
+#[path = "../src/search/prefix.rs"]
+mod prefix;
+#[cfg(test)]
+#[path = "cost_cut/prices.rs"]
+mod prices;
+#[cfg(test)]
+#[path = "cost_cut/sparse.rs"]
+mod sparse;
+#[cfg(test)]
 #[path = "cost_cut/tests.rs"]
 mod tests;
 

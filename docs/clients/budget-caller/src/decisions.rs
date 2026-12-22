@@ -1,6 +1,8 @@
 // These fixtures keep the approved host state separately. A shape check
 // alone cannot authenticate a resumed scan or reservation book.
+use core::ops::RangeInclusive;
 use morph::credit::{ReservationError, Reservations};
+use morph::motion::Jerk;
 use morph::partition::{Partition, RankSpan, SpanError, ordered};
 use morph::price::{
     Alternative::{Ready, Unpriced},
@@ -43,6 +45,162 @@ fn price_boundary() {
 }
 
 #[test]
+fn service() {
+    use morph::clip::{Lengths, Reading};
+
+    for (jobs, expected) in [([1, 2, 9], 1), ([1, 3, 8], 2)] {
+        let mut sums = [0; 3];
+        let lengths = Lengths::prepare(&jobs, &mut sums).unwrap();
+        for horizon in [2, 3, 1] {
+            let read = lengths.read(horizon);
+            assert_eq!(read, Reading::scan(&jobs, horizon));
+            let live = jobs.iter().filter(|&&d| d > horizon).count();
+            assert_eq!(read.right_slope(), live);
+        }
+        let two = lengths.read(2);
+        assert_eq!(two.total(), 5);
+        assert_eq!(two.left_slope(), Some(2));
+        assert_eq!(two.right_slope(), expected);
+        assert_eq!(lengths.read(3).right_slope(), 1);
+
+        // Remaining count only falls. Do both endpoints settle the action?
+        let at_most_one = |lo, hi| {
+            let enough = lengths.read(lo).right_slope() <= 1;
+            (enough == (lengths.read(hi).right_slope() <= 1)).then_some(enough)
+        };
+        assert_eq!(at_most_one(1, 2), (expected == 2).then_some(false));
+        assert_eq!(at_most_one(3, 7), Some(true));
+    }
+}
+
+type CountSample = Option<(u64, RangeInclusive<u64>)>;
+
+fn observed_jerk(samples: [CountSample; 3], next_tick: u64) -> Option<Jerk> {
+    // This host has already checked sample identity, frame and count units.
+    // A gap on the host's fixed tick clock isn't another count band.
+    let [Some((a, x)), Some((b, y)), Some((c, z))] = samples else {
+        return None;
+    };
+    if a.checked_add(1) != Some(b)
+        || b.checked_add(1) != Some(c)
+        || c.checked_add(1) != Some(next_tick)
+    {
+        return None;
+    }
+    Jerk::from_bands([x, y, z])
+}
+
+#[test]
+fn sampled_jerk() {
+    use morph::search::joint_cut;
+
+    let read = |oldest| observed_jerk([Some((0, oldest)), Some((1, 4..=4)), Some((2, 4..=4))], 3);
+    let four = read(4..=4).unwrap();
+    let five = read(5..=5).unwrap();
+    let uncertain = read(4..=5).unwrap();
+
+    // Bind both prices to the same eight ordered targets. Apply the jerk
+    // constraint only to jointly optimal cuts; don't silently relax either.
+    let initial = joint_cut(8, 2, 3).unwrap();
+    let changed = joint_cut(8, 1, 1).unwrap();
+    assert_eq!(four.admissible(initial.left.clone(), 0), Some(4..=4));
+    assert_eq!(five.admissible(initial.left.clone(), 0), Some(5..=5));
+    assert_eq!(four.admissible(changed.left.clone(), 0), Some(4..=4));
+    assert_eq!(five.admissible(changed.left, 0), None);
+    assert_eq!(uncertain.admissible(initial.left.clone(), 0), None);
+    assert_eq!(uncertain.admissible(initial.left, 1), Some(4..=5));
+    // Holding the fixed cut at four works in one exact history, not both.
+    assert_eq!(
+        [four.worst(4), five.worst(4), uncertain.worst(4)],
+        [0, 1, 1]
+    );
+
+    let missing = [Some((0, 4..=4)), None, Some((2, 4..=4))];
+    assert!(observed_jerk(missing, 3).is_none());
+    let gap = [Some((0, 4..=4)), Some((1, 4..=4)), Some((3, 4..=4))];
+    assert!(observed_jerk(gap, 4).is_none());
+    let stale = [Some((0, 4..=4)), Some((1, 4..=4)), Some((2, 4..=4))];
+    assert!(observed_jerk(stale, 4).is_none());
+
+    sampled_jerk_continuation();
+    signed_positions();
+}
+
+fn signed_positions() {
+    const OFFSET: i128 = 1 << 63;
+    let count = |x: i64| u64::try_from(i128::from(x) + OFFSET).unwrap();
+    let position = |n: u64| i64::try_from(i128::from(n) - OFFSET).unwrap();
+    let band = |r: &RangeInclusive<i64>| count(*r.start())..=count(*r.end());
+    let (lo, hi) = (i64::MIN, i64::MAX);
+
+    for (oldest, b, c, legal) in [
+        (-1..=1, -1, -1, -2..=2),
+        (lo..=lo, lo, lo, lo..=lo + 2),
+        (hi..=hi, hi, hi, hi - 2..=hi),
+        (lo..=lo, hi, lo, hi..=hi),
+    ] {
+        let read = Jerk::from_bands([band(&oldest), band(&(b..=b)), band(&(c..=c))]).unwrap();
+        let direct = |next: i64| {
+            oldest
+                .clone()
+                .map(|a| {
+                    let [a, b, c, d] = [a, b, c, next].map(i128::from);
+                    (d - 3 * c + 3 * b - a).unsigned_abs()
+                })
+                .max()
+                .unwrap()
+        };
+        for next in legal.clone() {
+            assert_eq!(read.worst(count(next)), direct(next));
+        }
+        for cap in [0, 1, 2, 4 * u128::from(u64::MAX)] {
+            let actual = read
+                .admissible(band(&legal), cap)
+                .map(|r| position(*r.start())..=position(*r.end()));
+            let mut fits = legal.clone().filter(|&next| direct(next) <= cap);
+            let expected = fits
+                .next()
+                .map(|first| first..=fits.next_back().unwrap_or(first));
+            assert_eq!(actual, expected);
+        }
+    }
+}
+
+fn sampled_jerk_continuation() {
+    let verified = |counts: [u64; 3], at| {
+        let [a, b, c] = counts;
+        observed_jerk(
+            [
+                Some((at, a..=a)),
+                Some((at + 1, b..=b)),
+                Some((at + 2, c..=c)),
+            ],
+            at + 3,
+        )
+        .unwrap()
+    };
+    // A changed service floor narrows the legal capacity, not the observations.
+    let capacity = verified([2, 3, 4], 0);
+    assert_eq!(capacity.admissible(3..=8, 1), Some(4..=6));
+    assert_eq!(capacity.admissible(6..=8, 1), Some(6..=6));
+    assert_eq!(capacity.admissible(7..=8, 1), None);
+
+    for ([a, b, c], after) in [([0, 1, 4], 16), ([3, 2, 4], 17)] {
+        let before = verified([a, b, c], 0);
+        assert_eq!(before.admissible(0..=8, 0), None); // no fabricated sample
+        assert_eq!(before.admissible(9..=17, 0), Some(9..=9));
+        // Only now does the host observe 9 at tick 3 and shift the window.
+        let resumed = verified([b, c, 9], 1);
+        assert_eq!(resumed.admissible(9..=17, 0), Some(after..=after));
+    }
+
+    let current = verified([4, 4, 4], 0);
+    let total = |first, forced| current.worst(first) + verified([4, 4, first], 1).worst(forced);
+    assert_eq!([total(4, 4), total(5, 4)], [0, 4]);
+    assert_eq!([total(4, 7), total(5, 7)], [3, 1]);
+}
+
+#[test]
 fn grouping() {
     use ordered::{CountError, Cut, by_count, minimize};
     let mut scratch = [Cut::default(); 9];
@@ -74,6 +232,56 @@ fn grouping() {
         minimize(3, &mut scratch, |i| super::spans(i, None)).unwrap_err(),
         ordered::Error::Unknown { start: 2, end: 3 }
     );
+}
+
+#[test]
+fn priced_search() {
+    use morph::search::joint_cut;
+
+    const LEFT: u64 = 100;
+    const TIE: u64 = 2 * LEFT;
+    // Same six ordered identities. Only prices change. A missing quote
+    // withholds the decision rather than restoring the previous bill.
+    let quote = |n, right: Option<u64>| joint_cut(n, LEFT, right?);
+    assert_eq!(quote(6, None), None);
+    assert_eq!(quote(6, Some(0)), None);
+    assert_eq!(joint_cut(6, 0, LEFT), None);
+    assert_eq!(quote(1, Some(TIE)), None);
+    assert_eq!(joint_cut(6, TIE, LEFT).unwrap().left, 2..=3);
+
+    for right in [TIE + 1, TIE, TIE - 1] {
+        let root = quote(6, Some(right)).unwrap();
+        assert!(root.left.contains(&4));
+        // A truthful left answer still selects the same first four.
+        let child = quote(4, Some(right)).unwrap();
+        assert_eq!(child.left.contains(&3), right >= TIE);
+        if right < TIE {
+            assert_eq!(child.left, 2..=2);
+        }
+
+        // Direct control: try every split, minimizing peak and sum separately.
+        let (a, b) = (u128::from(LEFT), u128::from(right));
+        let mut best = [(0, 0); 7];
+        for n in 2..=6 {
+            let bill = |k: usize| {
+                let (l, r) = (best[k], best[n - k]);
+                let peak = (a + l.0).max(b + r.0);
+                let sum = a * k as u128 + b * (n - k) as u128 + l.1 + r.1;
+                (peak, sum)
+            };
+            let peak = (1..n).map(|k| bill(k).0).min().unwrap();
+            let sum = (1..n).map(|k| bill(k).1).min().unwrap();
+            if n == 4 {
+                assert_eq!(child.worst, peak);
+                let loss = u128::from(right < TIE);
+                assert_eq!(bill(3), (peak + loss, sum + loss));
+            } else if n == 6 {
+                assert_eq!(root.worst, peak);
+                assert_eq!(bill(4), (peak, sum));
+            }
+            best[n] = (peak, sum);
+        }
+    }
 }
 
 #[test]

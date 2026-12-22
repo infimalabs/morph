@@ -48,7 +48,9 @@ To make the cut, take $t=W(n)$. Split two candidates 1:1. Otherwise $t>b$; keep 
 
 $$C(t-1-a)\le k\le C(t-a),\qquad C(t-1-b)\le n-k\le C(t-b).$$
 
-These bounds are necessary and sufficient with mean-optimal continuations. At a lower endpoint the previous full subtree is forced; above it the child's least budget is exactly $t$ minus the answer price, so only its last layer is optional. The lower bounds sum to $C(t-1)$ and the upper bounds to $C(t)$. Hence `joint_cut` can always take **$k=\min(C(t-a),n-C(t-1-b))$**. At size six the dear side needs its previous two leaves, not just one.
+These bounds are necessary and sufficient with mean-optimal continuations. At a lower endpoint the previous full subtree is forced; above it the child's least budget is exactly $t$ minus the answer price, so only its last layer is optional. The lower bounds sum to $C(t-1)$ and the upper bounds to $C(t)$. Hence the dense example can always take **$k=\min(C(t-a),n-C(t-1-b))$**. At size six the dear side needs its previous two leaves, not just one.
+
+For one query, [`search::joint_cut` counts affordable prefixes directly](sparse-cut.md). It returns the entire interval of optimal left counts and the worst bill without allocating a table.
 
 Replay: `cargo test --locked --offline --example cost_cut capacity`.
 
@@ -124,7 +126,11 @@ For **1:4** the other real root is $-y$, $y^4-y=1$. The pair has $(q,s)=(y-x,1/(
 
 For **1:5**, $1-z-z^5=(1-z+z^2)(1-z^2-z^3)$. The pairs have $(q,s)=(1,1)$ and $(-1-x,1/x)$. With $0.7548776<x<0.7548777$ their coefficients have magnitudes below $0.198$ and $0.200$ respectively. Thus $|d(t)|\le0.396+0.400\cdot0.870^t<0.496$ for $t\ge10$. At $t=6,\ldots,9$ the capacities $3,4,5,6$ give $|d(t)|<0.471$. At $t=5$, $2x>1.5$: rounding alone would leave an empty side. **Clamping** gives the forced 1:1. $\blacksquare$
 
-The all-size proof is for rounding the **real** share. `Weights::ends` rounds the exact product of the integer size and a **represented** binary64 cut; an error of $\epsilon$ in the cut changes that product by $n\epsilon$. The demo checks the implemented worst-case costs against capacity for every size through 1,000,000. It does not certify a larger binary64 horizon. The rounding rule also matters: rounding the golden share down first costs more than the optimum at size 3, rounding up at size 5.
+The proof rounds the **real** share. `Weights::ends` multiplies by a **represented** binary64 cut exactly; an error of $\epsilon$ in that cut still moves the product by $n\epsilon$. The demo checks through 1,000,000. For a larger range, [certify the multiplier against the legal cuts](fixed-cut.md): one integer multiply and shift handles the six ratios through `u64::MAX`, where binary64 alone gives no such guarantee. The rounding rule matters too: rounding the golden share down first costs more than the optimum at size 3, rounding up at size 5.
+
+What if you can **refit the share** for a finite range of sizes? [One share for a whole horizon](search-horizon.md) shows how an arbitrarily small price change can defeat every share through size 21 while leaving one optimal search tree usable at each size.
+
+For a range of fixed quotes, [how many policies suffice](price-cells.md)? The cut may depend on the remaining size even when the price needs no further refinement.
 
 ### Where does rounding first lose?
 
@@ -262,6 +268,72 @@ recent-heavy prior over 256 places, costs 1:2: expected cost best 10.0584; share
 - **Unreliable answers.** One wrong answer discards the true candidate for good. The search has no redundancy; repeated tests and a stopping rule are a different problem, in the [evidence example](../../../examples/evidence.rs).
 - **Other whole prices.** Outside the six reduced ratios, prefer the integer cut for an all-size guarantee. A particular size can still tie.
 
+## Can one tree survive an unknown quote?
+
+**Use one policy up to the first size whose optimum differs across the quotes.** For a dear price in $[1.41,1.42]$ and cheap price one, a common policy is optimal through 27,991 candidates. At 27,992 the endpoints force opposite choices about one expansion. The best fixed tree still loses only $0.04$ in worst cost and $0.04/27992$ in uniform mean. A changed optimum does not by itself justify paying for a more precise quote.
+
+The unknown ratio $R\in[L,U]$, $1\le L\le U$, is chosen once and stays fixed. The cheap side is known, every nonempty ordered split is legal, and no further quote arrives during the search. For the mean, candidates have equal prior weight. If $L=U$, use the [known-price cut](#which-cut-minimizes-both-bills). Otherwise let $p/q$ be the first Stern–Brocot mediant strictly inside $(L,U)$. Use prices $q:p$ to rank prefixes, but always bill at the actual prices.
+
+Start with neighbors $1/1,1/0$. Replace the left neighbor if the mediant is at or below $L$, the right if it is at or above $U$; repeated steps on one side can use the largest integer multiple allowed by the same endpoint inequality. The neighboring columns have determinant of absolute value one. Any rational strictly between them has positive integer coordinates in their basis, so its numerator and denominator are each at least those of the mediant. Endpoint ties are not interior: $[1.50,1.51]$ first takes $77/51$, not $3/2$.
+
+**First differing expansion.** Expanding a prefix of cost $s$ adds $s+1+R$ to the leaf sum. The greatest leaf cost is $R$ plus the greatest expanded prefix cost. Thus the $n-1$ cheapest prefixes minimize both bills; positivity ensures their ancestors come first.
+
+An order reversal at a reduced ratio $P/Q$ involves cheap and dear counts differing by a nonzero multiple of $(P,-Q)$. Any interior crossing has $P\ge p$ and $Q\ge q$. At prices $q:p$ both reversed words therefore cost at least $pq$: one contains at least $p$ cheap letters and the other at least $q$ dear letters. Thus no word below $pq$ reverses order with any other word in the interval. Settle ties that hold throughout with any consistent order; ties only at an endpoint do not affect the bill.
+
+Let $S$ be the words of cost strictly below $pq$ under $q:p$. The common policy applies through $|S|+1$ leaves. At the next size
+
+$$H=|S|+2,\qquad |S|=\sum_{j=0}^{q-1}\binom{p-\lfloor jp/q\rfloor+j}{j+1},$$
+
+where the sum groups by the number of dear letters and uses the [capped prefix count](sparse-cut.md#one-rank-four-offsets). Only the two pure words (one all cheap, one all dear) tie at $pq$. At $L$, precisely $S$ and the all-dear word fit under prefix price $qL$; at $U$, precisely $S$ and the all-cheap word fit under $p$. Indeed, for $(i,j)$ in $S$ the fraction $i/(q-j)<p/q$ cannot be interior by the least-pair property, so it is at most $L$. If $j>0$, $(p-i)/j>p/q$ likewise cannot be interior and is at least $U$; if $j=0$, $i<p$. Outside $S$, $j\ge q$ costs at least $qR$ with equality only for the all-dear word. For $0<j<q$, $(p-i)/j<p/q$ is at most $L$ (or nonpositive), so $i+jR\ge p$; the all-cheap case $j=0$ requires $i\ge p$. At $U>p/q$ an outside word with $j>0$ costs strictly more than $p$. Therefore at $H$ even a minimax tree must choose the indicated pure word. The cheap cut at $L$ is one plus the count of prefixes costing at most $pq-1-q$ at $q:p$, treating a negative budget as zero count. The cut at $U$ is one larger. This is the first failure of a policy for **all** sizes, not a claim that every later single size conflicts.
+
+**Price the missing information.** Write $A=p-qL$ and $B=qU-p$. Keep $S$ and select all-cheap or all-dear: the maximum regret over $R$ in the worst bill and in the sum is respectively $A$ or $B$. At each $R$, the excess is the cost of the chosen pure word minus the cheaper of the two. The best deterministic regret is $\min(A,B)$: every tree needs at least one exterior word of either $j<q$ or $j\ge q$, incurring at least $A$ at $L$ or $B$ at $U$; its other $|S|$ words cannot cost less in total than $S$. If randomizing once before searching is allowed, choose all-cheap with probability $B/(A+B)$. This balances the endpoint regrets at $AB/(A+B)$ and the same endpoint lower bounds make it sharp. The random worst criterion is **expected tree maximum**, not the maximum over targets of their expected individual bill. For uniform mean divide the sum regrets by $H$. A perfect quote cannot save more than the corresponding robust regret at this first size. Prices for observing the quote, time to act, and any prior on $R$ still belong to the caller.
+
+The checkout [replay](../../../examples/cost_cut/prices.rs) exhausts the tied root choices and recursively checks both subtrees on small rational endpoints. At $[1.99,2.01]$, size four forces cuts two and three; $R=2$ accepts either. At $[1.4,1.6]$ the first conflict is size eight. The large replay uses the independent budget recurrence and charges each known endpoint rather than the ranking prices:
+
+```sh
+cargo test --locked --offline --example cost_cut prices:: -- --nocapture
+```
+
+```text
+ratio 17/12; size 27991 common cut 15517; size 27992 cuts [15517, 15518]
+wrong pure word: worst and total regret 8/100 or 4/100
+```
+
+For context, let $z+z^R=1$: a prefix of price $i+jR$ has probability $z^{i+jR}$ for those Bernoulli letter probabilities. Cheapest expansion thus has the Tunstall ordering. [Fabris, Sgarro and Pauletti](https://doi.org/10.1109/18.556605) and [Aviran, pp. 83–85](https://escholarship.org/content/qt10k743vg/qt10k743vg.pdf) distinguish changes in expansion order from changes of the tree at a given size in coding. The result here compares two search bills and a horizon of sizes; it does not transfer a coding-rate guarantee.
+
+## Can the quote wait?
+
+**A common first cut buys time, not necessarily a whole search.** Suppose the cheap side is known. Its price is one and the other price $R$ is fixed but hidden in $[1.99,2.01]$. Replies are truthful and do not reveal the price, even through timing. Ask for one tree minimizing both bills at every possible price for the given size, with uniform targets and all interior cuts legal.
+
+| Candidates | Cheap count at 1.99 | At 2.01 | With a common continuation |
+| ---: | ---: | ---: | ---: |
+| 4 | 2 | 3 | none |
+| 5 | 3 | 3 | 3 |
+| 6 | 3 or 4 | 4 | none |
+| 8 | 5 | 5 | 5 |
+
+At six, keep four on the cheap reply. Only that branch needs the quote: the other has two candidates and a forced cut. At eight, the split gives five and three, avoiding size four altogether. A failure at one size need not persist at larger sizes.
+
+### Which trees survive both endpoints?
+
+Let $m=n-1$ for $n>1$; a singleton stops. At each endpoint $r$ of any closed interval $1\le L\le U$, let $s_r$ be the cost of the $m$th cheapest prefix, counting the empty word and all ties with multiplicity. Take the **union** $M$ of the two sets strictly below their respective thresholds and the **intersection** $A$ of the two sets at or below. A common tree exists exactly when
+
+$$M\subseteq A,\qquad |M|\le m\le |A|.$$
+
+Indeed every expansion adds its prefix cost plus $1+R$ to the total. The cheapest $m$ prefixes are feasible because all ancestors are cheaper, so every mean optimum must include $M$ and stay inside $A$ to work at both ends. Conversely take $M$ and fill from $A\setminus M$ arbitrarily. Every missing choice ties at both thresholds and its ancestors are mandatory. The resulting total beats or ties every rival throughout the interval: the difference is affine in $R$. Being mean-optimal forces cheapest expansions there too, so it also minimizes the greatest internal cost plus $R$, the worst bill. This is not a test for worst cost alone.
+
+To recover **all** compatible first cuts, start at one plus the number of mandatory prefixes beginning cheap. Of the optional words let $c$ start cheap and $d$ start dear. For $h=m-|M|$ remaining expansions add any integer from $\max(0,h-d)$ through $\min(h,c)$. At size two only the empty word expands, so return one directly. For counting, a word with $i$ cheap and $j$ dear replies costs $i+jR$ and occurs $\binom{i+j}{j}$ times. At fixed $j$ compare the two strict row lengths by maximum and the two weak lengths by minimum. Sum each row [by binomials](sparse-cut.md); removing an initial cheap letter shortens the row by one.
+
+### When is a delayed quote worth buying?
+
+At six, expand the empty word, $C,D,CC$ and then either $CD$ or $CCC$, writing $C,D$ for cheap and dear. Both start $4:2$. The totals are $9+7R$ and $11+6R$ respectively; take the former below two and the latter above. The endpoint minima are $22.93$ and $23.06$. Measure the largest **excess uniform mean** over knowing the price, not the largest path cost. Checking endpoints suffices: a fixed or pre-randomized total minus the minimum of affine totals is convex.
+
+The 30 distinct six-leaf totals all have at least $0.01$ **combined** endpoint excess. Generate them from $(0,0)$ at a leaf: at cut $k$, combine child coefficient pairs $(i,j),(p,q)$ into $(i+p+k,j+q+n-k)$ for the constant and linear terms. In hundredths the endpoint excesses are integers, so the best fixed tree loses $1/600$ in mean at one end. The two trees above attain opposite excesses of exactly one hundredth. If allowed, flipping a fair coin between them before searching attains the average-endpoint lower bound $1/1200$.
+
+An exact quote costs $d$ cheap units at entry or $4d/6$ in expectation on the four-target branch. No work is discarded; charge any restart or switching cost separately. At $d=1/500$, delaying beats the best fixed tree while buying at entry loses; the coin beats both purchases. At $d=1/1000$, only the delayed purchase beats the coin. A free passive quote needs no such trade. These comparisons do not optimize over all adaptive purchasing policies.
+
+Replay: `cargo test --locked --offline --example cost_cut continuation::`. The [check](../../../examples/cost_cut/continuation.rs) independently minimizes both bills at each endpoint, intersects first cuts, then requires a common subtree on **both** branches. It compares the full sets against the prefix test for sizes 2 through 48 and every distinct pair among the first 40 increasing reduced fractions $p/q$ with $1\le q\le9$, $q\le p\le4q$, plus the close pair above.
+
 ## When does changing the cut pay?
 
 Suppose the host announces the two answer prices at each remaining range, before the cut. The search knows neither the target nor later prices. It can halve, use golden, or choose between **two** plastic cuts, in either orientation. The same base solves two [limiting share equations](#the-limiting-share):
@@ -338,7 +410,3 @@ would already settle it.
 
 [Replay the prices and receipts](../../../tests/credit/archive.rs):
 `cargo test --locked --offline --no-default-features --features experimental-grants --test credit_handbook credit_range`.
-
-## Does the library need anything?
-
-No. `CubicStep` supplies the named station factors, `split::shares` the two shares, `Weights::ends` the nearest whole cut for the represented share, and `Partition::locate` the place that holds a given unit of probability mass. The integer fallback needs only the capacity table.

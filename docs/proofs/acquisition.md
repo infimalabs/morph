@@ -48,6 +48,42 @@ would now pick the wrong column. The calibration and battery examples
 keep their own reply checks and use the same planner. Replay with
 `cargo test --locked --offline -p morph-checkout --no-default-features --test paid_read_plan`.
 
+### What if the reply row will be unavailable?
+
+For one verified reply, bind the saved record to the issuing model and
+the roster of \(A\ge1\) stable actions. Order that row by loss, breaking
+ties in the original action order. If at most \(k<A\) actions can be
+withdrawn, save the first \(k+1\) identities. Choose the first still
+legal; at least one survives, and no action later in the order can beat
+it. Do not buy or verify another reply to recover that order.
+
+These prefixes are exactly the distinguishable cases. Equal prefixes
+give the same answer after every allowed withdrawal. Two different
+prefixes first disagree after a common start of length at most \(k\).
+Withdraw just that start: each order now chooses its own next action.
+Thus there are \(A!/(A-k-1)!\) classes, or
+\((A-1)!/(A-k-1)!\) additional classes when the winner is already
+known. For \(C\) classes the minimum fixed-width encoding uses
+\(\lceil\log_2 C\rceil\) bits given the roster and the bound; the class
+count is not a word count. If the prefix reaches the last member of
+the roster, infer that member from the others.
+
+The [packaged comparison](../rust.md#paid-read) keeps two identities
+for three actions and one possible withdrawal. Resume checks at most
+two candidates in order without loading losses, instead of checking
+the three actions and comparing their surviving loss entries. This
+counts reads after preparation, not the cost of finding the prefix. If
+the verified loss row can be rescanned, no additional order is needed.
+
+The binding must establish unchanged losses and tie order for every
+surviving action. For example, rows \((0,1,2)\) and \((0,1,4)\) have
+the same order; withdraw action 0 and add 2 to action 1, and the
+winners are now action 2 and action 1 respectively. Without a
+verified row, withhold if the binding fails, the withdrawal bound
+is exceeded, or the roster changes. A pruned joint table is not
+this record: it may never have kept the surviving alternative. A
+fallback identity does not authorize the action.
+
 ### Which one of several observations should I buy?
 
 **Buy the cheapest way to settle the action, not necessarily the exact
@@ -85,10 +121,9 @@ two offers without touching the cells or asking either source. The menu
 keeps a shared stop decision and one bounded action map and informed
 loss per channel. Direct pricing avoids retaining maps for a one-off
 quote. The host still translates evidence, checks identity and performs
-the action. An exact tape locus already in hand needs neither index;
-charge the containing frame before decode, as in the
-[tape reader](https://github.com/infimalabs/spice/blob/c25bf71/tape/src/read.rs#L151-L192).
-The coarse hint is upstream of that contract, not a replacement for it.
+the action. If the exact byte address is already known, skip both
+lookups. Choosing a frame alone need not settle the byte offset.
+In either case, charge the whole frame before decoding it.
 
 Replay the checkout’s [enumerated decisions](https://github.com/infimalabs/morph/blob/HEAD/tests/paid_read_plan/choices.rs),
 storage and accesses with
@@ -1855,6 +1890,12 @@ The following are the policy-specific instances of both cards. Every row uses th
 ## SENSE.ALIGN.M and SENSE.ALIGN.G
 
 For synchronized signed sample pairs `(xᵢ,yᵢ)`, the Gram `G=Σ [xᵢ,yᵢ]ᵀ[xᵢ,yᵢ]` retains the energy of every later linear projection: `uᵀGu`. On an orthonormal time basis, the scalar part of `XY` is `Σxᵢyᵢ`; `scalar((X+Y)²)` is the same answer for `u=(1,1)`. Marginal energies omit the cross term: `x=y=(1,−1)` gives 8; pairing the samples in opposite order gives 0. Mismatched timestamps must be refused: no projection repairs a missing common clock.
+
+One fixed projection needs one accumulated squared sum. For any later two-record combination the three entries are independent: the two individual energies and $\|x+y\|^2$ give the cross term by subtraction and division by two. With three records, the three individual and three pair-sum energies recover the six symmetric entries by the same polarization, and every such entry affects some query. Positive definite Grams contain an open set of symmetric matrices, so arbitrary three-record queries cannot discard a linear coordinate of that space.
+
+Quadratic tracks restrict the probes. Write a track as $F(t)=f_0+t f_1+t^2 f_2$ and its coefficient Gram as $M$. The marginal $\|F(t)\|^2$ is a quartic with coefficients $M_{00},2M_{01},M_{11}+2M_{02},2M_{12},M_{22}$. The marginal map has rank five (five distinct exact ticks suffice by polynomial interpolation); its one-dimensional kernel has paired evaluation proportional to $(s-t)^2$. In particular $A(t)=(t^2-1,2t)$ and $B(t)=(t^2+1,0)$ give the same squared magnitude at every tick, but $A(s)\cdot A(t)-B(s)\cdot B(t)=-2(s-t)^2$. One correctly paired distinct read observes the missing coordinate; a second marginal does not.
+
+As successive unit-tick accelerations at $0$ and $1$, the two records have energies $1$ and $4$ in both histories. Their differences have squared norms $5$ and $1$; the sums have squared norms $5$ and $9$. The [archived projection control](../clients/budget-caller/tests/paired_projection.rs) also takes third differences directly on four signed positions and distinguishes the histories at squared limit $3$. It does not recover interpolation, a continuous jerk bound or a window peak.
 
 ## Selection boundary
 
