@@ -172,6 +172,8 @@ fn paired_cases(project: &Path) {
             "late_rotation_does_not_guess_through_invalid_evidence",
             "linear_drift_reprices_step_energy_but_not_peak_after_expiry",
             "drift_corrected_peak_caps_can_be_certified_without_replay",
+            "a_saved_direction_can_clear_a_cap_that_scalar_bounds_cannot",
+            "a_scalar_success_does_not_depend_on_a_representable_direction",
         ],
     );
 }

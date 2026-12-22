@@ -876,17 +876,26 @@ struct StepEnvelope {
 
 impl StepEnvelope {
     fn certify(&self, current: Option<Binding>, drift: Option<Pair>, cap: u128) -> Option<()> {
+        (current == Some(self.binding)).then_some(())?;
+        self.certify_with(drift?, cap, |_| None)
+    }
+
+    fn certify_with(
+        &self,
+        drift: Pair,
+        cap: u128,
+        project: impl FnOnce(Pair) -> Option<i128>,
+    ) -> Option<()> {
         let k = i128::try_from(self.binding.count.checked_sub(1)?).ok()?;
-        if k == 0 || current != Some(self.binding) {
+        if k == 0 {
             return None;
         }
         let (x, y) = self.displacement;
-        let (dx, dy) = drift?;
+        let (dx, dy) = drift;
         let norm = |x: i128, y: i128| x.checked_mul(x)?.checked_add(y.checked_mul(y)?);
-        let a = norm(
-            x.checked_add(k.checked_mul(i128::from(dx))?)?,
-            y.checked_add(k.checked_mul(i128::from(dy))?)?,
-        )?;
+        let px = x.checked_add(k.checked_mul(i128::from(dx))?)?;
+        let py = y.checked_add(k.checked_mul(i128::from(dy))?)?;
+        let a = norm(px, py)?;
         let scatter = k.checked_mul(self.energy)?.checked_sub(norm(x, y)?)?;
         let b = (k - 1).checked_mul(scatter)?;
         let q = k
@@ -900,25 +909,65 @@ impl StepEnvelope {
         if a == 0 || b == 0 {
             return Some(());
         }
-        (q.checked_mul(q)? >= a.checked_mul(b)?.checked_mul(4)?).then_some(())
+        let q2 = q.checked_mul(q);
+        let passes = |r: i128| {
+            if r == 0 {
+                return Some(());
+            }
+            (q2? >= r.checked_mul(4)?).then_some(())
+        };
+        if a.checked_mul(b).and_then(passes).is_some() {
+            return Some(());
+        }
+        passes(self.projected_cross_bound(k, (px, py), project)?)
     }
+
+    fn projected_cross_bound(
+        &self,
+        k: i128,
+        (px, py): (i128, i128),
+        project: impl FnOnce(Pair) -> Option<i128>,
+    ) -> Option<i128> {
+        // The old steps centered at D/k and the corrected steps centered at p/k
+        // are the same. Read their spread along p, not another radial bound.
+        let (x, y) = self.displacement;
+        let old = project((i64::try_from(px).ok()?, i64::try_from(py).ok()?))?;
+        let along = px.checked_mul(x)?.checked_add(py.checked_mul(y)?)?;
+        let scatter = k.checked_mul(old)?.checked_sub(along.checked_mul(along)?)?;
+        (k - 1).checked_mul(scatter)
+    }
+}
+
+impl Ordered {
+    fn step_envelope(&self) -> Option<StepEnvelope> {
+        Some(StepEnvelope {
+            binding: self.binding,
+            displacement: displacement(&self.motion)?,
+            energy: trace(|u, v| self.motion.project(u, v))?,
+        })
+    }
+
+    fn certify_peak(&self, current: Option<Binding>, drift: Option<Pair>, cap: u128) -> Option<()> {
+        let motion = self.read(current)?;
+        self.step_envelope()?
+            .certify_with(drift?, cap, |(u, v)| motion.project(u, v))
+    }
+}
+
+fn ordered_track<const N: usize>(pairs: [Pair; N]) -> Ordered {
+    let binding = Binding { count: N, ..WINDOW };
+    let rows: [Row; N] = std::array::from_fn(|i| row(i, pairs[i]));
+    Ordered::capture(binding, &rows).unwrap()
 }
 
 #[test]
 fn drift_corrected_peak_caps_can_be_certified_without_replay() {
     fn capture<const N: usize>(pairs: [Pair; N], drift: Pair) -> (StepEnvelope, RawMotion) {
-        let binding = Binding { count: N, ..WINDOW };
-        let (ordered, raw) = {
-            let rows: [Row; N] = std::array::from_fn(|i| row(i, pairs[i]));
-            let ordered = Ordered::capture(binding, &rows).unwrap();
-            (ordered, direct_motion(&corrected_rows(pairs, drift)))
-        };
-        let motion = ordered.read(Some(binding)).unwrap();
-        let saved = StepEnvelope {
-            binding,
-            displacement: displacement(motion).unwrap(),
-            energy: squared_changes(motion),
-        };
+        let (ordered, raw) = (
+            ordered_track(pairs),
+            direct_motion(&corrected_rows(pairs, drift)),
+        );
+        let saved = ordered.step_envelope().unwrap();
         (saved, raw)
     }
 
@@ -967,4 +1016,102 @@ fn drift_corrected_peak_caps_can_be_certified_without_replay() {
     let (empty, raw) = capture([(0, 0)], drift);
     assert_eq!(raw.peak, None);
     assert_eq!(empty.certify(Some(empty.binding), Some(drift), 34), None);
+}
+
+#[test]
+fn a_saved_direction_can_clear_a_cap_that_scalar_bounds_cannot() {
+    let drift = (-2, 3);
+    let cap = 22;
+    let (cases, raw) = {
+        // Integrate the independently supplied steps, then correct the rows
+        // before measuring the raw steps. The retained route sees no rows.
+        let tracks = [[(0, 0), (3, 1), (3, -1)], [(2, 2), (3, -1), (1, -1)]].map(|steps| {
+            let mut pairs = [(0, 0); 4];
+            for (i, (x, y)) in steps.into_iter().enumerate() {
+                pairs[i + 1] = (pairs[i].0 + x, pairs[i].1 + y);
+            }
+            pairs
+        });
+        (
+            tracks.map(ordered_track),
+            tracks.map(|pairs| direct_motion(&corrected_rows(pairs, drift))),
+        )
+    };
+    assert_eq!(
+        raw.each_ref().map(|r| (r.total, r.peak)),
+        [(35, Some(17)), (35, Some(25))]
+    );
+
+    let [safe, unsafe_to_clear] = &cases;
+    let [a, b] = cases.each_ref().map(|block| block.step_envelope().unwrap());
+    assert_eq!(a, b); // Same k, D and E.
+    let peaks = cases
+        .each_ref()
+        .map(|block| block.motion.peak_squared_step());
+    assert_eq!(peaks, [Some(10); 2]);
+    assert_eq!(a.certify(Some(a.binding), Some(drift), cap), None);
+
+    // Even P + |d|² (before adding the projection term) exceeds the cap.
+    let old_peak = i128::try_from(peaks[0].unwrap()).unwrap();
+    let drift_norm = square_norm(drift).unwrap();
+    let slack = i128::try_from(cap).unwrap() - old_peak - drift_norm;
+    assert!(slack < 0);
+    // Strengthen the rival by centering its drift projection at d·D/k.
+    let k = i128::try_from(a.binding.count - 1).unwrap();
+    let (x, y) = a.displacement;
+    let mean_num = i128::from(drift.0) * x + i128::from(drift.1) * y;
+    let projected = safe.motion.project(drift.0, drift.1).unwrap();
+    let centered_slack = k * slack - 2 * mean_num;
+    assert!(centered_slack >= 0);
+    assert!(centered_slack.pow(2) < 4 * (k - 1) * (k * projected - mean_num.pow(2)));
+
+    assert_eq!(
+        safe.certify_peak(Some(a.binding), Some(drift), cap),
+        Some(())
+    );
+    assert_eq!(
+        unsafe_to_clear.certify_peak(Some(b.binding), Some(drift), cap),
+        None
+    );
+    let stale = Binding {
+        first_tick: 1,
+        ..a.binding
+    };
+    assert_eq!(safe.certify_peak(Some(stale), Some(drift), cap), None);
+    assert_eq!(safe.certify_peak(None, Some(drift), cap), None);
+    assert_eq!(safe.certify_peak(Some(a.binding), None, cap), None);
+}
+
+#[test]
+fn a_scalar_success_does_not_depend_on_a_representable_direction() {
+    let h = 1_i64 << 31;
+    let pairs = [(0, 0), (h, 0), (2 * h, 0)];
+    let ordered = ordered_track(pairs);
+    let raw = direct_motion(&pairs);
+    assert_eq!(ordered.motion.project(2 * h, 0), None); // The bill is 2¹²⁷.
+    assert_eq!(
+        ordered.certify_peak(Some(ordered.binding), Some((0, 0)), raw.peak.unwrap()),
+        Some(())
+    );
+
+    let pairs = [(i64::MIN, 0); 3];
+    let ordered = ordered_track(pairs);
+    let drift = (1_i64 << 62, 0); // Corrected sum is 2⁶³, beyond i64::MAX.
+    let peak = corrected_rows(pairs, drift)
+        .windows(2)
+        .map(|w| {
+            (i128::from(w[1].0) - i128::from(w[0].0))
+                .pow(2)
+                .unsigned_abs()
+        })
+        .max()
+        .unwrap();
+    assert_eq!(
+        ordered.certify_peak(Some(ordered.binding), Some(drift), peak),
+        Some(())
+    );
+    assert_eq!(
+        ordered.certify_peak(Some(ordered.binding), Some(drift), peak - 1),
+        None
+    );
 }
