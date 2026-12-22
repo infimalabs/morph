@@ -7,8 +7,9 @@
 | Has a different offer won? | Compare two scores directly. For repeated prices, [`price::select`](../src/price.rs) gives the winning interval and tie rule. | Outside it, rerank. A changed rival, order or eligibility invalidates support; a missing eligible quote refuses the ranking. | [Core test](#core-client) `price_boundary` |
 | Does exactly one candidate fit this limit? | Scan exact closed bands once, or save [`search::CapSummary`](../src/search/cap.rs) to retry different caps. It distinguishes one possible slot from one guaranteed fit and returns two witnesses to ambiguity. | Withhold on missing readings. Rebuild on changed bands, calibration, identity or order. A possible slot needs a separate existence promise before it identifies anything. | [Cap eligibility](#cap-eligibility) |
 | Which adjacent jobs fit together? | [`partition::ordered::minimize`](../src/partition/ordered.rs) for one bill; `by_count` keeps best cuts by exact count for a new cap or common fee. | Rebuild on new order, legality or base costs. Unknown spans aren't free. Bind issued cuts to the exact input. | [Core test](#core-client) `grouping` |
-| How many jobs remain after equal service? | Scan remaining lengths with [`clip::Reading::scan`](../src/clip.rs). For repeated horizons, `clip::Lengths` borrows sorted lengths and one `u128` per job. | Rebuild on a changed batch. If possible horizons give different answers, withhold. A forecast isn't a release. | [Core test](#core-client) `service` |
+| How many jobs remain after equal service? | Scan starting lengths with [`clip::Reading::scan`](../src/clip.rs). For repeated horizons, `clip::Lengths` borrows sorted lengths and one `u128` per job. | Rebuild on a changed batch. If possible horizons give different answers, withhold. A forecast isn't a release. | [Service horizon](#service-horizon) |
 | Did a newly chosen combination of two channels cross a limit? | For a known direction, sum squared dot products directly. Use [`moment::Gram`](../src/moment.rs) to keep three sums when the direction can change after the pairs expire. | Reuse on changed coefficients or limit; withhold on missing pairs, stale binding or overflow. Revalidate or recapture after a change of calibration, frame, units or clock. | [Paired projection](#paired-projection) |
+| How large were the steps, or which turn fits better? | Scan adjacent pairs once for a fixed comparison. [`moment::Transitions`](../src/moment.rs) keeps projected step energy, peak, signed sweep and both boundary samples for joins and later queries. | Verify order, window and calibration. A different origin or known drift needs the corresponding correction; an unresolved tie or peak cap may need the original rows. | [Ordered steps and turns](#paired-projection) |
 | Can I start more work? | Enumerate a few offers directly. For one menu, pass only eligible offers that fit verified headroom to [`menu::single`](../src/menu.rs), keeping `None` slots. Use `menu::Table` to choose one joint plan under a shared ceiling. | Withhold if current live spend is unverified; drain if it exceeds the ceiling. Rebuild changed offers before pruning. Include wait only if legal. A quote doesn't release work. | [Admission](#admission) |
 | Can I skip failed candidates? | Index or `find` for a cheap scan. Save [`search::Cursor`](../src/search.rs) position and gaps with scope and order. | Transfer only a prefix with the same ordered identities and still-valid definitive rejections. A gap is not a rejection. Revalidate a match before acting. | [Core test](#core-client) `search` |
 | Can I keep a binary search cut after repricing? | For equally likely ordered targets and fixed answer prices, [`search::joint_cut`](../src/search/cut.rs) gives every optimal left count and the worst bill. Keep a prepared count in that interval. | Withhold without a quote. Keep truthful answers only for unchanged ordered identities. Reprice each reached size: an optimal root can hide a worse child. | [Core test](#core-client) `priced_search` |
@@ -49,13 +50,23 @@ cargo test --locked --offline --lib decisions::search -- --exact
 
 Run `decisions::price_boundary`, `decisions::grouping`, `decisions::settle` or `decisions::address` in the same way. The fixtures compare against direct choices and keep approved search and reservation state separately: matching shape does not authenticate a saved cursor or book.
 
-Run `decisions::service` to compare one pass against a prepared view. Each job gets up to the same number of units, **not** a share of one pool. Lengths `1,2,9` and `1,3,8` both take five units of service at horizon two, but leave one job versus two. The right slope counts jobs strictly longer than the horizon. A scan uses constant space. Preparing the view requires sorted input and a linear pass to write the sums; each new horizon takes at most two binary searches.
+### Service horizon
+
+In `budget-caller`, run `cargo test --locked --offline --lib decisions::service -- --exact` to compare a direct scan with a prepared view of the [two batches in the README](../README.md#same-work-done-how-many-jobs-still-need-service). Try horizons 2, 3 and 1 from the same start. For `[1, 2, 9]` that leaves one, one and two jobs active. Reusing the leftovers `[0, 0, 7]` from horizon 2 would answer a different question: who needs more than **one additional** unit?
+
+The scan uses constant space. Preparing the view needs sorted input and one pass to write the sums; each new horizon takes at most two binary searches. In a matching checkout, the [viewer comparison](https://github.com/infimalabs/morph/blob/HEAD/viz/docs/views.md#service-horizon) shows the same batches and lets you vary the possible lengths. That link follows `HEAD`.
+
+If only the [reading](../src/clip.rs) survives, its left slope at 2 still gives the count at 1. Farther back, `[0, 2, 4]` and `[1, 1, 4]` give identical readings at 3. At 1 either batch fits two service slots, but only the second fits one. The same test checks the exact range of possible counts against direct scans.
 
 ### Paired projection
 
 Run `cargo test --locked --offline --test paired_projection` in `budget-caller`. Capture the expected synchronized pairs, returning an error for each invalid or missing item; keep the window binding with the summary. `Gram::project(u, v)` gives an unnormalized squared bill $S$, not a threshold decision. For a nonzero direction and a normalized threshold $p/q$ with $q>0$, compare $qS>p(u^2+v^2)$ in checked arithmetic. Equality does not cross the limit. A changed threshold or direction needs no new samples.
 
 For one known direction, read $2n$ input scalars once and keep one sum. To allow a late direction, keep three sums with the same $2n$ capture reads and read the three sums per query; rescoring the raw pairs keeps $2n$ scalars and reads them again per query. These count logical scalars, not elapsed time. The archive also compares unit-tick planar acceleration tracks with equal individual energies but sampled jerk bills 5 and 1 at the same step. This is not a bound between ticks, and a window total does not recover the actual peak or its time. See [SENSE.ALIGN](atlas/sense.md#sensealign--what-two-records-share).
+
+For order-sensitive questions, capture [`moment::Transitions`](../src/moment.rs) on those same verified rows. It retains the Gram of adjacent differences, the largest squared step, the open signed sweep and the first and last samples. `endpoints()` reads those pairs without keeping a second copy; it doesn't give a count or verify the binding. A singleton and a closed path can both have equal endpoints. Join only consecutive, nonoverlapping blocks with the same trace, clock, units, calibration, frame and origin. Verify those bindings again before using the summary.
+
+The test joins two blocks after comparing with a direct scan: the same four pairs in two orders give change totals 58 and 22 and squared peaks 20 and 18, so only the second stays within 19. The original order fits a +90° step better than −90° about the calibrated origin; its reverse fits −90° better at the same peak. The [seam and signed-fit proof](proofs/alignment.md#ordered-steps-and-signed-fit) also shows how known drift updates projected step energy from signed displacement and step count. With the full displacement and both components’ total step energy, some peak caps can be certified without recovering the exact peak. For a single known question, scan the adjacent pairs once with only the preceding pair and the needed accumulator; retain the wider summary only for later projections or joins.
 
 In the matching checkout, [change the direction in Stream](https://github.com/infimalabs/morph/blob/HEAD/viz/docs/views.md#change-the-direction-after-capture) on the same captured rows. The link follows `HEAD`.
 
@@ -85,6 +96,20 @@ The joint-reading case intersects both readings against the **same** latent valu
 
 For motion, if the host has validated a common frame and endpoint error bounds $e_1,e_2$, a measured distance $d$ encloses the true distance in $[\max(0,d-e_1-e_2),d+e_1+e_2]$ by the triangle inequality. Form the bounds without overflow in wide exact units. A motion model and complete candidate set are still needed for label identity. Local ambiguity need not imply global ambiguity: from 0 and 3 to −2 and 1 at cap 2, nearest takes 1 from 0, but the only bijection reserves 1 for 3.
 
+#### Which way did a folded path start?
+
+On a unit-speed track reflecting at 0 and 4, the host fixes the track and reference, verifies exact endpoints, and supplies a travel bound and a calibrated closed clock interval in distance units. This recipe assumes an integer entry \(0<e<4\). Unfolding successive copies of the track puts exit 2 at \(8k\pm2\). For travel at most 9, enumerate **all** these lifts in \([e-9,e+9]\). A lift \(\ell\) took distance \(|\ell-e|\) and started in the direction of \(\ell-e\); zero travel has no direction. Report a unique direction from one surviving lift only when a true path is known to be in the supplied set and interval. No fit contradicts that promise; an absent or invalid reading cannot narrow the set.
+
+At a reflecting endpoint, lifts on opposite sides of the entry can describe the same physical start: from 0, lifts −2 and 2 both start toward 1; from 4, lifts 2 and 6 both start toward 3.
+
+From entry 2, even an exact distance of 8 leaves opposite lifts −6 and 10. From entry 3, the same five lifts −6, −2, 2, 6 and 10 have distances 9, 5, 1, 3 and 7. \([7,9]\) is ambiguous, \([7,8]\) keeps only 10, \([8,9]\) keeps only −6, and \([8,8]\) fits none. An upper cap of 8 is not the two-sided interval \([7,8]\); it still includes the shorter lifts, including 6.
+
+For one interval, scan the distances directly. For repeated half-widths $w$ around a fixed center $c$, with both $c$ and $w$ in multiples of a half unit, prepare [`CapSummary`](../src/search/cap.rs) on point bands $(r,r)$, with $r=\bigl|2\,|\ell-e|-2c\bigr|$, then query at $2w$. Doubling keeps the calculation in exact integers. The replay widens a saved center of 7.5 from width 0.5 to 1.5, changing one fit to two without rescanning. Moving the center to 8.5 at width 0.5 instead changes which direction fits; rebuild for a changed center, endpoint, reference, calibration or candidate set.
+
+```sh
+cargo test --locked --offline --test eligibility a_folded_path_needs_a_two_sided_clock_reading -- --exact
+```
+
 ### Paid read
 
 Copy [the paid-read test](clients/budget-caller/tests/paid_read.rs) from the matching source to `tests/paid_read.rs` in your application if it is not already there. If that file exists, use an unused test target name and pass it after `--test`. Keep the reviewed dependency and cached lock. The normal application graph omits dev edges; inspect the test graph and run the comparison with the same package, target (`TARGET`) and feature flags:
@@ -98,9 +123,11 @@ cargo test --locked --offline --target "$TARGET" --test paid_read paid_read -- -
 
 ### Admission
 
-One feasible joint plan does not make every independent choice safe. For additive use at aligned stages, check each stage against simultaneous live use plus the sum of each group's largest allowed use at that stage, directly or with [`menu::shortfall`](../src/menu.rs). Keep outstanding choices in the check until the host verifies release; only put mutually exclusive alternatives in the same group. The worst excesses at different stages can come from different combinations. Zero excess does not authorize a start.
+A fixed schedule needs only a sum at each stage. With 8 of 10 blocks already in use at both stages, two copies needing 2 temporary blocks each fit if one runs early and the other late. If the late copy can also choose early, the worst excess is `[2, 0]`. If both can choose either time, it is `[2, 2]`: both can choose early, or both can choose late.
 
-From the disposable `budget-caller`, run `cargo test --locked --offline --test independent independent_menus_and_a_single_stream -- --exact` for the independent one-menu and shared-ceiling comparisons. For admission across processes, run in the same directory:
+For independent choices, use [`menu::shortfall`](../src/menu.rs) to add each group's largest allowed use at each stage to live use. Only put mutually exclusive alternatives in the same group, and keep outstanding rights in the check until the host verifies release. Pairwise fit is not enough: at live use 8 and capacity 10, any pair of three one-block requests fits, but all three need 11. Zero excess checks capacity, not permission to start.
+
+Run `cargo test --locked --offline --test independent` in the disposable `budget-caller`. The [copy-time and pairwise tests](clients/budget-caller/tests/independent.rs) check when to keep choices open and when to require a joint plan. The same target compares a single menu with a shared-ceiling plan. For admission across processes, run in the same directory:
 
 ```sh
 cargo run --locked --offline --quiet -- start

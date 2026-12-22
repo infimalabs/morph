@@ -465,6 +465,71 @@ fn zorn_norm(x: &Even) -> i64 {
     x[0] * x[7] - (1..4).map(|i| x[i] * x[i + 3]).sum::<i64>()
 }
 
+#[cfg(test)]
+fn generated_zorn_axes(basis: &[Even; 8], seeds: [usize; 3]) -> [bool; 8] {
+    let mut have = std::array::from_fn(|i| seeds.contains(&i));
+    loop {
+        let mut next = have;
+        for (x, _) in basis.iter().zip(have).filter(|&(_, marked)| marked) {
+            for (y, _) in basis.iter().zip(have).filter(|&(_, marked)| marked) {
+                let product = zorn(x, y);
+                if let Some(slot) = product.iter().position(|&n| n != 0) {
+                    let sign = product[slot];
+                    assert_eq!(sign.abs(), 1);
+                    assert_eq!(product, basis[slot].map(|n| sign * n));
+                    next[slot] = true;
+                }
+            }
+        }
+        if next == have {
+            return have;
+        }
+        have = next;
+    }
+}
+
+#[test]
+fn imaginary_triple_generation_does_not_identify_the_step() {
+    let basis = std::array::from_fn(|i| std::array::from_fn(|j| i64::from(i == j)));
+    let [e, u1, u2, u3, _, _, v3, f] = basis;
+    let associator = |z| {
+        let left = zorn(&zorn(&u1, &u2), &z);
+        let right = zorn(&u1, &zorn(&u2, &z));
+        std::array::from_fn(|i| left[i] - right[i])
+    };
+    for z in [u3, v3] {
+        for x in [u1, u2, z] {
+            assert_eq!(zorn_norm(&x), 0);
+            for y in [u1, u2, z] {
+                assert_eq!(zorn_norm(&std::array::from_fn(|i| x[i] + y[i])), 0);
+            }
+        }
+    }
+    assert_eq!(associator(u3), std::array::from_fn(|i| f[i] - e[i]));
+    assert_eq!(associator(v3), [0; 8]);
+    assert_eq!(generated_zorn_axes(&basis, [1, 2, 3]), [true; 8]);
+    assert_eq!(
+        generated_zorn_axes(&basis, [1, 2, 6]),
+        [false, true, true, false, false, false, true, false]
+    );
+
+    let dot3 = |x: [i64; 3], y: [i64; 3]| x.into_iter().zip(y).map(|(a, b)| a * b).sum::<i64>();
+    for (q, later) in [(0, 0), (1, -1)] {
+        let [a, b, c] = [[0, 1, 0], [0, q, 1], [1, 1, 0]];
+        assert_eq!(dot3(a, cross(b, c)), 1);
+        let step = |x| [dot3(a, x), dot3(b, x), dot3(c, x)];
+        let x0 = [1, 0, 0];
+        let x1 = step(x0);
+        let x2 = step(x1);
+        let x3 = step(x2);
+        let prior_face = cross(x1, x2);
+        assert_eq!((x1, x2, x3), ([0, 0, 1], [0, 1, 0], [1, q, 1]));
+        assert_eq!(cross(x2, x3), [1, 0, -1]);
+        assert_eq!(dot3(prior_face, x3), -1);
+        assert_eq!(dot3(prior_face, step(x3)), later);
+    }
+}
+
 #[test]
 fn hankel_face_carries_the_cubic_through_both_zorn_bracketings() {
     type Triple = [i64; 3];

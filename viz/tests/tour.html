@@ -59,7 +59,10 @@ try {
       check(text('port-result') === 'Selected: 18 · above limit 10', text('port-result'));
       await edit('port-direction', 'difference');
       check(text('port-result') === 'Selected: 2 · below limit 10' && text('port-window') === rows, text('port-result'));
-      return ['moment::Gram'];
+      await click('port-ordered');
+      check(text('port-step-result').includes('20 · over limit 19') && text('port-turn').includes('+90° fits better'),
+        `${text('port-step-result')} ${text('port-turn')}`);
+      return ['moment::Gram', 'moment::Transitions'];
     }
     if (hash === '#view=credit') {
       if (!field('search-cut').open) field('search-cut').querySelector('summary').click();

@@ -4,6 +4,11 @@
 //! integer form each rung's lap keeps, whose time directions the comb
 //! locates, and the lap itself as a delay line closed through one junction.
 
+#[path = "turn_comb/restart.rs"]
+mod restart;
+#[path = "turn_comb/return_law.rs"]
+mod return_law;
+
 use core::f64::consts::{PI, TAU};
 use morph::experimental::cartan::Cartan;
 

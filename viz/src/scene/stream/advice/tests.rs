@@ -1,4 +1,5 @@
 use super::super::{LEARN, Settings, Stream, parse_laws, parse_samples};
+use morph::moment::{Gram, Transitions};
 
 fn reader(settings: &Settings) -> Stream {
     Stream::new(settings, &[1.0], 1).unwrap()
@@ -110,15 +111,19 @@ fn paired_read_uses_the_whole_prefix_and_only_the_first_two_ports() {
     let mut settings = Settings::default();
     settings.align("1 2 7\n-1 -2 7\n2 1 7\n-2 -1 7");
     let mut stream = reader(&settings);
-    assert!(stream.capture_ports().is_err());
+    assert!(stream.port_pairs().is_err());
     for row in [[1, 2, 7], [-1, -2, 7], [2, 1, 7], [-2, -1, 7]] {
         stream.push(row[0]);
         stream.push(row[1]);
-        assert!(stream.capture_ports().is_err());
+        assert!(stream.port_pairs().is_err());
         stream.push(row[2]);
     }
-    let (rows, read) = stream.capture_ports().unwrap();
-    assert_eq!(rows, 4);
+    let pairs = stream.port_pairs().unwrap();
+    assert_eq!(pairs.len(), 4);
+    let read = Gram::capture(pairs.clone()).unwrap();
+    let steps = Transitions::capture(pairs).unwrap();
+    assert_eq!(steps.peak_squared_step(), Some(20));
+    assert_eq!(steps.signed_sweep(), 3);
     for (u, v) in [(1, 0), (0, 1), (1, 1), (1, -1)] {
         let raw = stream
             .words()
@@ -128,5 +133,5 @@ fn paired_read_uses_the_whole_prefix_and_only_the_first_two_ports() {
         assert_eq!(read.project(u, v), Some(raw));
     }
     stream.miss();
-    assert!(stream.capture_ports().is_err());
+    assert!(stream.port_pairs().is_err());
 }

@@ -319,6 +319,26 @@ triple is a path and agrees up to local rephasing; the full Gram
 has rank three in the first case and rank four in the second.
 Only the four-edge loop detects the changed sign.
 
+**A missing comparison can start growing differently.**
+Take a unit-diagonal Gram \(G\) on the square with cyclic entries
+\((2,1,1,2e^{i\theta})/10\); its two chords are zero. Each row's
+off-diagonal magnitudes sum to less than one, so every phase here is
+realizable. Stipulate \(i\dot G=[A,G]\) with \(A_{ij}=|G_{ij}|^2G_{ij}\).
+Pair powers and distinct-site triangle products initially agree for
+every phase. All pair-power slopes are zero: a present edge has no
+two-edge alternative, the diagonal terms cancel, and a zero edge has
+zero power slope.
+
+The two routes to chord \(13\) give
+\(i\dot G_{13}=(6+6e^{-i\theta})/10^4\).
+Since \(G_{13}=0\), its power curvature is \(2|\dot G_{13}|^2\):
+positive at \(\theta=0\) but zero at \(\pi\). The real part of the
+four-edge product supplies \(\cos\theta\) at the fixed magnitudes; if
+only the closing sign is unknown, one signed loop read suffices.
+Without it the initial pair and triangle data cannot settle the
+curvature. This tests a stipulated update at one instant, not the
+growth over a finite interval or the law of a physical sensor.
+
 **Even a menu of triangles of full real rank can miss a sign.**
 On six rays with all overlap magnitudes \(1/6\), measure the ordered
 triangles \(123,124,135,146,156,236,245,256,345,346\), all with phase
@@ -334,7 +354,8 @@ unmeasured infinitesimal direction.
 
 The [exact check](../../tests/research_witnesses/closure_phase.rs)
 tests principal minors independently of the loop products, compares
-all induced triples in the square, and checks real rank and all
+all induced triples in the square, compares missing-chord curvature
+against the full integer commutator, and checks real rank and all
 gauged sign choices for the six-ray menu:
 
 ```sh
@@ -510,6 +531,53 @@ Three reciprocal updates give the same inverse by reading the six ticks and char
 **What survives a square?** For one channel $G=vv^\top$. Take a nonzero diagonal square root, divide its column by that root and check the outer product. This leaves exactly a global sign (only zero for the zero matrix); one nonzero signed sample fixes it. In forward time, if $B\ne0$, the first five squares already give $B^2,AB,BC$. If $B=0$, the two seeds above still collide on five forward squares; the sixth separates them. In reciprocal time apply the five-word test in reverse: its pivot is the fourth original word. For multiple channels no such labeling follows: $(5u,5v)$ and $(3u+4v,4u-3v)$ have the same squared sum at every tick under any common linear schedule, because the mixing matrix has transpose times itself equal to $25I$.
 
 **What can be predicted?** Any specified linear read with seed weights $w$ has energy $w^\top G w$, even after a later change of command. The two plastic histories seeded by $(1,2,-1)$ and $(2,0,3)$ give six totals $(5,4,10,13,10,29)$. Their unrecorded two-tick motion is $\|C-A\|^2=y_0-y_1+y_2+y_3+y_4-y_5=5$, also $(-1-1)^2+(3-2)^2$ from the raw channels. Independent errors bounded by $\epsilon$ **on the six energy readings** change this linear answer by at most $6\epsilon$, attained by errors with the coefficient signs. The next energy is 41 if plastic is held ($X_3+X_4$), but 5 if the charge switches to $-1$ ($X_3-X_4$). Neither forecast is a new observation. [Exact Rust replay](../../examples/frame_rulers/interval/energy.rs): `cargo run --features experimental --example frame_rulers -- --interval`.
+
+## Can I recover a new mix’s energy after losing two readings?
+
+Ten surviving readings can give the total energy of **every linear mix** of
+four channels or leave a single threshold undecidable. Check the lost labels.
+If they belong to different frames, recover both. In one frame, ask whether
+the new mix gives the missing directions equal **squared** weights.
+
+Suppose a fixed instrument reports $y_u=\sum_t(u^\top x_t)^2$ for twelve unit
+directions. Use the four coordinate axes and two more frames of four:
+$(1,a,b,c)/2$ for signs $a,b,c$, grouped by the product $abc=+1$ or $-1$.
+All outputs must use the same aligned rows, channel labels and calibration.
+The losses are known omissions, not corrupt readings. The reader has no rows.
+If the question was known in advance, one direct analyzer suffices. If the rows
+are available, ten sums $\sum_t x_{ti}x_{tj}$ for $i\le j$ suffice for any later mix.
+
+Each frame is orthonormal, so an intact frame gives the common sum
+$T=\operatorname{tr}S$ for $S=\sum_t x_tx_t^\top$. Subtract the surviving
+readings in each damaged frame from $T$. That gives the missing reading or,
+for two losses together, their sum. For any new weights $h$ use
+
+$$
+h^\top S h=\sum_u y_u (u^\top h)^2-\tfrac12 T\|h\|^2.
+$$
+
+To see why, write $P_u=uu^\top$. In each frame the four $P_u-I/4$ span its
+three-dimensional space of traceless diagonal matrices in that basis.
+Between frames $(u^\top v)^2=1/4$, so these spaces are orthogonal under
+$\operatorname{tr}(AB)$. Together they fill all nine traceless symmetric
+dimensions. Each frame contributes the diagonal projection of $S-TI/4$,
+namely $\sum_{u\text{ in frame}} y_u P_u-TI/4$. Add the three projections
+and restore $TI/4$ once.
+
+For two missing directions $u,v$ in one frame, use their sum directly if
+$(u^\top h)^2=(v^\top h)^2$. Otherwise **no exact answer works for every window**.
+Start with two copies of each row $2w$ from that frame. Move one copy from
+$2v$ to $2u$, or vice versa. These eight-row integer windows give positive
+definite $8I\pm4(P_u-P_v)$ and agree on every surviving reading. Only the
+missing contrast changes. The mix $2(u+v)$ gives 64 for both; $2(2u+v)$
+gives 208 versus 112. For a limit of 160, measure either missing direction
+again on the same window or withhold the decision. This is an exact test,
+not a noise guarantee: propagate measurement errors through the subtraction
+and weighted sum before certifying a side of a limit.
+
+The [replay](../../examples/frame_rulers/analyzer_loss.rs) compares against
+raw dot-square sums for all 48 different-frame and 18 same-frame loss pairs:
+`cargo test --locked --offline --features experimental --example frame_rulers two_analyzer_losses`.
 
 ## Signed flow, not a story about individual items
 

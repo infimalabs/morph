@@ -4,6 +4,9 @@ use morph::experimental::frame::{BallRead, SixRegister};
 #[cfg(test)]
 #[path = "frame_rulers/address_bias.rs"]
 mod address_bias;
+#[cfg(test)]
+#[path = "frame_rulers/analyzer_loss.rs"]
+mod analyzer_loss;
 #[path = "frame_rulers/block_modes.rs"]
 mod block_modes;
 #[path = "frame_rulers/checkpoint.rs"]

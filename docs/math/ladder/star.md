@@ -59,6 +59,9 @@ This map has determinant one, so the entire integer plane $h=s+m$ is reached. St
 
 Read the counts in reverse order: $(f,d,s)\mapsto(d,s,f+d)$ is the plastic step $T$ of the [split-octonion frame](../../atlas/frame.md#frameext--what-a-step-does-to-areas-and-volumes). The counts move by $T$, their oriented faces by $T^{-\mathsf T}$. To split **one** instead, [weight the bins](../plastic/modes.md#a-conserved-three-bin-mixer-is-not-the-growing-clock) $(f,d,s)$ by $(1,\rho^2,\rho)$ and divide by $\rho$ each tick. Both paths start and end at $s$, so the bin weights cancel: $s\to d\to s$ carries $\rho^{-2}$ and $s\to d\to f\to s$ carries $\rho^{-3}$. They sum to one because $\rho^3=\rho+1$.
 
+The [same return lengths](#when-does-one-bit-suffice-for-the-next-move)
+count constrained choices if the two moves take different times.
+
 On the tree, 2 and 3 are return times, not edge lengths. In the [right triangle with unit hypotenuse](../../research/phase/README.md#recover-a-real-plastic-split-from-a-phase), the same shares are the **squared** leg lengths.
 
 The [two nonzero stationary areas on the six-sphere](../recurrences/steps.md#can-two-turning-triples-give-a-stationary-area) point along the bin weights in opposite directions. Neither comes from two integer triples: their cross product cannot have the irrational last-to-first ratio $\rho$.
@@ -198,6 +201,10 @@ has a **double** root at one and only turns otherwise. The replay
 checks the signs and multiplicities on the marked laps for $c=1$
 through $6$ at every twelfth of full gain.
 
+Here the path stays fixed and the gain changes. For the opposite question,
+[changing the return path at fixed phase delay](trees.md#does-the-same-delay-preserve-a-growth-limit)
+can break a growth limit even when both returns are lossless.
+
 **The same reset inside the closed eight.** Let $H$ insert the four core entries and zero the tail. On the labelled $E_8$ lap put $L=C^3+C^{-3}$ and $J=C^{10}$. The [golden and third-turn laws](../golden/fold.md#which-other-rungs-are-norms-from-a-quadratic-field) give $L^2=L+I$ and $J^2+J+I=0$. Applying the sweep above to the four columns gives
 
 $$\det[H,LH]=1,\quad \det[H,JH]=-1,\quad
@@ -249,6 +256,74 @@ Each lap adds one to **both** digits modulo five. For example, the hub $04$ and 
 These are precisely the two digit tests, up to naming. Equal labels give identical directions because each root spans the whole lattice on its coefficient line. Among four labels with a fixed first digit, every pair agrees in one factor. That factor must be the same throughout: if two other labels matched a chosen one in different factors, they would not match each other. The same holds for a fixed second digit. At each label the two groups use opposite factors, since some cross-pairs share no digit in place. All first-digit groups therefore use the same factor, as any two meet a common second-digit group.
 
 Modulo $J-1$ the ring is $\mathbb F_9$: $3=0$ and $L^2-L-1$ has no root modulo three. Reversal identifies the ten unordered pairs with the ten directions here. Indeed a determinant divisible by three vanishes in this field, since $(J-1)^2=-3J$ and a nonzero residue lifts to a unit modulo three. Conversely a shared direction costs at least nine. In each finite-index defect the missing field coordinate accounts for the **whole** index. Its additive group is killed by the prime, not just by its square.
+
+### When does one bit suffice for the next move?
+
+**At a price tie, remember whether the last move was B.** That tells
+you which moves are legal next, not how you got here. AB and BA cost
+the same, yet only BA permits another B. AA and BA permit exactly the
+same continuations but are different histories.
+
+**Where the tie comes from.** Start with integer columns
+$(x,y,z)=(x_0,x_1,x_2)$ of determinant one. Shift to $(y,z,t)$, appending
+$t=x+y$ for A or $t=x+2y-z$ for B. Both preserve the determinant.
+Start a linear reader $\ell_0$ with values $(-1,-1,-2)$ on the basis.
+Set $\ell_{j+1}=\ell_j+x_j\times x_{j+1}$, the cross acting by dot
+product. After the addition the reader gives $(-1,-1,-1)$ on the old
+basis. It cannot see the difference $y-z$ between moves, so it reads
+$(-1,-1,-2)$ on either new basis.
+
+Compare the old reader on the column four places ahead with the new
+reader on the old column. Write $p,q$ for successive choices ($0$ for
+A, $1$ for B), so $t=x+y+p(y-z)$ and $u=y+z+q(z-t)$. Then
+
+$$r=1+\ell_j(u)=-2-pq,\qquad s=1+\ell_{j+4}(x)=(1+p)(1+q).$$
+
+For $s$, the four added crosses read $0,1,-(1+p),(1+p)(1+q)+p$
+on $x$, by taking determinants. Only the first two choices matter.
+Require every adjacent pair to attain the least of the four prices
+$(r-s)^2+\eta(r+s)^2$, for a fixed $\eta\ge1$:
+
+| Pair | AA | AB or BA | BB |
+|---|---:|---:|---:|
+| Price | $9+\eta$ | $16$ | $49+\eta$ |
+
+Below seven only AA qualifies. Above seven the moves alternate.
+At seven only BB is forbidden. This is a local requirement, not a
+minimum average cost or a prediction of which move the host will take.
+
+**Charge for the question.** Start free. At the tie a valid prefix
+ending in B forces A; otherwise either move is legal. This one bit
+at a decision boundary does not store the basis, reader or clock.
+For $n$ choices, splitting by an initial A or BA gives Fibonacci counts
+with initial values $1,2$ (allow a final B). Exact fixed-width replay
+for known $n$ therefore needs $\lceil\log_2 F_{n+2}\rceil$ bits in
+the worst case: number the valid words, with $F_0=0,F_1=1$.
+Off the tie, for $n\ge2$, the all-A word needs none and alternation
+needs just the starting phase.
+
+**Which clock?** First returns to free are A and BA. Counting letters
+gives lengths one and two, hence growth factor $\varphi$ per letter.
+If A takes two ticks and B one, the returns take two and three ticks:
+exactly the [short-site graph](#what-happens-if-one-arm-never-sends-the-tip-back),
+starting at $d$, via $s$ or via $f,s$. Complete returns have generating
+function $1/(1-z^2-z^3)$ and growth factor $\rho$ per tick. In each
+case the lengths are coprime, so the first positive pole is simple
+and alone on its circle (equality in the triangle inequality). These
+are rates for counting choices, not a uniform rescaling of time.
+
+Stretch is different again. Repeating A has zero choice entropy but
+the plastic recurrence grows exponentially: starting from the unit
+axes, column sums are nondecreasing and at least double every three
+steps. Repeating AB also has zero choice entropy. Its two-step
+matrix has columns $(z,x+y,2z-x)$ in the starting basis. Subtract the
+identity to get $N$; $N^2$ sends $y$ to $z-x$ and kills $x,z$, so
+$N^3=0$. Thus $(I+N)^k=I+kN+\binom{k}{2}N^2$ grows only quadratically.
+
+[Exact replay](../../../examples/pump_entry/salem/choices.rs):
+`cargo test --locked --offline --features experimental --example pump_entry salem::open_arm::choices`.
+It prices the four pairs by stepping the reader, enumerates words
+through length twelve and compares both clocks and the two matrix actions.
 
 ## The determinant
 

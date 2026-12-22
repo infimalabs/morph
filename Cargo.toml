@@ -36,6 +36,7 @@ include = [
     "/docs/proofs/frame/withdrawal.md",
     "/docs/proofs/harmonics.md",
     "/docs/proofs/acquisition.md",
+    "/docs/proofs/alignment.md",
     "/docs/proofs/pump/degree.md",
     "/docs/proofs/pump/entry.md",
     "/docs/proofs/pump/pi.md",

@@ -328,11 +328,11 @@ verdict (forecasting law) or owner (cell at `turn::rank(turn::golden(sample), to
 ### Change the direction after capture
 
 In the Guide, choose **Can two equal energies hide a difference?**
-The stop loads four rows in **Stream → Paired energy**. Press
-**Capture ports 1 & 2** and leave **Limit** at 10. Both port totals are
+The stop loads four rows in **Stream**. Press
+**Capture ports 1 & 2** and leave **Energy cap** at 10. Both port totals are
 10. **Sum ÷ √2** gives 18, **Difference ÷ √2** gives 2. Select each to see
 which crosses the limit. Lower the limit to 2 to see equality on the
-difference. **Load with port 2 negated** replaces the input and clears
+difference. **Port 2 negated** replaces the input and clears
 the read; capture again to see 18 and 2 trade places.
 
 Both examples have the same total energy: the normalized sum and difference
@@ -347,8 +347,31 @@ overflow withholds the reading. Changing the input or replay position
 requires a fresh capture. For a known direction, one running sum suffices.
 For a late choice, [`moment::Gram`](../../docs/rust.md#paired-projection)
 keeps [three sums](../../docs/atlas/sense.md#sensealign--what-two-records-share).
-Changing direction or limit reads only those sums; Stream still keeps
-the original samples for its ordered replay.
+Changing direction or limit reads only those sums, not the forecast.
+
+### Does the order matter?
+
+Choose **Capture with steps** on each four-row example below. The port
+energies stay at 10 and 10, the normalized sum and difference at 18 and 2.
+The **Step² cap** of 19 tests the largest squared jump between consecutive
+rows, adding the squared changes on both ports.
+
+| Load four rows | Peak step² | Open sweep | Better turn |
+| --- | ---: | ---: | --- |
+| Original | 20, over | +3 | +90° |
+| Middle two swapped | 18, within | −9 | −90° |
+| Reversed | 20, over | −3 | −90° |
+
+Reversing keeps every jump length but swaps the two turn errors. Rotate
+each row about zero and sum squared distances to its successor. The −90°
+error minus the +90° error is four times the sum of consecutive determinants,
+so a zero sweep means a tie, not a winding count. There is no closing step.
+Only unit-tick acceleration rows give this peak a squared sampled jerk interpretation.
+
+Stream keeps the rows for replay. `moment::Transitions` measures their
+order only on request. One row can give energy but no step. If either
+measurement overflows, the other can still answer. Neither cap changes
+the replay.
 
 Run the [packaged `paired_projection` test](../../docs/rust.md#paired-projection)
 for a different window whose rows expire before the probe is chosen. For

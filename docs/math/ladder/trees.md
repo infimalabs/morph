@@ -365,6 +365,72 @@ Record a vector $x$ by its products with the classes: $\sigma=x\cdot\ell$, $u=x\
 
 **Proved, checked and cited.** Proved by the substitutions above. The replay checks the table in exact integers for forward rungs 3 to 40 and backward rungs 1 to 40, the port reversal both ways, and each junction's own form and order. For $3\le n\le40$ it also checks that the mirrors' product moves a vector's products with the classes as the line and junction do. Measured in floating point: the scaled gap decreases over $10\le n\le60$ and is within $10^{-5}$ of its limit at 60; on rungs 10, 16 and 24 the eigenvector for $1/\lambda_n$ has the stated geometric coefficients in each cycle ordering. A set of delay lines closed through a mixing matrix is a feedback delay network ([Schlecht, 2020](https://arxiv.org/abs/2007.07337)), and $F^*/F$ is the ratio of Blaschke products [cited above](#where-do-the-stretch-and-the-spiral-of-plastic-go-on-a-rung). The surface maps, the points on the cubic, the limit parameters and that $\lambda_n\to\rho$ are McMullen's; the geometric spacing of his points is inferred here from his formula. Added here: the two integer junctions, that the rung number is the line's length alone, that running backward is the port reversed, the forward junction as the Cremona mirror with one step of the cycle, and plastic as the junction's pole with the gap's rate. Replay `cargo test --locked --offline --features experimental --test turn_comb`.
 
+### Does the same delay preserve a growth limit?
+
+**No.** Keep the forward junction above and cap its positive real multipliers
+at $3/2$. An eight-word line passes. A lossless reflection with the same
+measured delay admits a step that doubles the state. If the return changes,
+check its law directly; with only a delay or an old law, withhold the verdict.
+
+Let $g=b^+$ leave the junction and $w=b$ return. On a mode with multiplier
+$x$, write $L(x)=w/g$. The junction gives $g/w=F^*/F$, so the loop closes at
+$F=L F^*$, where $F=x^3-x-1$ and $F^*=1-x^2-x^3$.
+
+* **Line.** With $L=x^{-8}$ the full lap polynomial is
+  $P=x^8 F-F^*$. Since $P(1)=0$ and $P'(1)=-1$, it is negative just
+  above one. For $x\ge3/2$, $F$ is positive and increasing and $F^*<0$.
+  Thus some positive root lies strictly between one and the cap, none at or above it.
+* **Reflection.** Reflect nine amplitudes about their mean: each becomes
+  twice the mean minus its old value. This orthogonal map returns the first
+  output immediately and stores the other eight for the next tick. With
+  common side amplitude $z$, the mode equations are
+  $9w=-7g+16z$ and $9xz=2g+7z$, giving $L=(9-7x)/(9x-7)$.
+  There is no ambiguity in the immediate feedback: substituting
+  $g=-w+u-\sigma$ leaves a nonzero coefficient $2/9$ on $w$.
+  For an exact check, reflect $(11,2,\ldots,2)$ to get $(-5,4,\ldots,4)$.
+  The table sends $(w,u,v,\sigma)=(-5,-1,-4,-7)$ to $(11,-2,-8,-14)$:
+  the outgoing word agrees and all stored amplitudes double.
+
+**Where is the ninth tick?** Both returns satisfy $L(1)=1$ and $L'(1)=-8$.
+With $x=e^{i\theta}$, the negative phase slope at zero is eight ticks.
+Read both one tick later at the same mark and the transfer is $x^{-1}L$,
+giving nine. That reference tick is **not** another delay inside the loop.
+Even the quadratic term agrees: $L(x)L(1/x)=1$ forces $L''(1)=72$ here.
+For input $g_t=t^2$, the side state $z_t=t^2-9t+36$ gives
+$w_t=(t-8)^2$, exactly the line's answer with matching initial contents.
+
+**Can two readings distinguish the returns without knowing their initial
+contents?** Open the loop and drive the return with a known input $g_t$.
+For the reflection let $S_t$ be the sum of the eight stored side amplitudes
+before the step; they need not agree. The full reflection gives
+$9w_t=2S_t-7g_t$ and $9S_{t+1}=16g_t+7S_t$. Eliminating the sum gives
+the two-reading residual
+$$R_t=9w_{t+1}-7w_t+7g_{t+1}-9g_t=0.$$
+After eight ticks the line gives $w_t=g_{t-8}$, so with $j=t-8$ the same
+residual is $9g_{j+1}-7g_j+7g_{j+9}-9g_{j+8}$. The weights at offsets
+$0,1,8,9$ kill the first three powers: $-7+9-9+7=0$,
+$9-72+63=0$, and $9-576+567=0$. Their cubic moment is
+$9-4608+5103=504$. Thus a quadratic can still match, but cubic input
+$g_t=t^3$ gives residual $504$ for the flushed line and $0$ for every
+initial reflection state. At tick eight the line returns zero, and a
+reflection storing $224$ on each side returns zero too. At tick nine
+they return $1$ and $-55$, respectively.
+
+The classification requires an exact aligned input and output, a flushed
+line, and these two fixed candidates. Before the flush, even the line can
+give zero residual: its last initial word can make $(w_7,w_8)=(71,0)$,
+also a reflection reading. A residual of zero does not identify an
+unmodelled return; a result outside the two predicted values rejects the
+model. With a trusted zero reset, a single nonzero impulse already
+distinguishes an immediate reflection from the line, without waiting
+eight ticks. Neither probe authorizes reusing the cap if the law then changes.
+
+This checks positive real modes of fixed linear loops, not transient growth
+or a time-varying network. The [integer replay](../../../tests/turn_comb/return_law.rs)
+uses all nine ports and the junction matrix, checks the line's signs and
+compares the two-reading residual to a direct FIFO:
+`cargo test --locked --offline --features experimental --test turn_comb equal_delay`.
+
 ## Where can a second center attach?
 
 Take the actual tree $E_n=T(1,2,c)$, $c=n-4$, not the polynomial continuation to negative arms. At a chosen vertex $v$ add **one edge to a new center** carrying two paths of lengths $s,t$ (new vertices on each path). Attaching at the old hub makes its degree four; attaching at an interior arm vertex gives a third branching vertex there.
