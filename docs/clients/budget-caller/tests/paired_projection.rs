@@ -1,3 +1,5 @@
+use core::cmp::Ordering;
+
 use morph::moment::{CaptureError, Gram, Transitions};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -78,7 +80,7 @@ fn above_limit(bill: i128, (u, v): Pair, (num, den): (i128, i128)) -> Option<boo
     if den <= 0 || (u, v) == (0, 0) {
         return None;
     }
-    let norm = i128::from(u).pow(2).checked_add(i128::from(v).pow(2))?;
+    let norm = square_norm((u, v))?;
     Some(bill.checked_mul(den)? > num.checked_mul(norm)?)
 }
 
@@ -260,7 +262,7 @@ fn direct_motion(pairs: &[Pair]) -> RawMotion {
 }
 
 fn squared_changes(motion: &Transitions) -> i128 {
-    motion.project(1, 0).unwrap() + motion.project(0, 1).unwrap()
+    trace(|u, v| motion.project(u, v)).unwrap()
 }
 
 fn motion_case(pairs: [Pair; 4], binding: Binding) -> (Ordered, Gram, RawMotion) {
@@ -470,6 +472,114 @@ fn an_equal_change_total_is_not_an_equal_peak_or_evidence_of_a_step() {
     );
     assert_eq!(single.motion.peak_squared_step(), None);
     assert_eq!(still.motion.peak_squared_step(), Some(0));
+}
+
+fn square_norm((x, y): Pair) -> Option<i128> {
+    i128::from(x).pow(2).checked_add(i128::from(y).pow(2))
+}
+
+fn trace(project: impl Fn(i64, i64) -> Option<i128>) -> Option<i128> {
+    project(1, 0)?.checked_add(project(0, 1)?)
+}
+
+struct TurnFit {
+    binding: Binding,
+    dot: i128,
+    sweep: i128,
+}
+
+impl TurnFit {
+    fn capture(binding: Binding, rows: &[Row]) -> Option<Self> {
+        let pairs = Sealed::capture(binding, rows).ok()?;
+        let motion = Ordered::capture(binding, rows).ok()?.motion;
+        // Both captures checked these rows against the same clock and frame.
+        let endpoint_norm = |(x, y): Row| square_norm((x?.1, y?.1));
+        let sample_energy = trace(|u, v| pairs.gram.project(u, v))?;
+        let incident = sample_energy
+            .checked_sub(endpoint_norm(*rows.first()?)?)?
+            .checked_add(sample_energy.checked_sub(endpoint_norm(*rows.last()?)?)?)?;
+        let change = trace(|u, v| motion.project(u, v))?;
+        Some(Self {
+            binding,
+            dot: incident.checked_sub(change)? / 2,
+            sweep: motion.signed_sweep(),
+        })
+    }
+
+    // Both rotations are supplied as (cosine numerator, sine numerator)
+    // over the same positive denominator. Compare the scores, not residuals.
+    fn prefer(&self, current: Binding, scale: i64, a: Pair, b: Pair) -> Option<Ordering> {
+        if current != self.binding || scale <= 0 {
+            return None;
+        }
+        let score = |c: Pair| {
+            if square_norm(c)? != i128::from(scale).pow(2) {
+                return None;
+            }
+            self.dot
+                .checked_mul(i128::from(c.0))?
+                .checked_add(self.sweep.checked_mul(i128::from(c.1))?)
+        };
+        match score(a)?.cmp(&score(b)?) {
+            Ordering::Equal => None,
+            winner => Some(winner),
+        }
+    }
+}
+
+const TURN_SCALE: i64 = 5;
+const CCW: Pair = (0, TURN_SCALE);
+const CW: Pair = (0, -TURN_SCALE);
+const OBLIQUE: Pair = (3, 4);
+
+fn direct_scaled_residual([(x, y), (s, t)]: [Pair; 2], (c, r): Pair) -> i64 {
+    let dx = TURN_SCALE * s - (c * x - r * y);
+    let dy = TURN_SCALE * t - (r * x + c * y);
+    dx.pow(2) + dy.pow(2)
+}
+
+#[test]
+fn late_supplied_rotations_need_both_adjacent_scores() {
+    let cases = [2, -2].map(|s| {
+        let pairs = [(1, 0), (s, 1)];
+        let raw = [CCW, CW, OBLIQUE].map(|turn| direct_scaled_residual(pairs, turn));
+        let fit = TurnFit::capture(WINDOW, &[row(0, pairs[0]), row(1, pairs[1])]).unwrap();
+        (fit, raw)
+    });
+    assert_eq!(
+        cases.each_ref().map(|(_, raw)| *raw),
+        [[100, 200, 50], [100, 200, 170]]
+    );
+    for (fit, [ccw, cw, oblique]) in cases {
+        assert_eq!(fit.prefer(WINDOW, TURN_SCALE, CCW, CW), Some(cw.cmp(&ccw)));
+        assert_eq!(
+            fit.prefer(WINDOW, TURN_SCALE, CCW, OBLIQUE),
+            Some(oblique.cmp(&ccw))
+        );
+    }
+}
+
+#[test]
+fn late_rotation_does_not_guess_through_invalid_evidence() {
+    let fit = TurnFit::capture(WINDOW, &[row(0, (1, 0)), row(1, (2, 0))]).unwrap();
+    assert_eq!(fit.prefer(WINDOW, TURN_SCALE, CCW, CW), None); // distinct candidates tie
+    let changed = Binding {
+        stamp: Stamp {
+            origin: (1, 0),
+            ..WINDOW.stamp
+        },
+        ..WINDOW
+    };
+    assert_eq!(fit.prefer(changed, TURN_SCALE, CCW, OBLIQUE), None);
+    assert_eq!(fit.prefer(WINDOW, TURN_SCALE, CCW, (TURN_SCALE, 1)), None);
+
+    let row_at = |tick| row(tick, (i64::MAX, 0));
+    let large = TurnFit::capture(WINDOW, &[row_at(0), row_at(1)]).unwrap();
+    assert_eq!(
+        large.prefer(WINDOW, 1, (0, 1), (1, 0)),
+        Some(Ordering::Less)
+    );
+    assert_eq!(large.prefer(WINDOW, TURN_SCALE, CCW, OBLIQUE), None);
 }
 
 #[test]
