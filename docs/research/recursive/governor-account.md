@@ -432,7 +432,7 @@ comparison cost rather than removing repeated code drives the choice.
 
 ```sh
 cargo test --locked --offline -p morph-checkout --test frontier -- --nocapture
-MORPH_RUNNER_SOURCE=/path/to/spice cargo test --locked --offline -p morph-checkout --test frontier -- --ignored --nocapture
+MORPH_RUNNER_SOURCE=/path/to/consumer cargo test --locked --offline -p morph-checkout --test frontier -- --ignored --nocapture
 ```
 
 The second command reads Git objects at `c25bf71e88ebf659222fbf8ebaeed2cf8ffb00d6`
