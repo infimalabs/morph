@@ -1,8 +1,56 @@
 # Morph
 
-Morph is a Rust library for dividing whole units and continuing a decision when its inputs change. Use it to recover an address, carry an allocation, or decide what to check again after a change in price, limit or evidence.
+Morph is a Rust library for working with whole units. Find which record owns a byte, resume an allocation, or check whether a new limit changes your answer.
 
-[Choose a Rust operation](docs/rust.md), [set up the dependency](#try-it), or try the two short examples below.
+## Same work done. How many jobs still need service?
+
+Give each job up to two units of service in parallel. In the first batch, the jobs need 1, 2 and 9 units. In the second, they need 1, 3 and 8. Both batches use five units of service, but only the first leaves one job to follow up on.
+
+```rust
+use morph::clip::Reading;
+
+fn main() {
+    let first = Reading::scan(&[1, 2, 9], 2);
+    let second = Reading::scan(&[1, 3, 8], 2);
+    assert_eq!((first.total(), second.total()), (5, 5));
+    assert_eq!((first.right_slope(), second.right_slope()), (1, 2));
+}
+```
+
+`right_slope()` counts jobs that need **more** than the horizon. To count them once, compare each length directly with the horizon. To ask again at a new horizon, keep the remaining lengths, not the total served. Prepare a reusable view only if you'll query the same batch repeatedly. [Run the Rust comparison](docs/rust.md#service-horizon) or try **Five units served. Who’s still active?** in the [matching checkout’s viewer](#full-source-checkout).
+
+[Choose a Rust operation](docs/rust.md) to measure a [new combination of saved channels](docs/rust.md#paired-projection) or check a [sampled motion limit after repricing](docs/rust.md#sampled-jerk).
+
+## Try it
+
+Use Rust and Cargo 1.97.1 or newer. One crate ships the arithmetic kernel (whole-unit representations and steps) and the supported Rust decisions. Your application still verifies the evidence, checks permission and decides what to do. The viewer and some research replays need the matching checkout; experimental APIs are unstable opt-ins, not a switch for supported decisions.
+
+**Local trial.** From outside a workspace, create an application beside a trusted unpacked archive or checkout:
+
+```sh
+cargo new --offline --vcs none --edition 2024 --bin morph-trial
+cd morph-trial
+cargo add --offline --path ../morph-0.1.0 --no-default-features
+```
+
+Use the actual path to your copy. A lockfile does not freeze local files.
+
+**Shared application.** Pin an accessible Git source to a full revision you reviewed. In your application's `Cargo.toml`, replace `REVIEWED_COMMIT` with that commit ID:
+
+```toml
+[dependencies]
+morph = { git = "https://github.com/infimalabs/morph", rev = "REVIEWED_COMMIT", default-features = false }
+```
+
+A registry dependency such as `morph = "0.1.0"` does not select this repository. Keep the application's `Cargo.lock`. Use `cargo fetch` for the first Git resolution and `cargo fetch --locked` to refill its cache. All three examples here work without `std` or an allocator; omit `default-features = false` (or `--no-default-features`) for the default `std` support.
+
+Check the resolved path or Git source and the full revision after `#` in the Git lock entry. Another normal dependency on the same source can enable `std`; check the graph, not just the dependency line. Replace `TARGET` with the `host:` from `rustc -vV` for a native run:
+
+```sh
+cargo tree --locked --offline --target TARGET -e normal --format '{p} features=[{f}]'
+```
+
+Paste the service example into `src/main.rs` and run `cargo run --locked --offline --target TARGET`.
 
 ## Who gets the next unit after a restart?
 
@@ -36,31 +84,6 @@ fn main() {
 Both histories display `0.25`, but only the first reaches the tie: it pays `AB` after restart, the second `BA`. Every pair restores its starting credit. The display predicts totals after a pair, not the next recipient.
 
 Save `bits()` with the recipient order, unit and position in the requests. [`owed()`](src/credit.rs) rounds the signed error for display; neither value records whether a payment went through. If the original fractions should tie, `serve` on a 24-part grid with A first pays `AB` in both histories.
-
-### Try it
-
-Use Rust and Cargo 1.97.1 or newer. The decision APIs and arithmetic kernel ship together in `morph`; there is no separate dependency for the decision layer. A registry dependency such as `morph = "0.1.0"` does not select this repository.
-
-**Local trial.** In your application, run `cargo add --offline --path ../morph-0.1.0` with the path to a trusted unpacked archive or checkout. A lockfile does not freeze the bytes at a local path.
-
-**Shared application.** Pin an accessible Git source to a full revision you reviewed. In your application's `Cargo.toml`, replace `REVIEWED_COMMIT` with that commit ID:
-
-```toml
-[dependencies]
-morph = { git = "https://github.com/infimalabs/morph", rev = "REVIEWED_COMMIT", default-features = false }
-```
-
-Use `default-features = false` (or `--no-default-features` with `cargo add`) for core-only use, without `std` or an allocator. Omit it for the default `std` support. The experimental APIs are opt-in and neither example needs them.
-
-Keep the application's `Cargo.lock`. Use `cargo fetch` for the first Git resolution and `cargo fetch --locked` to refill its cache. Check the resolved target graph (`TARGET` is the `host:` from `rustc -vV` for a native run):
-
-```sh
-cargo tree --locked --offline --target TARGET -e normal --format '{p} features=[{f}]'
-```
-
-Check the resolved path or Git source and the full revision after `#` in the Git lock entry. Another normal dependency on the same source can enable `std`; check the tree, not just the dependency line.
-
-Once source and features match, paste either Rust example here into `src/main.rs` and run `cargo run --locked --offline --target TARGET`. The dependency check does not validate an earlier commitment or grant permission to act.
 
 ## Which record owns this byte?
 

@@ -2,21 +2,36 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
-//! Divide whole units, choose under a budget and resume after an input changes.
-//! In the dependency you resolved, use `README.md` to check its source and
-//! features. The shipped `docs/rust.md` chooses between direct code and saved
-//! state, with runnable clients. The [upstream Rust guide][guide] follows `HEAD`
-//! and may differ from this build.
+//! Work with whole units and keep what the next decision needs.
+//! For example, two job batches can use the same five units of service but
+//! leave different numbers of jobs unfinished. [`clip::Reading::scan`] counts
+//! both; keep the lengths, not the served total, if the horizon may change.
+//!
+//! Follow `README.md` in the resolved source to verify the dependency and run
+//! the service comparison. The shipped `docs/rust.md` shows when direct code
+//! is enough and what evidence to keep when inputs change. The [upstream Rust
+//! guide][guide] follows `HEAD` and may differ from this build.
 //!
 #![doc = concat!("[guide]: ", env!("CARGO_PKG_REPOSITORY"), "/blob/HEAD/docs/rust.md")]
 //!
-//! The decision APIs and arithmetic kernel share this crate. Use the operation's
-//! documentation for what it retains, when it refuses, and what it assumes.
-//! The caller still owns identity, freshness, permissions and external effects.
+//! One crate ships the arithmetic kernel (representations and steps for
+//! whole units) and supported caller decisions. Disable default features for
+//! core-only use; partition, turn, credit and the service comparison need
+//! neither `std` nor an allocator. Default `std` adds standard floating-point
+//! math, owned polynomials and clock iterators. The unstable opt-ins are
+//! separate: `experimental` requires `std` and includes readers that can
+//! allocate; `experimental-grants` also works without default features.
 //!
-//! With the default `std` feature, this example tilts odds of 1:2 by a factor of six.
-//! It uses the resulting 3:1 split first to address eight slots, then to grant service
-//! as three units arrive together and a fourth arrives later.
+//! The caller verifies identity, calibration and freshness, checks permission
+//! and owns external effects. The viewer and some research replays need the
+//! matching checkout; see `docs/atlas/README.md` in the resolved source for proof
+//! and replay boundaries.
+//!
+//! # One split, two kinds of state
+//!
+//! With `std`, tilt 1:2 odds by a factor of six. Use the 3:1 split to locate a
+//! slot and to grant service. The address needs the original boundaries; the
+//! next grant needs the credit left by the first one.
 //!
 //! ```
 //! # #[cfg(feature = "std")] {
@@ -49,9 +64,6 @@
 //! [`credit::Share`] rounds a fraction down to a multiple of 2⁻⁶⁴. Its grant
 //! bound applies to that represented share, not the unrounded input.
 //!
-//! For proofs and their hypotheses, start with `docs/atlas/README.md` in the
-//! resolved source. It marks which witnesses need the matching checkout.
-//!
 //! A signed imbalance is not a share. At even odds the former is zero and the latter is one half:
 //!
 //! ```compile_fail,E0308
@@ -60,40 +72,10 @@
 //! let _ = Credit::EVEN.grant(8, margin); // expected Share, not f64
 //! ```
 //!
-//! | Component | Operation and guarantee |
-//! | --- | --- |
-//! | [`partition`] | Convert rank to `(cell, offset)` and back on fixed whole-unit ends. Descending ends are invalid. Empty cells and the final end have no address. |
-//! | [`credit`] | Start at [`credit::Credit::EVEN`]. Carry the returned word to keep cumulative grants within half a unit of represented entitlement, even across a restart. [`credit::serve`] picks among many recipients and preserves the balance sum. |
-//! | [`credit::settle`] | Replace the reserved charge with the actual cost for the chosen recipient. Refusal leaves post-pick balances unchanged. |
-//! | [`LogScale`] | Compose, invert or subdivide finite log factors. Converting or applying a factor requires `std`; a finite log can still give a factor outside binary64 range. |
-//! | [`split`] | Round cumulative shares once to whole-unit ends. Zero total weight is invalid. Different weights can give the same ends. Converting between odds, shares and margins requires `std`. |
-//! | `cut` (`std`) | Raise the remaining fraction to a power. The reciprocal power undoes the real map, but cannot recover a cut rounded to an endpoint. |
-//! | [`turn`] | An odd step permutes the `u64` positions. Mapping to a rank can lose the position. The permutation does not guarantee fair grants as shares change. |
-//! | [`cubic`] | For `q` in `[-2, 2]`, `Forward` selects the positive root of `r³ = 1 + q r`. `Reciprocal` selects `1/r` at the **same** `q`. Other charges are refused. Conversion to [`LogScale`] requires `std`. |
-//! | [`cover`] | Fetch point `i` directly with [`cover::golden`] (two shares) or [`cover::plastic`] (three). Adding points can change the last share, the slot midpoint. With `std`, `cover::rests` enumerates points from distinct real roots. |
-//! | [`clip`] | Sum lengths capped at one threshold and count both sides of a tie. Reuse ordered lengths when the threshold changes. |
-//! | `clocks` (`std`) | Enumerate points in order. `cover::crystal(8).nth(7)` walks past seven points. `cover::plastic(7, 8)` computes point 7 directly. The lattice separation bound does not carry over to the ball. |
-//! | [`search`], [`paid_read`], [`price`], [`menu`] | Resume a scan, price a reply, rank repeated quotes or choose under a shared ceiling. These modules are usable without `std`. |
-//! | [`ring`] | Compute with exact golden, plastic and heptagon integers in their power bases. Checked operations refuse intermediate `i128` exhaustion. No `std` required. |
-//! | [`line`](mod@line) | Given exact abscissas and closed ordinate bands, find one line meeting all of them or exclude every line. A support witness is not a motion forecast. No `std` required. |
-//! | [`moment`] | Keep three checked sums of products to measure a late projection of two synchronized channels. The caller validates the paired window. |
-//! | [`motion::Jerk`] | From three equal-tick bands, find every legal next count that meets the jerk limit for every compatible history. See **Sampled jerk** in `docs/rust.md` for signed positions and the Credit replay. |
-//! | `machine` (`std`) | Compile a complete command table into executable classes. Migrate a checkpoint or replay a word that separates two possible starts. |
-//! | [`determinant_in_place`] | Signed determinant of a square integer matrix. On success a row swap negates it and dependent rows give `Some(0)`. Non-square input or `i128` overflow gives `None`, even if the determinant would fit. The rows serve as scratch. |
-//! | `polynomial` (`std`) | Divide, invert and compose integer polynomials. `cadence` finds the first return to a nonzero scalar multiple within a step limit. `alias` reports root images that merge when sampling every `k` steps, or loss of multiplicity at zero. |
-//!
 //! Modulo `x − 2`, `cadence` with limit 1 finds `(1, 2)`, but `alias` at
 //! step 1 finds no loss. Modulo `x²`, sampling every two steps loses the
 //! `x` direction without merging distinct roots. For either call, `Ok(None)`
 //! rules out the event. `Err(Error::ArithmeticLimit)` leaves it undecided.
-//!
-//! Disable default features for the `core`-only library; partition, turn and credit
-//! need neither `std` nor an allocator. The default `std` feature enables standard
-//! floating-point math, owned polynomial arithmetic and the clocks' covers. The
-//! opt-in `experimental` feature enables `std` and adds unstable transformations
-//! and sensors; its streaming readers can allocate.
-//! Use `experimental-grants` without default features for the allocator-free,
-//! unstable credit range and locked-grant planner.
 //!
 //! A weight is not evidence by itself. Prior odds multiplied by a likelihood ratio
 //! give posterior odds under a specified model. Several marginal likelihood ratios
