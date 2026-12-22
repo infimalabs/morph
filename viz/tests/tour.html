@@ -104,11 +104,13 @@ try {
   };
   const balances = () => ['a', 'b'].map(side => text(`open-credit-${side}-balance`)).join(' / ');
   await navigate(credit);
-  check(field('open-credit').hidden && field('grant-keep').querySelector('b').textContent === 'c1' &&
-    field('grant-reset').querySelector('b').textContent === 'c0', 'Old Credit link lost the fixed-share contrast');
+  check(field('open-credit').hidden &&
+    field('grant-keep').querySelector('b').textContent === 'c1' &&
+    field('grant-reset').querySelector('b').textContent === 'c0' &&
+    text('grant-next').includes('carry picks cell 1; zero picks cell 0'), 'Carry and zero should pick different cells');
   field('next-grant').click();
   await nextFrame(win);
-  check(text('grant-next').includes('same recipient'), 'Old Credit step did not advance');
+  check(text('grant-next').includes('same recipient: cell 0'), 'Carry and zero should agree after two grants');
   await edit('credit-turn', 'cut');
   check(balances() === '(-4, 4) / (-4, 4)' && field('open-credit-picks').hidden &&
     text('open-credit-a-issues') === '9:1 → cell 0\n7:3 → cell 0' &&
@@ -123,8 +125,21 @@ try {
   check(balances() === '(-3, 3) / (-1, 1)' && field('open-credit-picks').hidden, 'Back did not restore the cancellation');
   await step('credit-turn-back', 'cut');
   check(balances() === '(-4, 4) / (-4, 4)', 'Back did not restore the cut');
+  // Reopen the demo from outside Credit at a narrow width.
+  const width = frame.width;
+  frame.width = 375;
+  await navigate('view=paid');
   await navigate(cancelled);
-  check(balances() === '(-3, 3) / (-1, 1)', 'Opening the intermediate address lost the comparison');
+  check(win.innerWidth === 375 && !field('open-credit').hidden &&
+    field('credit-turn').value === 'cancel' && balances() === '(-3, 3) / (-1, 1)' &&
+    field('open-credit-picks').hidden, 'Narrow replay did not restore the cancellation step');
+  const card = field('open-credit');
+  check(card.scrollWidth <= card.clientWidth, 'Open-turn comparison overflows at narrow width');
+  await step('credit-turn-next', 'next');
+  check(text('open-credit-a-pick') === 'Cell 1' && text('open-credit-b-pick') === 'Cell 0',
+    'Restored cancellation did not lead to the same next picks');
+  frame.width = width;
+  await nextFrame(win);
   const cut = () => [text('cut-best'), text('cut-retained')].join(' ');
   field('search-cut').querySelector('summary').click();
   check(cut().includes('Best left size: 2 · Worst bill: 6') && !field('cut-rail').hidden, cut());
