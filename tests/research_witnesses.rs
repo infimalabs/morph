@@ -23,6 +23,8 @@ mod digit_discard;
 mod emission_order;
 #[path = "research_witnesses/hidden_order.rs"]
 mod hidden_order;
+#[path = "research_witnesses/marked_arc.rs"]
+mod marked_arc;
 #[path = "research_witnesses/meter_witness.rs"]
 mod meter_witness;
 #[path = "research_witnesses/one_bit_note.rs"]

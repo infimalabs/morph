@@ -490,6 +490,27 @@ uses this certificate for hub occupation only. It measures retained
 coherence separately with a bypass reference. Equality at one port does
 not imply coherent storage or blindness at an unmeasured port.
 
+## Can marked area readings recover a later arc?
+
+**Yes, if the signed comparisons have rank two and two marked visits have a nonzero pairing.** Take a recorded polygon in verified cyclic order. The instrument gives $C(i,j)$, twice the signed area of the forward path from visit $i$ to visit $j$ closed by the returning chord. This is a signed sum even for a crossed polygon, not an unsigned area or a reading of elapsed time.
+
+Start the order at a base visit $o$. Retain $T_i=C(o,i)$, including $T_o=0$, and the full-cycle reading $W$. In a realization, write $v_i=x_i-x_o$ and use one alternating bilinear comparison $[\,\cdot,\cdot\,]$ on these displacements. The edge contributions from $i$ through $j$ sum to $T_j-T_i$ if the arc does not cross the base. Its closing chord contributes $[v_j,v_i]$. Thus for $i<j$ the pairing is $K_{ij}=T_j-T_i-C(i,j)=[v_i,v_j]$. Extend $K$ by antisymmetry, with zero diagonal.
+
+Keep only the two marked rows (or their signed columns), using visits $a,b$ with $d=K_{ab}\ne0$. Rank two refers to the pairing table $K$, not to the ambient dimension: a displacement pairing to zero with every recorded displacement is invisible to this comparison. Modulo those invisible displacements the marked pair is a basis, and $v_i$ has coefficients $(K_{ib}/d,K_{ai}/d)$ in it. Taking the alternating pairing in that basis gives the missing chord:
+
+$$
+K_{ij}=\frac{K_{ib}K_{aj}-K_{ai}K_{jb}}{d},\qquad
+C(i,j)=T_j-T_i+\mathbf 1_{j<i}W-K_{ij}.
+$$
+
+For equal visit labels, distinguish the empty arc (zero) from a requested full circuit ($W$). The wrap correction adds exactly one cycle of edges; it does not add a second chord. Bind the readings to the same visit identities, order, orientation, area units and polygon, and verify the rank premise separately. With known anchors, the prefixes, the two marked rows and the total take linear acquisition and storage in the visit count; a later query takes constant work. Capturing all pairs is quadratic. Discovering the marks or validating the rank is not included in the linear count. For one known arc, ask the instrument directly while it is available. If trusted planar coordinates and a sweep prefix already survive, read the chord from the endpoints instead.
+
+Use checked arithmetic with an exact quotient, or enclose the numerator and divide by a certified interval for $d$ that excludes zero. In the latter case, include uncertainty in the prefixes and, on a wrap, the total. Report a strict sign only if the resulting area interval excludes zero. If the binding or rank is unverified, obtain the missing comparison or withhold: even exact marked readings cannot certify the rank.
+
+**Same retained readings, opposite signs.** Take visits $o,a,i,b,j$ at $(0,0),(3,0),(4,1),(2,3),(0,2)$, with $d=9$. The area for $i$ to $j$ is $6$ in doubled units. Add a second alternating coordinate plane with nonzero values only at $i$ and $j$, whose new pairing is $+8$ or $-8$. These visits are not adjacent, so no edge contribution changes; neither anchor has a new coordinate. Both lifts preserve every prefix, both marked rows and the total. The closing chord now gives $-2$ or $14$ for the area, a distinction the retained readings cannot make without the rank premise.
+
+The [exact checkout witness](../../tests/research_witnesses/marked_arc.rs) compares every ordered subarc, including wraps, with a direct sum of edges and the closing chord. Run `cargo test --locked --offline --test research_witnesses marked_arc`.
+
 ## Stretch invariants at zero charge
 
 **This is a static identity, not a claim that Newton ticks are elastodynamics.** Stretch a homogeneous, incompressible, isotropic solid uniaxially by $\lambda>0$. The principal stretches are $(\lambda,\lambda^{-1/2},\lambda^{-1/2})$, so $J=1$. The right Cauchy–Green tensor is $C=\mathrm{diag}(\lambda^2,\lambda^{-1},\lambda^{-1})$, and its two standard invariants are
