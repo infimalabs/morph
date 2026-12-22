@@ -559,3 +559,96 @@ fn refuses_unverified_motion_bindings_and_seams() {
         Some(CaptureError::Pair(Refusal::Missing))
     );
 }
+
+// Once the direction is fixed, only its signed displacement is needed.
+struct StepBill {
+    binding: Binding,
+    direction: Pair,
+    energy: i128,
+    displacement: i128,
+}
+
+fn dot((u, v): Pair, (x, y): Pair) -> Option<i128> {
+    (i128::from(u) * i128::from(x)).checked_add(i128::from(v) * i128::from(y))
+}
+
+impl StepBill {
+    fn corrected(&self, current: Option<Binding>, drift: Option<Pair>) -> Option<i128> {
+        if current != Some(self.binding) {
+            return None;
+        }
+        let k = i128::try_from(self.binding.count.checked_sub(1)?).ok()?;
+        let shift = dot(self.direction, drift?)?;
+        let factor = self
+            .displacement
+            .checked_mul(2)?
+            .checked_add(k.checked_mul(shift)?)?;
+        self.energy.checked_add(shift.checked_mul(factor)?)
+    }
+}
+
+#[test]
+fn linear_drift_reprices_step_energy_but_not_peak_after_expiry() {
+    let binding = Binding { count: 4, ..WINDOW };
+    let capture = |pairs: [Pair; 4], direction: Pair, drift: Pair| {
+        let (ordered, gram, _) = motion_case(pairs, binding);
+        let bill = StepBill {
+            binding,
+            direction,
+            energy: ordered.motion.project(direction.0, direction.1).unwrap(),
+            displacement: dot(direction, pairs[3])
+                .unwrap()
+                .checked_sub(dot(direction, pairs[0]).unwrap())
+                .unwrap(),
+        };
+        // Independent oracle: correct the actual readings before differencing.
+        let corrected: [Pair; 4] = std::array::from_fn(|i| {
+            let adjust = |x, d| i64::try_from(i128::from(x) + i as i128 * i128::from(d)).unwrap();
+            (adjust(pairs[i].0, drift.0), adjust(pairs[i].1, drift.1))
+        });
+        (bill, (gram, ordered.motion), direct_motion(&corrected))
+    };
+
+    let drift = (1, 0);
+    let closed = [1, -1].map(|s| capture([(0, 0), (2 * s, 0), (s, 0), (0, 0)], (1, 0), drift));
+    let [(_, original, _), (_, mirrored, _)] = &closed;
+    assert_eq!(original, mirrored); // Includes both endpoints, peak and sweep.
+    assert_eq!(original.1.peak_squared_step(), Some(4));
+    for (bill, _, raw) in &closed {
+        assert_eq!((bill.energy, bill.displacement), (6, 0));
+        assert_eq!(raw.total, 9);
+        assert_eq!(bill.corrected(Some(binding), Some(drift)), Some(raw.total));
+    }
+    let peaks = closed.map(|(_, _, raw)| raw.peak.unwrap());
+    assert_eq!(peaks, [9, 4]);
+    assert_eq!(peaks.map(|peak| peak <= 8), [false, true]);
+
+    // Same step energy in reverse, but the cross term changes sign.
+    let drift = (1, 2);
+    let [forward, backward] = {
+        let mut track = [(0, 0), (1, 2), (2, 1), (3, 0)];
+        let first = capture(track, (1, -1), drift);
+        track.reverse();
+        [first, capture(track, (1, -1), drift)]
+    };
+    for (bill, _, raw) in [&forward, &backward] {
+        assert_eq!(bill.energy, 9);
+        assert_eq!(
+            bill.corrected(Some(binding), Some(drift)),
+            Some(raw.projected[1])
+        );
+    }
+    assert_eq!([forward.2.projected[1], backward.2.projected[1]], [6, 18]);
+    let bill = forward.0;
+    assert_eq!(bill.corrected(None, Some(drift)), None);
+    assert_eq!(bill.corrected(Some(binding), None), None);
+    let stale = Binding {
+        first_tick: 1,
+        ..binding
+    };
+    assert_eq!(bill.corrected(Some(stale), Some(drift)), None);
+    let mut moved = binding;
+    moved.stamp.frame += 1;
+    assert_eq!(bill.corrected(Some(moved), Some(drift)), None);
+    assert_eq!(bill.corrected(Some(binding), Some((i64::MAX, 0))), None);
+}
