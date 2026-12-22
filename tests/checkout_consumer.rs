@@ -67,6 +67,10 @@ const CORE_SOURCES: &[(&str, &[u8])] = &[
         "tests/eligibility.rs",
         include_bytes!("../docs/clients/budget-caller/tests/eligibility.rs"),
     ),
+    (
+        "tests/search_horizon.rs",
+        include_bytes!("../docs/clients/budget-caller/tests/search_horizon.rs"),
+    ),
 ];
 const MACHINE_SOURCES: &[(&str, &[u8])] = &[(
     "src/main.rs",
@@ -162,6 +166,11 @@ fn core_recipe(archive: &Path) {
             "changing_cap_keeps_possible_and_guaranteed_separate",
             "joint_read_before_cap",
         ],
+    );
+    run_cases(
+        &project,
+        &["--test", "search_horizon"],
+        &["a_common_cut_table_outlives_its_share"],
     );
     let commitment = project.join("commitment");
     assert!(!commitment.exists());
