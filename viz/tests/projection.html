@@ -32,7 +32,8 @@ function capture() {
   byId('port-capture').click();
 }
 function unavailable(reason) {
-  check(!text('port-result') && text('port-window').includes(reason), `${reason}: ${text('port-window')} ${text('port-result')}`);
+  check(!text('port-result') && energies().every(x => !x) && text('port-window').includes(reason),
+    `${reason}: ${text('port-window')} ${text('port-result')}`);
 }
 async function load(samples) {
   edit('samples', samples);
@@ -40,28 +41,58 @@ async function load(samples) {
   await settle();
   capture();
 }
+const directions = [['x',1n,0n], ['y',0n,1n], ['sum',1n,1n], ['difference',1n,-1n]];
+const rowsText = rows => rows.map(row => row.join(' ')).join('\n');
+function energies() {
+  return directions.map(([name]) => text(`port-energy-${name}`));
+}
+async function example(id, rows) {
+  byId(id).click();
+  await until(() => win.document.body.dataset.feed === 'text' && byId('samples').value === rowsText(rows));
+  await settle();
+  check(byId('aligned').checked && !text('port-result') && energies().every(x => !x),
+    'Example did not open fresh aligned input without a captured measurement');
+  capture();
+}
 function position() {
-  return JSON.stringify([text('port-window'), text('summary'), text('forecast'), win.morph.state().points]);
+  return JSON.stringify([win.location.hash, text('port-window'), text('summary'), text('forecast'), win.morph.state().points]);
 }
 async function compare(rows) {
-  await load(rows.map(row => row.join(' ')).join('\n'));
+  check(byId('port-readings').getBoundingClientRect().width > 0, 'Captured readings are hidden');
   check(text('port-window').includes(`1–${rows.length}`), text('port-window'));
   const before = position();
-  for (const [name, u, v] of [['x',1,0], ['y',0,1], ['sum',1,1], ['difference',1,-1]]) {
+  const expected = directions.map(([name, u, v]) => {
+    const bill = rows.reduce((s, [x,y]) => s + (u*BigInt(x) + v*BigInt(y))**2n, 0n);
+    const norm = u*u + v*v;
+    return {name, bill, norm, energy: `${bill / norm}${bill % norm ? '.5' : ''}`};
+  });
+  check(energies().join(',') === expected.map(read => read.energy).join(','),
+    `Four readings: got ${energies()}`);
+  for (const {name, bill, norm, energy} of expected) {
     edit('port-direction', name);
-    const fixed = rows.reduce((s, [x]) => s + x*x, 0);
-    const total = rows.reduce((s, [x,y]) => s + (u*x + v*y)**2, 0) / (u*u + v*v);
-    for (const limit of [10, 0, 18, 19]) {
+    for (const limit of [10n, 0n, 2n, 18n, (1n << 128n) - 1n]) {
       edit('port-limit', limit);
-      const side = total > limit ? 'above' : total < limit ? 'below' : 'equal to';
-      const expected = `Port 1: ${fixed} · Selected: ${total} · ${side} ${limit}`;
-      check(text('port-result') === expected, `${name}: expected ${expected}, got ${text('port-result')}`);
+      const side = bill > limit*norm ? 'above' : bill < limit*norm ? 'below' : 'equal to';
+      const verdict = `Selected: ${energy} · ${side} limit ${limit}`;
+      check(text('port-result') === verdict, `${name}: expected ${verdict}, got ${text('port-result')}`);
     }
   }
   await settle();
   check(position() === before, 'Probe edits changed the window, feed or forecast');
 }
 try {
+  frame.src = '../#view=stream&stop=8';
+  await until(() => win.document.body?.dataset.feed === 'demo');
+  await settle();
+  for (const [id, sign] of [['port-example', 1], ['port-example-negated', -1]]) {
+    const rows = [1,-1,2,-2].map((x, i) => [x, sign * [2,-2,1,-1][i]]);
+    await example(id, rows);
+    await compare(rows);
+  }
+  edit('port-limit', '');
+  check(text('port-result').includes('Enter') && energies().every(Boolean),
+    'An absent limit either hid the energies or was treated as zero');
+  edit('port-limit', 10);
   frame.src = '../#view=stream&feed=ports&stop=11';
   await until(() => win.document.body?.dataset.feed === 'ports');
   await settle();
@@ -76,12 +107,7 @@ try {
   unavailable('new window');
   edit('feed', 'text');
   edit('aligned', true);
-  for (const sign of [1, -1]) {
-    await compare([1,-1,2,-2].map((x, i) => [x, sign * [2,-2,1,-1][i]]));
-  }
-  edit('port-limit', '');
-  check(text('port-result').includes('Enter'), 'Missing limit treated as zero');
-  edit('port-limit', 10);
+  await load('1 2\n-1 -2');
   edit('aligned', false);
   await settle();
   edit('aligned', true);
@@ -95,15 +121,23 @@ try {
   await load(`${min} 0\n${min} 0`);
   unavailable('overflow');
   await load(`${min} ${min}`);
+  const large = String(1n << 126n);
+  check(energies().join(',') === `${large},${large},Unavailable,0`,
+    `Unselected overflow suppressed a valid reading: ${energies()}`);
   edit('port-direction', 'sum');
   check(text('port-result').includes('projection overflow'), 'Projection overflow not withheld');
   edit('port-direction', 'x');
-  check(text('port-result').includes(String(1n << 126n)), 'Lost exact large reading');
+  check(text('port-result').includes(large), 'Lost exact large reading');
   frame.width = '365';
-  await compare([[0,1],[0,0]]);
+  const halves = [[0,1],[0,0]];
+  await load(rowsText(halves));
+  await compare(halves);
   const probe = byId('port-probe');
-  check(probe.clientWidth > 0 && probe.scrollWidth <= probe.clientWidth + 1, 'Hidden or overflowing controls');
-  result.textContent = 'PASS: paired energy, fixed forecast, limits, incomplete rows, invalid input, overflow and recovery';
+  const table = byId('port-readings');
+  check(probe.clientWidth > 0 && probe.scrollWidth <= probe.clientWidth + 1
+    && table.clientWidth > 0 && table.scrollWidth <= table.clientWidth + 1,
+    'Hidden or overflowing projection at narrow width');
+  result.textContent = 'PASS: linked captures, four exact energies, fixed forecast, limits, incomplete rows, invalid input, overflow and recovery at narrow width';
 } catch (error) {
   result.textContent = `FAIL: ${error.message}`;
   throw error;

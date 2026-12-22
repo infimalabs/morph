@@ -14,9 +14,11 @@ function check(condition, reason) {
   if (!condition) throw new Error(reason);
 }
 
-try {
+const field = id => frame.contentDocument.getElementById(id);
+const text = id => field(id).textContent;
+async function open(address) {
   const loaded = new Promise(resolve => frame.addEventListener('load', resolve, {once: true}));
-  frame.src = '../';
+  frame.src = address;
   await loaded;
   const win = frame.contentWindow;
   const until = performance.now() + 30_000;
@@ -24,12 +26,103 @@ try {
     check(performance.now() < until, 'Viewer did not start. Serve this page with trunk serve --release.');
     await nextFrame(win);
   }
-  const tour = win.document.querySelector('#tour');
-  const stops = [...tour.querySelectorAll('ol li a')];
-  check(stops.length && tour.querySelector('.note').textContent.trim().startsWith(`${stops.length} pictures `), 'Tour count disagrees with its list');
-  for (const [index, stop] of stops.entries()) {
+  await nextFrame(win);
+  return win;
+}
+
+try {
+  const win = await open('../');
+  const stops = [...field('tour-stops').querySelectorAll('a')];
+  const current = () => field('tour-stops').querySelectorAll('[aria-current="step"]');
+  const edit = async (id, value) => {
+    const field = win.document.getElementById(id);
+    field.value = value;
+    for (const kind of ['input', 'change']) field.dispatchEvent(new win.Event(kind, {bubbles: true}));
+    await nextFrame(win);
+    return String(win.morph.state().camera);
+  };
+  const click = async id => {
+    field(id).click();
+    await nextFrame(win);
+  };
+  // The captured window and auxiliary Credit tables aren't part of the plotted scene.
+  // Check their decisions directly before accepting the named operations.
+  const exercise = async stop => {
+    const hash = stop.hash;
+    if (hash === field('port-example').hash) {
+      check(!text('port-result') && field('aligned').checked, 'Expected prepared rows, not a capture');
+      await click('port-capture');
+      const rows = text('port-window');
+      check(rows.includes('4 pairs') && text('port-energy-x') === '10' && text('port-energy-y') === '10', rows);
+      await edit('port-direction', 'sum');
+      check(text('port-result') === 'Selected: 18 · above limit 10', text('port-result'));
+      await edit('port-direction', 'difference');
+      check(text('port-result') === 'Selected: 2 · below limit 10' && text('port-window') === rows, text('port-result'));
+      return ['moment::Gram'];
+    }
+    if (hash === '#view=credit') {
+      if (!field('search-cut').open) field('search-cut').querySelector('summary').click();
+      await click('cut-example');
+      check(text('cut-best').includes('4–5') && text('cut-result').includes('Best within limit: 4 ·'), text('cut-result'));
+      await edit('cut-oldest', '5');
+      check(text('cut-result').includes('Best within limit: 5 ·') && field('cut-pin').value === '4', text('cut-result'));
+      await edit('cut-oldest', '4..5');
+      check(text('cut-result').includes('No left size meets the limit'), text('cut-result'));
+      return ['search::joint_cut', 'motion::Jerk'];
+    }
+    if (hash.includes('service-record=')) {
+      check(text('service-left-served') === '5' && text('service-right-served') === '5' &&
+        text('service-left-after') === '1' && text('service-right-after') === '2', 'Service tie lost the survivors');
+      await edit('service-record', 'bounded');
+      check(text('service-left-last').startsWith('Withheld'), 'Uncertain duration certified one job');
+      return ['clip::Lengths', 'search::CapSummary'];
+    }
+    if (hash.includes('credit-turn=')) {
+      check(text('open-credit-a-balance') === text('open-credit-b-balance'), 'Different starting balances');
+      await click('credit-turn-next');
+      await click('credit-turn-next');
+      check(!field('open-credit-picks').hidden && text('open-credit-a-pick') === 'Cell 1' &&
+        text('open-credit-b-pick') === 'Cell 0', 'Lost the original issue terms');
+      return ['credit::Reservations'];
+    }
+    if (hash.includes('neighbors=')) {
+      await edit('bend', '0.99');
+      check(text('retained').includes('8/8 still nearest') && text('retained').includes('Radius fits'), text('retained'));
+      await click('add-stop');
+      check(text('retained').includes('8/8 still nearest') && text('retained').includes('No radius'), text('retained'));
+    } else if (hash.includes('experiment=register')) {
+      check(text('sent-score') === '0.000\noff' && text('copy-score') === '1.000\nON' &&
+        text('adapt-score') === text('sent-score'), 'Expected a false alarm only on copy');
+      await click('send-dot');
+      check(text('copy-score') === text('sent-score'), 'Point kept the false alarm');
+    } else if (hash.includes('experiment=shadows')) {
+      await click('detector-pair');
+      check(text('pair-radius') === '0.5000' && text('twin-radius') === '0.5000', 'Expected matching launches');
+      await click('next-tick');
+      check(text('pair-radius') === '0.2500' && text('twin-radius') === '0.5000', 'Mix did not separate radii');
+    } else if (hash.includes('view=paid')) {
+      check(text('prior-out') === '64/128' && text('correct-out') === '128/128' &&
+        field('miss').value === '100' && field('alarm').value === '100', 'Expected equal odds, perfect reply and equal losses');
+      check(text('quote') === 'Buy · saving 50 > fee 49' && text('quote-loss').includes('Reply 0'), text('quote'));
+      await edit('fee', '50');
+      check(text('quote') === 'Stop · saving 50 = fee 50' && !current().length, 'Fee tie or highlight is wrong');
+    }
+    return [];
+  };
+  const follow = async (stop, index) => {
     const name = stop.textContent;
-    result.textContent = `${index + 1}/${stops.length}: ${name}`;
+    result.textContent = `${frame.width}px · ${index + 1}/${stops.length}: ${name}`;
+    const panel = field('panel');
+    const guide = field('guide');
+    const inside = node => {
+      const rect = node.getBoundingClientRect(), bounds = panel.getBoundingClientRect();
+      return rect.height > 0 && rect.top >= bounds.top && rect.bottom <= bounds.bottom &&
+        rect.left >= 0 && rect.right <= win.innerWidth;
+    };
+    check(inside(field('guide-label')), 'Guide not in reach');
+    if (!guide.open) await click('guide-label');
+    stop.scrollIntoView({block: 'center'});
+    check(inside(stop) && panel.scrollWidth <= panel.clientWidth + 1, `Unreachable: ${name}`);
     if (win.location.hash !== stop.hash) {
       const followed = new Promise(resolve => win.addEventListener('hashchange', resolve, {once: true}));
       stop.click();
@@ -37,13 +130,17 @@ try {
     }
     await nextFrame(win); // The page queued its rebuild in the hashchange handler.
     const state = win.morph.state();
-    check(stop.getAttribute('aria-current') === 'step' && !state.stale, `Not restored: ${stop.hash}`);
+    check(current().length === 1 && current()[0] === stop && !state.stale, `Not restored: ${stop.hash}`);
+    check(!guide.open && inside(field('tour-action')) && text('tour-action'), `No next action: ${name}`);
     check(state.points + state.lines > 0, `Empty scene for ${name}: ${state.summary}`);
     const shown = new Set(paths(state.summary));
+    const verified = await exercise(stop);
     for (const call of paths(name)) {
-      check(shown.has(call), `${stop.hash} names ${call}, but the scene says:\n${state.summary}`);
+      check(shown.has(call) || verified.includes(call), `${stop.hash} names ${call}, but the scene says:\n${state.summary}`);
     }
-  }
+  };
+  check(stops[0].hash === field('port-example').hash, 'Guide did not start with aligned rows');
+  for (const [index, stop] of stops.entries()) await follow(stop, index);
   // Return through the address bar, not through a second settings decoder.
   // Golden and the plastic clock are still turns, not the fixed disk.
   const disk = async source => {
@@ -85,18 +182,7 @@ try {
   check(path() === 'straight' && !win.location.hash.includes('steady='), 'Turn overrode explicit method');
   const legacy = await navigate(`${half}&compose=0`);
   check(!legacy.points && legacy.summary.includes('Via'), 'Silently changed a staged address');
-  // A tilt-only edit leaves the disk picture and its cost unchanged.
-  // Its announcement and the next trip to the ball must still change.
-  const edit = async (id, value) => {
-    const field = win.document.getElementById(id);
-    field.value = value;
-    for (const kind of ['input', 'change']) field.dispatchEvent(new win.Event(kind, {bubbles: true}));
-    await nextFrame(win);
-    return String(win.morph.state().camera);
-  };
   const credit = 'view=credit&weights=1+1&total=2';
-  const field = id => win.document.getElementById(id);
-  const text = id => field(id).textContent;
   const step = async (id, address) => {
     field(id).click();
     await nextFrame(win);
@@ -104,11 +190,13 @@ try {
   };
   const balances = () => ['a', 'b'].map(side => text(`open-credit-${side}-balance`)).join(' / ');
   await navigate(credit);
-  check(field('open-credit').hidden && field('grant-keep').querySelector('b').textContent === 'c1' &&
-    field('grant-reset').querySelector('b').textContent === 'c0', 'Old Credit link lost the fixed-share contrast');
+  check(field('open-credit').hidden &&
+    field('grant-keep').querySelector('b').textContent === 'c1' &&
+    field('grant-reset').querySelector('b').textContent === 'c0' &&
+    text('grant-next').includes('carry picks cell 1; zero picks cell 0'), 'Carry and zero should pick different cells');
   field('next-grant').click();
   await nextFrame(win);
-  check(text('grant-next').includes('same recipient'), 'Old Credit step did not advance');
+  check(text('grant-next').includes('same recipient: cell 0'), 'Carry and zero should agree after two grants');
   await edit('credit-turn', 'cut');
   check(balances() === '(-4, 4) / (-4, 4)' && field('open-credit-picks').hidden &&
     text('open-credit-a-issues') === '9:1 → cell 0\n7:3 → cell 0' &&
@@ -123,10 +211,23 @@ try {
   check(balances() === '(-3, 3) / (-1, 1)' && field('open-credit-picks').hidden, 'Back did not restore the cancellation');
   await step('credit-turn-back', 'cut');
   check(balances() === '(-4, 4) / (-4, 4)', 'Back did not restore the cut');
+  // Reopen the demo from outside Credit at a narrow width.
+  const width = frame.width;
+  frame.width = 375;
+  await navigate('view=paid');
   await navigate(cancelled);
-  check(balances() === '(-3, 3) / (-1, 1)', 'Opening the intermediate address lost the comparison');
+  check(win.innerWidth === 375 && !field('open-credit').hidden &&
+    field('credit-turn').value === 'cancel' && balances() === '(-3, 3) / (-1, 1)' &&
+    field('open-credit-picks').hidden, 'Narrow replay did not restore the cancellation step');
+  const card = field('open-credit');
+  check(card.scrollWidth <= card.clientWidth, 'Open-turn comparison overflows at narrow width');
+  await step('credit-turn-next', 'next');
+  check(text('open-credit-a-pick') === 'Cell 1' && text('open-credit-b-pick') === 'Cell 0',
+    'Restored cancellation did not lead to the same next picks');
+  frame.width = width;
+  await nextFrame(win);
   const cut = () => [text('cut-best'), text('cut-retained')].join(' ');
-  field('search-cut').querySelector('summary').click();
+  if (!field('search-cut').open) field('search-cut').querySelector('summary').click();
   check(cut().includes('Best left size: 2 · Worst bill: 6') && !field('cut-rail').hidden, cut());
   await edit('cut-left-price', '1');
   await edit('cut-right-price', '2');
@@ -155,7 +256,7 @@ try {
   await edit('cut-left-price', '100');
   await edit('cut-right-price', '200');
   check(cut().includes('Best left size: 3–4 · Worst bill: 500') &&
-    cut().includes('not jointly optimal · Worst bill: 500 · Excess: 0'), cut());
+    cut().includes('same worst bill, higher average · Worst bill: 500 · Excess: 0'), cut());
   await edit('cut-pin', '4');
   await edit('cut-right-price', '201');
   check(cut().includes('Best left size: 4 · Worst bill: 501') &&
@@ -173,26 +274,27 @@ try {
   await edit('cut-right-price', '18446744073709551615');
   check(cut().includes('Best left size: 2 · Worst bill: 18446744073709551616') &&
     cut().includes('Worst bill: 36893488147419103230 · Excess: 18446744073709551614'), cut());
-  await edit('cut-count', '8');
-  await edit('cut-pin', '4');
-  await edit('cut-left-price', '2');
-  await edit('cut-right-price', '3');
+  const loadCut = async () => {
+    field('cut-example').click();
+    await nextFrame(win);
+    check(field('cut-motion').checked && field('cut-pin').value === '4' &&
+      cut().includes('Best left size: 4–5 · Worst bill: 9'), cut());
+  };
   const motion = () => text('cut-result');
   const certified = field('cut-certified');
   const checkRange = (lo, hi) => check(
     !certified.hasAttribute('display') && Number(certified.getAttribute('x1')) === lo &&
     Number(certified.getAttribute('x2')) === hi, `Wrong guaranteed range: ${motion()}`);
-  field('cut-motion').click();
-  await edit('cut-middle', '4');
-  await edit('cut-latest', '4');
-  await edit('cut-oldest', '4');
+  await loadCut();
   checkRange(50, 50);
   check(motion().includes('Best within limit: 4 · Pin: worst jerk 0 (within limit)'), motion());
   await edit('cut-oldest', '5');
   checkRange(62.5, 62.5);
-  check(motion().includes('Best within limit: 5 · Pin: worst jerk 1 (exceeds limit)'), motion());
+  check(motion().includes('Best within limit: 5 · Pin: worst jerk 1 (exceeds limit)') &&
+    cut().includes('Best left size: 4–5') && field('cut-pin').value === '4', motion());
   await edit('cut-oldest', '4..5');
-  check(motion().includes('No best cut guaranteed') && certified.getAttribute('display') === 'none', motion());
+  check(motion().includes('No left size meets the limit for every history') &&
+    certified.getAttribute('display') === 'none', motion());
   await edit('cut-limit', '1');
   checkRange(50, 62.5);
   check(motion().includes('Best within limit: 4–5') && cut().includes('Best left size: 4–5'), motion());
@@ -200,7 +302,7 @@ try {
   await edit('cut-limit', '0');
   await edit('cut-left-price', '1');
   await edit('cut-right-price', '1');
-  check(cut().includes('Best left size: 4 ·') && motion().includes('No best cut guaranteed') &&
+  check(cut().includes('Best left size: 4 ·') && motion().includes('Within limit but not price-optimal: 5') &&
     field('cut-pin').value === '4' && field('cut-marker').getAttribute('x1') === '50.000000', cut());
   await edit('cut-right-price', '');
   check(field('cut-rail').hidden && motion().includes('withheld'), motion());
@@ -215,7 +317,7 @@ try {
   // The zero-jerk positions lie below zero. Don't clip them before applying the limit.
   await edit('cut-middle', '6..7');
   await edit('cut-limit', '8');
-  check(motion().includes('No best cut guaranteed') && motion().includes('worst jerk 9'), motion());
+  check(motion().includes('Within limit but not price-optimal: 1–3') && motion().includes('worst jerk 9'), motion());
   await edit('cut-limit', '9');
   checkRange(50, 50);
   await edit('cut-limit', '-1');
@@ -228,6 +330,9 @@ try {
   check(motion().includes('withheld') && certified.getAttribute('display') === 'none', motion());
   field('cut-motion').click();
   check(!motion(), 'Optional jerk comparison still shown');
+  await loadCut();
+  checkRange(50, 50);
+  check(motion().includes('Best within limit: 4 · Pin: worst jerk 0 (within limit)'), motion());
   const comparisons = stops.filter(stop => stop.hash.includes('neighbors='));
   check(comparisons.length === 1, 'Expected one Radius test');
   const [radius] = comparisons;
@@ -247,6 +352,8 @@ try {
   await navigate(radius.hash);
   await navigate(shared);
   check(pin().startsWith('Arrival 8 '), 'Shared address restored the position but lost the arrival');
+  // A tilt-only edit leaves the disk picture and its cost unchanged.
+  // Its announcement and the next trip to the ball must still change.
   const tilt = () => win.document.getElementById('turn-note').textContent;
   const diskAuto = await navigate('chart=circle&to=disk&bend=0.5&compose=1&dots=128&pose=front');
   check(/Auto.*Low energy/.test(tilt()), 'Auto did not name the disk tilt');
@@ -302,7 +409,15 @@ try {
   }
   const line = await navigate('chart=line&to=none&dots=32');
   check(line.view === 'lab' && line.points === 32, 'Could not return to Lab');
-  result.textContent = `PASS: ${stops.length} Tour stops`;
+  // Reopen a stop in a fresh document. Only the settings should come back.
+  frame.width = '360';
+  frame.height = '800';
+  await open(`../?phone=1${stops[0].hash}`);
+  const phone = [...field('tour-stops').querySelectorAll('a')];
+  check(current().length === 1 && current()[0] === phone[0] && !text('port-result'), 'Wrong restored capture or highlight');
+  await navigate('');
+  for (const [index, stop] of phone.entries()) await follow(stop, index);
+  result.textContent = `PASS: ${stops.length} Tour stops at desktop and phone widths`;
 } catch (error) {
   result.textContent = `FAIL: ${error.message}`;
   throw error;

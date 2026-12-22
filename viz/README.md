@@ -1,6 +1,6 @@
 # Morph visualizer
 
-**Can a radius pick out just the eight gold dots?**
+**What changes the answer: a new reading, a new limit, or a change to the state itself?**
 
 ## Run
 
@@ -11,16 +11,26 @@ trunk serve --release
 ```
 
 Open the local address in a WebGL2 browser. Choose **Guide → Tour of every
-view → Radius test**. Move **Progress** one step left to 0.99. Open **Via**
-and add **sphere**. Both trips keep the same eight nearest.
-[Which leaves a gap?](docs/lab.md#what-does-bend-keep)
+view**, then pick a question. The prompt above the controls tells you what
+to change. Start with **Can two equal energies hide a difference?**:
+explicitly capture the four supplied rows, then compare **Sum ÷ √2** and
+**Difference ÷ √2** at limit 10.
+
+Try [a repriced cut under a motion limit](docs/views.md#search-cut-after-repricing),
+[a service forecast with uncertain durations](docs/views.md#service-horizon),
+or [the next turn after a restart](docs/views.md#credit). The [viewer
+reference](docs/views.md) gives the matching Rust calls and replay cases.
+The links set controls, not live captures, histories or accounts.
+
+### Can a radius pick out just the eight gold dots?
+
+In the same Guide, choose **Radius test**. Move **Progress** one step left
+to 0.99. Open **Via** and add **sphere**. Both trips keep the same eight
+nearest. [Which leaves a gap?](docs/lab.md#what-does-bend-keep)
 
 Remove the stop. Return to 1. Press **Next point here**, then move back
-one step. The pin follows arrival 8, not 0. [What does a link save?](docs/views.md#addresses-and-guided-pictures)
-· [Check the centres without drawing](docs/sources.md#read-lab-addresses-without-a-browser).
-
-[Viewer controls](docs/views.md) · [Lab paths and spacing](docs/lab.md) ·
-[Stream stops](docs/sources.md#stop-a-stream-replay-at-the-same-sample)
+one step. The pin follows arrival 8, not 0.
+[Check the centres without drawing](docs/sources.md#read-lab-addresses-without-a-browser).
 
 `trunk build --release` writes `dist/`. The viewer calls `morph` through
 WebAssembly, not the reverse. The checkout includes the Wasm target in
@@ -33,7 +43,7 @@ checks, run `trunk serve --release --no-autoreload` here and open these
 paths at `http://127.0.0.1:8080` in a WebGL2 browser. Each reports PASS or
 FAIL; use `--port` to change the local port.
 
-- [Tour](tests/tour.html) follows every stop and checks its named library calls.
+- [Tour](tests/tour.html) follows every stop at desktop and phone widths and checks the named library calls or the decisions they drive.
 - [Knife](tests/knife.html) compares disk labels with pixels inside and outside a bore.
 - [Rate walks](tests/walks.html) checks [when Progress pauses and what links restore](docs/views.md#rate-keyboard-and-snapping).
 - [Spacing](tests/spacing.html) checks [stale replies and chart cutoffs](docs/lab.md#why-cant-an-old-spacing-reply-overwrite-a-new-one).

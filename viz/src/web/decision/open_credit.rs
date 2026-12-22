@@ -34,15 +34,6 @@ pub(super) fn bind(document: &Document) -> Result<(), JsValue> {
             hide(&card, true);
             return;
         };
-        let story = match stage {
-            0 => "Same recipients and balances. Balances alone do not say which terms to undo.",
-            1 => {
-                "Measured cost is zero. Undo turn 1 at its original shares, not the current shares."
-            }
-            _ => {
-                "The same new offer picks different recipients. Repeating the cancellation is refused without changing balances."
-            }
-        };
         let histories = histories.get_or_init(|| {
             let histories = comparison();
             for (cell, history) in issue.iter().zip(histories) {
@@ -56,6 +47,20 @@ pub(super) fn bind(document: &Document) -> Result<(), JsValue> {
             }
             histories
         });
+        let story = match stage {
+            0 => {
+                "Balances alone cannot tell you which shares to use when cancelling turn 1. Compare its original issues."
+            }
+            1 => {
+                "Cancel turn 1 at zero measured cost using its original shares, not the next offer’s."
+            }
+            _ if histories[0].next == histories[1].next => {
+                "The same offer picks the same recipient in both histories."
+            }
+            _ => {
+                "The same offer picks different recipients. A second cancellation of turn 1 is refused."
+            }
+        };
         for (i, history) in histories.iter().enumerate() {
             let [x, y] = history.balances[stage];
             balances[i].set_text_content(Some(&format!("({x}, {y})")));
