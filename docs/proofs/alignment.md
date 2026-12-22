@@ -75,7 +75,15 @@ $$
 $$
 Cauchy–Schwarz gives the lower bound; each $\det(z_i,d_i)^2\le\|z_i\|^2\|d_i\|^2$ gives the upper one, which omits the final sample. An inclusive cap clears at or above the upper bound and fails strictly below the lower bound. The rows $(0,0),(1,0),(1,1)$ clear cap $1$ by the upper bound. A cap between the bounds may need a new capture.
 
-In the [packaged replay](../clients/budget-caller/tests/paired_projection.rs), $z_i=(i,y_i)$ with $y=(0,1,-1,0,0,0)$ or $(0,0,1,-1,0,0)$ gives identical raw Gram $(55,-1,2)$, step Gram $(5,0,6)$, peak $5$, endpoints $(0,0),(5,0)$ and sweep $0$. Yet the bills are $18$ and $42$: at cap $30$ the old readings must withhold. Keep one checked sum $J$ for late caps; joins also need boundary rows and add $\det(r,s)^2$ for the one missing seam. For one known query, scan once with the previous pair and a running sum, without preparing either Gram. The replay compares the scan and every cut with direct midpoint-rate integration. Refuse missing or misaligned rows, unverified unit ticks, stale or changed origin or capture binding, and checked overflow. A new origin needs another scan in the new coordinates.
+The verified raw Gram alone can give an upper bound. In $\det G=G_{xx}G_{yy}-G_{xy}^2$, terms with the same sample index cancel; grouping the other terms by unordered pair gives
+$$
+\det G=\sum_{i<j}(x_i y_j-x_j y_i)^2\ge J.
+$$
+Every adjacent edge contributes once, so for two samples this is exact. For three or more samples with verified endpoints, subtract $\det(z_0,z_k)^2$ once: that pair is nonadjacent. The result is exact for three samples and only an upper bound for longer paths. The three rows $(1,0),(0,1),(2,0)$ and the same rows with the last two swapped have the same determinant $5$; the endpoint terms are $0$ and $1$, giving exact bills $5$ and $4$. At cap $4$, neither raw Gram alone settles the decision.
+
+Read the diagonal with `Gram::project` on each axis, and obtain $2G_{xy}$ by subtracting those readings from `project(1,1)`. Check the products and differences. An unavailable optional bound must not erase a decision from another: repeated identical rows can clear cap zero by peak even when the determinant product overflows. Verify the clock, units, frame, origin and complete window even for a raw-only query. A query without an ordered record can use the raw Gram alone; a query that supplies a stale record must refuse it.
+
+In the [packaged replay](../clients/budget-caller/tests/paired_projection.rs), $z_i=(i,y_i)$ with $y=(0,1,-1,0,0,0)$ or $(0,0,1,-1,0,0)$ gives identical raw Gram $(55,-1,2)$, step Gram $(5,0,6)$, peak $5$, endpoints $(0,0),(5,0)$ and sweep $0$. The raw Gram clears cap $109$; the peak bound is $160$. At cap $30$, neither bound can decide: the bills are $18$ and $42$. For a known cap, scan once with the previous pair and a running sum, without preparing either Gram. For exact late caps, keep that sum $J$; joins also need boundary rows and add $\det(r,s)^2$ for the missing seam. The replay checks the scan and every cut by direct midpoint-rate integration. An unknown binding or unrepresentable calculation gives no certificate; a changed origin needs another scan in the new coordinates.
 
 ### Does a saved sweep settle a later sampled repeat?
 
