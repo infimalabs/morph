@@ -297,22 +297,19 @@ verdict (forecasting law) or owner (cell at `turn::rank(turn::golden(sample), to
 
 ### Change the direction after capture
 
-Select **Feed → text**, leave **Rows** blank and check **Aligned rows**.
-Paste these simultaneous whole counts, one tick per line:
+In **Stream → Paired energy**, choose **Load four example rows**, then
+**Capture ports 1 & 2** and leave **Limit** at 10. Both port totals tie at
+10. **Sum ÷ √2** gives 18, **Difference ÷ √2** gives 2. Select each to see
+which crosses the limit. Lower the limit to 2 to see equality on the
+difference. **Load with port 2 negated** replaces the input and clears the
+read; capture again to see 18 and 2 trade places.
 
-```text
-1 2
--1 -2
-2 1
--2 -1
-```
-
-After eight samples, **Capture ports 1 & 2** takes rows 1–4. Set **Limit**
-to 10. Each port ties. **Sum ÷ √2** gives 18, **Difference ÷ √2** gives
-2. Lower the limit to 2 to see equality. Negate the second column and
-capture again: the individual totals stay at 10 but 18 and 2 trade places.
-The limit applies to the sum of squares along a unit direction, not an
-average, peak or forecast.
+Both examples have the same total energy: the normalized sum and difference
+split it between them. Alignment changes that split, not the total. The
+limit applies to the sum of squares along one unit direction, not an average,
+peak or forecast. The example addresses load the rows but do not save a
+measurement. To supply your own, use **Feed → text**, leave **Rows** blank and
+check **Aligned rows**.
 
 Use the same clock and count units for both ports. A partial row, gap or
 overflow withholds the reading. Changing the input or replay position
