@@ -173,6 +173,61 @@ try {
   await edit('cut-right-price', '18446744073709551615');
   check(cut().includes('Best left size: 2 · Worst bill: 18446744073709551616') &&
     cut().includes('Worst bill: 36893488147419103230 · Excess: 18446744073709551614'), cut());
+  await edit('cut-count', '8');
+  await edit('cut-pin', '4');
+  await edit('cut-left-price', '2');
+  await edit('cut-right-price', '3');
+  const motion = () => text('cut-result');
+  const certified = field('cut-certified');
+  const checkRange = (lo, hi) => check(
+    !certified.hasAttribute('display') && Number(certified.getAttribute('x1')) === lo &&
+    Number(certified.getAttribute('x2')) === hi, `Wrong guaranteed range: ${motion()}`);
+  field('cut-motion').click();
+  await edit('cut-middle', '4');
+  await edit('cut-latest', '4');
+  await edit('cut-oldest', '4');
+  checkRange(50, 50);
+  check(motion().includes('Best within limit: 4 · Pin: worst jerk 0 (within limit)'), motion());
+  await edit('cut-oldest', '5');
+  checkRange(62.5, 62.5);
+  check(motion().includes('Best within limit: 5 · Pin: worst jerk 1 (exceeds limit)'), motion());
+  await edit('cut-oldest', '4..5');
+  check(motion().includes('No best cut guaranteed') && certified.getAttribute('display') === 'none', motion());
+  await edit('cut-limit', '1');
+  checkRange(50, 62.5);
+  check(motion().includes('Best within limit: 4–5') && cut().includes('Best left size: 4–5'), motion());
+  await edit('cut-oldest', '5');
+  await edit('cut-limit', '0');
+  await edit('cut-left-price', '1');
+  await edit('cut-right-price', '1');
+  check(cut().includes('Best left size: 4 ·') && motion().includes('No best cut guaranteed') &&
+    field('cut-pin').value === '4' && field('cut-marker').getAttribute('x1') === '50.000000', cut());
+  await edit('cut-right-price', '');
+  check(field('cut-rail').hidden && motion().includes('withheld'), motion());
+  await edit('cut-right-price', '1');
+  check(motion().includes('No best cut guaranteed') && field('cut-oldest').value === '5' &&
+    field('cut-middle').value === '4' && field('cut-latest').value === '4', 'Edits advanced motion');
+  for (const invalid of ['', '5..4', '0', '4..8']) {
+    await edit('cut-oldest', invalid);
+    check(motion().includes('withheld') && cut().includes('Best left size: 4 ·'), motion());
+  }
+  await edit('cut-oldest', '4');
+  // The zero-jerk positions lie below zero. Don't clip them before applying the limit.
+  await edit('cut-middle', '6..7');
+  await edit('cut-limit', '8');
+  check(motion().includes('No best cut guaranteed') && motion().includes('worst jerk 9'), motion());
+  await edit('cut-limit', '9');
+  checkRange(50, 50);
+  await edit('cut-limit', '-1');
+  check(motion().includes('nonnegative') && certified.getAttribute('display') === 'none', motion());
+  await edit('cut-limit', '340282366920938463463374607431768211455');
+  await edit('cut-pin', '8');
+  checkRange(50, 50);
+  check(cut().includes('not legal') && !motion().includes('Pin:'), cut());
+  await edit('cut-count', '9');
+  check(motion().includes('withheld') && certified.getAttribute('display') === 'none', motion());
+  field('cut-motion').click();
+  check(!motion(), 'Optional jerk comparison still shown');
   const comparisons = stops.filter(stop => stop.hash.includes('neighbors='));
   check(comparisons.length === 1, 'Expected one Radius test');
   const [radius] = comparisons;
