@@ -181,6 +181,9 @@ fn mark(window: &Window, fitted: bool) {
     };
     let shown = window.location().hash().unwrap_or_default();
     let shown = shown.strip_prefix('#').unwrap_or(&shown);
+    if let Some(question) = document.get_element_by_id("first-question") {
+        let _ = question.toggle_attribute_with_force("hidden", !shown.is_empty() || !fitted);
+    }
     let Ok(stops) = document.query_selector_all("#tour-stops a") else {
         return;
     };
