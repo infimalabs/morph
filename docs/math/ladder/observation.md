@@ -610,6 +610,60 @@ Read every two ticks forever and phases 0 and 18 agree. Every three ticks, 0 and
 
 Even given the phase modulo nine, each read can single out only one of four parity positions, so two reads cannot suffice. If one-tick gaps are allowed, dates 0, 1, 3 work sooner by the same argument. Dates 0, 1, 2 still tie phases 0 and 28.
 
+### How many emissions restart a loaded delay line?
+
+**Read $m+3$ consecutive signed words, or $m+2$ if you already know the
+conserved total.** This is exact for the [forward junction](trees.md#what-does-a-lap-do-to-those-squares)
+with a known first-in, first-out line of $m=n-2\ge1$ words, however
+loaded. It saves no storage over copying the line and its three core
+words directly. Use it when you can record only the output. The
+[native star sweep](star.md#what-happens-if-one-arm-never-sends-the-tip-back)
+instead subtracts the tip value at every shifted site.
+
+**Separate the input first.** Write $(u,v,\sigma)=(a,c,a+b+c)$ in the
+junction table. With input $w_j$ the core becomes $(b,c,a+b+w_j)$ and
+emits $g_j=-b-c-w_j$. Subtraction gives $g_j-g_{j+1}=a+w_{j+1}$.
+So with three known inputs the starting core is
+
+$$a=g_0-g_1-w_1,\qquad b=g_1-g_2-w_2,\qquad c=-g_0-w_0-b.$$
+
+Two reads fail even in silence: $(0,1,-1)$ emits $0,0,-1$ instead of
+all zeros. A **forecast** needs less input information than a restart:
+substitution gives $g_3=g_0+g_1+w_0-w_2-w_3$. If only $w_1$ is unknown,
+this still works. From $(-1,0,0)$ with a unit input at tick one and
+zero elsewhere, the first four emissions match the all-zero run.
+The fifth is one.
+
+**Close the line.** Pop $w_j$ and append $g_j$. Just before tick $m$
+the line is $g_0,\ldots,g_{m-1}$ and $w_{m+i}=g_i$. Thus use the last
+three emissions with inputs $g_0,g_1,g_2$ to recover the core at tick
+$m$. For $m=1,2$ some of those inputs were just emitted; use the same
+words in both roles. To resume, advance through the recorded ticks
+from there. To recover the start, undo the first $m$ ticks: remove
+tail $g$ from the new line, prepend $-g-A-B$ and replace the new core
+$(A,B,C)$ by $(C+B+g,A,B)$. This works for **any** integer tape of
+length $m+3$: undoing fixes the first $m$ outputs and the core inverse
+fixes the last three. With one fewer reading the next word is free.
+
+**The total is the negative admission residual.** The core's
+$2a+3b+2c$ gains $b+c+2w$ while the line loses exactly that much.
+Evaluate their conserved sum $I$ at tick $m$ using the inverse:
+
+$$I=\sum_{i=0}^{m-1}g_i-2g_0-2g_1-g_2-g_{m+1}-g_{m+2}=-h(g).$$
+
+The last equality follows by summing the coefficients of $H_n$
+as above. The last word has coefficient $-1$ even on the shortest
+lines. With $I$ independently known, every prefix of length $m+2$
+therefore has exactly one completion; with $m+1$ the next word is
+still free. Only $I=0$ admits the window to `History`. For any $I$,
+equality of successive totals gives the raw `filter_next` rule.
+Neither a missed tick nor an unknown return law is covered.
+
+[Restart replay](../../../tests/turn_comb/restart.rs):
+`cargo test --locked --offline --features experimental --test turn_comb restart::`.
+It checks the unknown-input pair, both short records and the next
+emission against the forward junction for $m=1$ through $12$.
+
 ### Can one pulse tell rank nine from 32?
 
 **Yes, if you can supply the test words and read admission.** Put a 1 in every 23rd slot and zeros elsewhere, starting with 22 zeros. Read $E_n(S)$ at the start. Rank nine returns 0 and rank 32 returns $-1$. Even one bit, zero or not, settles it. Mark the start: with the first pulse in slot one, rank 32 also returns zero.
