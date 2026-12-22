@@ -1,6 +1,9 @@
 //! The descending reflection order matters for the reset, not just the law.
 use morph::experimental::cartan::{Cartan, characteristic, determinant};
 
+#[path = "choices.rs"]
+mod choices;
+
 fn lap<const N: usize>(c: &[Vec<i64>], x: [i64; N]) -> [i64; N] {
     std::array::from_fn(|i| c[i].iter().zip(x).map(|(a, b)| a * b).sum())
 }
