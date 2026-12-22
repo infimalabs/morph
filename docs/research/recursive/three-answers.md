@@ -54,6 +54,8 @@ Let the costs be $(a,a,b)$ in that order and the ideal shares $(p,p,1-2p)$ with 
 
 At the two station misses below, the repair is to share **expansions** between the two cheap branches rather than round two ends. This keeps the same three truthful ordered answers. Under an equal prior, the minimum total leaf bill is also the minimum mean bill after division by the number of candidates.
 
+For more labels, [which full alphabets admit a bounded correction?](full-answers.md) A missed rounding rule may have a repair; a repeated unit root can rule out **every** fixed share with bounded corrections.
+
 Expanding a word of price $s$ in a compulsory $d$-answer tree adds $d-1$ leaves and adds $(d-1)s+\sum_i c_i$ to the total bill. The peak bill is the largest expanded word price plus $\max_i c_i$: the deepest expansion in price has no internal child. Choose the required number of cheapest words, including the root; every parent is strictly cheaper. This minimizes both bills separately and together. At a full threshold $t$ the choice is forced for either objective. Define $N(t)=1$ below zero and $N(t)=\sum_i N(t-c_i)$ for $t\ge0$; this is $C(t+\max_i c_i)$ under the strict budget convention when $t\ge0$. The three forced widths are $N(t-c_i)$. Between successive full rows, any path that increments just one child by two per new expansion and matches both endpoints allocates only ties at the next price: each child's increment is between zero and its available ties. Recursing gives the same two optima at partial rows.
 
 At a querying size $n=2m+1$ let $y=m-1$ expansions remain after the root. If $U$ go to the cheap group, take widths

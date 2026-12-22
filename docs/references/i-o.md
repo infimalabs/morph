@@ -4,6 +4,7 @@
 
 | Use | Work | Cited in |
 | --- | --- | --- |
+| Check | Maria Rita Iacò, Volker Ziegler (2015). [Discrepancy of generalized LS-sequences](https://arxiv.org/abs/1503.07299). arXiv, generalized interval refinements. | [full-answers](../research/recursive/full-answers.md) |
 | Input | Internet Traffic Archive, collected by Jim Dumoulin and contributed by Martin Arlitt and Carey Williamson (1995). [NASA Kennedy Space Center WWW access logs](https://ita.ee.lbl.gov/html/contrib/NASA-HTTP.html). [July archive](https://ita.ee.lbl.gov/traces/NASA_access_log_Jul95.gz) [August archive](https://ita.ee.lbl.gov/traces/NASA_access_log_Aug95.gz) | [July holdout](../research/recursive/nasa/july.md) [August study](../research/recursive/nasa/august.md) |
 | Input | Kenneth F. Ireland, Michael Rosen (1990). [A Classical Introduction to Modern Number Theory](https://link.springer.com/book/10.1007/978-1-4757-2103-4). Graduate texts in mathematics. | [shell](../math/leech/shell.md) |
 | Input | Kazuyoshi Itoh (1982). [Analysis of the phase unwrapping algorithm](https://doi.org/10.1364/AO.21.002470). Applied Optics. | [identities/turns](../research/identities/turns.md) |
