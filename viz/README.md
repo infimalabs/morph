@@ -49,7 +49,7 @@ FAIL; use `--port` to change the local port.
 - [Rate walks](tests/walks.html) checks [when Progress pauses and what links restore](docs/views.md#rate-keyboard-and-snapping).
 - [Spacing](tests/spacing.html) checks [stale replies and chart cutoffs](docs/lab.md#why-cant-an-old-spacing-reply-overwrite-a-new-one).
 - [Memory](tests/memory.html?picture=square:100000:plastic&picture=disk:4096) switches from square to disk, then compares the disk’s spacing readings with a fresh viewer’s.
-- [Service](tests/service.html) checks parallel service forecasts, refusal and restored controls at desktop and narrow widths.
+- [Service](tests/service.html) checks per-job caps and a shared longest-first pool, including refusal and restored controls at desktop and narrow widths.
 - [Paired projection](tests/projection.html) checks energies, peak steps and turn choices against raw rows at desktop and phone widths, including partial rows, overflow and recovery.
 
 See [Lab spacing](docs/lab.md#color-and-spacing) for what the figures mean and how to replay their checks.

@@ -323,6 +323,17 @@ fn follow(app: &Rc<RefCell<App>>, window: &Window, fields: &[Field]) -> Result<(
     Ok(())
 }
 
+fn service_address(id: &str, element: &Element, credit: bool) -> Option<bool> {
+    let selector = match id {
+        "service-record" => return Some(credit),
+        "service-plan" => "#service:not([hidden]) select:enabled",
+        "service-added" => "#service[data-pool]:not([hidden]) input",
+        "service-z" => "#service:not([hidden]) input",
+        _ => return None,
+    };
+    Some(credit && element.matches(selector).unwrap_or(false))
+}
+
 impl App {
     /// Write the address of what is shown: the controls, the pose the
     /// camera sits on unmoved where that is not the view's own, and the
@@ -387,7 +398,8 @@ impl App {
         if self.detector.inactive(field) {
             return false;
         }
-        self.panel_field(field, params, read)
+        service_address(&id, field.element(), params.view == View::Credit)
+            .unwrap_or_else(|| self.panel_field(field, params, read))
     }
 
     fn panel_field(&self, field: &Field, params: &Params, read: &Read) -> bool {
@@ -396,11 +408,6 @@ impl App {
         let register = read.register.is_some();
         // Keep the launch in the panel, not in a dot-placement replay.
         match field {
-            Field::Pick(pick) if pick.id() == "service-record" => params.view == View::Credit,
-            Field::Text(input) if input.id() == "service-z" => {
-                params.view == View::Credit
-                    && !input.matches("#service[hidden] input").unwrap_or(false)
-            }
             Field::Text(input) if input == &self.decision.checkpoint => params.view == View::Credit,
             Field::Pick(pick) if pick.id() == "credit-turn" => params.view == View::Credit,
             Field::Text(input) if self.decision.price.contains(input) => params.view == View::Paid,
