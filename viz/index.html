@@ -255,6 +255,14 @@ body[data-view=credit]:has(#open-credit:not([hidden])) #fixed-share-label { disp
   linear-gradient(to right, #6ff8f0 var(--reply), #ffd37b var(--reply) var(--cost), #242b36 var(--cost)) left bottom / 100% 5px no-repeat; }
 #quote-threshold { padding: 4px 8px; }
 #quote-threshold:disabled { color: #9ba8b7; cursor: default; }
+#search-cut { margin-top: 10px; border-top: 1px solid #30363d; padding-top: 4px; }
+#search-cut label { grid-template-columns: 104px minmax(0, 1fr); }
+#cut-rail { margin: 0 7px; }
+#cut-rail svg { display: block; width: 100%; height: 18px; overflow: visible; }
+#cut-rail line { vector-effect: non-scaling-stroke; stroke: #54687d; stroke-width: 2px; }
+#cut-rail #cut-band { stroke: #6ff8f0; stroke-width: 6px; stroke-linecap: round; }
+#cut-rail #cut-marker { stroke: #ffd37b; stroke-width: 2px; }
+#cut-reading { display: block; text-align: left; overflow-wrap: anywhere; }
 #forecast-marks { position: fixed; inset: 0; pointer-events: none; fill: none; stroke-width: 2; stroke-linejoin: round; }
 #forecast-marks path { filter: drop-shadow(0 0 1px #000); }
 #delay-walk, #observed { stroke: white; }
@@ -873,6 +881,24 @@ body:has(#pin-step:disabled) #pin-report .in-flight { display: none; }
       <label>Fee <input id="fee" type="range" min="0" max="100" step="1" value="10"><output id="fee-out"></output></label>
       <p class="lead">Drag the ring. Orbit to see the gap between losses.</p>
     </div>
+    <details id="search-cut" class="credit">
+      <summary>Search cut after repricing</summary>
+      <label>Candidates <input id="cut-count" type="text" inputmode="numeric" value="4"></label>
+      <label>Pinned left size <input id="cut-pin" type="text" inputmode="numeric" value="2"></label>
+      <label>Left price <input id="cut-left-price" type="text" inputmode="numeric" value="2"></label>
+      <label>Right price <input id="cut-right-price" type="text" inputmode="numeric" value="3"></label>
+      <div id="cut-rail" hidden aria-hidden="true">
+        <svg viewBox="0 0 100 18" preserveAspectRatio="none">
+          <line x2="100" y1="9" y2="9"/>
+          <line id="cut-band" y1="9" y2="9"/>
+          <line id="cut-marker" y1="2" y2="16"/>
+        </svg>
+      </div>
+      <output id="cut-reading" aria-live="polite">
+        <span id="cut-best"></span><br><span id="cut-retained"></span>
+      </output>
+      <p class="note">Cyan: every jointly optimal left size. Gold: the pinned first cut, with continuations chosen at the current prices.</p>
+    </details>
   </div>
   <details id="guide">
   <summary>Guide</summary>

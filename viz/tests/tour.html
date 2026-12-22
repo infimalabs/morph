@@ -125,6 +125,54 @@ try {
   check(balances() === '(-4, 4) / (-4, 4)', 'Back did not restore the cut');
   await navigate(cancelled);
   check(balances() === '(-3, 3) / (-1, 1)', 'Opening the intermediate address lost the comparison');
+  const cut = () => [text('cut-best'), text('cut-retained')].join(' ');
+  field('search-cut').querySelector('summary').click();
+  check(cut().includes('Best left size: 2 · Worst bill: 6') && !field('cut-rail').hidden, cut());
+  await edit('cut-left-price', '1');
+  await edit('cut-right-price', '2');
+  check(cut().includes('Best left size: 2–3 · Worst bill: 4') &&
+    cut().includes('Pinned left size 2: jointly optimal'), cut());
+  check(field('cut-band').getAttribute('x1') === '50.000000' &&
+    field('cut-band').getAttribute('x2') === '75.000000', 'Tie rail lost an endpoint');
+  await edit('cut-left-price', '2');
+  await edit('cut-right-price', '5');
+  check(cut().includes('Best left size: 3 · Worst bill: 9') &&
+    cut().includes('Pinned left size 2: not jointly optimal · Worst bill: 10 · Excess: 1'), cut());
+  await edit('cut-left-price', '5');
+  await edit('cut-right-price', '2');
+  check(cut().includes('Best left size: 1 · Worst bill: 9') && field('cut-pin').value === '2', cut());
+  await edit('cut-left-price', '2');
+  await edit('cut-right-price', '');
+  check(cut().trim() === 'Comparison withheld: enter both positive answer prices.' && field('cut-rail').hidden, cut());
+  await edit('cut-count', '1');
+  check(cut().trim() === 'No first cut with fewer than two candidates.', cut());
+  await edit('cut-right-price', '5');
+  await edit('cut-count', '2');
+  check(cut().includes('Best left size: 1 · Worst bill: 5') &&
+    cut().includes('Pinned left size is not legal') && field('cut-pin').value === '2', cut());
+  await edit('cut-count', '6');
+  await edit('cut-pin', '5');
+  await edit('cut-left-price', '100');
+  await edit('cut-right-price', '200');
+  check(cut().includes('Best left size: 3–4 · Worst bill: 500') &&
+    cut().includes('not jointly optimal · Worst bill: 500 · Excess: 0'), cut());
+  await edit('cut-pin', '4');
+  await edit('cut-right-price', '201');
+  check(cut().includes('Best left size: 4 · Worst bill: 501') &&
+    cut().includes('Pinned left size 4: jointly optimal'), cut());
+  await edit('cut-right-price', '199');
+  check(cut().includes('Best left size: 3–4 · Worst bill: 498') &&
+    cut().includes('Pinned left size 4: jointly optimal'), cut());
+  await edit('cut-count', '4');
+  await edit('cut-pin', '3');
+  check(cut().includes('Best left size: 2 · Worst bill: 398') &&
+    cut().includes('Pinned left size 3: not jointly optimal · Worst bill: 399 · Excess: 1'), cut());
+  await edit('cut-count', '3');
+  await edit('cut-pin', '1');
+  await edit('cut-left-price', '1');
+  await edit('cut-right-price', '18446744073709551615');
+  check(cut().includes('Best left size: 2 · Worst bill: 18446744073709551616') &&
+    cut().includes('Worst bill: 36893488147419103230 · Excess: 18446744073709551614'), cut());
   const comparisons = stops.filter(stop => stop.hash.includes('neighbors='));
   check(comparisons.length === 1, 'Expected one Radius test');
   const [radius] = comparisons;

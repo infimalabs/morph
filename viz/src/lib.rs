@@ -31,6 +31,8 @@ mod knife;
 pub mod link;
 pub mod pace;
 pub mod scene;
+#[cfg(any(target_arch = "wasm32", test))]
+mod search_cut;
 pub mod slider;
 
 #[cfg(target_arch = "wasm32")]
