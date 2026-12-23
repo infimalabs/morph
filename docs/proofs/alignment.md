@@ -103,8 +103,10 @@ but zero and one hold. For different hold fees by mode, also keep the visits
 $v_i$. Read $v_B,v_C$ from the same window's two raw axis energies and set
 $v_A=N-v_B-v_C$. The hold count in mode $i$ is $v_i-[b=i]-o_i$: the final visit
 has no outgoing edge. `AABC` and `ABBC` have identical motion and length but
-different hold prices if staying at $A$ and $B$ costs differently. Missing or
-mismatched occupancy or length need not suppress a verified switch-only bill.
+different hold prices if staying at $A$ and $B$ costs differently. Verify the
+complete window when sealing the count: a prefix such as `AB` shares the
+trace and starting tick of `ABB` but misses the hold. Match visits to that
+same window. Missing or mismatched extras do not invalidate a switch-only bill.
 
 **Score the observed departures from $A$.** Let $a_0=n_{AA}$, $b_0=n_{AB}$,
 $c_0=n_{AC}$, $s=b_0+c_0$, $d=b_0-c_0$ and $N_A=a_0+s$. On each successor
