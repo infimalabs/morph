@@ -112,6 +112,7 @@ fn same_endpoint(loads: &[i64]) -> bool {
     })
 }
 
+#[derive(Clone, Copy)]
 struct LagSweep {
     ring: Binding,
     lag: usize,
@@ -119,24 +120,52 @@ struct LagSweep {
 }
 
 fn same_from_sweeps(
-    binary_ring: Option<Binding>, // Verified x² ∈ {0,1} on this closed ring.
-    current_ring: Option<Binding>,
+    plan: Plan,
+    verified_ring: Option<Binding>, // Complete ordered ring, seam and squared-signal law.
+    binary_ring: Option<Binding>,
+    nonzero_edit: Option<Binding>,
     reads: [Option<LagSweep>; 2],
 ) -> Option<bool> {
-    let ring = binary_ring?;
-    if current_ring != Some(ring) || ring.count == 0 {
+    let ring = plan.ring;
+    let n = ring.count;
+    if verified_ring != Some(ring) || n == 0 || plan.gain.0 == 0 || plan.gain.1 == 0 {
         return None;
     }
     let read = |lag| {
-        let lag = lag % ring.count;
+        let lag = lag % n;
         reads
             .iter()
             .flatten()
             .find(|r| r.lag == lag && r.ring == ring)
             .map(|r| r.value)
     };
-    // The same reading can serve both requests when the reduced lags coincide.
-    Some(read(1)? == read(3)?.checked_neg()?)
+    let odd_orbits = !n.is_multiple_of(4);
+    let Some(one) = read(1) else {
+        return (odd_orbits && nonzero_edit == Some(ring)).then_some(false);
+    };
+    if one >= 0 {
+        return (one == 0).then_some(true);
+    }
+    if odd_orbits {
+        return Some(false);
+    }
+
+    // Test Q = -2 S1 without forming it. Each orbit has n/2 sites.
+    let half_q = one.unsigned_abs();
+    if !half_q.is_multiple_of((n / 4) as u128) {
+        return Some(false);
+    }
+    let binary = binary_ring == Some(ring);
+    if binary {
+        if half_q == (n / 2) as u128 {
+            return Some(true);
+        }
+        if half_q != (n / 4) as u128 {
+            return None;
+        }
+    }
+    let repeat = one == read(3)?.checked_neg()?;
+    (repeat || binary).then_some(repeat)
 }
 
 // Independent small oracle: distribute the effect of each source site
@@ -230,21 +259,110 @@ fn terminal_saving_does_not_clear_a_prefix() {
     }
 }
 
-fn check_binary<const N: usize>(xs: [i64; N]) -> bool {
-    let plan = plan(N, (1, 2), Prefix::Unpriced);
+fn literal_endpoints<const N: usize>(xs: [i64; N], d: i128) -> ([i128; N], [i128; N]) {
     let start = xs.map(i128::from);
-    let positive = literal_move(literal_move(start, 1, 2, 1), -1, 2, 2);
-    let negative = literal_move(literal_move(start, -1, 2, 1), 1, 2, 2);
-    let same = positive == negative;
-    assert_eq!(same_endpoint(&xs), same);
-    let signal = xs.map(|x| x * x);
-    let one = lag_read(signal, plan.ring, 1);
-    let three = (1 % N != 3 % N).then(|| lag_read(signal, plan.ring, 3));
-    assert_eq!(
-        same_from_sweeps(Some(plan.ring), Some(plan.ring), [Some(one), three]),
-        Some(same)
-    );
-    same
+    (
+        literal_move(literal_move(start, 1, d, 1), -1, d, d),
+        literal_move(literal_move(start, -1, d, 1), 1, d, d),
+    )
+}
+
+fn check_saved_family<const N: usize>(levels: &[i64]) {
+    let plan = plan(N, (1, 2), Prefix::Unpriced);
+    let bound = Some(plan.ring);
+    for mut word in 0..levels.len().pow(N as u32) {
+        let xs: [i64; N] = core::array::from_fn(|_| {
+            let x = levels[word % levels.len()];
+            word /= levels.len();
+            x
+        });
+        let (positive, negative) = literal_endpoints(xs, 2);
+        let same = positive == negative;
+        assert_eq!(same_endpoint(&xs), same, "{xs:?}");
+        let signal = xs.map(|x| x * x);
+        let one = lag_read(signal, plan.ring, 1);
+        let only_one = same_from_sweeps(plan, bound, None, None, [Some(one), None]);
+        if let Some(answer) = only_one {
+            assert_eq!(answer, same, "{xs:?}");
+        }
+        if !N.is_multiple_of(4) || one.value == 0 {
+            assert_eq!(only_one, Some(same), "{xs:?}");
+        }
+        let binary = signal.iter().all(|&y| y <= 1).then_some(plan.ring);
+        let three = (1 % N != 3 % N).then(|| lag_read(signal, plan.ring, 3));
+        let saved = same_from_sweeps(plan, bound, binary, None, [Some(one), three]);
+        if let Some(answer) = saved {
+            assert_eq!(answer, same, "{xs:?}");
+        }
+        if binary.is_some() {
+            assert_eq!(saved, Some(same), "{xs:?}");
+        }
+    }
+}
+
+fn unequal_terminal_states_on_odd_orbits() {
+    let xs = [2, -1, -1];
+    let (positive, negative) = literal_endpoints(xs, 3);
+    // Terminal numerators have denominator 27.
+    assert_eq!(positive, [18, 0, -18]);
+    assert_eq!(negative, [18, -18, 0]);
+    for p in [1, -1] {
+        for prefix in [Prefix::Unpriced, Prefix::NeverWorse] {
+            let plan = plan(xs.len(), (p, 3), prefix);
+            let bound = Some(plan.ring);
+            let bills = rehearse(&xs, plan, bound).unwrap();
+            assert_eq!(bills.idle, Some(6 * 729));
+            assert_eq!(bills.prefix, Some(8 * 729));
+            assert_eq!(bills.terminal, Some(8 * 81));
+            assert_eq!(bills.improves(Some(plan)), Some(prefix == Prefix::Unpriced));
+            let one = lag_read(xs.map(|x| x * x), plan.ring, 1);
+            assert_eq!(one.value, -9);
+            assert_eq!(
+                same_from_sweeps(plan, bound, None, None, [Some(one), None]),
+                Some(false)
+            );
+            assert_eq!(
+                same_from_sweeps(plan, bound, None, bound, [None, None]),
+                Some(false)
+            );
+        }
+    }
+}
+
+fn divisible_by_four_can_need_more_than_one_sweep() {
+    let plan = plan(8, (1, 2), Prefix::Unpriced);
+    let ring = plan.ring;
+    let bound = Some(ring);
+    let lags = |xs: [i64; 8]| [1, 3].map(|j| Some(lag_read(xs.map(|x| x * x), ring, j)));
+    for (xs, binary, from_one, from_two) in [
+        ([3, 0, 0, 0, 0, 0, 0, 0], None, Some(false), Some(false)),
+        ([1, 1, 0, 0, 1, 1, 0, 0], bound, Some(true), Some(true)),
+        ([1, 2, 3, 4, 1, 2, 3, 4], None, None, Some(true)),
+        ([2, 3, 2, 3, 2, 3, 2, 3], None, Some(true), Some(true)),
+    ] {
+        let [one, three] = lags(xs);
+        let (a, b) = literal_endpoints(xs, 2);
+        assert_eq!(Some(a == b), from_two);
+        assert_eq!(
+            same_from_sweeps(plan, bound, binary, None, [one, None]),
+            from_one
+        );
+        assert_eq!(
+            same_from_sweeps(plan, bound, binary, None, [one, three]),
+            from_two
+        );
+    }
+
+    for (xs, equal) in [
+        ([7, 2, 13, 2, 17, 2, 13, 2], true),
+        ([7, 7, 7, 7, 13, 13, 13, 13], false),
+    ] {
+        let reads = lags(xs);
+        let (a, b) = literal_endpoints(xs, 2);
+        assert_eq!(a == b, equal);
+        assert_eq!(reads.map(|r| r.unwrap().value), [-28_800; 2]);
+        assert_eq!(same_from_sweeps(plan, bound, None, None, reads), None);
+    }
 }
 
 #[test]
@@ -258,9 +376,7 @@ fn tied_terminal_bills_can_hide_different_endpoints() {
     assert_eq!(ga.gram, gb.gram);
     assert_eq!(a.motion, b.motion);
     for (xs, (bill, gap)) in rings.into_iter().zip(TERMINAL_AND_GAP) {
-        let start = xs.map(i128::from);
-        let positive = literal_move(literal_move(start, 1, 2, 1), -1, 2, 2);
-        let negative = literal_move(literal_move(start, -1, 2, 1), 1, 2, 2);
+        let (positive, negative) = literal_endpoints(xs, 2);
         assert_eq!(
             spend(positive.into_iter().zip(negative).map(|(x, y)| x - y)),
             gap
@@ -274,38 +390,30 @@ fn tied_terminal_bills_can_hide_different_endpoints() {
             );
             assert_eq!(saved.improves(Some(plan)), Some(true));
         }
-        assert_eq!(check_binary(xs), gap == 0);
+        let plan = plan(xs.len(), (1, 2), Prefix::Unpriced);
+        let bound = Some(plan.ring);
+        let [one, three] = [1, 3].map(|j| Some(lag_read(xs.map(|x| x * x), plan.ring, j)));
+        assert_eq!(one.unwrap().value, -2); // Q=N/2: the third-lag read matters.
+        assert_eq!(
+            same_from_sweeps(plan, bound, bound, None, [one, None]),
+            None
+        );
+        assert_eq!(
+            same_from_sweeps(plan, bound, bound, None, [one, three]),
+            Some(gap == 0)
+        );
     }
-    assert!(check_binary([1]));
-    assert!(check_binary([-1, 0]));
-    assert!(check_binary([1, -1, 1]));
-    assert!(!check_binary([1, 0, 0, -1, 0]));
-
-    const NONBINARY_RING: [i64; 8] = [7, 2, 13, 2, 17, 2, 13, 2];
-    const NONBINARY_LAG_FOUR_DISTANCE: i128 = 115200;
-    let xs = NONBINARY_RING;
-    let start = xs.map(i128::from);
-    assert_eq!(
-        literal_move(literal_move(start, 1, 2, 1), -1, 2, 2),
-        literal_move(literal_move(start, -1, 2, 1), 1, 2, 2)
-    );
-    assert!(same_endpoint(&xs));
-    let y = start.map(|x| x * x);
-    assert_eq!(
-        spend(
-            y.into_iter()
-                .zip(y.into_iter().cycle().skip(4))
-                .map(|(x, y)| x - y)
-        ),
-        NONBINARY_LAG_FOUR_DISTANCE
-    );
-    let ring = plan(xs.len(), (1, 2), Prefix::Unpriced).ring;
-    let signal = xs.map(|x| x * x);
-    let reads = [
-        Some(lag_read(signal, ring, 1)),
-        Some(lag_read(signal, ring, 3)),
-    ];
-    assert_eq!(same_from_sweeps(None, Some(ring), reads), None);
+    unequal_terminal_states_on_odd_orbits();
+    divisible_by_four_can_need_more_than_one_sweep();
+    let binary = [-1, 0, 1];
+    let mixed = [0, 1, -2];
+    check_saved_family::<1>(&mixed);
+    check_saved_family::<2>(&mixed);
+    check_saved_family::<3>(&mixed);
+    check_saved_family::<4>(&mixed);
+    check_saved_family::<5>(&mixed);
+    check_saved_family::<6>(&mixed);
+    check_saved_family::<8>(&binary);
 }
 
 #[test]
@@ -332,19 +440,82 @@ fn a_plan_and_its_saved_signal_need_verified_evidence() {
         None
     );
 
-    let signal = xs.map(|x| x * x);
-    let stale_reads = [
-        Some(lag_read(signal, plan.ring, 1)),
-        Some(lag_read(signal, stale, 3)),
-    ];
-    let bound = Some(plan.ring);
-    assert_eq!(same_from_sweeps(bound, bound, [None, None]), None);
-    assert_eq!(same_from_sweeps(bound, bound, stale_reads), None);
-    let reads = [
-        Some(lag_read(signal, plan.ring, 1)),
-        Some(lag_read(signal, plan.ring, 3)),
-    ];
-    assert_eq!(same_from_sweeps(bound, None, reads), None);
+    let ring = Binding {
+        count: 8,
+        ..plan.ring
+    };
+    let comparison = Plan { ring, ..plan };
+    let bound = Some(ring);
+    let stale_window = Binding {
+        count: ring.count,
+        ..stale
+    };
+    let signal = [1, 0, 1, 1, 0, 1, 1, 1];
+    let one = lag_read(signal, ring, 1);
+    let three = lag_read(signal, ring, 3);
+    let reads = [Some(one), Some(three)];
+    let stale_one = LagSweep {
+        ring: stale_window,
+        ..one
+    };
+    let stale_three = LagSweep {
+        ring: stale_window,
+        ..three
+    };
+    assert_eq!(same_from_sweeps(comparison, None, bound, None, reads), None);
+    assert_eq!(
+        same_from_sweeps(comparison, Some(stale_window), bound, None, reads),
+        None
+    );
+    assert_eq!(
+        same_from_sweeps(comparison, bound, bound, None, [None, Some(three)]),
+        None
+    );
+    assert_eq!(
+        same_from_sweeps(
+            comparison,
+            bound,
+            bound,
+            None,
+            [Some(stale_one), Some(three)]
+        ),
+        None
+    );
+    assert_eq!(
+        same_from_sweeps(
+            comparison,
+            bound,
+            bound,
+            None,
+            [Some(one), Some(stale_three)]
+        ),
+        None
+    );
+    assert_eq!(
+        same_from_sweeps(comparison, bound, Some(stale_window), None, reads),
+        None
+    );
+    assert_eq!(
+        same_from_sweeps(comparison, bound, bound, None, reads),
+        Some(false)
+    );
+
+    let odd_ring = Some(plan.ring);
+    assert_eq!(
+        same_from_sweeps(plan, odd_ring, None, Some(stale), [None, None]),
+        None
+    );
+    let odd_first = lag_read(xs.map(|x| x * x), plan.ring, 1);
+    assert_eq!(
+        same_from_sweeps(
+            plan,
+            odd_ring,
+            None,
+            None,
+            [Some(odd_first), Some(stale_three)]
+        ),
+        Some(false)
+    );
 
     const BILL_OVERFLOW_LOAD: i64 = 1 << 62;
     const TERMINAL_OVERFLOW_LOAD: i64 = 1 << 20;
@@ -353,14 +524,14 @@ fn a_plan_and_its_saved_signal_need_verified_evidence() {
         gain: (1, 1),
         ..plan
     };
-    let overflow = rehearse(&large, big, bound).unwrap();
+    let overflow = rehearse(&large, big, odd_ring).unwrap();
     assert_eq!(overflow.improves(Some(big)), None);
     let prefix_only = Plan {
         prefix: Prefix::NeverWorse,
         ..big
     };
     let large_prefix = [0, TERMINAL_OVERFLOW_LOAD, 0, 0, 0];
-    let saved = rehearse(&large_prefix, prefix_only, bound).unwrap();
+    let saved = rehearse(&large_prefix, prefix_only, odd_ring).unwrap();
     assert_eq!(saved.terminal_improves(), None);
     assert_eq!(saved.improves(Some(prefix_only)), Some(false));
     // Endpoint equality can still be rejected without forming those bills.
