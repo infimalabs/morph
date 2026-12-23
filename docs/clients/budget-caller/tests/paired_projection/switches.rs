@@ -8,6 +8,10 @@ const SWITCHES: [(usize, usize); 6] = [(0, 1), (0, 2), (1, 0), (1, 2), (2, 0), (
 
 struct ModeBlock(Ordered);
 
+// Only a block matching the complete manifest issues this optional evidence.
+#[derive(Clone, Copy)]
+struct FullWindow(Binding);
+
 impl ModeBlock {
     fn capture(binding: Binding, rows: &[Row]) -> Result<Self, CaptureError<Refusal>> {
         let motion = Transitions::capture(binding.pairs(rows)?.map(|pair| {
@@ -24,15 +28,16 @@ impl ModeBlock {
         Some(Self(self.0.join(&next.0)?))
     }
 
-    fn seal(self, window: Binding) -> Option<SwitchArchive> {
+    fn seal(self, window: Binding) -> Option<(SwitchArchive, FullWindow)> {
         self.0.read(Some(window))?;
-        // For this recipe the host gives the complete word its own trace ID;
-        // a shard can become an archive only against the full window manifest.
-        Some(SwitchArchive {
+        // The host assigns a distinct trace ID to each complete word. Keep
+        // its verified length separately so a switch-only reader can drop it.
+        let archive = SwitchArchive {
             stamp: window.stamp,
             first_tick: window.first_tick,
             motion: self.0.motion,
-        })
+        };
+        Some((archive, FullWindow(window)))
     }
 }
 
@@ -86,14 +91,15 @@ impl SwitchCounts {
         price_counts(self.edges, fees)
     }
 
-    fn uniform_holds(&self, count: Option<Binding>) -> Option<i128> {
-        let n = self.row_count(count)?;
+    fn uniform_holds(&self, count: Option<FullWindow>) -> Option<i128> {
+        let n = self.window(count?)?.count as i128;
         Some(n - 1 - self.edges.iter().sum::<i128>())
     }
 
-    fn mode_holds(&self, count: Option<Binding>, raw: Option<&Sealed>) -> Option<[i128; 3]> {
-        let n = self.row_count(count)?;
-        let raw = raw.filter(|raw| Some(raw.binding) == count)?;
+    fn mode_holds(&self, count: Option<FullWindow>, raw: Option<&Sealed>) -> Option<[i128; 3]> {
+        let window = self.window(count?)?;
+        let raw = raw.filter(|raw| raw.binding == window)?;
+        let n = window.count as i128;
         let [ab, ac, ba, bc, ca, cb] = self.edges;
         let b = raw.gram.project(1, 0)?;
         let c = raw.gram.project(0, 1)?;
@@ -106,10 +112,8 @@ impl SwitchCounts {
         ])
     }
 
-    fn row_count(&self, count: Option<Binding>) -> Option<i128> {
-        let count = count
-            .filter(|count| count.stamp == self.stamp && count.first_tick == self.first_tick)?;
-        Some(count.count as i128)
+    fn window(&self, FullWindow(window): FullWindow) -> Option<Binding> {
+        (window.stamp == self.stamp && window.first_tick == self.first_tick).then_some(window)
     }
 }
 
@@ -151,22 +155,19 @@ fn binding(word: &[usize]) -> Binding {
     }
 }
 
-fn archive(word: &[usize]) -> (SwitchArchive, Binding) {
+fn archive(word: &[usize]) -> (SwitchArchive, FullWindow) {
     let binding = binding(word);
-    (
-        ModeBlock::capture(binding, &rows(word))
-            .unwrap()
-            .seal(binding)
-            .unwrap(),
-        binding,
-    )
+    ModeBlock::capture(binding, &rows(word))
+        .unwrap()
+        .seal(binding)
+        .unwrap()
 }
 
 fn read(archive: &SwitchArchive) -> SwitchCounts {
     archive.read(Some(archive.stamp)).unwrap()
 }
 
-fn check(archive: &SwitchArchive, binding: Binding, raw: &Sealed, word: &[usize]) {
+fn check(archive: &SwitchArchive, binding: FullWindow, raw: &Sealed, word: &[usize]) {
     let mut table = [[0; 3]; 3];
     let mut switch_bill = 0;
     let mut uniform_bill = 0;
@@ -243,11 +244,11 @@ fn reprice_directed_switches_after_expiry() {
             let whole = binding(word);
             let rows = rows(word);
             let raw = Sealed::capture(whole, &rows).unwrap();
-            let archive = ModeBlock::capture(whole, &rows)
+            let (archive, window) = ModeBlock::capture(whole, &rows)
                 .unwrap()
                 .seal(whole)
                 .unwrap();
-            check(&archive, whole, &raw, word);
+            check(&archive, window, &raw, word);
             // The exhaustive family includes the reversed word. Each split
             // must add exactly the seam of the original, unreversed word.
             for at in 1..n {
@@ -261,8 +262,8 @@ fn reprice_directed_switches_after_expiry() {
                     &rows[at..],
                 )
                 .unwrap();
-                let joined = left.join(&right).unwrap().seal(whole).unwrap();
-                check(&joined, whole, &raw, word);
+                let (joined, window) = left.join(&right).unwrap().seal(whole).unwrap();
+                check(&joined, window, &raw, word);
             }
         }
     }
@@ -282,16 +283,16 @@ fn hold_prices_and_new_alphabets_need_more_evidence() {
     assert_eq!(known.mode_holds(Some(long), None), None);
 
     let (aabc, same) = archive(&[0, 0, 1, 2]);
-    let (abbc, _) = archive(&[0, 1, 1, 2]);
+    let (abbc, other) = archive(&[0, 1, 1, 2]);
     assert_eq!(aabc.motion, abbc.motion);
-    let a_raw = Sealed::capture(same, &rows(&[0, 0, 1, 2])).unwrap();
-    let b_raw = Sealed::capture(same, &rows(&[0, 1, 1, 2])).unwrap();
+    let a_raw = Sealed::capture(same.0, &rows(&[0, 0, 1, 2])).unwrap();
+    let b_raw = Sealed::capture(other.0, &rows(&[0, 1, 1, 2])).unwrap();
     assert_eq!(
         read(&aabc).mode_holds(Some(same), Some(&a_raw)),
         Some([1, 0, 0])
     );
     assert_eq!(
-        read(&abbc).mode_holds(Some(same), Some(&b_raw)),
+        read(&abbc).mode_holds(Some(other), Some(&b_raw)),
         Some([0, 1, 0])
     );
 
@@ -341,7 +342,7 @@ fn successor_scores_use_a_declared_reference() {
     ];
     for &(word, expect) in cases {
         let (archive, bound) = archive(word);
-        let raw = Sealed::capture(bound, &rows(word)).unwrap();
+        let raw = Sealed::capture(bound.0, &rows(word)).unwrap();
         let known = read(&archive);
         let holds = known.mode_holds(Some(bound), Some(&raw)).unwrap();
         assert_eq!(
@@ -354,8 +355,27 @@ fn successor_scores_use_a_declared_reference() {
 
 #[test]
 fn repricing_refuses_stale_or_unrepresentable_evidence() {
+    let fees = SWITCHES.map(|(i, j)| FEES[i][j]);
+    for (word, holds, bill) in [([0, 1, 0], [0, 0, 0], 7), ([0, 1, 1], [0, 1, 0], 2)] {
+        let (full, window) = archive(&word);
+        let rows = rows(&word);
+        let prefix = binding(&word[..2]);
+        let block = ModeBlock::capture(prefix, &rows[..2]).unwrap();
+        let raw = Sealed::capture(prefix, &rows[..2]).unwrap();
+        let rejected = block.seal(window.0).map(|(_, length)| length);
+        let known = read(&full);
+        assert_eq!(known.uniform_holds(rejected), None);
+        assert_eq!(known.mode_holds(rejected, Some(&raw)), None);
+        assert_eq!(known.mode_holds(Some(window), Some(&raw)), None);
+        assert_eq!(known.price(fees), Some(bill));
+        let raw = Sealed::capture(window.0, &rows).unwrap();
+        assert_eq!(known.uniform_holds(Some(window)), Some(holds.iter().sum()));
+        assert_eq!(known.mode_holds(Some(window), Some(&raw)), Some(holds));
+    }
+
     let word = [0, 0, 0, 1, 0, 1];
-    let (archive, bound) = archive(&word);
+    let (archive, window) = archive(&word);
+    let bound = window.0;
     let stale = Binding {
         stamp: Stamp {
             trace: 2,
@@ -369,12 +389,16 @@ fn repricing_refuses_stale_or_unrepresentable_evidence() {
     assert!(archive.read(Some(stale.stamp)).is_none());
     assert!(empty.read(Some(empty.stamp)).is_none());
     let known = read(&archive);
-    assert_eq!(known.uniform_holds(Some(stale)), None);
-    assert_eq!(known.mode_holds(Some(bound), Some(&wrong_raw)), None);
+    let (_, other) = ModeBlock::capture(stale, &rows(&word))
+        .unwrap()
+        .seal(stale)
+        .unwrap();
+    assert_eq!(known.uniform_holds(Some(other)), None);
+    assert_eq!(known.mode_holds(Some(window), Some(&wrong_raw)), None);
     assert_eq!(known.price([i128::MAX, 0, 0, 0, 0, 0]), None);
-    let uniform = known.uniform_holds(Some(bound)).unwrap();
+    let uniform = known.uniform_holds(Some(window)).unwrap();
     assert_eq!(price_counts([uniform], [i128::MAX]), None);
-    assert_eq!(known.price(SWITCHES.map(|(i, j)| FEES[i][j])), Some(9));
+    assert_eq!(known.price(fees), Some(9));
 
     let short = Binding { count: 1, ..bound };
     let late = Binding {
