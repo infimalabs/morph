@@ -88,6 +88,10 @@ const CORE_SOURCES: &[(&str, &[u8])] = &[
         include_bytes!("../docs/clients/budget-caller/tests/paired_projection/sweeps.rs"),
     ),
     (
+        "tests/paired_projection/timed_sums.rs",
+        include_bytes!("../docs/clients/budget-caller/tests/paired_projection/timed_sums.rs"),
+    ),
+    (
         "tests/paired_projection/cyclic.rs",
         include_bytes!("../docs/clients/budget-caller/tests/paired_projection/cyclic.rs"),
     ),
@@ -199,6 +203,7 @@ fn paired_cases(project: &Path) {
             "sweeps::cyclic::a_cyclic_sweep_table_can_lose_odd_lag_distances",
             "sweeps::cyclic::three_closed_sweeps_and_one_bit_match_shifted_equality",
             "sweeps::cyclic::cyclic_gap_rejects_strictly_and_withholds_without_evidence",
+            "timed_sums::timed_sweeps_restore_a_sum_that_untimed_motion_cannot",
         ],
     );
 }

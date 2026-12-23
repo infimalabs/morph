@@ -8,6 +8,9 @@ mod middle_marker;
 #[path = "paired_projection/sweeps.rs"]
 mod sweeps;
 
+#[path = "paired_projection/timed_sums.rs"]
+mod timed_sums;
+
 #[path = "paired_projection/contrasts.rs"]
 mod contrasts;
 
