@@ -99,6 +99,10 @@ const CORE_SOURCES: &[(&str, &[u8])] = &[
         "tests/paired_projection/cyclic.rs",
         include_bytes!("../docs/clients/budget-caller/tests/paired_projection/cyclic.rs"),
     ),
+    (
+        "tests/paired_projection/two_transfers.rs",
+        include_bytes!("../docs/clients/budget-caller/tests/paired_projection/two_transfers.rs"),
+    ),
 ];
 const MACHINE_SOURCES: &[(&str, &[u8])] = &[(
     "src/main.rs",
@@ -194,6 +198,9 @@ fn paired_cases(project: &Path) {
             "refuses_unverified_motion_bindings_and_seams",
             "a_fixed_origin_box_can_preserve_or_refuse_a_turn",
             "sweeps::a_preferred_transfer_can_still_raise_squared_load",
+            "sweeps::two_transfers::terminal_saving_does_not_clear_a_prefix",
+            "sweeps::two_transfers::tied_terminal_bills_can_hide_different_endpoints",
+            "sweeps::two_transfers::a_plan_and_its_saved_signal_need_verified_evidence",
             "bounded_sample_errors_can_reverse_a_turn",
             "ordered_capture_and_all_split_points_keep_signed_endpoints",
             "late_supplied_rotations_need_both_adjacent_scores",

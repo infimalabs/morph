@@ -105,6 +105,8 @@ For one known lag, compare shifted samples directly, or sum squared differences 
 
 On a verified ring, the [closed sweep](proofs/alignment.md#would-a-transfer-around-a-ring-lower-squared-load) ranks two opposite transfers. If you need a strict improvement over doing nothing, skip both at zero sweep. Otherwise try the saved step energy and, if the same ring’s raw Gram survives, the axis and mixed products. If still undecided, sum the squared differences at lag two on the original frozen signal or withhold. This is one transfer, not two.
 
+For [two prescribed transfers with recomputation](proofs/alignment.md#compare-two-prescribed-transfers), rehearse both on the original ring to compare the final bill and any prefix cap separately. Equal bills do not establish equal terminal loads. For that check, use the live rows or, on a verified binary squared signal, two saved closed sweeps. The [core-only replay](clients/budget-caller/tests/paired_projection/two_transfers.rs) checks the alternatives without authorizing a move.
+
 In the matching checkout, [change the direction in Stream](https://github.com/infimalabs/morph/blob/HEAD/viz/docs/views.md#change-the-direction-after-capture) on the same captured rows. The link follows `HEAD`.
 
 ### Sampled jerk
