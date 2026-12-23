@@ -20,11 +20,17 @@ $$
 =\frac{\operatorname{tr}G}{2}
 +\frac{A(u^2-v^2)+4Buv}{2(u^2+v^2)}.
 $$
-The first term is common to all directions. Compare the remaining fractions by checked cross multiplication with positive denominators. The two axes compare by the sign of $A$; the two diagonals compare by the sign of $B$. One linear contrast cannot replace both for arbitrary late directions: leaving any direction in the $(A,B)$ plane unmeasured permits opposite perturbations of an isotropic Gram, which reverse at least one of those comparisons. Adding the same isotropic energy changes no ranking. The Grams $\operatorname{diag}(4,1)$ and $\operatorname{diag}(8,5)$ rank every pair alike, but only the latter exceeds an absolute limit of 6 along the first axis.
+The first term is common to all directions. Put $D=uq-vp$, $F=uq+vp$ and $H=vq-up$ for a second nonzero direction $(p,q)$. Multiplying the normalized difference (first minus second) by the positive product of the two squared norms gives
+$$
+D(AF+2BH).
+$$
+Comparing $uq$ with $vp$ gives the sign of $D$ without subtraction; parallel nonzero directions tie. For signed 64-bit directions, products lie between $-2^{126}+2^{63}$ and $2^{126}$. The sum $F$ can exceed signed 128-bit only with four minimum coordinates, an already handled parallel pair. The magnitude of $H$ is strictly below $2^{127}$, so $2|H|$ fits unsigned 128-bit. If $AF$ and $2BH$ have opposite nonzero signs, compare $|A|/|B|$ with $2|H|/|F|$ to see which term wins. Use unsigned magnitudes (including the signed minimum), compare integer quotients, and when they match compare the fractional remainders by reciprocating and reversing the comparison. A zero remainder settles an unequal pair or an exact tie. The remainders decrease the denominators, so the comparison terminates without multiplying the large terms. A zero term or two equal signs need no ratio comparison.
+
+The two axes compare by the sign of $A$; the two diagonals compare by the sign of $B$. One linear contrast cannot replace both for arbitrary late directions: leaving any direction in the $(A,B)$ plane unmeasured permits opposite perturbations of an isotropic Gram, which reverse at least one of those comparisons. Adding the same isotropic energy changes no ranking. The Grams $\operatorname{diag}(4,1)$ and $\operatorname{diag}(8,5)$ rank every pair alike, but only the latter exceeds an absolute limit of 6 along the first axis.
 
 In the [archived caller](../clients/budget-caller/tests/paired_projection/contrasts.rs), the rows $(L,0),(0,L),(1,\pm1)$ with $L=-2^{63}$ give both diagonal entries $T=2^{126}+1$ and mixed entry $\pm1$. Both Grams fit. For nonzero integer $u,v$ the unnormalized projection is at least $(T-1)(u^2+v^2)\ge2^{127}$, since $2|uv|\le u^2+v^2$. Every mixed `Gram::project` therefore refuses, but the saved contrasts pick opposite diagonals. This is a limit on checked projections, not equality of the underlying Grams. The replay compares against the two raw row-square sums in `u128`.
 
-Keep the contrasts with the verified complete aligned window, frame, units and calibration. A tie gives no strict winner; an unknown or changed binding or unrepresentable comparison gives no verdict. Compare two projections directly when they are available, or fold one signed gap if both directions are known at capture. A local slope is not a comparison between two finite directions.
+Keep the contrasts with the verified complete aligned window, frame, units and calibration. The comparison covers every nonzero `i64` direction after a successful `i128` contrast capture. A tie gives no strict winner; a failed capture, zero direction or unknown or changed binding gives no verdict. Compare two projections directly when they are available, or fold one signed gap if both directions are known at capture. This ranks the captured rows, not later observations.
 
 ### Ordered steps and signed fit
 
