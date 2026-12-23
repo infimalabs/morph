@@ -508,18 +508,20 @@ enum SignalLaw {
     IntegerSquares,
 }
 
+const BINARY_SQUARE_PEAK: u128 = 4;
+
 // For a verified binary ring, k counts runs of length at least two.
-fn binary_run_bounds(n: i128, v: i128, ones: Option<i128>) -> (i128, i128) {
+fn binary_run_bounds(n: i128, v: i128, ones: Option<i128>, min_one_runs: i128) -> (i128, i128) {
     if v == 0 {
         return (0, 0);
     }
     let Some(ones) = ones else {
-        return (i128::from(n > v), v.min(n - v));
+        return (i128::from(n > v).max(min_one_runs), v.min(n - v));
     };
     let r = v / 2;
     let (one_extras, zero_extras) = (ones - r, n - ones - r);
     (
-        i128::from(one_extras > 0) + i128::from(zero_extras > 0),
+        i128::from(one_extras > 0).max(min_one_runs) + i128::from(zero_extras > 0),
         r.min(one_extras) + r.min(zero_extras),
     )
 }
@@ -694,25 +696,28 @@ fn compare_transfers(
             {
                 return Ranked(Less);
             }
-            if let Some((_, law)) = signal_law {
-                let gram = raw.map(|capture| &capture.gram);
-                let ones = gram.and_then(|gram| gram.project(0, 1));
-                // Under the separately attested square law every term of
-                // Y−X is nonnegative, with equality only at binary samples.
-                let binary = match law {
-                    SignalLaw::Binary => true,
-                    SignalLaw::IntegerSquares => {
-                        ones.is_some_and(|y| gram.and_then(|g| g.project(1, 0)) == Some(y))
-                    }
-                };
-                if binary {
-                    let (low, high) = binary_run_bounds(loads.binding.count as i128, v, ones);
-                    let compare = |k| Some(p.checked_mul(k)?.cmp(&limit?));
-                    match idle_from_bounds(compare(low), compare(high)) {
-                        ranked @ Ranked(_) => return ranked,
-                        Idle::NoImprovement => fallback = Idle::NoImprovement,
-                        Idle::Unknown => {}
-                    }
+            let min_one_runs = match signal_law.map(|(_, law)| law) {
+                Some(SignalLaw::Binary) => Some(0),
+                // A change to or from a nonbinary square costs at least 1+9.
+                Some(SignalLaw::IntegerSquares)
+                    if block
+                        .peak_squared_step()
+                        .is_some_and(|peak| peak <= BINARY_SQUARE_PEAK) =>
+                {
+                    // A one-run contributes its first load minus its last.
+                    Some((sweep.unsigned_abs() / 2) as i128)
+                }
+                _ => None,
+            };
+            if let Some(min_one_runs) = min_one_runs {
+                let ones = raw.and_then(|capture| capture.gram.project(0, 1));
+                let (low, high) =
+                    binary_run_bounds(loads.binding.count as i128, v, ones, min_one_runs);
+                let compare = |k| Some(p.checked_mul(k)?.cmp(&limit?));
+                match idle_from_bounds(compare(low), compare(high)) {
+                    ranked @ Ranked(_) => return ranked,
+                    Idle::NoImprovement => fallback = Idle::NoImprovement,
+                    Idle::Unknown => {}
                 }
             }
         }
@@ -755,10 +760,23 @@ fn check_ring<const N: usize>(pairs: [Pair; N]) {
     let (raw, loads) = turn_captures(pairs);
     let ring = Some(loads.binding);
     let q = signal_lag_two(pairs, loads.binding).unwrap();
-    let law = pairs
-        .iter()
-        .all(|&(_, y)| y == 0 || y == 1)
-        .then_some((loads.binding, SignalLaw::Binary));
+    let binary = pairs.iter().all(|&(_, y)| y == 0 || y == 1);
+    let law = if pairs.iter().all(|&(x, y)| x.checked_mul(x) == Some(y)) {
+        if binary {
+            let n = N as i128;
+            let v = small_lag_distance(&pairs, 1);
+            let k = small_lag_distance(&pairs, 2) / 2;
+            let min_one_runs = close_sweep(&loads.motion).unwrap().abs() / 2;
+            let ones = pairs.iter().map(|&(_, y)| i128::from(y)).sum();
+            for population in [None, Some(ones)] {
+                let (lo, hi) = binary_run_bounds(n, v, population, min_one_runs);
+                assert!((lo..=hi).contains(&k));
+            }
+        }
+        Some((loads.binding, SignalLaw::IntegerSquares))
+    } else {
+        binary.then_some((loads.binding, SignalLaw::Binary))
+    };
     for (p, d) in [
         (0, 1),
         (1, 6),
@@ -820,14 +838,14 @@ fn check_binary_runs<const N: usize>() {
         let mut union = 0;
         for (ones, &mask) in populations.iter().enumerate() {
             if mask != 0 {
-                let bounds = binary_run_bounds(N as i128, v as i128, Some(ones as i128));
+                let bounds = binary_run_bounds(N as i128, v as i128, Some(ones as i128), 0);
                 assert_eq!(interval(bounds), mask);
                 union |= mask;
             }
         }
         if union != 0 {
             assert_eq!(
-                interval(binary_run_bounds(N as i128, v as i128, None)),
+                interval(binary_run_bounds(N as i128, v as i128, None, 0)),
                 union
             );
         }
@@ -851,10 +869,13 @@ fn check_binary_transfer(a: [Pair; 9], b: [Pair; 9]) {
         assert!(edited_bill(&pairs, 1, 2) < idle);
         assert!(edited_bill(&pairs, 3, 2) > idle);
         assert_eq!(decide((1, 2), None, bits), Some(Ranked(Less)));
-        assert_eq!(decide((1, 2), None, squares), Some(Unknown));
+        assert_eq!(decide((1, 2), None, squares), Some(Ranked(Less)));
         assert_eq!(decide((1, 2), Some(&raw), squares), Some(Ranked(Less)));
-        assert_eq!(decide((3, 2), None, bits), Some(Unknown));
+        assert_eq!(decide((3, 2), None, squares), Some(Unknown));
         assert_eq!(decide((3, 2), Some(&raw), bits), Some(Ranked(Greater)));
+        assert_eq!(decide((3, 2), Some(&raw), squares), Some(Ranked(Greater)));
+        assert_eq!(decide((3, 4), None, squares), Some(Unknown));
+        assert_eq!(decide((3, 4), Some(&raw), squares), Some(Unknown));
         assert_eq!(decide((1, 1), Some(&raw), bits), Some(NoImprovement));
         assert_eq!(decide((3, 4), Some(&raw), bits), Some(Unknown));
         assert_eq!(decide((1, 6), None, None), Some(Ranked(Less)));
@@ -897,6 +918,77 @@ fn check_binary_transfer(a: [Pair; 9], b: [Pair; 9]) {
     )
     .unwrap();
     assert_eq!(tied.best_vs_idle, Ranked(Equal));
+}
+
+fn check_square_signal_transfers() {
+    use Idle::{Ranked, Unknown};
+    use Ordering::{Equal, Greater, Less};
+
+    let saved = |gain, loads: &Ordered, law, lag| {
+        let binding = loads.binding;
+        compare_transfers(loads, Some(binding), gain, None, lag, Some((binding, law)))
+            .unwrap()
+            .best_vs_idle
+    };
+    let square = SignalLaw::IntegerSquares;
+    let mut tied = [1_i64, -1, 0, 1, -1, 0].map(|x| (x, x * x));
+    let mut bits = [(2, 1), (0, 1), (-2, 1), (0, 0), (0, 1), (0, 0)];
+    for _ in 0..tied.len() {
+        let a = super::ordered_track(tied);
+        let b = super::ordered_track(bits);
+        assert_eq!(
+            closed_signal_steps(&a.motion),
+            closed_signal_steps(&b.motion)
+        );
+        assert_eq!(close_sweep(&a.motion), close_sweep(&b.motion));
+        assert_eq!(small_lag_distance(&tied, 2), 4);
+        assert_eq!(small_lag_distance(&bits, 2), 2);
+        assert_eq!(edited_bill(&tied, 2, 1), edited_bill(&tied, 0, 1));
+        assert!(edited_bill(&bits, 2, 1) < edited_bill(&bits, 0, 1));
+        assert_eq!(saved((2, 1), &a, square, None), Ranked(Equal));
+        assert_eq!(saved((2, 1), &b, SignalLaw::Binary, None), Unknown);
+        let exact = signal_lag_two(bits, b.binding);
+        assert_eq!(saved((2, 1), &b, SignalLaw::Binary, exact), Ranked(Less));
+        tied.rotate_left(1);
+        bits.rotate_left(1);
+    }
+
+    let constant = [(2, 4); 3];
+    let loads = super::ordered_track(constant);
+    assert_eq!(edited_bill(&constant, 1, 2), edited_bill(&constant, 0, 2));
+    assert_eq!(saved((1, 2), &loads, square, None), Ranked(Equal));
+
+    const PEAK_BOUNDARY_SITES: usize = 21;
+    let mut boundary = [(0, 0); PEAK_BOUNDARY_SITES];
+    boundary[..4].copy_from_slice(&[(1, 1), (2, 4), (1, 1), (-1, 1)]);
+    let loads = super::ordered_track(boundary);
+    assert_eq!(loads.motion.peak_squared_step(), Some(10));
+    assert_eq!(closed_signal_steps(&loads.motion), Some(20));
+    assert_eq!(close_sweep(&loads.motion), Some(2));
+    assert_eq!(small_lag_distance(&boundary, 2), 28);
+    let denominator = 2_i128;
+    let preferred = edited_bill(&boundary, 1, denominator);
+    assert_eq!(preferred, 12 * denominator.pow(2));
+    assert_eq!(
+        edited_bill(&boundary, 0, denominator),
+        7 * denominator.pow(2)
+    );
+    let exact = signal_lag_two(boundary, loads.binding);
+    assert_eq!(exact, Some((loads.binding, 28)));
+    assert_eq!(saved((1, 2), &loads, square, None), Unknown);
+    assert_eq!(saved((1, 2), &loads, square, exact), Ranked(Greater));
+
+    const SIGNED_SITES: usize = 5;
+    let alphabet = [-1_i64, 0, 1];
+    let words = alphabet.len().pow(SIGNED_SITES as u32);
+    for mut word in 0..words {
+        let pairs = core::array::from_fn::<_, SIGNED_SITES, _>(|_| {
+            let x = alphabet[word % alphabet.len()];
+            word /= alphabet.len();
+            (x, x * x)
+        });
+        check_ring(pairs);
+    }
 }
 
 fn check_saved_ring_axes() {
@@ -972,6 +1064,7 @@ fn a_preferred_transfer_can_still_raise_squared_load() {
     ]
     .map(|xs| xs.map(|x| (x, x.checked_mul(x).unwrap())));
     check_binary_transfer(a, b);
+    check_square_signal_transfers();
     check_binary_runs::<1>();
     check_binary_runs::<2>();
     check_binary_runs::<3>();
