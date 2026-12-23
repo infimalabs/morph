@@ -5,6 +5,9 @@ use morph::moment::{CaptureError, Gram, Transitions};
 #[path = "paired_projection/sweeps.rs"]
 mod sweeps;
 
+#[path = "paired_projection/contrasts.rs"]
+mod contrasts;
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Stamp {
     trace: u64,
