@@ -145,6 +145,17 @@ The replay compares steps $((0,0),(3,1),(3,-1))$ and $((2,2),(3,-1),(1,-1))$. Bo
 
 Use this only if the host already kept an **open** `Transitions` capture of $(z_i,i)$ for each coordinate, with verified consecutive unit ticks $0$ through $n$, including holds, and matching channel, frame, units and window bindings. Its sweep is $S=\sum_{i<n}((i+1)z_i-i z_{i+1})$. Collecting coefficients gives $S+(n+1)z_n-z_0=2\sum_{i=1}^n z_i$. Use checked wide arithmetic; division by two is exact and excludes the opening row. Add the increment to the verified opening sum, which already includes $z_0$. The [archive replay](../clients/budget-caller/tests/paired_projection/timed_sums.rs) keeps the same credit, endpoints, count and untimed summaries yet needs two different next moves because the holds came at different levels. It restores the sum for that host's next proposed move, not the schedule or permission to move. Plan a fresh capture with one running sum per coordinate instead; if only untimed summaries remain, the clocks or bindings disagree, or arithmetic fails, withhold rather than infer the missing sum.
 
+**Only need the next move?** After a full permit, suppose the host chooses the point $p$ in the unit integer box around the last sample that uniquely maximizes $\det(m,p)$ for the updated running sum $m$. Only its signs matter: move by $(-\operatorname{sgn}m_y,\operatorname{sgn}m_x)$. A zero component ties. The earlier rows need not follow this policy.
+
+An **untimed** open capture of the two coordinates may suffice if the host still verifies the same unit ticks, count and bindings. On one axis let $a=z_0,b=z_n$, $d_i=z_{i+1}-z_i$, $D=b-a$, $E=\sum d_i^2$ and $H=\sum_{i=1}^n z_i$. For $n>0$, step $i$ contributes to $n-i$ terms of $H$, so
+$$
+B=2H-(n-1)a-(n+1)b=\sum_{i=0}^{n-1}(n-1-2i)d_i,\qquad
+3B^2\le(n^2-1)(nE-D^2).
+$$
+The weights sum to zero and their squares sum to $n(n^2-1)/3$. Subtract $D/n$ from each step and apply Cauchy–Schwarz. For opening memory $m_0$ on this axis, twice the new sum is $C+B$ with $C=2m_0+(n-1)a+(n+1)b$. Use the sign of $C$ only if $3C^2$ **exceeds** the bound on $3B^2$. Withhold unless both signs and the move fit checked arithmetic. With no steps the opening memory is unchanged.
+
+The replay pairs $x=(0,0,1,3)$ and $(0,2,3,3)$ with constant $y=1$. The same ordered summary bounds $H_x$ between $4$ and $8$, both attained. Opening memory $(-3,1)$ certifies $(2,2)$; opening $x=-4$ admits a tie and $-5$ gives opposite vertical moves. This certifies one choice, not a checkpoint. If every grant moved one unit in a single known heading and all other ticks held, simply place the known grants first and last to bound the sum.
+
 #### A cap on the squared sweep bill
 
 For an open trace at verified unit ticks about one fixed calibrated origin, let $a_i=\det(z_i,z_{i+1})$ and $J=\sum_i a_i^2$. On each unit interval the linear interpolant has constant signed area rate $a_i$ with the no-half convention: $\det(z_i+t d_i,d_i)=\det(z_i,d_i)$. Thus $J$ integrates the squared rate for **that interpolant**, not for unknown between-tick motion. It is not angular speed.
