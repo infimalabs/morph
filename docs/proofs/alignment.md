@@ -48,6 +48,63 @@ The closed axial paths $(1,7,1)$ and $(-5,1,-5)$ both have raw energy $51$, chan
 
 For turns with different cosines, the same origin correction is not enough: moving the origin to $1$ on the first axis leaves the identity cost $8$ for both $(0,2,0)$ and $(0,-2,0)$, but their half-turn costs become $0$ and $32$. Before recentering, both summaries and endpoints agree. Updating $A$ also needs the sum of the endpoints of every edge projected along the shift (interior samples count twice). Keep that information if planned; otherwise replay or withhold.
 
+#### Reprice directed switches
+
+Give the complete open word a verified identity and encode its three modes as
+$A=(0,0)$, $B=(1,0)$, $C=(0,1)$ before capture. Let $n_{ij}$ count adjacent
+$i\to j$ edges, including holds $n_{ii}$. The step projections `project(1, 1)`,
+`project(1, 0)`, `project(0, 1)` count the switches touching $A,B,C$ respectively:
+each named indicator changes by $\pm1$ on exactly those edges. Write the counts
+as $m_A,m_B,m_C$. The verified open sweep is $S=n_{BC}-n_{CB}$, since only
+those two directed switches have nonzero determinants. So
+$$
+n_{BC}+n_{CB}=(m_B+m_C-m_A)/2.
+$$
+Split this total by $S$. For mode $i$, outgoing switches minus incoming switches
+equal $[a=i]-[b=i]$ for the first and last modes $a,b$. Their sum is $m_i$.
+Thus the outgoing count is $o_i=(m_i+[a=i]-[b=i])/2$ and incoming is $m_i-o_i$.
+Subtract the known $B\leftrightarrow C$ counts to recover the four other directed
+switches. The halves are exact on a verified word. For an asymmetric fee table,
+sum each count times its own fee. Check arithmetic and do not add a closing edge.
+
+This is the three-mode case of the open paired-product identity. Let
+$L=\sum_t z_t z_{t+1}^{\mathsf T}$, $G=\sum_t z_t z_t^{\mathsf T}$ and let $M$
+be the step Gram. Expanding each difference square counts interior rows twice
+and endpoints once, giving $L+L^{\mathsf T}=2G-aa^{\mathsf T}-bb^{\mathsf T}-M$
+and $L_{12}-L_{21}=S$, now with $a,b$ the endpoint vectors. Here $L_{12}=n_{BC}$
+and $L_{21}=n_{CB}$. The specialized count recovery does not need $G$.
+
+**Hold fees.** A nonempty word needs its verified row count $N$ to find the
+number of holds, $N-1-\sum_i o_i$. `AB` and `AAB` have the same ordered capture
+but zero and one hold. For different hold fees by mode, also keep the visits
+$v_i$. Read $v_B,v_C$ from the same window's two raw axis energies and set
+$v_A=N-v_B-v_C$. The hold count in mode $i$ is $v_i-[b=i]-o_i$: the final visit
+has no outgoing edge. `AABC` and `ABBC` have identical motion and length but
+different hold prices if staying at $A$ and $B$ costs differently. Missing or
+mismatched occupancy or length need not suppress a verified switch-only bill.
+
+**Score the observed departures from $A$.** Let $a_0=n_{AA}$, $b_0=n_{AB}$,
+$c_0=n_{AC}$, $s=b_0+c_0$, $d=b_0-c_0$ and $N_A=a_0+s$. On each successor
+compare the squared residual of the sum versus the difference of its $B,C$
+indicators. With the fixed reference of one third per indicator, the sum score
+is $(4a_0+s)/9$ and the difference score is $s$. Their ordering is that of
+$a_0$ and $2s$. If the references are instead fitted on these same departures,
+the scores are $s-s^2/N_A$ and $s-d^2/N_A$. The sum is strictly lower only when
+both $B$ and $C$ occur as successors, and otherwise ties. `AAAAAABAC` favors
+the difference under the fixed reference but the sum under the fitted reference;
+`AABBBBBAC` favors the sum under either. With no departures there is nothing to
+score. These scores compare this word only, not next-mode probabilities.
+
+The [archive replay](../clients/budget-caller/tests/paired_projection/switches.rs)
+checks both orientations of `ABCA`, and `ABACA` versus `ACABA` shows that counts
+do not recover chronology. Adding $D=(1,1)$ breaks the switch inference:
+`ACBDA` and `ADBCA` have the same raw and ordered summaries but zero versus one
+$B\to C$ switch. The host binds the alphabet, order, frame and window;
+the summaries do not recognize them. For known fees, scan each adjacent pair
+once and keep one bill. If future fees are planned, a direct count fold uses the
+same input scan and keeps only the counts the menu can price. Recover from
+`Transitions` when that capture already serves another question.
+
 #### A later threshold on the middle sample
 
 If the middle pair is available, compare it directly. Keep that pair for a

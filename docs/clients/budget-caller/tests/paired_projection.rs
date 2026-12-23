@@ -14,6 +14,9 @@ mod timed_sums;
 #[path = "paired_projection/contrasts.rs"]
 mod contrasts;
 
+#[path = "paired_projection/switches.rs"]
+mod switches;
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Stamp {
     trace: u64,
