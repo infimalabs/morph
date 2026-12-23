@@ -87,14 +87,14 @@ In the [packaged replay](../clients/budget-caller/tests/paired_projection.rs), $
 
 ### Does a saved sweep settle a later sampled repeat?
 
-**For one known lag, sum squared differences directly.** The saved table
-helps when the samples have expired and a caller already has a complete
-cycle of signed lag sweeps. Bind the cycle length \(N>0\), ordered sample
-identities and seam, equal cadence, units and calibration. Pair each
-scalar \(x_i\) with \(x_{i+j}\), using indices modulo \(N\) and keeping
-that channel order. The distance \(D_j=\sum_i(x_i-x_{i+j})^2\) is zero
-exactly at a sampled repeat; it says nothing about motion between ticks
-or the period of a continuous signal.
+**For one known lag, compare shifted samples directly, or sum squared
+differences if the distance matters.** Reuse the saved sweeps only if
+they already exist. Bind them to the same complete nonempty scalar
+cycle: length \(N\), sample identities and order, seam, cadence, channel
+orientation, represented units and calibration. Pair each \(x_i\) with
+\(x_{i+j}\) in that channel order, with modular indices. Require
+\(0\le j<N\). The distance \(D_j=\sum_i(x_{i+j}-x_i)^2\) is zero at a
+sampled repeat, not a claim about between-tick motion or physical period.
 
 Let \(R_j=\sum_i x_i x_{i+j}\). Expanding squares gives \(D_j=2(R_0-R_j)\).
 The sweep \(S_j\) sums \(x_i x_{i+j+1}-x_{i+1}x_{i+j}\) over the
@@ -102,6 +102,30 @@ The sweep \(S_j\) sums \(x_i x_{i+j+1}-x_{i+1}x_{i+j}\) over the
 \(S_j=R_{j+1}-R_{j-1}\), hence \(D_{j+1}=D_{j-1}-2S_j\).
 An open `Transitions::signed_sweep()` omits the seam determinant from
 last to first: add it from the verified endpoints before using the rule.
+
+**Three reads can settle exact equality.** For \(y_i=x_{i+1}-x_{i-1}\),
+expand its lag correlation:
+$$
+C_j=\sum_i y_i y_{i+j}=2R_j-R_{j-2}-R_{j+2}=S_{j-1}-S_{j+1},
+\qquad C_0=-2S_1.
+$$
+Read those three sweep entries modulo \(N\), including when indices
+coincide. The gap \(g=C_0-C_j=\tfrac12\sum_i(y_{i+j}-y_i)^2\) is
+positive only when the original samples do not repeat. If \(g=0\), the
+residual \(r_i=x_{i+j}-x_i\) obeys \(r_{i+1}=r_{i-1}\) and has zero
+sum. It vanishes for odd \(N\), when stepping by two reaches every
+index. For even \(N\) it is alternating; if \(j\) is even, sums within
+each parity already cancel. For odd \(j\), its alternating sum is
+\(-2\sum_i(-1)^i x_i\), so one verified zero/nonzero bit from that
+complete cycle settles the tie. A missing or stale bit withholds only
+in that branch. Do not combine shard flags: two nonzero signed
+alternating sums can cancel after adjusting for the cut's parity.
+
+For an inclusive distance cap \(c\ge0\), the squared differences of
+the residual give \(2g=\sum_i(r_{i+1}-r_{i-1})^2\le4D_j\), since
+\((a-b)^2\le2a^2+2b^2\). Thus \(g>2c\) rejects the cap. Equality or a
+weaker bound does not decide it; use an exact distance or withhold.
+The alternating bit is not an odd-lag distance.
 
 Starting at \(D_0=0\), steps of two visit all residues for odd \(N\).
 For even \(N\) they visit only the even residues; one verified odd-lag
@@ -111,20 +135,23 @@ steps: add the squared first-channel seam to get \(D_1\). If the raw
 `Gram` for an odd lag survives instead, `Gram::project(1, -1)` gives
 that lag's distance. Neither shortcut can be applied to scalar sweeps
 alone. Computing all sweeps in separate passes costs \(N^2\) paired
-rows, versus \(N\) squared differences for one known lag. Retaining the
-table costs \(N\) scalars plus the binding and, if needed, the anchor;
-walking it costs at most \(N\) updates per late query.
+rows, versus \(N\) comparisons or squared differences for one known
+lag. Do not build a table just for this check. If it is already saved,
+an exact distance walk takes at most \(N\) updates per late query.
 
-The [client](../clients/budget-caller/tests/paired_projection/sweeps.rs) checks
-\((2,-1,-1,2,-1,-1)\) and the same sequence plus \((1,-1,1,-1,1,-1)\).
-For the first sequence \(x\), \(x_{i+3}=x_i\), so its dot products
-with the alternating sequence (at any lag) vanish in pairs. The added
-sequence contributes \(6(-1)^j\) to \(R_j\), unseen by \(S_j\).
-It preserves all even-lag distances but changes \(D_3\) from \(0\) to
-\(24\). A sweep-only export cannot settle that repeat.
+The [archived client](../clients/budget-caller/tests/paired_projection/cyclic.rs)
+compares \((2,1,0,2,1,0)\) with that sequence plus
+\((1,-1,1,-1,1,-1)\) and minus a constant \(1\). They share \(R_0\) and
+all sweeps: the constant contributes equally at both lags of \(S_j\),
+and the alternating term contributes \(6(-1)^j\) to \(R_j\) on the
+centered cycle, also unseen by \(S_j\). The gap rejects lag \(1\) for
+both without the bit. At lag \(3\), the distances are \(0\) and \(24\);
+only the bit distinguishes exact repeats from these sweeps. At lag
+\(2\) on \((1,0,-1,0)\), \(g=16\) rejects cap \(7\), not cap \(8\).
 
-Widen before forming seams, and check products, differences and sums.
-Withhold on overflow, an unknown binding, a missing required anchor, or
-uncertainty that spans the cap decision. For a verified cap interval
+Widen before forming seams; check products, differences and sums.
+Withhold on a missing or stale binding or reading, an invalid lag,
+a contradictory negative gap, or unrepresentable arithmetic.
+Matching numbers do not establish their source. For a verified cap interval
 \([l,h]\) and an exact \(D_j\), accept when \(D_j\le l\), reject when
 \(D_j>h\), and otherwise withhold.

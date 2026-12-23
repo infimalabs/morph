@@ -79,6 +79,10 @@ const CORE_SOURCES: &[(&str, &[u8])] = &[
         "tests/paired_projection/sweeps.rs",
         include_bytes!("../docs/clients/budget-caller/tests/paired_projection/sweeps.rs"),
     ),
+    (
+        "tests/paired_projection/cyclic.rs",
+        include_bytes!("../docs/clients/budget-caller/tests/paired_projection/cyclic.rs"),
+    ),
 ];
 const MACHINE_SOURCES: &[(&str, &[u8])] = &[(
     "src/main.rs",
@@ -181,7 +185,9 @@ fn paired_cases(project: &Path) {
             "a_scalar_success_does_not_depend_on_a_representable_direction",
             "sweeps::fixed_origin_sweep_cap_survives_only_with_the_right_bill",
             "sweeps::sweep_cap_refuses_unverified_rows_and_unrepresentable_bills",
-            "sweeps::a_cyclic_sweep_table_can_lose_odd_lag_distances",
+            "sweeps::cyclic::a_cyclic_sweep_table_can_lose_odd_lag_distances",
+            "sweeps::cyclic::three_closed_sweeps_and_one_bit_match_shifted_equality",
+            "sweeps::cyclic::cyclic_gap_rejects_strictly_and_withholds_without_evidence",
         ],
     );
 }
