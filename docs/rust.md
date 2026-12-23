@@ -124,6 +124,10 @@ as the same clock, units, calibration and frame.
   peak. A sampled jerk reading needs verified unit-tick acceleration rows;
   [SENSE.ALIGN](atlas/sense.md#sensealign--what-two-records-share) separates a
   step from a window total or a between-tick claim.
+- [Directed switch fees](proofs/alignment.md#reprice-directed-switches):
+  reuse verified open steps for a known three-mode encoding. A uniform hold fee
+  also needs the row count; fees by mode also need visits. For a known fee,
+  fold it directly; for a planned late menu, keep just the counts.
 - [Running sum or just the next move](proofs/alignment.md#recover-a-running-sum-from-a-timed-sweep):
   sum live rows directly. Timed sweeps and verified opening memory can restore
   the sum. With only untimed steps and independently verified unit ticks, the

@@ -37,6 +37,7 @@ What a reading can and cannot decide, what it is worth, and how looks are ordere
 - **Compose**: Records on different clocks are refused, not interpolated. Under a linear change of readers the table changes on both sides (BRIDGE.PAIR). This is a quadratic question about the past and not a forecast.
 - **Witness**: `examples/atlas/sense.rs` (`align`) computes the products in the algebra and calls `evidence::decide`, which returns `Stale` for readings on epochs 3 and 4.
 - **Caller**: [Paired projection](../rust.md#paired-projection) keeps three sums for late mixes. The [ordered summary](../proofs/alignment.md#ordered-steps-and-signed-fit) keeps both boundary samples for joins and later turn or drift comparisons. Equal energy can hide a different peak or turn; equal displacement can hide different endpoint norms. Refuse a stale binding or unverified seam.
+- **Late switch prices**: A [verified three-mode word](../proofs/alignment.md#reprice-directed-switches) keeps its directed switch counts without keeping chronology. A hold price needs the row count; prices by mode also need visits.
 - **Evidence**: [SENSE.ALIGN.M and SENSE.ALIGN.G](../proofs/alignment.md#sensealignm-and-sensealigng).
 
 ## SENSE.VALUE — What a reading is worth

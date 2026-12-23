@@ -76,6 +76,10 @@ const CORE_SOURCES: &[(&str, &[u8])] = &[
         include_bytes!("../docs/clients/budget-caller/tests/paired_projection/contrasts.rs"),
     ),
     (
+        "tests/paired_projection/switches.rs",
+        include_bytes!("../docs/clients/budget-caller/tests/paired_projection/switches.rs"),
+    ),
+    (
         "tests/paired_projection.rs",
         include_bytes!("../docs/clients/budget-caller/tests/paired_projection.rs"),
     ),
@@ -190,6 +194,10 @@ fn paired_cases(project: &Path) {
         &[
             "changed_projection_after_expiry",
             "contrasts::normalized_choices_outlive_absolute_reads",
+            "switches::reprice_directed_switches_after_expiry",
+            "switches::hold_prices_and_new_alphabets_need_more_evidence",
+            "switches::successor_scores_use_a_declared_reference",
+            "switches::repricing_refuses_stale_or_unrepresentable_evidence",
             "contrasts::late_normalized_ranks_match_direct_small_projections",
             "contrasts::late_normalized_ranks_resolve_full_width_ties_and_small_gaps",
             "incomplete_or_overflowed_window_cannot_decide",
