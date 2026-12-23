@@ -506,45 +506,111 @@ fn closed_signal_steps(block: &Transitions) -> Option<i128> {
     block.project(0, 1)?.checked_add(seam.checked_pow(2)?)
 }
 
-fn idle_from_axes(
-    raw: Option<&Sealed>,
+// Polarize the open steps, then add the seam once.
+fn closed_step_product(block: &Transitions) -> Option<i128> {
+    let (dx, dy) = super::displacement(block)?;
+    let open = block
+        .project(1, 1)?
+        .checked_sub(block.project(1, 0)?)?
+        .checked_sub(block.project(0, 1)?)?
+        / 2;
+    open.checked_add(dx.checked_mul(dy)?)
+}
+
+// Bound k = Q/2 from the products of x,y with the next and previous signals.
+fn shifted_bounds(
+    gram: &Gram,
+    block: &Transitions,
+    (x, y): (i128, i128),
+    v: i128,
+    sweep: i128,
+) -> Option<(i128, i128)> {
+    let xy = gram.project(1, 1)?.checked_sub(x)?.checked_sub(y)? / 2;
+    let det = x.checked_mul(y)?.checked_sub(xy.checked_pow(2)?)?;
+    if det == 0 {
+        return None;
+    }
+
+    // The closed step product and sweep have the same parity; v is even.
+    let h = closed_step_product(block)?;
+    let next = xy.checked_add(sweep.checked_sub(h)? / 2)?;
+    let prev = next.checked_sub(sweep)?;
+    let lag = y - v / 2;
+
+    // det*Y − (i,lag) adj(G) (j,lag)ᵀ. Only the off-diagonal
+    // residual needs the unknown correction −det*k.
+    let base = det
+        .checked_mul(y)?
+        .checked_sub(x.checked_mul(lag.checked_pow(2)?)?)?;
+    let cross = xy.checked_mul(lag)?;
+    let residual = |i: i128, j: i128| {
+        base.checked_add(cross.checked_mul(i.checked_add(j)?)?)?
+            .checked_sub(y.checked_mul(i)?.checked_mul(j)?)
+    };
+    let a = residual(next, next)?;
+    let b = residual(prev, prev)?;
+    let c = residual(next, prev)?;
+    let radius = a.checked_mul(b)?.checked_isqrt()?;
+    // 2c = a + b + Y*S², so c ≥ radius. Round inward.
+    let low = c - radius;
+    Some((
+        low / det + i128::from(low % det != 0),
+        c.checked_add(radius)? / det,
+    ))
+}
+
+fn idle_from_products(
+    gram: &Gram,
+    block: &Transitions,
     steps: Option<i128>,
     sweep: i128,
-    p: i128,
-    twice_d: i128,
-    saving: Option<i128>,
-) -> Idle {
+    (p, d): (i128, i128),
+    limit: Option<i128>,
+) -> Option<Idle> {
     use Idle::{NoImprovement, Ranked, Unknown};
     use Ordering::{Equal, Greater, Less};
 
-    // S² ≤ XQ: cancel |S| before multiplying. At zero sweep the
-    // lower bound is simply Q ≥ 0, even without a raw capture.
-    let lower = || {
-        if sweep == 0 {
-            return Some(Equal);
+    let x = gram.project(1, 0)?;
+    let compare = |k: i128| Some(p.checked_mul(k)?.cmp(&limit?));
+    // S² ≤ 2Xk. Keep the cancelled comparison if squaring S fails.
+    let mut lower = if sweep == 0 {
+        Some(Equal)
+    } else {
+        let cancelled = sweep
+            .checked_abs()
+            .and_then(|s| p.checked_mul(s))
+            .zip((2 * d).checked_mul(x))
+            .map(|(cost, saving)| cost.cmp(&saving));
+        if cancelled == Some(Greater) {
+            return Some(Ranked(Greater));
         }
-        let x = raw?.gram.project(1, 0)?;
-        let cost = p.checked_mul(sweep.checked_abs()?)?;
-        Some(cost.cmp(&twice_d.checked_mul(x)?))
+        sweep
+            .checked_pow(2)
+            .and_then(|s| compare(1 + (s - 1).checked_div(x)? / 2))
+            .or(cancelled)
     };
-    let lower = lower();
-    if lower == Some(Greater) {
-        return Ranked(Greater);
-    }
-    // YQ ≤ V(4Y−V). An unavailable upper comparison must not
-    // discard the lower one (or vice versa).
-    let upper = || {
-        let y = raw?.gram.project(0, 1)?;
-        let v = steps?;
+    let y = gram.project(0, 1)?;
+    // 2Yk ≤ V(4Y−V). Each bound can settle the question independently.
+    let mut upper = steps.and_then(|v| {
         let bound = v.checked_mul(y.checked_mul(4)?.checked_sub(v)?)?;
-        Some(p.checked_mul(bound)?.cmp(&saving?.checked_mul(y)?))
-    };
-    match (lower, upper()) {
+        compare(bound.checked_div(y)? / 2)
+    });
+    if lower != Some(Greater)
+        && upper != Some(Less)
+        && (lower, upper) != (Some(Equal), Some(Equal))
+        && let Some(v) = steps
+        && let Some((lo, hi)) = shifted_bounds(gram, block, (x, y), v, sweep)
+    {
+        lower = compare(lo).or(lower);
+        upper = compare(hi).or(upper);
+    }
+    Some(match (lower, upper) {
+        (Some(Greater), _) => Ranked(Greater),
         (_, Some(Less)) => Ranked(Less),
         (Some(Equal), Some(Equal)) => Ranked(Equal),
         (Some(Equal), _) => NoImprovement,
         _ => Unknown,
-    }
+    })
 }
 
 fn compare_transfers(
@@ -560,7 +626,7 @@ fn compare_transfers(
     let block = loads.read(ring)?;
     if d == 0
         || raw.is_some_and(|capture| capture.binding != loads.binding)
-        || lag_two.is_some_and(|(binding, q)| binding != loads.binding || q < 0)
+        || lag_two.is_some_and(|(binding, q)| binding != loads.binding || q < 0 || q % 2 != 0)
     {
         return None;
     }
@@ -570,13 +636,13 @@ fn compare_transfers(
             return Ranked(Equal);
         }
         let p = i128::from(p);
-        let twice_d = 2 * i128::from(d);
-        let saving = sweep.checked_abs().and_then(|s| s.checked_mul(twice_d));
+        let d = i128::from(d);
+        let limit = sweep.checked_abs().and_then(|s| s.checked_mul(d));
         if let Some((_, q)) = lag_two {
             if sweep == 0 {
                 return Ranked(q.cmp(&0));
             }
-            if let (Some(cost), Some(limit)) = (q.checked_mul(p), saving) {
+            if let (Some(cost), Some(limit)) = ((q / 2).checked_mul(p), limit) {
                 return Ranked(cost.cmp(&limit));
             }
         }
@@ -585,14 +651,19 @@ fn compare_transfers(
             if v == 0 {
                 return Ranked(Equal);
             }
-            // On a nonconstant ring Q < 4V, even at the certificate boundary.
-            if let (Some(cost), Some(limit)) = (v.checked_mul(4 * p), saving)
-                && cost <= limit
+            // On a nonconstant integer ring k = Q/2 ≤ 2V−1.
+            if let Some(bound) = v.checked_mul(2).and_then(|k| p.checked_mul(k - 1))
+                && limit.is_some_and(|limit| bound < limit)
             {
                 return Ranked(Less);
             }
         }
-        idle_from_axes(raw, steps, sweep, p, twice_d, saving)
+        raw.and_then(|raw| idle_from_products(&raw.gram, block, steps, sweep, (p, d), limit))
+            .unwrap_or(if sweep == 0 {
+                Idle::NoImprovement
+            } else {
+                Idle::Unknown
+            })
     };
     Some(Transfer {
         positive_vs_negative: if p == 0 { Equal } else { 0.cmp(&sweep) },
@@ -679,6 +750,21 @@ fn check_saved_ring_axes() {
     }
     check_ring(pairs);
 
+    // The axes allow k=3..6. The shifted products leave only k=4.
+    let mixed = [(-1, 2), (-3, 1), (-2, 0), (1, 1)];
+    for (p, bill) in [(3, 9), (4, 15), (5, 25)] {
+        assert_eq!(edited_bill(&mixed, p, 2), 4 * bill);
+        assert_eq!(compare(mixed, (p as u64, 2)), Ranked(bill.cmp(&15)));
+    }
+    check_ring(mixed);
+
+    // Scaling both channels makes the residual product overflow. The
+    // direction, a cheaper saving certificate and an exact Q still work.
+    let scaled = mixed.map(|(x, y)| (x << 10, y << 10));
+    assert_eq!(compare(scaled, (2, 1)), Unknown);
+    assert_eq!(compare(scaled, (1, 1)), Ranked(Less));
+    check_ring(scaled);
+
     // Constant offsets preserve the edit and sweep, but loosen just
     // one bound. Equality in the other does not prove the tie.
     let shift_x = |c: i64| pairs.map(|(x, y)| (x + c, y));
@@ -738,6 +824,8 @@ fn a_preferred_transfer_can_still_raise_squared_load() {
         assert_eq!(steps((1, 6)).best_vs_idle, Ranked(Less));
         assert_eq!(steps((1, 4)).best_vs_idle, Unknown);
         assert_eq!(compare((1, 4), None).best_vs_idle, Ranked(Less));
+        assert_eq!(compare((3, 11), None).best_vs_idle, Ranked(Less));
+        assert!(edited_bill(&pairs, 3, 11) < edited_bill(&pairs, 0, 11));
         assert_eq!(compare((3, 4), None).positive_vs_negative, Less);
         assert_eq!(compare((3, 4), None).best_vs_idle, Unknown);
         assert_eq!(compare((3, 4), exact).best_vs_idle, Ranked(result));
@@ -748,6 +836,8 @@ fn a_preferred_transfer_can_still_raise_squared_load() {
         other.stamp.trace += 1;
         let stale = Some((other, q));
         assert_eq!(compare_transfers(&loads, ring, (3, 4), None, stale), None);
+        let odd = Some((loads.binding, 5));
+        assert_eq!(compare_transfers(&loads, ring, (3, 4), None, odd), None);
         assert_eq!(compare_transfers(&loads, None, (1, 6), None, exact), None);
         assert_eq!(compare_transfers(&loads, ring, (1, 0), None, exact), None);
         raw.binding = other;
