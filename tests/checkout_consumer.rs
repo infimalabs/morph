@@ -182,6 +182,8 @@ fn paired_cases(project: &Path) {
         &[
             "changed_projection_after_expiry",
             "contrasts::normalized_choices_outlive_absolute_reads",
+            "contrasts::late_normalized_ranks_match_direct_small_projections",
+            "contrasts::late_normalized_ranks_resolve_full_width_ties_and_small_gaps",
             "incomplete_or_overflowed_window_cannot_decide",
             "equal_acceleration_energies_can_hide_sampled_jerk",
             "order_peak_and_calibrated_direction_survive_join_after_expiry",
