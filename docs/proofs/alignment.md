@@ -198,6 +198,12 @@ For $g>0$ positive $S$ favors $+g$, negative $S$ favors $-g$, and zero ties the 
 
 **Try the saved block first.** Close `Transitions::signed_sweep()` and `project(0,1)` once, adding the endpoint determinant from last to first and the squared signal seam respectively. The latter total is $V=\sum e_i^2$ with $e_i=y_{i+1}-y_i$. Since $Q=\sum(e_i+e_{i+1})^2$, we have $4V-Q=\sum(e_i-e_{i+1})^2$. Equality in $Q\le4V$ forces constant increments, hence zero around the ring. For $V>0$ and $p>0$, even $4pV=2d|S|$ therefore certifies strict improvement, as does a smaller left side. For $V=0$ nothing moves.
 
+**For a verified binary signal**, use the switch count before multiplying Gram entries. Each step contributes either $0$ or $1$ to $V$. A lag-two mismatch occurs exactly where consecutive switch indicators differ. For $V>0$ each run of length at least two gives one block of zeros in the cyclic switch mask, and each such block contributes two mismatches. Thus $k=Q/2$ counts those runs, and $1[N>V]\le k\le\min(V,N-V)$: there are $V$ runs, and $N-V$ visits beyond their first samples on a ring of length $N$. If $V=0$, then $k=0$.
+
+If the raw signal energy $Y$ also survives, it counts ones. Each symbol has $r=V/2$ runs. After assigning one visit per run, the remaining $m-r$ visits can extend between $1[m>r]$ and $\min(r,m-r)$ runs for a symbol with $m$ visits. Every intermediate count is possible by distributing the extras among that many runs. Add the two intervals for $m=Y$ and $m=N-Y$; this is exact for those counts alone, not necessarily with the other recorded products fixed. Compare $pk$ with $d|S|$ over the entire interval. A lower end at the threshold can rule out strict improvement without proving a tie. In the absence of a decision, keep the independent generic bounds below.
+
+Bind the binary attestation to the complete signal window. If the separate integer law $y_i=x_i^2$ is verified, a matching raw Gram with $X=Y$ proves binary because $\sum_i x_i^2(x_i^2-1)=0$ and each term is nonnegative. Equal energies without that law, or small step energy alone, do not establish the premise.
+
 **If the raw Gram also survives on this ring**, read its axes $X=\sum x_i^2$ and $Y=\sum y_i^2$. They bound the missing cost from opposite sides:
 
 $$S^2\le XQ,\qquad YQ\le V(4Y-V).$$
@@ -219,7 +225,7 @@ Only if the decision still needs it, get $Q$ directly or as $-2$ times the [clos
 
 In the [packaged replay](../clients/budget-caller/tests/paired_projection/sweeps.rs), $x=(0,-2,0,2)$ and $y=(1,0,-1,0)$ give $S=X=8,Y=2,V=4$. Both bounds force $Q=8$. Indeed $x'=(1-g)x$: gains $3/2,2,3$ improve, tie and worsen respectively. In contrast, $x=(0,0,0,0,1,0)$ and $y=(0,\pm1,0,1,0,1)$ give identical captures with $S=0$. At gain one the bills are $1$ or $9$ against idle $1$: skip either transfer for strict improvement, but withhold the exact comparison.
 
-For $y_i=x_i^2$ the rings $(1,-1,0,1,0,-1,0,0,0)$ and $(1,-1,0,1,0,0,-1,0,0)$ have the same directed edge counts, endpoints and both Grams. Both give $S=2,V=6$, enough at $g=1/6$. With $Y=4$, $Q\le15$ rounds down to $14$, enough even at $3/11$ since $3\cdot14<44$. At $3/4$ the same readings admit $Q=4$ or $6$: the preferred bills multiplied by 16 are $52$ and $70$ against $64$ unchanged. Without the distinction, withhold.
+For $y_i=x_i^2$ the rings $(1,-1,0,1,0,-1,0,0,0)$ and $(1,-1,0,1,0,0,-1,0,0)$ have the same directed edge counts, endpoints and both Grams. Both give $S=2,V=6$, enough at $g=1/6$ without binary evidence. The verified binary count $N=9$ bounds $k\le3$, enough at $1/2$; adding $Y=4$ gives $2\le k\le3$, proving a loss at $3/2$. At $3/4$ the same readings admit $Q=4$ or $6$: the preferred bills multiplied by 16 are $52$ and $70$ against $64$ unchanged. Without the distinction, withhold. Negating both channels of the fourth pair in the first ring preserves the captures but violates the binary premise: $Q$ rises from $4$ to $12$ and the best bill at $1/2$ rises from $3$ to $5$ against idle $4$.
 
 #### Compare two prescribed transfers
 

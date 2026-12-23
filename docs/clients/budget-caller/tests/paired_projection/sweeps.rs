@@ -502,6 +502,41 @@ impl Idle {
     }
 }
 
+#[derive(Clone, Copy)]
+enum SignalLaw {
+    Binary,
+    IntegerSquares,
+}
+
+// For a verified binary ring, k counts runs of length at least two.
+fn binary_run_bounds(n: i128, v: i128, ones: Option<i128>) -> (i128, i128) {
+    if v == 0 {
+        return (0, 0);
+    }
+    let Some(ones) = ones else {
+        return (i128::from(n > v), v.min(n - v));
+    };
+    let r = v / 2;
+    let (one_extras, zero_extras) = (ones - r, n - ones - r);
+    (
+        i128::from(one_extras > 0) + i128::from(zero_extras > 0),
+        r.min(one_extras) + r.min(zero_extras),
+    )
+}
+
+fn idle_from_bounds(lower: Option<Ordering>, upper: Option<Ordering>) -> Idle {
+    use Idle::{NoImprovement, Ranked, Unknown};
+    use Ordering::{Equal, Greater, Less};
+
+    match (lower, upper) {
+        (Some(Greater), _) => Ranked(Greater),
+        (_, Some(Less)) => Ranked(Less),
+        (Some(Equal), Some(Equal)) => Ranked(Equal),
+        (Some(Equal), _) => NoImprovement,
+        _ => Unknown,
+    }
+}
+
 fn closed_signal_steps(block: &Transitions) -> Option<i128> {
     let ((_, first), (_, last)) = block.endpoints()?;
     let seam = i128::from(first) - i128::from(last);
@@ -569,7 +604,6 @@ fn idle_from_products(
     (p, d): (i128, i128),
     limit: Option<i128>,
 ) -> Option<Idle> {
-    use Idle::{NoImprovement, Ranked, Unknown};
     use Ordering::{Equal, Greater, Less};
 
     let x = gram.project(1, 0)?;
@@ -584,7 +618,7 @@ fn idle_from_products(
             .zip((2 * d).checked_mul(x))
             .map(|(cost, saving)| cost.cmp(&saving));
         if cancelled == Some(Greater) {
-            return Some(Ranked(Greater));
+            return Some(Idle::Ranked(Greater));
         }
         sweep
             .checked_pow(2)
@@ -606,13 +640,7 @@ fn idle_from_products(
         lower = compare(lo).or(lower);
         upper = compare(hi).or(upper);
     }
-    Some(match (lower, upper) {
-        (Some(Greater), _) => Ranked(Greater),
-        (_, Some(Less)) => Ranked(Less),
-        (Some(Equal), Some(Equal)) => Ranked(Equal),
-        (Some(Equal), _) => NoImprovement,
-        _ => Unknown,
-    })
+    Some(idle_from_bounds(lower, upper))
 }
 
 fn compare_transfers(
@@ -621,6 +649,7 @@ fn compare_transfers(
     (p, d): (u64, u64),
     raw: Option<&Sealed>,
     lag_two: Option<(Binding, i128)>, // verified D₂ of the second channel
+    signal_law: Option<(Binding, SignalLaw)>,
 ) -> Option<Transfer> {
     use Idle::Ranked;
     use Ordering::{Equal, Less};
@@ -629,6 +658,7 @@ fn compare_transfers(
     if d == 0
         || raw.is_some_and(|capture| capture.binding != loads.binding)
         || lag_two.is_some_and(|(binding, q)| binding != loads.binding || q < 0 || q % 2 != 0)
+        || signal_law.is_some_and(|(binding, _)| binding != loads.binding)
     {
         return None;
     }
@@ -649,6 +679,11 @@ fn compare_transfers(
             }
         }
         let steps = closed_signal_steps(block);
+        let mut fallback = if sweep == 0 {
+            Idle::NoImprovement
+        } else {
+            Idle::Unknown
+        };
         if let Some(v) = steps {
             if v == 0 {
                 return Ranked(Equal);
@@ -659,13 +694,31 @@ fn compare_transfers(
             {
                 return Ranked(Less);
             }
+            if let Some((_, law)) = signal_law {
+                let gram = raw.map(|capture| &capture.gram);
+                let ones = gram.and_then(|gram| gram.project(0, 1));
+                // Under the separately attested square law every term of
+                // Y−X is nonnegative, with equality only at binary samples.
+                let binary = match law {
+                    SignalLaw::Binary => true,
+                    SignalLaw::IntegerSquares => {
+                        ones.is_some_and(|y| gram.and_then(|g| g.project(1, 0)) == Some(y))
+                    }
+                };
+                if binary {
+                    let (low, high) = binary_run_bounds(loads.binding.count as i128, v, ones);
+                    let compare = |k| Some(p.checked_mul(k)?.cmp(&limit?));
+                    match idle_from_bounds(compare(low), compare(high)) {
+                        ranked @ Ranked(_) => return ranked,
+                        Idle::NoImprovement => fallback = Idle::NoImprovement,
+                        Idle::Unknown => {}
+                    }
+                }
+            }
         }
         raw.and_then(|raw| idle_from_products(&raw.gram, block, steps, sweep, (p, d), limit))
-            .unwrap_or(if sweep == 0 {
-                Idle::NoImprovement
-            } else {
-                Idle::Unknown
-            })
+            .filter(|idle| *idle != Idle::Unknown)
+            .unwrap_or(fallback)
     };
     Some(Transfer {
         positive_vs_negative: if p == 0 { Equal } else { 0.cmp(&sweep) },
@@ -702,10 +755,15 @@ fn check_ring<const N: usize>(pairs: [Pair; N]) {
     let (raw, loads) = turn_captures(pairs);
     let ring = Some(loads.binding);
     let q = signal_lag_two(pairs, loads.binding).unwrap();
+    let law = pairs
+        .iter()
+        .all(|&(_, y)| y == 0 || y == 1)
+        .then_some((loads.binding, SignalLaw::Binary));
     for (p, d) in [
         (0, 1),
         (1, 6),
         (1, 4),
+        (1, 2),
         (3, 4),
         (1, 1),
         (3, 2),
@@ -722,7 +780,7 @@ fn check_ring<const N: usize>(pairs: [Pair; N]) {
         };
         let gain = (p as u64, d as u64);
         for capture in [None, Some(&raw)] {
-            let saved = compare_transfers(&loads, ring, gain, capture, None).unwrap();
+            let saved = compare_transfers(&loads, ring, gain, capture, None, law).unwrap();
             assert_eq!(saved.positive_vs_negative, expected.positive_vs_negative);
             if let Some(improves) = saved.best_vs_idle.improves() {
                 assert_eq!(improves, order.is_lt());
@@ -730,10 +788,115 @@ fn check_ring<const N: usize>(pairs: [Pair; N]) {
             if let Idle::Ranked(rank) = saved.best_vs_idle {
                 assert_eq!(rank, order);
             }
-            let exact = compare_transfers(&loads, ring, gain, capture, Some(q));
+            let exact = compare_transfers(&loads, ring, gain, capture, Some(q), law);
             assert_eq!(exact.as_ref(), Some(&expected));
         }
     }
+}
+
+fn small_lag_distance(pairs: &[Pair], lag: usize) -> i128 {
+    pairs
+        .iter()
+        .enumerate()
+        .map(|(i, &(_, y))| (i128::from(y) - i128::from(pairs[(i + lag) % pairs.len()].1)).pow(2))
+        .sum()
+}
+
+fn check_binary_runs<const N: usize>() {
+    // Bit k records a directly observed lag-two value for these counts.
+    let mut observed = [[0_u16; 9]; 9];
+    for word in 0..1_usize << N {
+        let pairs = core::array::from_fn::<_, N, _>(|i| {
+            let y = ((word >> i) & 1) as i64;
+            (if i % 2 == 0 { y } else { -y }, y)
+        });
+        let v = small_lag_distance(&pairs, 1) as usize;
+        let k = small_lag_distance(&pairs, 2) / 2;
+        observed[v][word.count_ones() as usize] |= 1 << k;
+        check_ring(pairs);
+    }
+    let interval = |(lo, hi): (i128, i128)| (2_u16 << hi) - (1_u16 << lo);
+    for (v, populations) in observed.iter().enumerate() {
+        let mut union = 0;
+        for (ones, &mask) in populations.iter().enumerate() {
+            if mask != 0 {
+                let bounds = binary_run_bounds(N as i128, v as i128, Some(ones as i128));
+                assert_eq!(interval(bounds), mask);
+                union |= mask;
+            }
+        }
+        if union != 0 {
+            assert_eq!(
+                interval(binary_run_bounds(N as i128, v as i128, None)),
+                union
+            );
+        }
+    }
+}
+
+fn check_binary_transfer(a: [Pair; 9], b: [Pair; 9]) {
+    use Idle::{NoImprovement, Ranked, Unknown};
+    use Ordering::{Equal, Greater, Less};
+
+    for pairs in [a, b] {
+        let (raw, loads) = turn_captures(pairs);
+        let binding = loads.binding;
+        let decide = |gain, capture, law| {
+            compare_transfers(&loads, Some(binding), gain, capture, None, law)
+                .map(|transfer| transfer.best_vs_idle)
+        };
+        let bits = Some((binding, SignalLaw::Binary));
+        let squares = Some((binding, SignalLaw::IntegerSquares));
+        let idle = edited_bill(&pairs, 0, 2);
+        assert!(edited_bill(&pairs, 1, 2) < idle);
+        assert!(edited_bill(&pairs, 3, 2) > idle);
+        assert_eq!(decide((1, 2), None, bits), Some(Ranked(Less)));
+        assert_eq!(decide((1, 2), None, squares), Some(Unknown));
+        assert_eq!(decide((1, 2), Some(&raw), squares), Some(Ranked(Less)));
+        assert_eq!(decide((3, 2), None, bits), Some(Unknown));
+        assert_eq!(decide((3, 2), Some(&raw), bits), Some(Ranked(Greater)));
+        assert_eq!(decide((1, 1), Some(&raw), bits), Some(NoImprovement));
+        assert_eq!(decide((3, 4), Some(&raw), bits), Some(Unknown));
+        assert_eq!(decide((1, 6), None, None), Some(Ranked(Less)));
+        let prefix = Binding {
+            count: binding.count - 1,
+            ..binding
+        };
+        for law in [SignalLaw::Binary, SignalLaw::IntegerSquares] {
+            assert_eq!(decide((1, 2), Some(&raw), Some((prefix, law))), None);
+        }
+    }
+
+    let mut nonbinary = a;
+    nonbinary[3] = (-1, -1);
+    let (raw_a, loads_a) = turn_captures(a);
+    let (raw, loads) = turn_captures(nonbinary);
+    assert_eq!(raw.gram, raw_a.gram);
+    assert_eq!(loads.motion, loads_a.motion);
+    let q = signal_lag_two(nonbinary, loads.binding);
+    assert_eq!(q, Some((loads.binding, small_lag_distance(&nonbinary, 2))));
+    assert!(edited_bill(&nonbinary, 1, 2) > edited_bill(&nonbinary, 0, 2));
+    let decide = |lag| {
+        compare_transfers(&loads, Some(loads.binding), (1, 2), Some(&raw), lag, None)
+            .unwrap()
+            .best_vs_idle
+    };
+    assert_eq!(decide(None), Unknown);
+    assert_eq!(decide(q), Ranked(Greater));
+
+    let pairs = [(1, 0), (0, 1), (0, 0)];
+    let (_, loads) = turn_captures(pairs);
+    assert_eq!(edited_bill(&pairs, 1, 1), edited_bill(&pairs, 0, 1));
+    let tied = compare_transfers(
+        &loads,
+        Some(loads.binding),
+        (1, 1),
+        None,
+        None,
+        Some((loads.binding, SignalLaw::Binary)),
+    )
+    .unwrap();
+    assert_eq!(tied.best_vs_idle, Ranked(Equal));
 }
 
 fn check_saved_ring_axes() {
@@ -743,7 +906,7 @@ fn check_saved_ring_axes() {
     let pairs = [(0, 1), (-2, 0), (0, -1), (2, 0)];
     let compare = |pairs, gain| {
         let (raw, loads) = turn_captures(pairs);
-        compare_transfers(&loads, Some(loads.binding), gain, Some(&raw), None)
+        compare_transfers(&loads, Some(loads.binding), gain, Some(&raw), None, None)
             .unwrap()
             .best_vs_idle
     };
@@ -788,7 +951,7 @@ fn check_saved_ring_axes() {
         assert_eq!(edited_bill(&rows, 1, 1), bill);
         let ring = Some(loads.binding);
         for capture in [None, Some(&raw)] {
-            let saved = compare_transfers(&loads, ring, (1, 1), capture, None).unwrap();
+            let saved = compare_transfers(&loads, ring, (1, 1), capture, None, None).unwrap();
             assert_eq!(saved.best_vs_idle, NoImprovement);
             assert_eq!(saved.best_vs_idle.improves(), Some(false));
         }
@@ -808,6 +971,15 @@ fn a_preferred_transfer_can_still_raise_squared_load() {
         [1_i64, -1, 0, 1, 0, 0, -1, 0, 0],
     ]
     .map(|xs| xs.map(|x| (x, x.checked_mul(x).unwrap())));
+    check_binary_transfer(a, b);
+    check_binary_runs::<1>();
+    check_binary_runs::<2>();
+    check_binary_runs::<3>();
+    check_binary_runs::<4>();
+    check_binary_runs::<5>();
+    check_binary_runs::<6>();
+    check_binary_runs::<7>();
+    check_binary_runs::<8>();
     let [(ga, left), (gb, right)] = [a, b].map(turn_captures);
     assert_eq!(ga.gram, gb.gram);
     assert_eq!(left.motion, right.motion);
@@ -821,8 +993,9 @@ fn a_preferred_transfer_can_still_raise_squared_load() {
         assert_eq!(exact, Some((loads.binding, q)));
         assert_eq!(edited_bill(&pairs, 0, 4), 64);
         assert_eq!(edited_bill(&pairs, 3, 4), bill);
-        let compare = |g, extra| compare_transfers(&loads, ring, g, Some(&raw), extra).unwrap();
-        let steps = |g| compare_transfers(&loads, ring, g, None, None).unwrap();
+        let compare =
+            |g, extra| compare_transfers(&loads, ring, g, Some(&raw), extra, None).unwrap();
+        let steps = |g| compare_transfers(&loads, ring, g, None, None, None).unwrap();
         assert_eq!(steps((1, 6)).best_vs_idle, Ranked(Less));
         assert_eq!(steps((1, 4)).best_vs_idle, Unknown);
         assert_eq!(compare((1, 4), None).best_vs_idle, Ranked(Less));
@@ -837,13 +1010,25 @@ fn a_preferred_transfer_can_still_raise_squared_load() {
         let mut other = loads.binding;
         other.stamp.trace += 1;
         let stale = Some((other, q));
-        assert_eq!(compare_transfers(&loads, ring, (3, 4), None, stale), None);
+        assert_eq!(
+            compare_transfers(&loads, ring, (3, 4), None, stale, None),
+            None
+        );
         let odd = Some((loads.binding, 5));
-        assert_eq!(compare_transfers(&loads, ring, (3, 4), None, odd), None);
-        assert_eq!(compare_transfers(&loads, None, (1, 6), None, exact), None);
-        assert_eq!(compare_transfers(&loads, ring, (1, 0), None, exact), None);
+        assert_eq!(
+            compare_transfers(&loads, ring, (3, 4), None, odd, None),
+            None
+        );
+        assert_eq!(
+            compare_transfers(&loads, None, (1, 6), None, exact, None),
+            None
+        );
+        assert_eq!(
+            compare_transfers(&loads, ring, (1, 0), None, exact, None),
+            None
+        );
         raw.binding = other;
-        let invalid = compare_transfers(&loads, ring, (1, 6), Some(&raw), exact);
+        let invalid = compare_transfers(&loads, ring, (1, 6), Some(&raw), exact, None);
         assert_eq!(invalid, None);
         check_ring(pairs);
         let mut reverse = pairs;
@@ -862,13 +1047,20 @@ fn a_preferred_transfer_can_still_raise_squared_load() {
         }));
     }
     let empty = super::ordered_track([]);
-    let invalid = compare_transfers(&empty, Some(empty.binding), (1, 1), None, None);
+    let invalid = compare_transfers(&empty, Some(empty.binding), (1, 1), None, None, None);
     assert_eq!(invalid, None);
     let large = [(1, 0), (0, 1 << 45), (0, 0)];
     let loads = super::ordered_track(large);
     let q = signal_lag_two(large, loads.binding).unwrap();
-    let verdict =
-        compare_transfers(&loads, Some(loads.binding), (u64::MAX, 1), None, Some(q)).unwrap();
+    let verdict = compare_transfers(
+        &loads,
+        Some(loads.binding),
+        (u64::MAX, 1),
+        None,
+        Some(q),
+        None,
+    )
+    .unwrap();
     assert_eq!(verdict.positive_vs_negative, Less);
     assert_eq!(verdict.best_vs_idle, Unknown);
 }
