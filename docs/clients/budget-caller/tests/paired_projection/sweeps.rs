@@ -8,6 +8,8 @@ use super::{
 
 #[path = "cyclic.rs"]
 mod cyclic;
+#[path = "two_transfers.rs"]
+mod two_transfers;
 
 // Open sweeps: a cap on the squared area-rate bill.
 struct SweepBill {
