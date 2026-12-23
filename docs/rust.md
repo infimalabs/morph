@@ -78,36 +78,80 @@ Keep A’s verified original length with its identity: swapping the first two la
 
 ### Paired projection
 
-Run `cargo test --locked --offline --test paired_projection` in `budget-caller`. Capture the expected synchronized pairs, returning an error for each invalid or missing item; keep the window binding with the summary. `Gram::project(u, v)` gives an unnormalized squared bill $S$, not a threshold decision. For a nonzero direction and a normalized threshold $p/q$ with $q>0$, compare $qS>p(u^2+v^2)$ in checked arithmetic. Equality does not cross the limit. A changed threshold or direction needs no new samples.
+Set up [the core-only `budget-caller` client](#run-either-client), then run
+`cargo test --locked --offline --test paired_projection`. Try
+`changed_projection_after_expiry` for a late direction or limit and
+`incomplete_or_overflowed_window_cannot_decide` for a refusal.
 
-For one known direction, read $2n$ input scalars once and keep one sum. For absolute energy in later directions, keep three sums from the same $2n$ reads; rescoring the raw pairs keeps $2n$ scalars and reads them again per query. To [rank normalized directions without measuring absolute energy](proofs/alignment.md#choose-between-normalized-probes), save two contrasts and the same verified window binding before the rows expire. Compare with checked arithmetic; if both directions are already known, fold their signed gap directly. The savings are in logical sums, not a promise about bit width or elapsed time.
+**Rows still live.** For a known question, scan once and keep only the needed
+accumulator, plus the preceding pair for a step comparison. To prepare for
+later queries, capture every expected synchronized pair, reporting missing or
+invalid items as errors. Bind the summary to that window, clock, frame, units
+and calibration; verify the binding again before use.
 
-Before [dropping one sample](proofs/alignment.md#can-one-sample-be-removed), check whether **every** linear direction keeps enough of its original energy. Keep the raw Gram and the verified marked occurrence. Using the sample mean also needs the count and both channel sums; decide whether to keep that mean or refit it. For a known probe, compare its two bills directly.
+**Only sample products survive.** A raw [`Gram`](../src/moment.rs) ignores row
+order. `project(u, v)` gives an exact unnormalized squared bill $S$ when it
+fits. For a nonzero direction and a normalized limit $p/q$ with $q>0$, compare
+$qS>p(u^2+v^2)$ in checked arithmetic. Equality does not cross the limit.
 
-The archive also compares unit-tick planar acceleration tracks with equal individual energies but sampled jerk bills 5 and 1 at the same step. This is not a bound between ticks, and a window total does not recover the actual peak or its time. See [SENSE.ALIGN](atlas/sense.md#sensealign--what-two-records-share).
+For absolute energy in any later direction, keep the three Gram entries. If
+you only need to [rank normalized directions](proofs/alignment.md#choose-between-normalized-probes),
+keep two signed contrasts instead; they do not answer an absolute cap. If both
+directions were known at capture, fold one signed gap. Counting retained sums
+does not measure bit width or elapsed time.
 
-A saved raw Gram can [clear some caps on the sum of squared edge sweeps](proofs/alignment.md#a-cap-on-the-squared-sweep-bill) without an ordered capture, for an open trace at verified unit ticks about a fixed origin. If the first channel is the zero-based tick index, a saved ordered block can tighten the bounds in either direction. If still undecided, use a verified exact bill, scan the original rows if available, or withhold.
+Before [dropping one sample](proofs/alignment.md#can-one-sample-be-removed),
+check whether every linear direction keeps enough energy. Keep the raw Gram and
+the verified marked occurrence. For the sample mean, also keep the count and
+both channel sums; decide whether to hold the old mean fixed or refit it. For
+one known probe, compare its two bills directly.
 
-For exact projected step energy, squared step peak, or open signed sweep, capture [`moment::Transitions`](../src/moment.rs) on verified ordered rows. It keeps the Gram of adjacent differences, the peak and signed sweep, and both boundary samples. `endpoints()` reads those pairs without keeping a second copy; it doesn't give a count or verify the binding. A singleton and a closed path can both have equal endpoints. Join only consecutive, nonoverlapping blocks with the same trace, clock, units, calibration, frame and origin. Verify those bindings again before using the summary.
+Even a raw Gram can [settle some squared sweep caps](proofs/alignment.md#a-cap-on-the-squared-sweep-bill)
+for an open trace with verified unit ticks about a fixed origin. If it can't
+decide, use an ordered block with the tick index as its first channel to
+tighten the bound, or seek a verified exact bill, scan or withhold.
 
-The test joins two blocks after comparing with a direct scan: the same four pairs in two orders give change totals 58 and 22 and squared peaks 20 and 18, so only the second stays within 19. The original order fits a +90° step better than −90° about the calibrated origin; its reverse fits −90° better at the same peak. The [seam and signed-fit proof](proofs/alignment.md#ordered-steps-and-signed-fit) also shows how known drift updates projected step energy from signed displacement and step count. With the full displacement and both components’ total step energy, some peak caps can be certified without recovering the exact peak. For a single known question, scan the adjacent pairs once with only the preceding pair and the needed accumulator; retain the wider summary only for later projections or joins.
+**An open order record survives.** [`Transitions`](../src/moment.rs) keeps
+adjacent step products, squared peak, open signed sweep and boundary pairs.
+It has no closing edge. Matching endpoints neither prove a complete cycle
+nor give a count: a singleton has matching endpoints too. Join only
+consecutive nonoverlapping blocks bound to the same trace and origin as well
+as the same clock, units, calibration and frame.
 
-For a running position sum, add each sample directly while the rows are live. After expiry, [timed sweeps](proofs/alignment.md#recover-a-running-sum-from-a-timed-sweep) can restore the sum from verified opening memory. With that same opening memory, a verified tick count and only an untimed `Transitions` record, try bounding both signs before buying another reading. The `timed_sums` replay uses those signs for one already permitted box move, not a restart. Withhold unless both bounds exclude zero.
+- [Step energy, peak and turn](proofs/alignment.md#ordered-steps-and-signed-fit):
+  the same sample Gram can hide a different peak or preferred turn. Known
+  drift can reprice step energy or settle some caps without recovering the
+  peak. A sampled jerk reading needs verified unit-tick acceleration rows;
+  [SENSE.ALIGN](atlas/sense.md#sensealign--what-two-records-share) separates a
+  step from a window total or a between-tick claim.
+- [Running sum or just the next move](proofs/alignment.md#recover-a-running-sum-from-a-timed-sweep):
+  sum live rows directly. Timed sweeps and verified opening memory can restore
+  the sum. With only untimed steps and independently verified unit ticks, the
+  same opening memory may suffice to certify both signs for one already
+  permitted box move. Withhold if either sign is unresolved; this is not a restart.
+- [Turn under sample error](proofs/alignment.md#can-sample-error-change-the-preferred-turn):
+  verify what closing the path means. Reusing the first sample can certify a
+  turn when a fresh endpoint at the same displayed coordinates allows either sign.
+- [Threshold on the middle sample](proofs/alignment.md#a-later-threshold-on-the-middle-sample):
+  compare the middle row directly if available. After expiry, require an
+  independently verified count of three and agreement of all compatible middles.
 
-Can the measurement error [reverse the preferred turn](proofs/alignment.md#can-sample-error-change-the-preferred-turn)? `bounded_sample_errors_can_reverse_a_turn` checks independent coordinate errors. Reusing the first sample to close a square can certify a turn even when a fresh endpoint with the same displayed coordinates permits either sign.
-
-For a verified three-row open capture, a
-[middle-sample threshold](proofs/alignment.md#a-later-threshold-on-the-middle-sample)
-can still be answered after expiry if all compatible middles agree.
-If the middle pair is available, read it directly.
-
-For one known lag, compare shifted samples directly, or sum squared differences for the distance. If only [closed cyclic lag sweeps](proofs/alignment.md#does-a-saved-sweep-settle-a-later-sampled-repeat) survive, three reads can rule out a repeat; one verified whole-cycle bit resolves the odd-lag tie on an even cycle. The [archived replay](clients/budget-caller/tests/paired_projection/cyclic.rs) checks this against the samples. The bit does not replace an odd-lag distance for an unresolved distance cap. An open sweep is not a closed reading, and a sampled repeat is not a clock.
+**A verified closed cycle survives.** Saving a record does not verify its seam.
+For one known lag use shifted equality or sum squared differences directly.
+The [closed-sweep repeat test](proofs/alignment.md#does-a-saved-sweep-settle-a-later-sampled-repeat)
+can rule out a repeat with three indexed reads; one whole-cycle bit resolves
+the odd-lag tie on an even cycle. The [archived replay](clients/budget-caller/tests/paired_projection/cyclic.rs)
+checks against the samples. The bit is not a distance for an unresolved cap,
+and sampled equality is not a clock.
 
 On a verified ring, the [closed sweep](proofs/alignment.md#would-a-transfer-around-a-ring-lower-squared-load) ranks two opposite transfers. If you need a strict improvement over doing nothing, skip both at zero sweep. Otherwise try the saved step energy and, if the same ring’s raw Gram survives, the axis and mixed products. If still undecided, sum the squared differences at lag two on the original frozen signal or withhold. This is one transfer, not two.
 
 For [two prescribed transfers with recomputation](proofs/alignment.md#compare-two-prescribed-transfers), rehearse both on the original ring to compare the final bill and any prefix cap separately. Equal bills do not establish equal terminal loads. For that check, use the live rows or, on a verified binary squared signal, two saved closed sweeps. The [core-only replay](clients/budget-caller/tests/paired_projection/two_transfers.rs) checks the alternatives without authorizing a move.
 
-In the matching checkout, [change the direction in Stream](https://github.com/infimalabs/morph/blob/HEAD/viz/docs/views.md#change-the-direction-after-capture) on the same captured rows. The link follows `HEAD`.
+**See the supplied rows.** In the matching checkout, [Stream](https://github.com/infimalabs/morph/blob/HEAD/viz/docs/views.md#change-the-direction-after-capture)
+shows absolute projected energy and open step readings. It keeps the rows for
+replay; it does not certify a closed cycle, infer a missing history or execute
+a move. The link follows `HEAD`.
 
 ### Sampled jerk
 
