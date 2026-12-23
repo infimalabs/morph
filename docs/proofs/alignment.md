@@ -34,6 +34,42 @@ The closed axial paths $(1,7,1)$ and $(-5,1,-5)$ both have raw energy $51$, chan
 
 For turns with different cosines, the same origin correction is not enough: moving the origin to $1$ on the first axis leaves the identity cost $8$ for both $(0,2,0)$ and $(0,-2,0)$, but their half-turn costs become $0$ and $32$. Before recentering, both summaries and endpoints agree. Updating $A$ also needs the sum of the endpoints of every edge projected along the shift (interior samples count twice). Keep that information if planned; otherwise replay or withhold.
 
+#### A later threshold on the middle sample
+
+If the middle pair is available, compare it directly. Keep that pair for a
+later direction or threshold, or just the answer if both are known.
+If the rows have expired but `Transitions` survives, a verified open block
+of exactly three noncollinear pairs $A,B,C$ can still answer $v\cdot B>k$.
+This is reuse of a saved record, not a smaller way to store three pairs.
+
+Let $E$ be the step Gram and $S$ the open sweep. Put $e=C-A$,
+$d=(e_y,-e_x)$, $h=2B-A-C$ and $\Delta=S-\det(A,C)$.
+The steps are $(e+h)/2$ and $(e-h)/2$, so $T=2E-ee^\mathsf{T}=hh^\mathsf{T}$.
+Also $\Delta=\det(B-A,e)$, hence $h\cdot d=2\Delta$ and $Td=2\Delta h$.
+For $\Delta\ne0$, compare
+$$
+v\cdot Td \quad\text{with}\quad 2\Delta\bigl(2k-v\cdot(A+C)\bigr).
+$$
+Use strict greater-than for positive $\Delta$ and strict less-than for
+negative $\Delta$. Equality does not cross the threshold. No division or
+reconstruction of $B$ is needed. Read $E_{xx}$ and $E_{yy}$ on the axes;
+`project(1, 1)` minus those readings gives $2E_{xy}$.
+
+Withhold on $\Delta=0$, checked overflow, or missing or stale evidence
+for count, order, completeness, frame, origin or units. A verified
+common translation $z\mapsto z+b$ adds $\det(b,e)$ to both $S$ and
+$\det(A,C)$; $T$ and $\Delta$ stay fixed and the threshold becomes $k+v\cdot b$.
+This is a decision about exact sample coordinates, not about cadence,
+between-sample motion or the next observation.
+
+The [packaged replay](../clients/budget-caller/tests/paired_projection/middle_marker.rs)
+uses endpoints $(-2,0),(2,0)$ and middles $(\pm1,1)$: equal axis readings,
+peak and sweep do not answer $B_x>0$, but `project(1, 1)` gives $8$ or $16$.
+With middles $(\pm1,0)$ even the full summaries agree. Count matters too:
+$(-1,0),(-1,-1),(1,-1),(0,1)$ and $(-1,0),(1,-1),(1,1),(0,1)$ have
+the same endpoints, both Grams, peak and sweep, with $\Delta=5$, but
+give opposite answers about the second sample.
+
 #### Can sample error change the preferred turn?
 
 Use the direct sweep for exact rows and the displacement correction above for one uncertain origin. **Equal displayed endpoints do not prove closure.** For example, take the corners of a side-10 square in positive order starting at $(0,0)$, first moving right. Allow each coordinate to be off by at most 4. Reusing the first sample for the return gives $8\le S\le648$, so $+90^\circ$ still wins. An independent fifth sample displaying $(0,0)$ instead permits

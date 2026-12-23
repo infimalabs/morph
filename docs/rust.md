@@ -90,6 +90,10 @@ The test joins two blocks after comparing with a direct scan: the same four pair
 
 Can the measurement error [reverse the preferred turn](proofs/alignment.md#can-sample-error-change-the-preferred-turn)? `bounded_sample_errors_can_reverse_a_turn` checks independent coordinate errors. Reusing the first sample to close a square can certify a turn even when a fresh endpoint with the same displayed coordinates permits either sign.
 
+Only a verified three-row noncollinear open capture can use the
+[middle-sample threshold comparison](proofs/alignment.md#a-later-threshold-on-the-middle-sample)
+after the rows expire. If the middle pair is still available, read it directly.
+
 For one known repeat lag, sum squared differences directly. If only
 [closed cyclic lag sweeps](proofs/alignment.md#does-a-saved-sweep-settle-a-later-sampled-repeat)
 survive, the packaged test `sweeps::a_cyclic_sweep_table_can_lose_odd_lag_distances`
