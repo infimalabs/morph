@@ -16,7 +16,7 @@ These are separate generated comparisons. Run the command at the linked result f
 | An eligibility scan paused or the candidate order changed | [Compare restarting with reusing a certified prefix](research/coordination/README.md#how-do-i-resume-an-eligibility-search). Without evidence for the old prefix, restart. A gap is not a rejection; the caller must revalidate a match before acting. |
 | A new command becomes legal before the old readings settle the state | [Check the next answer across the remaining openings](research/coordination/README.md#how-do-i-decide-after-a-command-set-changes). If they disagree, wait or obtain a separating reading. The caller admits commands and binds delayed replies to their original requests. |
 
-For other comparisons, see [runnable examples](examples/README.md) and [research by question](research.md). The [viewer](../viz/README.md) and its [scene reference](../viz/docs/views.md) illustrate particular inputs; they are not checks that a host can act.
+For a new idea, start with the [host trials](program.md#what-would-change-the-next-decision). For existing comparisons, see [runnable examples](examples/README.md) and [research by question](research.md). The [viewer](../viz/README.md) and its [scene reference](../viz/docs/views.md) illustrate particular inputs; they are not checks that a host can act.
 
 ### What did the observation leave out?
 

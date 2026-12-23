@@ -12,6 +12,23 @@ Quadratic tracks restrict the probes. Write a track as $F(t)=f_0+t f_1+t^2 f_2$ 
 
 As successive unit-tick accelerations at $0$ and $1$, the two records have energies $1$ and $4$ in both histories. Their differences have squared norms $5$ and $1$; the sums have squared norms $5$ and $9$. The [archived projection control](../clients/budget-caller/tests/paired_projection.rs) also takes third differences directly on four signed positions and distinguishes the histories at squared limit $3$. It does not recover interpolation, a continuous jerk bound or a window peak.
 
+### Can one sample be removed?
+
+Fix a tolerated fraction $0\le a/b\le1$ with $b>0$. Removing a marked row is within budget if **every** linear projection loses at most that fraction of its original sum of squares, not its average. For one known direction compare the two scalar bills directly. For all directions keep the raw Gram $G$, the marked pair $x$ and its verified occurrence in the same window, order, units and calibrated frame. Neither a matching value nor a matrix inequality proves membership.
+
+Let $C$ be the original Gram about the chosen center and $z$ the marked residual. Keeping the center loses $L=zz^\mathsf{T}$; at the supplied coordinate zero use $C=G,z=x$. For an empirical mean $\mu$ also keep the count $N$ and sum $s$ of the pairs. If the host **refits** after deletion, require $N>1$. The remaining residuals sum to $-z$ about $\mu$. Shifting each by $z/(N-1)$ to use the new mean therefore removes a further $zz^\mathsf{T}/(N-1)$ from their Gram. Total loss is $L=Nzz^\mathsf{T}/(N-1)$.
+
+The budget says $u^\mathsf{T}(aC-bL)u\ge0$ for every $u$. In two dimensions this is exactly nonnegative diagonals **and** nonnegative determinant: complete the square at a positive diagonal; a zero diagonal requires zero cross term. This includes equality and singular captures. A silent direction loses zero, so an all-silent window passes without evaluating a ratio. For either mean policy clear denominators with $H=NG-ss^\mathsf{T}=NC$ and $\delta=Nx-s=Nz$. Test
+$$
+a k H-b\delta\delta^\mathsf{T},\qquad
+k=N\ \text{(keep the mean)},\quad k=N-1\ \text{(refit)}.
+$$
+The [paired caller](../clients/budget-caller/tests/paired_projection/removal.rs) reads the axes and their sum, then recovers the cross term by polarization. Withhold on missing or stale evidence, undefined refit or checked overflow. A pass compares energy only; it does not authorize deletion.
+
+For positive definite $C$, the worst **fixed-center** fraction is $z^\mathsf{T}C^{-1}z=C[(-z_y,z_x)]/\det C$, where $C[u]=u^\mathsf{T}Cu$. Apply Cauchy–Schwarz to $u$ and $C^{-1}z$ in the $C$ inner product; for nonzero $z$ equality holds along $\operatorname{adj}(C)z$. Expanding the two-by-two adjugate gives the perpendicular projection above. For zero residual the loss is zero. Refitting multiplies the empirical fixed-center fraction by $N/(N-1)$.
+
+Drop the first $e_1$ from $(e_1,0,\pm e_1,0,e_2,-e_2)$. Both signs give $G=2I$ and identical open motion captures. With the minus sign the mean is zero: the worst fraction rises from $1/2$ to $3/5$ on refit. With the plus sign the mean is $e_1/3$ and $C=\operatorname{diag}(4/3,2)$: the fraction rises from $1/3$ to $2/5$. The first axis realizes each maximum. At an inclusive half budget, the refit decisions differ; the two captures cannot replace the sum.
+
 ### Choose between normalized probes
 
 If the caller only needs to rank directions, keep $A=\sum_i(x_i^2-y_i^2)$ and $B=\sum_i x_i y_i$. Expanding the projected energy along a nonzero direction $(u,v)$ gives
@@ -20,11 +37,17 @@ $$
 =\frac{\operatorname{tr}G}{2}
 +\frac{A(u^2-v^2)+4Buv}{2(u^2+v^2)}.
 $$
-The first term is common to all directions. Compare the remaining fractions by checked cross multiplication with positive denominators. The two axes compare by the sign of $A$; the two diagonals compare by the sign of $B$. One linear contrast cannot replace both for arbitrary late directions: leaving any direction in the $(A,B)$ plane unmeasured permits opposite perturbations of an isotropic Gram, which reverse at least one of those comparisons. Adding the same isotropic energy changes no ranking. The Grams $\operatorname{diag}(4,1)$ and $\operatorname{diag}(8,5)$ rank every pair alike, but only the latter exceeds an absolute limit of 6 along the first axis.
+The first term is common to all directions. Put $D=uq-vp$, $F=uq+vp$ and $H=vq-up$ for a second nonzero direction $(p,q)$. Multiplying the normalized difference (first minus second) by the positive product of the two squared norms gives
+$$
+D(AF+2BH).
+$$
+Comparing $uq$ with $vp$ gives the sign of $D$ without subtraction; parallel nonzero directions tie. For signed 64-bit directions, products lie between $-2^{126}+2^{63}$ and $2^{126}$. The sum $F$ can exceed signed 128-bit only with four minimum coordinates, an already handled parallel pair. The magnitude of $H$ is strictly below $2^{127}$, so $2|H|$ fits unsigned 128-bit. If $AF$ and $2BH$ have opposite nonzero signs, compare $|A|/|B|$ with $2|H|/|F|$ to see which term wins. Use unsigned magnitudes (including the signed minimum), compare integer quotients, and when they match compare the fractional remainders by reciprocating and reversing the comparison. A zero remainder settles an unequal pair or an exact tie. The remainders decrease the denominators, so the comparison terminates without multiplying the large terms. A zero term or two equal signs need no ratio comparison.
+
+The two axes compare by the sign of $A$; the two diagonals compare by the sign of $B$. One linear contrast cannot replace both for arbitrary late directions: leaving any direction in the $(A,B)$ plane unmeasured permits opposite perturbations of an isotropic Gram, which reverse at least one of those comparisons. Adding the same isotropic energy changes no ranking. The Grams $\operatorname{diag}(4,1)$ and $\operatorname{diag}(8,5)$ rank every pair alike, but only the latter exceeds an absolute limit of 6 along the first axis.
 
 In the [archived caller](../clients/budget-caller/tests/paired_projection/contrasts.rs), the rows $(L,0),(0,L),(1,\pm1)$ with $L=-2^{63}$ give both diagonal entries $T=2^{126}+1$ and mixed entry $\pm1$. Both Grams fit. For nonzero integer $u,v$ the unnormalized projection is at least $(T-1)(u^2+v^2)\ge2^{127}$, since $2|uv|\le u^2+v^2$. Every mixed `Gram::project` therefore refuses, but the saved contrasts pick opposite diagonals. This is a limit on checked projections, not equality of the underlying Grams. The replay compares against the two raw row-square sums in `u128`.
 
-Keep the contrasts with the verified complete aligned window, frame, units and calibration. A tie gives no strict winner; an unknown or changed binding or unrepresentable comparison gives no verdict. Compare two projections directly when they are available, or fold one signed gap if both directions are known at capture. A local slope is not a comparison between two finite directions.
+Keep the contrasts with the verified complete aligned window, frame, units and calibration. The comparison covers every nonzero `i64` direction after a successful `i128` contrast capture. A tie gives no strict winner; a failed capture, zero direction or unknown or changed binding gives no verdict. Compare two projections directly when they are available, or fold one signed gap if both directions are known at capture. This ranks the captured rows, not later observations.
 
 ### Ordered steps and signed fit
 
@@ -48,41 +71,103 @@ The closed axial paths $(1,7,1)$ and $(-5,1,-5)$ both have raw energy $51$, chan
 
 For turns with different cosines, the same origin correction is not enough: moving the origin to $1$ on the first axis leaves the identity cost $8$ for both $(0,2,0)$ and $(0,-2,0)$, but their half-turn costs become $0$ and $32$. Before recentering, both summaries and endpoints agree. Updating $A$ also needs the sum of the endpoints of every edge projected along the shift (interior samples count twice). Keep that information if planned; otherwise replay or withhold.
 
+#### Reprice directed switches
+
+Give the complete open word a verified identity and encode its three modes as
+$A=(0,0)$, $B=(1,0)$, $C=(0,1)$ before capture. Let $n_{ij}$ count adjacent
+$i\to j$ edges, including holds $n_{ii}$. The step projections `project(1, 1)`,
+`project(1, 0)`, `project(0, 1)` count the switches touching $A,B,C$ respectively:
+each named indicator changes by $\pm1$ on exactly those edges. Write the counts
+as $m_A,m_B,m_C$. The verified open sweep is $S=n_{BC}-n_{CB}$, since only
+those two directed switches have nonzero determinants. So
+$$
+n_{BC}+n_{CB}=(m_B+m_C-m_A)/2.
+$$
+Split this total by $S$. For mode $i$, outgoing switches minus incoming switches
+equal $[a=i]-[b=i]$ for the first and last modes $a,b$. Their sum is $m_i$.
+Thus the outgoing count is $o_i=(m_i+[a=i]-[b=i])/2$ and incoming is $m_i-o_i$.
+Subtract the known $B\leftrightarrow C$ counts to recover the four other directed
+switches. The halves are exact on a verified word. For an asymmetric fee table,
+sum each count times its own fee. Check arithmetic and do not add a closing edge.
+
+This is the three-mode case of the open paired-product identity. Let
+$L=\sum_t z_t z_{t+1}^{\mathsf T}$, $G=\sum_t z_t z_t^{\mathsf T}$ and let $M$
+be the step Gram. Expanding each difference square counts interior rows twice
+and endpoints once, giving $L+L^{\mathsf T}=2G-aa^{\mathsf T}-bb^{\mathsf T}-M$
+and $L_{12}-L_{21}=S$, now with $a,b$ the endpoint vectors. Here $L_{12}=n_{BC}$
+and $L_{21}=n_{CB}$. The specialized count recovery does not need $G$.
+
+**Hold fees.** A nonempty word needs its verified row count $N$ to find the
+number of holds, $N-1-\sum_i o_i$. `AB` and `AAB` have the same ordered capture
+but zero and one hold. For different hold fees by mode, also keep the visits
+$v_i$. Read $v_B,v_C$ from the same window's two raw axis energies and set
+$v_A=N-v_B-v_C$. The hold count in mode $i$ is $v_i-[b=i]-o_i$: the final visit
+has no outgoing edge. `AABC` and `ABBC` have identical motion and length but
+different hold prices if staying at $A$ and $B$ costs differently. Verify the
+complete window when sealing the count: a prefix such as `AB` shares the
+trace and starting tick of `ABB` but misses the hold. Match visits to that
+same window. Missing or mismatched extras do not invalidate a switch-only bill.
+
+**Score the observed departures from $A$.** Let $a_0=n_{AA}$, $b_0=n_{AB}$,
+$c_0=n_{AC}$, $s=b_0+c_0$, $d=b_0-c_0$ and $N_A=a_0+s$. On each successor
+compare the squared residual of the sum versus the difference of its $B,C$
+indicators. With the fixed reference of one third per indicator, the sum score
+is $(4a_0+s)/9$ and the difference score is $s$. Their ordering is that of
+$a_0$ and $2s$. If the references are instead fitted on these same departures,
+the scores are $s-s^2/N_A$ and $s-d^2/N_A$. The sum is strictly lower only when
+both $B$ and $C$ occur as successors, and otherwise ties. `AAAAAABAC` favors
+the difference under the fixed reference but the sum under the fitted reference;
+`AABBBBBAC` favors the sum under either. With no departures there is nothing to
+score. These scores compare this word only, not next-mode probabilities.
+
+The [archive replay](../clients/budget-caller/tests/paired_projection/switches.rs)
+checks both orientations of `ABCA`, and `ABACA` versus `ACABA` shows that counts
+do not recover chronology. Adding $D=(1,1)$ breaks the switch inference:
+`ACBDA` and `ADBCA` have the same raw and ordered summaries but zero versus one
+$B\to C$ switch. The host binds the alphabet, order, frame and window;
+the summaries do not recognize them. For known fees, scan each adjacent pair
+once and keep one bill. If future fees are planned, a direct count fold uses the
+same input scan and keeps only the counts the menu can price. Recover from
+`Transitions` when that capture already serves another question.
+
 #### A later threshold on the middle sample
 
 If the middle pair is available, compare it directly. Keep that pair for a
 later direction or threshold, or just the answer if both are known.
 If the rows have expired but `Transitions` survives, a verified open block
-of exactly three noncollinear pairs $A,B,C$ can still answer $v\cdot B>k$.
-This is reuse of a saved record, not a smaller way to store three pairs.
+of exactly three pairs $A,B,C$ can still answer $v\cdot B>k$ when every
+compatible middle pair gives the same answer. This reuses a saved
+record; it is not a smaller way to store three pairs.
 
-Let $E$ be the step Gram and $S$ the open sweep. Put $e=C-A$,
-$d=(e_y,-e_x)$, $h=2B-A-C$ and $\Delta=S-\det(A,C)$.
-The steps are $(e+h)/2$ and $(e-h)/2$, so $T=2E-ee^\mathsf{T}=hh^\mathsf{T}$.
-Also $\Delta=\det(B-A,e)$, hence $h\cdot d=2\Delta$ and $Td=2\Delta h$.
-For $\Delta\ne0$, compare
-$$
-v\cdot Td \quad\text{with}\quad 2\Delta\bigl(2k-v\cdot(A+C)\bigr).
-$$
-Use strict greater-than for positive $\Delta$ and strict less-than for
-negative $\Delta$. Equality does not cross the threshold. No division or
-reconstruction of $B$ is needed. Read $E_{xx}$ and $E_{yy}$ on the axes;
-`project(1, 1)` minus those readings gives $2E_{xy}$.
+Let $E$ be the step Gram, $e=C-A$ and $h=2B-A-C$. The two steps are
+$(e+h)/2$ and $(e-h)/2$, so on each axis $j$, $h_j^2=2E_{jj}-e_j^2$.
+The axis reads give $E_{jj}$ without a mixed projection. Twice a
+nonnegative `i128` energy fits `u128`; widened $|e_j|\le2^{64}-1$ so
+its square also fits. Subtract with a check, take the exact integer
+root, and try both signs (zero once). Keep only integral `i64` values
+of $(A_j+C_j+h_j)/2$.
 
-Withhold on $\Delta=0$, checked overflow, or missing or stale evidence
-for count, order, completeness, frame, origin or units. A verified
-common translation $z\mapsto z+b$ adds $\det(b,e)$ to both $S$ and
-$\det(A,C)$; $T$ and $\Delta$ stay fixed and the threshold becomes $k+v\cdot b$.
+There are at most four middle pairs. Recapture each proposed triple
+and keep exactly those that reproduce the whole `Transitions`, including
+the mixed step product, peak and signed sweep. Both steps and the ordered
+accumulation reproduce the same capture for the true middle, so filtering
+can eliminate candidates but not the true one. Compare
+$v_x B_x>k-v_y B_y$ in `i128`: each product has magnitude at most $2^{126}$,
+and subtracting it from an `i64` threshold fits even when summing the
+two products would not. Equality does not cross the threshold.
+
+Withhold on an empty or split answer set, unavailable capture, or missing
+or stale evidence for count, order, completeness, frame, origin or units.
 This is a decision about exact sample coordinates, not about cadence,
 between-sample motion or the next observation.
 
 The [packaged replay](../clients/budget-caller/tests/paired_projection/middle_marker.rs)
-uses endpoints $(-2,0),(2,0)$ and middles $(\pm1,1)$: equal axis readings,
-peak and sweep do not answer $B_x>0$, but `project(1, 1)` gives $8$ or $16$.
-With middles $(\pm1,0)$ even the full summaries agree. Count matters too:
-$(-1,0),(-1,-1),(1,-1),(0,1)$ and $(-1,0),(1,-1),(1,1),(0,1)$ have
-the same endpoints, both Grams, peak and sweep, with $\Delta=5$, but
-give opposite answers about the second sample.
+compares against direct middle-row decisions grouped by saved summary.
+With endpoints $(-2,0),(2,0)$ the collinear middles $(\pm1,0)$ have
+identical summaries: both cross $-2$ on the first axis, but split at $0$.
+Count matters: $(-1,0),(-1,-1),(1,-1),(0,1)$ and
+$(-1,0),(1,-1),(1,1),(0,1)$ match even on both Grams, peak, sweep and
+endpoints, but give opposite answers about the second sample.
 
 #### Can sample error change the preferred turn?
 
@@ -113,17 +198,58 @@ For $g>0$ positive $S$ favors $+g$, negative $S$ favors $-g$, and zero ties the 
 
 **Try the saved block first.** Close `Transitions::signed_sweep()` and `project(0,1)` once, adding the endpoint determinant from last to first and the squared signal seam respectively. The latter total is $V=\sum e_i^2$ with $e_i=y_{i+1}-y_i$. Since $Q=\sum(e_i+e_{i+1})^2$, we have $4V-Q=\sum(e_i-e_{i+1})^2$. Equality in $Q\le4V$ forces constant increments, hence zero around the ring. For $V>0$ and $p>0$, even $4pV=2d|S|$ therefore certifies strict improvement, as does a smaller left side. For $V=0$ nothing moves.
 
+**For a verified binary signal**, use the switch count before multiplying Gram entries. Each step contributes either $0$ or $1$ to $V$. A lag-two mismatch occurs exactly where consecutive switch indicators differ. For $V>0$ each run of length at least two gives one block of zeros in the cyclic switch mask, and each such block contributes two mismatches. Thus $k=Q/2$ counts those runs, and $1[N>V]\le k\le\min(V,N-V)$: there are $V$ runs, and $N-V$ visits beyond their first samples on a ring of length $N$. If $V=0$, then $k=0$.
+
+If the raw signal energy $Y$ also survives, it counts ones. Each symbol has $r=V/2$ runs. After assigning one visit per run, the remaining $m-r$ visits can extend between $1[m>r]$ and $\min(r,m-r)$ runs for a symbol with $m$ visits. Every intermediate count is possible by distributing the extras among that many runs. Add the two intervals for $m=Y$ and $m=N-Y$; this is exact for those counts alone, not necessarily with the other recorded products fixed. Compare $pk$ with $d|S|$ over the entire interval. A lower end at the threshold can rule out strict improvement without proving a tie. In the absence of a decision, keep the independent generic bounds below.
+
+Bind the binary attestation to the complete signal window. With the verified integer law $y_i=x_i^2$ and $V>0$, the open peak squared step certifies binary exactly when it is at most $4$. Binary rows have $x_i\in\{-1,0,1\}$ and each squared step costs at most $4$. If the maximum square is at least $4$, the nonconstant open path must have an edge joining that maximum to a smaller square. Then $|\Delta x|\ge1$ and $|\Delta y|\ge3$, so the peak is at least $10$. No seam peak or raw Gram is needed. For $V=0$ the edit vanishes even for a constant nonbinary signal.
+
+Under this same verified law on a binary ring, a run of ones contributes its first load minus its last load to $S$: edges to zeros contribute nothing, and the differences within the run telescope. A singleton contributes zero and every other one-run contributes at most $2$ in magnitude. Raise the lower bound on extended one-runs to at least $|S|/2$ before adding the contribution from zeros; if $Y$ is absent, raise the total lower bound instead. Binary $y$ alone does not bind the signs or magnitudes of $x$ to the signal.
+
 **If the raw Gram also survives on this ring**, read its axes $X=\sum x_i^2$ and $Y=\sum y_i^2$. They bound the missing cost from opposite sides:
 
 $$S^2\le XQ,\qquad YQ\le V(4Y-V).$$
 
 Apply Cauchy–Schwarz first to the load and the edit vector, whose dot product is $-S$, then to $V=\sum y_i(e_{i-1}-e_i)$ using the squared difference norm $4V-Q$. Zero $X$ implies $S=0$; zero $Y$ means no edit. For $S\ne0$, $p|S|\ge2dX$ rules out improvement; strictly greater proves a loss. For $Y>0$, $pV(4Y-V)\le2d|S|Y$ rules out loss; strictly less proves improvement. Equality on one side alone does **not** prove a tie. When both bounds meet at the threshold, the tie is exact.
 
+**For integer signals, round inward.** Let $u_i=y_{i+1}$ and $v_i=y_{i-1}$. Both have squared length $Y$, so $Q=2k$ with $k=Y-u^\top v$ an integer. Thus $k\le 2V-1$ for $V>0$, $k\ge\lceil S^2/(2X)\rceil$ and $k\le\lfloor V(4Y-V)/(2Y)\rfloor$ where the denominators are positive. Compare $pk$ with $d|S|$.
+
+**If the axes leave a gap**, try the mixed products of those same two captures. For $z_i=(x_i,y_i)^\top$ let $L=\sum z_i z_{i+1}^\top$. Expand the **closed** step Gram $M$ to get $L+L^\top=2G-M$ with raw Gram $G$, and use $L_{12}-L_{21}=S$. Thus $P=(L_{12},L_{22})^\top$ and $R=(L_{21},L_{22})^\top$ give the dot products of $x,y$ with $u$ and $v$ respectively.
+
+For $A=\det G>0$, project $u,v$ off the span of $x,y$. The projection coefficients are $G^{-1}P,G^{-1}R$. The residual Gram multiplied by $A$ therefore has diagonal $a,b$ and off-diagonal $c-Ak$, where
+$$
+(a,b,c)=(AY,AY,AY)-
+(P^\top\operatorname{adj}(G)P,\ R^\top\operatorname{adj}(G)R,\ P^\top\operatorname{adj}(G)R).
+$$
+By Cauchy–Schwarz, $|c-Ak|\le\lfloor\sqrt{ab}\rfloor$. Use only conclusions common to the whole remaining integer interval; its endpoints need not be attainable. For $x=(-1,-3,-2,1)$ and $y=(2,1,0,1)$ the axes allow $3\le k\le6$, but $A=74$ and $(a,b,c)=(230,6,310)$ give $273\le74k\le347$, forcing $k=4$. Gains $3/2,2,5/2$ give preferred bills $9,15,25$ against idle $15$.
+
 Only if the decision still needs it, get $Q$ directly or as $-2$ times the [closed lag-one sweep](#does-a-saved-sweep-settle-a-later-sampled-repeat) of **the signal**. Verify every reading belongs to the same ring. Withhold on a stale binding or missing seam. Check each comparison independently: an overflowing product need not erase another bound, an exact comparison or the sign ranking. For one fixed choice, compare the simultaneous updates directly. For this late menu alone keep just $S,Q$ and their binding. This compares one step, not stability or permission to execute.
 
 In the [packaged replay](../clients/budget-caller/tests/paired_projection/sweeps.rs), $x=(0,-2,0,2)$ and $y=(1,0,-1,0)$ give $S=X=8,Y=2,V=4$. Both bounds force $Q=8$. Indeed $x'=(1-g)x$: gains $3/2,2,3$ improve, tie and worsen respectively. In contrast, $x=(0,0,0,0,1,0)$ and $y=(0,\pm1,0,1,0,1)$ give identical captures with $S=0$. At gain one the bills are $1$ or $9$ against idle $1$: skip either transfer for strict improvement, but withhold the exact comparison.
 
-For $y_i=x_i^2$ the rings $(1,-1,0,1,0,-1,0,0,0)$ and $(1,-1,0,1,0,0,-1,0,0)$ have the same directed edge counts, endpoints and both Grams. Both give $S=2,V=6$, enough at $g=1/6$. At $1/4$, $Y=4$ gives $Q\le15<16$, still enough. At $3/4$ the same readings admit $Q=4$ or $6$: the preferred bills multiplied by 16 are $52$ and $70$ against $64$ unchanged. Without the distinction, withhold.
+For $y_i=x_i^2$ the rings $(1,-1,0,1,0,-1,0,0,0)$ and $(1,-1,0,1,0,0,-1,0,0)$ have the same directed edge counts, endpoints and both Grams. Their saved peaks establish binary and $S=2,V=6,N=9$ give $k\le3$, enough at $1/2$ with no raw read. Adding $Y=4$ gives $2\le k\le3$, proving a loss at $3/2$. At $3/4$ the same readings admit $Q=4$ or $6$: the preferred bills multiplied by 16 are $52$ and $70$ against $64$ unchanged. Without the distinction, withhold. Negating both channels of the fourth pair in the first ring preserves the captures but violates the square law and the binary premise: $Q$ rises from $4$ to $12$ and the best bill at $1/2$ rises from $3$ to $5$ against idle $4$.
+
+The verified square-law ring $(1,-1,0,1,-1,0)$ gives $N=6,V=4,S=4$, forcing $2\le k\le2$ before reading $Y$: gain $2$ ties idle. The independent binary signal $(1,1,1,0,1,0)$ on loads $(2,0,-2,0,0,0)$ gives the same $N,V,S$ but $k=1$ and a saving at gain $2$. For a nonbinary square-law boundary, use $(1,2,1,-1)$ followed by seventeen zeros. Its open peak is $10$, $V=20,S=2,Q=28$, and the half-gain bill is $12$ against idle $7$; applying the binary bound here would certify a false saving.
+
+#### Compare two prescribed transfers
+
+On a verified nonempty, ordered ring of signed loads, let $D(z)_i=z_{i-1}-z_{i+1}$ and $T_g(x)=x+gD(x^2)$, with pointwise squares and modular indices. The host chooses a nonzero rational gain, which sign goes first, and whether the first bill must also stay under a cap. Recompute the squared signal after the first simultaneous move; a frozen signal just cancels. No rounding or clipping. A one-step refusal at zero sweep does not decide the two-step terminal bill.
+
+With the original rows, rehearse both updates before committing. For $g=p/d$, $d>0$, set $a=dx+pD(x^2)$ and $b=d^2a-pD(a^2)$. Then $a/d$ and $b/d^3$ are the prefix and terminal vectors. Compare $\sum_i(d^3x_i)^2,\ \sum_i(d^2a_i)^2,\ \sum_i b_i^2$ on the common scale $d^6$. The second update reads two neighboring first updates, so a rolling stencil needs only constant additional space. An intermediate observation after acting is not a free rehearsal. A failed prefix check is not a terminal comparison.
+
+The [packaged replay](../clients/budget-caller/tests/paired_projection/two_transfers.rs) uses $(-1,0,0,1,0)$ and $(-1,0,1,0,0)$. The raw Gram and open transition records tie, as do the closed sweep ($0$) and lag-two squared signal steps ($2$). At $+1/3$ then $-1/3$, the bills on scale $729$ are idle $1458$, prefix $1620$, and terminal $1354$ or $1570$. Only the first ring improves under a terminal-only policy; neither can improve without exceeding idle along the way. Reversing the order swaps the terminal bills.
+
+**Equal bills do not imply equal terminal loads.** Put $u=D(x^2)$. Expanding $(x\pm gu)^2$ gives the two endpoints $x-2g^2D(xu)\mp g^3D(u^2)$. They agree exactly when $D(u^2)=0$; with live rows compare $|u_{i-1}|$ and $|u_{i+1}|$ directly. Even equal endpoints permit a shared continuation only if the host treats the pair as atomic and no later decision reads its history or side effects.
+
+**Try one saved signal sweep first.** With $y=x^2$ and $R_j=\sum_i y_i y_{i+j}$, the [closed sweep of lagged pairs](#does-a-saved-sweep-settle-a-later-sampled-repeat) is $S_j=R_{j+1}-R_{j-1}$, so $Q=\sum_i u_i^2=-2S_1$. Zero proves equality at any length. The condition $D(u^2)=0$ says that the increments $y_{i+2}-y_i$ have constant magnitude on each stride-two orbit. They telescope: on an orbit of odd length, equally large positive and negative increments cannot balance unless all are zero. When $4$ does not divide $N$, every orbit has odd length, so $S_1<0$ proves different endpoints without a binary premise. Any already verified nonzero first edit also suffices there; a strict terminal saving proves such an edit, since with $u=0$ neither step changes a load.
+
+At $N=3$ with $x=(2,-1,-1)$ and gains $\pm1/3$, both prefixes cost $8$ against idle $6$ and both terminals cost $8/9$. The endpoints $(2/3,0,-2/3)$ and $(2/3,-2/3,0)$ differ, as the saved $S_1=-9$ already shows. Neither order passes a never-worse prefix.
+
+**If $4$ divides $N$**, equality requires $Q=(N/2)(a^2+b^2)$ for the two integer orbit magnitudes $a,b$. Reject if $N/2$ does not divide $Q$, or equivalently if $N/4$ does not divide $|S_1|$. On a verified binary $y$, $a,b$ can only be $0$ or $1$; $Q$ counts the nonzero increments. Thus $Q=N$ already proves equality, and only $Q=N/2$ can require a further read after zero and divisibility.
+
+A lag-four repeat suffices on **any** signal: the stride-two increments then alternate in sign. Its squared distance is $-2(S_1+S_3)$, so compare $S_1$ with checked $-S_3$ using reduced lags; no table is needed. For binary $y$, $(D(u^2))_i=(y_{i-2}-y_{i+2})(1-2y_i)$, so a lag-four repeat is also necessary. This converse fails in general. The two nonbinary load rings $(7,2,13,2,17,2,13,2)$ and $(7,7,7,7,13,13,13,13)$ both give $S_1=S_3=-28800$. The first has constant increment magnitudes on each orbit, the second does not. Those readings cannot settle equality there.
+
+Bind the evidence to the same complete ring, seam, length, order, orientation, units, calibration and squared-signal law. Neither a stale nor a missing reading may supply a conclusion; a missing optional read or an overflowing calculation does not undo a conclusion from independent valid evidence. Keep comparisons checked. With live rows, use the direct local equality test; if equality was the planned query, keep its bound bit instead of preparing sweeps. This is endpoint equality for the specified opposite exact gains, not pricing, prefix permission or a reconstructed state.
 
 #### Constant drift per step
 
@@ -144,6 +270,17 @@ The replay compares steps $((0,0),(3,1),(3,-1))$ and $((2,2),(3,-1),(1,-1))$. Bo
 #### Recover a running sum from a timed sweep
 
 Use this only if the host already kept an **open** `Transitions` capture of $(z_i,i)$ for each coordinate, with verified consecutive unit ticks $0$ through $n$, including holds, and matching channel, frame, units and window bindings. Its sweep is $S=\sum_{i<n}((i+1)z_i-i z_{i+1})$. Collecting coefficients gives $S+(n+1)z_n-z_0=2\sum_{i=1}^n z_i$. Use checked wide arithmetic; division by two is exact and excludes the opening row. Add the increment to the verified opening sum, which already includes $z_0$. The [archive replay](../clients/budget-caller/tests/paired_projection/timed_sums.rs) keeps the same credit, endpoints, count and untimed summaries yet needs two different next moves because the holds came at different levels. It restores the sum for that host's next proposed move, not the schedule or permission to move. Plan a fresh capture with one running sum per coordinate instead; if only untimed summaries remain, the clocks or bindings disagree, or arithmetic fails, withhold rather than infer the missing sum.
+
+**Only need the next move?** After a full permit, suppose the host chooses the point $p$ in the unit integer box around the last sample that uniquely maximizes $\det(m,p)$ for the updated running sum $m$. Only its signs matter: move by $(-\operatorname{sgn}m_y,\operatorname{sgn}m_x)$. A zero component ties. The earlier rows need not follow this policy.
+
+An **untimed** open capture of the two coordinates may suffice if the host still verifies the same unit ticks, count and bindings. On one axis let $a=z_0,b=z_n$, $d_i=z_{i+1}-z_i$, $D=b-a$, $E=\sum d_i^2$ and $H=\sum_{i=1}^n z_i$. For $n>0$, step $i$ contributes to $n-i$ terms of $H$, so
+$$
+B=2H-(n-1)a-(n+1)b=\sum_{i=0}^{n-1}(n-1-2i)d_i,\qquad
+3B^2\le(n^2-1)(nE-D^2).
+$$
+The weights sum to zero and their squares sum to $n(n^2-1)/3$. Subtract $D/n$ from each step and apply Cauchy–Schwarz. For opening memory $m_0$ on this axis, twice the new sum is $C+B$ with $C=2m_0+(n-1)a+(n+1)b$. Use the sign of $C$ only if $3C^2$ **exceeds** the bound on $3B^2$. Withhold unless both signs and the move fit checked arithmetic. With no steps the opening memory is unchanged.
+
+The replay pairs $x=(0,0,1,3)$ and $(0,2,3,3)$ with constant $y=1$. The same ordered summary bounds $H_x$ between $4$ and $8$, both attained. Opening memory $(-3,1)$ certifies $(2,2)$; opening $x=-4$ admits a tie and $-5$ gives opposite vertical moves. This certifies one choice, not a checkpoint. If every grant moved one unit in a single known heading and all other ticks held, simply place the known grants first and last to bound the sum.
 
 #### A cap on the squared sweep bill
 

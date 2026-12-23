@@ -2,6 +2,9 @@ use core::cmp::Ordering;
 
 use morph::moment::{CaptureError, Gram, Transitions};
 
+#[path = "paired_projection/removal.rs"]
+mod removal;
+
 #[path = "paired_projection/middle_marker.rs"]
 mod middle_marker;
 
@@ -13,6 +16,9 @@ mod timed_sums;
 
 #[path = "paired_projection/contrasts.rs"]
 mod contrasts;
+
+#[path = "paired_projection/switches.rs"]
+mod switches;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Stamp {

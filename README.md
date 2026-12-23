@@ -21,11 +21,11 @@ fn main() {
 
 [Run the Rust comparison](docs/rust.md#service-horizon), or in the [checkout viewer](#full-source-checkout) choose **Guide → Five units served. Who’s still active?** Switch **Service plan** to **Shared pool · longest first** to compare the same jobs under a different policy.
 
-[Choose a Rust operation](docs/rust.md) to measure a [new combination of saved channels](docs/rust.md#paired-projection) or check a [sampled motion limit after repricing](docs/rust.md#sampled-jerk).
+**The samples are gone. Can you still try a new direction?** Start with the [core-only Rust comparison](docs/rust.md#paired-projection). It shows what to save for a later choice and when the record can’t answer.
 
 ## Try it
 
-Use Rust and Cargo 1.97.1 or newer. One crate ships the arithmetic kernel (whole units and operations on them) and the supported Rust decisions. Experimental APIs are unstable opt-ins. Your application verifies the evidence and decides whether it may act.
+Use Rust and Cargo 1.97.1 or newer. The same crate provides whole-unit arithmetic and supported Rust operations that work without `std`. The examples compose those operations; your application verifies the evidence and authorizes any action. Experimental APIs are unstable opt-ins.
 
 **Local trial.** Outside a workspace, beside a trusted unpacked archive or checkout:
 
@@ -115,7 +115,7 @@ Two routes are equally likely. A wrong turn costs four, so guessing costs two on
 
 The archive includes the [Rust guide](docs/rust.md), its clients and the [Atlas](docs/atlas/README.md). The viewer and some replays need the matching checkout. `git.sha1` in `.cargo_vcs_info.json`, if present, locates it but doesn't verify the archive. `HEAD` links may differ.
 
-In that checkout, run `cargo fetch --locked`. See `docs/README.md` for comparisons and `viz/README.md` to run the viewer.
+In that checkout, run `cargo fetch --locked`. Use the [checkout map](docs/README.md) for comparisons and `viz/README.md` to run the viewer.
 
 ### Recorded inputs
 

@@ -76,8 +76,16 @@ const CORE_SOURCES: &[(&str, &[u8])] = &[
         include_bytes!("../docs/clients/budget-caller/tests/paired_projection/contrasts.rs"),
     ),
     (
+        "tests/paired_projection/switches.rs",
+        include_bytes!("../docs/clients/budget-caller/tests/paired_projection/switches.rs"),
+    ),
+    (
         "tests/paired_projection.rs",
         include_bytes!("../docs/clients/budget-caller/tests/paired_projection.rs"),
+    ),
+    (
+        "tests/paired_projection/removal.rs",
+        include_bytes!("../docs/clients/budget-caller/tests/paired_projection/removal.rs"),
     ),
     (
         "tests/paired_projection/middle_marker.rs",
@@ -94,6 +102,10 @@ const CORE_SOURCES: &[(&str, &[u8])] = &[
     (
         "tests/paired_projection/cyclic.rs",
         include_bytes!("../docs/clients/budget-caller/tests/paired_projection/cyclic.rs"),
+    ),
+    (
+        "tests/paired_projection/two_transfers.rs",
+        include_bytes!("../docs/clients/budget-caller/tests/paired_projection/two_transfers.rs"),
     ),
 ];
 const MACHINE_SOURCES: &[(&str, &[u8])] = &[(
@@ -182,12 +194,21 @@ fn paired_cases(project: &Path) {
         &[
             "changed_projection_after_expiry",
             "contrasts::normalized_choices_outlive_absolute_reads",
+            "switches::reprice_directed_switches_after_expiry",
+            "switches::hold_prices_and_new_alphabets_need_more_evidence",
+            "switches::successor_scores_use_a_declared_reference",
+            "switches::repricing_refuses_stale_or_unrepresentable_evidence",
+            "contrasts::late_normalized_ranks_match_direct_small_projections",
+            "contrasts::late_normalized_ranks_resolve_full_width_ties_and_small_gaps",
             "incomplete_or_overflowed_window_cannot_decide",
             "equal_acceleration_energies_can_hide_sampled_jerk",
             "order_peak_and_calibrated_direction_survive_join_after_expiry",
             "refuses_unverified_motion_bindings_and_seams",
             "a_fixed_origin_box_can_preserve_or_refuse_a_turn",
             "sweeps::a_preferred_transfer_can_still_raise_squared_load",
+            "sweeps::two_transfers::terminal_saving_does_not_clear_a_prefix",
+            "sweeps::two_transfers::tied_terminal_bills_can_hide_different_endpoints",
+            "sweeps::two_transfers::a_plan_and_its_saved_signal_need_verified_evidence",
             "bounded_sample_errors_can_reverse_a_turn",
             "ordered_capture_and_all_split_points_keep_signed_endpoints",
             "late_supplied_rotations_need_both_adjacent_scores",
@@ -197,14 +218,18 @@ fn paired_cases(project: &Path) {
             "drift_corrected_peak_caps_can_be_certified_without_replay",
             "a_saved_direction_can_clear_a_cap_that_scalar_bounds_cannot",
             "a_scalar_success_does_not_depend_on_a_representable_direction",
+            "removal::keeping_or_refitting_the_mean_can_reverse_removal",
+            "removal::every_direction_matters_even_when_both_axes_pass",
             "middle_marker::a_verified_triple_can_settle_a_late_middle_threshold",
             "middle_marker::middle_threshold_withholds_when_saved_evidence_does_not_suffice",
+            "middle_marker::a_verified_middle_threshold_survives_wide_coordinates",
             "sweeps::fixed_origin_sweep_cap_survives_only_with_the_right_bill",
             "sweeps::sweep_cap_refuses_unverified_rows_and_unrepresentable_bills",
             "sweeps::cyclic::a_cyclic_sweep_table_can_lose_odd_lag_distances",
             "sweeps::cyclic::three_closed_sweeps_and_one_bit_match_shifted_equality",
             "sweeps::cyclic::cyclic_gap_rejects_strictly_and_withholds_without_evidence",
             "timed_sums::timed_sweeps_restore_a_sum_that_untimed_motion_cannot",
+            "timed_sums::untimed_steps_can_settle_one_move_without_restoring_the_sum",
         ],
     );
 }

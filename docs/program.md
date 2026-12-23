@@ -10,6 +10,18 @@ Write down the next decision before measuring. The useful record depends on what
 
 To claim adaptation, compare against a fixed rule and a simple rule allowed to react, on the same information, rights and budget. Test an [unannounced change and return](research/recursive/two/splits.md#what-reaches-a-receiver-when-the-cut-changes) without clearing unfinished work. Score the transition and settled behavior. Charge observation, idle holds, storage and switches; keep the case where direct code wins. For learned order, use held-out decisions, raw features and shuffled histories.
 
+## What would change the next decision?
+
+These are host trials, not promised operations. Fix the legal choices,
+evidence, prices, deadline and error tolerance before comparing.
+
+| Decision and evidence | Cheapest trial and direct rival | When to stop |
+| --- | --- | --- |
+| **Change a reference or probe.** Does a candidate still clear the limit? Keep the original binding and the sums or calibration needed for the change. | Try two inputs that agree under the old reading but straddle the new limit. Check the proposed correction against a direct measurement in the new frame. | Withhold without verified calibration or when uncertainty still reaches the limit. |
+| **Continue beyond a tie or rank.** Can the histories share the same next action? Keep the agreed result, the allowed continuation and any observable prefix or effect receipts. | Try the shortest allowed continuation that might separate them. Compare against stepping each history directly, including intermediate answers and refusals. | Don't merge if one answer differs, an intermediate isn't authorized, or an untested continuation matters. |
+| **Replace memory with a live reply.** Can the same decision be made on time? Keep the outstanding question and expected reply binding. | Try one timely reply and one late or obsolete reply. Compare waiting or buying against keeping the smallest local checkpoint that answers the same question. | Discard a reply that misses the deadline or no longer names the question. Keep local state if it covers an otherwise undecidable case at acceptable cost. |
+| **Infer a clock or global property.** Can partial readings decide the target? Keep sample locations, model, calibration and error bounds. | Try two allowed extensions that match the readings but disagree on the target. Price one separating read against a direct timestamp or a wider scan. | Withhold if both extensions fit within the error bounds. A finite match doesn't establish the model. |
+
 ## When to keep a primitive
 
 Keep a mechanism only for a named caller decision. Require understood inputs, guarantees, refusals, an independent check and a resource cost that fits the caller. Compare with a direct operation, and prefer a recipe when existing calls already suffice. Keep unresolved guarantees opt-in; a useful composition is not evidence for a new scheduler or snapshot API.
