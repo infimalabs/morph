@@ -329,15 +329,44 @@ every phase. All pair-power slopes are zero: a present edge has no
 two-edge alternative, the diagonal terms cancel, and a zero edge has
 zero power slope.
 
-The two routes to chord \(13\) give
-\(i\dot G_{13}=(6+6e^{-i\theta})/10^4\).
-Since \(G_{13}=0\), its power curvature is \(2|\dot G_{13}|^2\):
-positive at \(\theta=0\) but zero at \(\pi\). The real part of the
-four-edge product supplies \(\cos\theta\) at the fixed magnitudes; if
-only the closing sign is unknown, one signed loop read suffices.
-Without it the initial pair and triangle data cannot settle the
-curvature. This tests a stipulated update at one instant, not the
-growth over a finite interval or the law of a physical sensor.
+Write \(M=10(G-I)\) and use time \(\tau=t/1000\). Then
+\(iM'=[|M|^2\circ M,M]\), with entrywise weights. The two routes to
+chord \(13\) give \(iM'_{13}=6+6e^{-i\theta}\). For the oriented product
+\(Q=M_{12}M_{23}M_{34}M_{41}=4e^{i\theta}\), the initial curvature is
+\[
+ (|M_{13}|^2)''=2|M'_{13}|^2=144+36\operatorname{Re}Q.
+\]
+So the real part alone distinguishes a stationary chord at \(\pi\)
+from one starting to open at zero.
+
+**Even the entire passive power history can miss the effect of an edit.**
+At \(\theta=\pm\pi/2\) the two squares give the same labeled pair
+powers and imaginary parts of all triangle products for as long as
+they evolve freely. Indeed, with \(H=\operatorname{diag}(1,-1,1,-1)\),
+\(M\mapsto-H\overline M H\) exchanges the initial squares. It takes
+solutions to solutions: conjugation reverses \(i\), and the two minus
+signs inside the commutator cancel. By uniqueness the relation persists
+even after chords appear. Around a loop the vertex signs cancel, leaving
+minus the conjugate on a triangle but the conjugate on the square.
+
+Now ask **before launch** what happens if the host multiplies \(M_{41}\)
+by \(i\) and \(M_{14}\) by \(-i\). This must be a permitted change of
+the Gram, not a rephasing of a ray. Both preparations remain positive
+definite. The closing edge \(+2i\) becomes \(-2\): the whole
+commutator vanishes (the routes to \(13\) cancel and each route to
+\(24\) has equal edge weights). With \(-2i\) it becomes \(+2\):
+\(M'_{13}=-12i\) and the scaled power curvature is \(288\).
+
+For a known twist \(e^{i\phi}\), read just
+\(\operatorname{Re}(e^{i\phi}Q)\) directly. At a quarter turn that is
+\(-\operatorname{Im}Q\); one sign bit suffices on this pair. A tie in
+that reading gives equal curvature. If the twist will be chosen later,
+keep the oriented loop phase for this same initial square and fixed
+magnitudes. An uncalibrated reference need not help: conjugating both
+the twist and the loop leaves the real part unchanged.
+Withhold a strict comparison if orientation or clock is unbound or the
+error interval includes the decision boundary. This predicts onset in
+the stipulated model, not a later crossing time or a physical sensor law.
 
 **Even a menu of triangles of full real rank can miss a sign.**
 On six rays with all overlap magnitudes \(1/6\), measure the ordered
@@ -354,9 +383,9 @@ unmeasured infinitesimal direction.
 
 The [exact check](../../tests/research_witnesses/closure_phase.rs)
 tests principal minors independently of the loop products, compares
-all induced triples in the square, compares missing-chord curvature
-against the full integer commutator, and checks real rank and all
-gauged sign choices for the six-ray menu:
+all induced triples in the square, checks the loop prediction before
+and after the edit against the full integer commutator, and checks
+real rank and all gauged sign choices for the six-ray menu:
 
 ```sh
 cargo test --locked --offline --test research_witnesses closure_phase
@@ -489,6 +518,27 @@ The [eight-site junction protocol](../research/phase/dark-junction.md)
 uses this certificate for hub occupation only. It measures retained
 coherence separately with a bypass reference. Equality at one port does
 not imply coherent storage or blindness at an unmeasured port.
+
+## Can marked area readings recover a later arc?
+
+**Yes, if the signed comparisons have rank two and two marked visits have a nonzero pairing.** Take a recorded polygon in verified cyclic order. The instrument gives $C(i,j)$, twice the signed area of the forward path from visit $i$ to visit $j$ closed by the returning chord. This is a signed sum even for a crossed polygon, not an unsigned area or a reading of elapsed time.
+
+Start the order at a base visit $o$. Retain $T_i=C(o,i)$, including $T_o=0$, and the full-cycle reading $W$. In a realization, write $v_i=x_i-x_o$ and use one alternating bilinear comparison $[\,\cdot,\cdot\,]$ on these displacements. The edge contributions from $i$ through $j$ sum to $T_j-T_i$ if the arc does not cross the base. Its closing chord contributes $[v_j,v_i]$. Thus for $i<j$ the pairing is $K_{ij}=T_j-T_i-C(i,j)=[v_i,v_j]$. Extend $K$ by antisymmetry, with zero diagonal.
+
+Keep only the two marked rows (or their signed columns), using visits $a,b$ with $d=K_{ab}\ne0$. Rank two refers to the pairing table $K$, not to the ambient dimension: a displacement pairing to zero with every recorded displacement is invisible to this comparison. Modulo those invisible displacements the marked pair is a basis, and $v_i$ has coefficients $(K_{ib}/d,K_{ai}/d)$ in it. Taking the alternating pairing in that basis gives the missing chord:
+
+$$
+K_{ij}=\frac{K_{ib}K_{aj}-K_{ai}K_{jb}}{d},\qquad
+C(i,j)=T_j-T_i+\mathbf 1_{j<i}W-K_{ij}.
+$$
+
+For equal visit labels, distinguish the empty arc (zero) from a requested full circuit ($W$). The wrap correction adds exactly one cycle of edges; it does not add a second chord. Bind the readings to the same visit identities, order, orientation, area units and polygon, and verify the rank premise separately. With known anchors, the prefixes, the two marked rows and the total take linear acquisition and storage in the visit count; a later query takes constant work. Capturing all pairs is quadratic. Discovering the marks or validating the rank is not included in the linear count. For one known arc, ask the instrument directly while it is available. If trusted planar coordinates and a sweep prefix already survive, read the chord from the endpoints instead.
+
+Use checked arithmetic with an exact quotient, or enclose the numerator and divide by a certified interval for $d$ that excludes zero. In the latter case, include uncertainty in the prefixes and, on a wrap, the total. Report a strict sign only if the resulting area interval excludes zero. If the binding or rank is unverified, obtain the missing comparison or withhold: even exact marked readings cannot certify the rank.
+
+**Same retained readings, opposite signs.** Take visits $o,a,i,b,j$ at $(0,0),(3,0),(4,1),(2,3),(0,2)$, with $d=9$. The area for $i$ to $j$ is $6$ in doubled units. Add a second alternating coordinate plane with nonzero values only at $i$ and $j$, whose new pairing is $+8$ or $-8$. These visits are not adjacent, so no edge contribution changes; neither anchor has a new coordinate. Both lifts preserve every prefix, both marked rows and the total. The closing chord now gives $-2$ or $14$ for the area, a distinction the retained readings cannot make without the rank premise.
+
+The [exact checkout witness](../../tests/research_witnesses/marked_arc.rs) compares every ordered subarc, including wraps, with a direct sum of edges and the closing chord. Run `cargo test --locked --offline --test research_witnesses marked_arc`.
 
 ## Stretch invariants at zero charge
 

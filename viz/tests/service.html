@@ -1,7 +1,7 @@
 <!doctype html>
 <meta charset="utf-8">
-<title>Parallel service forecast</title>
-<pre id="result" role="status">Opening the service forecast…</pre>
+<title>Service forecasts</title>
+<pre id="result" role="status">Opening the service forecasts…</pre>
 <iframe title="Viewer under test" width="1060" height="760"></iframe>
 <script type="module">
 const result = document.querySelector('#result');
@@ -37,12 +37,43 @@ function readings(side, expected) {
   const columns = ['total', 'served', 'before', 'finish', 'after', 'last'];
   for (const [index, name] of columns.entries()) equal(text(side, name), expected[index], `${side} · ${name}`);
 }
+const visible = id => byId(id).getClientRects().length > 0;
+function pool(left, right = null) {
+  for (const [side, expected] of [['left', left], ['right', right]]) {
+    const id = `service-${side}-pool`;
+    equal(visible(id), expected !== null, `${side} pool answer visibility`);
+    if (expected !== null) equal(text(side, 'pool'), expected, `${side} pool answer`);
+  }
+}
+const no = cost => `No · cost to reach one: ${cost}`;
+const yes = cost => `Yes · cost to reach one: ${cost}`;
+const exactlyOne = 'No · exactly one · cost to reach one: 5';
+const withheld = 'Cannot decide · cost to reach one: 4–5';
 try {
   await open('#view=credit&service-record=exact');
   readings('left', ['12', '5', '2', 'B', '1', 'C alone']);
   readings('right', ['12', '5', '2', 'None', '2', 'No sole survivor: C and B remain']);
   change('service-z', 3);
   readings('left', ['12', '6', '1', 'None', '1', 'C alone']);
+  readings('right', ['12', '7', '2', 'B', '1', 'C alone']);
+  change('service-plan', 'pool');
+  equal(visible('service-z'), false, 'Service horizon hidden under the pool');
+  equal(visible('service-added'), true, 'Extra work ruler visible');
+  equal(text('left', 'jobs'), 'A 1 · B 2 · C 9', 'Plan starts from the original batch');
+  const label = byId('service-added').getAttribute('aria-labelledby');
+  equal(byId(label).textContent, 'Extra work for A', 'Extra work ruler label');
+  equal(byId('service-added').max, '9', 'Same ten ruler ticks');
+  pool(exactlyOne, yes(4));
+  change('service-added', 4);
+  pool(no(6), exactlyOne);
+  change('service-added', 6);
+  pool(yes(4), yes(3));
+  change('service-added', 0);
+  pool('No · A has only one unit', 'No · A has only one unit');
+  change('service-plan', 'parallel');
+  equal(visible('service-added'), false, 'Extra work hidden under caps');
+  equal(visible('service-left-pool'), false, 'Pool verdict hidden under caps');
+  equal(byId('service-z').value, '3', 'Plan change does not edit the horizon');
   readings('right', ['12', '7', '2', 'B', '1', 'C alone']);
   change('service-record', 'bounded');
   change('service-z', 2);
@@ -66,6 +97,31 @@ try {
   change('service-record', 'reordered');
   equal(text('left', 'jobs'), 'C 8–9 · A 1 · B 2–3', 'Reordered slots');
   equal(text('left', 'last'), 'Withheld: only C may remain', 'Witness is not a sorted position');
+  change('service-plan', 'pool');
+  change('service-added', 4);
+  pool(no('5–6'));
+  change('service-added', 5);
+  pool(withheld);
+  change('service-added', 6);
+  pool(yes('3–4'));
+  change('service-record', 'bounded');
+  change('service-added', 4);
+  pool(no('5–6'));
+  change('service-added', 5);
+  pool(withheld);
+  change('service-added', 6);
+  pool(yes('3–4'));
+  equal(card.scrollWidth <= card.clientWidth + 1, true, 'Pool fits narrow screen');
+  await until(() => win.location.hash.includes('service-plan=pool') &&
+    win.location.hash.includes('service-added=6'), 'Pool controls did not update the address');
+  await open(win.location.hash, '?narrow=pool');
+  pool(yes('3–4'));
+  equal(byId('service-z').value, '8', 'Restored the separate horizon');
+  change('service-record', 'coincident');
+  equal(byId('service-plan').disabled, true, 'Coincident record excludes the pool');
+  equal(visible('service-left-pool'), false, 'No stale pool verdict on coincident jobs');
+  change('service-record', 'reordered');
+  equal(byId('service-plan').value, 'parallel', 'Unsupported record resets the policy');
   change('service-z', 9);
   readings('left', ['11–13', '11–13', '0–1', 'C?', '0', 'None remain']);
   change('service-record', 'coincident');
@@ -73,7 +129,7 @@ try {
   readings('left', ['4', '0', '—', 'A', '2', 'No sole survivor: B and C remain']);
   change('service-z', 2);
   readings('left', ['4', '4', '2', 'B, C', '0', 'None remain']);
-  result.textContent = 'PASS: exact comparison, bounded refusal, saved address and reordered/tied jobs at desktop and narrow widths';
+  result.textContent = 'PASS: per-job caps, shared pool, refusal, named A and restored controls at desktop and narrow widths';
 } catch (error) {
   result.textContent = `FAIL: ${error.message}`;
   throw error;

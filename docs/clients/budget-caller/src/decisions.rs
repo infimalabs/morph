@@ -1,7 +1,7 @@
 // These fixtures keep the approved host state separately. A shape check
 // alone cannot authenticate a resumed scan or reservation book.
 use core::ops::RangeInclusive;
-use morph::credit::{ReservationError, Reservations};
+use morph::credit::{Credit, ReservationError, Reservations, Share};
 use morph::motion::Jerk;
 use morph::partition::{Partition, RankSpan, SpanError, ordered};
 use morph::price::{
@@ -70,8 +70,90 @@ fn service() {
         };
         assert_eq!(at_most_one(1, 2), (expected == 2).then_some(false));
         assert_eq!(at_most_one(3, 7), Some(true));
+
+        // Start over, not from the leftovers. A gets exactly 1 or 3/2.
+        let exceeds = shared_pool(lengths);
+        let more = jobs == [1, 3, 8];
+        assert_eq!(exceeds(Some(jobs[0]), 5, 5, 1), Some(more));
+        assert_eq!(leveled_sixths(jobs, 0, 5, 5), if more { 9 } else { 6 });
+        assert_eq!(exceeds(None, 5, 5, 1), None);
+        if !more {
+            // Swap A and B. Every sorted reading survives, not A's answer.
+            let mut swapped = jobs;
+            swapped.swap(0, 1);
+            assert_eq!(exceeds(Some(swapped[0]), 5, 5, 1), Some(true));
+            assert_eq!(leveled_sixths(swapped, 0, 5, 5), 9);
+        }
     }
     expired_lengths();
+    check_shared_pool();
+}
+
+// The host supplies the verified original length of the named job, not
+// its position in the sort. Each query changes only that job, once.
+fn shared_pool(
+    lengths: morph::clip::Lengths<'_>,
+) -> impl Fn(Option<u64>, u64, u128, u128) -> Option<bool> {
+    let total = lengths.read(u64::MAX).total();
+    move |marked, growth, pool, threshold| {
+        let growth = u128::from(growth);
+        let updated = u128::from(marked?) + growth;
+        if pool == 0 || pool > total.checked_add(growth)? {
+            return None;
+        }
+        if threshold >= pool || threshold >= updated {
+            return Some(false);
+        }
+        let height = updated - threshold;
+        let excess = match u64::try_from(height) {
+            Ok(h) => total - lengths.read(h).total(),
+            Err(_) => 0, // above every original job
+        };
+        Some(excess.checked_add(threshold.min(growth))? < pool)
+    }
+}
+
+// Independent three-job oracle: lower the tallest group until the next
+// job joins it. Sixths divide exactly among one, two or three leaders.
+fn leveled_sixths(jobs: [u64; 3], mark: usize, growth: u64, mut pool: u128) -> u128 {
+    let mut levels = jobs.map(u128::from);
+    levels[mark] += u128::from(growth);
+    let start = levels[mark];
+    levels.sort_unstable();
+    let [a, b, c] = levels;
+    for (top, next, leaders) in [(c, b, 1), (b, a, 2), (a, 0, 3)] {
+        let cost = (top - next) * leaders;
+        if pool <= cost {
+            let finish = 6 * top - 6 * pool / leaders;
+            return (6 * start).saturating_sub(finish);
+        }
+        pool -= cost;
+    }
+    unreachable!("pool exceeds available work")
+}
+
+fn check_shared_pool() {
+    const BATCH_TOTAL: u128 = 1 + 2 + 9;
+    let max = u64::MAX;
+    for jobs in [[0, 0, 0], [0, 2, 2], [1, 2, 9], [1, 3, 8], [1, max, max]] {
+        let mut sums = [0; 3];
+        let exceeds = shared_pool(morph::clip::Lengths::prepare(&jobs, &mut sums).unwrap());
+        for (mark, &length) in jobs.iter().enumerate() {
+            for growth in [0, 1, 5, max] {
+                let work = jobs.into_iter().map(u128::from).sum::<u128>() + u128::from(growth);
+                let ask = |pool, c| exceeds(Some(length), growth, pool, c);
+                assert_eq!(ask(0, 0), None);
+                assert_eq!(ask(work + 1, 0), None);
+                let small = 1..=work.min(BATCH_TOTAL);
+                for pool in small.chain((work > BATCH_TOTAL).then_some(work)) {
+                    let paid = leveled_sixths(jobs, mark, growth, pool);
+                    for c in [0, 1, paid / 6, paid / 6 + 1, pool] {
+                        assert_eq!(ask(pool, c), Some(paid > 6 * c));
+                    }
+                }
+            }
+        }
+    }
 }
 
 // Possible active counts on the same snapshot, without the original lengths.
@@ -426,6 +508,94 @@ fn search() {
         assert_eq!(Some((hit.slot, hit.evidence)), direct);
         assert_eq!((hit.scope, calls.next()), (current, None));
     }
+}
+
+#[test]
+fn grant_after_lost_credit() {
+    // The host has verified the pair, units, epoch and complete ordered receipts.
+    fn feasible(rows: &[(Share, bool)]) -> Option<RangeInclusive<u64>> {
+        const GRID: i128 = 1 << u64::BITS;
+        let (mut low, mut high) = (0, GRID);
+        for &(share, paid_a) in rows {
+            let offset = share.numerator() as i128 - i128::from(paid_a) * GRID;
+            // Each old endpoint is in [0, GRID]; offset is in [-GRID, GRID].
+            low = (low + offset).max(0);
+            high = (high + offset).min(GRID);
+            if low >= high {
+                return None;
+            }
+        }
+        Some(low as u64..=(high - 1) as u64)
+    }
+
+    fn next(words: &Option<RangeInclusive<u64>>, share: Share) -> Option<u64> {
+        let words = words.as_ref()?;
+        let low = Credit::from_bits(*words.start()).grant(1, share).0;
+        let high = Credit::from_bits(*words.end()).grant(1, share).0;
+        (low == high).then_some(low)
+    }
+
+    let three = Share::of(3, 5).unwrap();
+    let five = Share::of(5, 3).unwrap();
+    let eighth = 1_u64 << (u64::BITS - 3);
+    // All eight possible receipt strings, including contradictory evidence.
+    for tape in 0..8 {
+        let paid_a: [bool; 3] = core::array::from_fn(|i| tape & (1 << i) != 0);
+        let words = feasible(&paid_a.map(|paid| (three, paid)));
+
+        // Both sides of every interior cut, plus 0 and MAX. The history and
+        // both next queries are constant on each opening cell of width D/8.
+        let mut extremes = None::<(u64, u64)>;
+        let mut grants = [0_u8; 2];
+        for cell in 0..8 {
+            let first = cell * eighth;
+            for opening in [first, first + (eighth - 1)] {
+                let mut credit = Credit::from_bits(opening);
+                let actual = [(); 3].map(|()| {
+                    let (grant, carry) = credit.grant(1, three);
+                    credit = carry;
+                    grant == 1
+                });
+                if actual == paid_a {
+                    let b = credit.bits();
+                    extremes = Some(extremes.map_or((b, b), |(lo, hi)| (lo.min(b), hi.max(b))));
+                    for (seen, share) in grants.iter_mut().zip([three, five]) {
+                        *seen |= 1 << credit.grant(1, share).0;
+                    }
+                }
+            }
+        }
+        assert_eq!(words, extremes.map(|(lo, hi)| lo..=hi), "{paid_a:?}");
+        let forecast = [three, five].map(|share| next(&words, share));
+        assert_eq!(
+            forecast,
+            grants.map(|seen| match seen {
+                1 => Some(0),
+                2 => Some(1),
+                _ => None,
+            }),
+            "{paid_a:?}",
+        );
+        match paid_a {
+            [false, false, true] => assert_eq!(forecast[0], Some(0)), // BBA
+            [false, true, false] => assert_eq!(forecast, [None, Some(1)]), // BAB
+            [true, false, false] => assert_eq!(forecast[0], Some(1)), // ABB
+            [false, false, false] => assert!(words.is_none()),        // BBB
+            _ => {}
+        }
+    }
+
+    let bab = feasible(&[(three, false), (three, true), (three, false)]);
+    assert_eq!(
+        feasible(&[
+            (three, false),
+            (Share::NOTHING, false),
+            (three, true),
+            (three, false),
+        ]),
+        bab,
+    );
+    assert_eq!(feasible(&[(Share::NOTHING, true)]), None);
 }
 
 #[test]

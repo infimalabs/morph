@@ -2,6 +2,9 @@ use core::cmp::Ordering;
 
 use morph::moment::{CaptureError, Gram, Transitions};
 
+#[path = "paired_projection/sweeps.rs"]
+mod sweeps;
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Stamp {
     trace: u64,
@@ -496,6 +499,187 @@ fn a_fixed_origin_box_can_preserve_or_refuse_a_turn() {
         ),
         None
     );
+}
+
+// Nominal coordinates relative to the calibrated origin, and independent
+// half-widths. A verified return adds an edge, not another uncertain row.
+type BoxRow = (Pair, (u64, u64));
+
+fn wedge((x, y): Pair, (s, t): Pair) -> i128 {
+    // Even the extreme i64 determinant fits: |det| <= 2^127 - 2^63.
+    i128::from(x) * i128::from(t) - i128::from(y) * i128::from(s)
+}
+
+fn chord_bounds(rows: &[BoxRow], closed: bool) -> Option<[i128; 2]> {
+    let outside = ((0, 0), (0, 0));
+    let mut before = if closed { rows.last()?.0 } else { outside.0 };
+    let end = if closed { *rows.first()? } else { outside };
+    let mut sweep = 0_i128;
+    let mut radius = 0_i128;
+    for (i, &(p, (a, b))) in rows.iter().enumerate() {
+        let (after, (c, d)) = rows.get(i + 1).copied().unwrap_or(end);
+        // Linear error uses the chord across p; the product error uses
+        // the outgoing edge. A missing endpoint neighbor contributes zero.
+        let dx = (i128::from(after.0) - i128::from(before.0)).abs();
+        let dy = (i128::from(after.1) - i128::from(before.1)).abs();
+        radius = radius
+            .checked_add(i128::from(a).checked_mul(dy + i128::from(d))?)?
+            .checked_add(i128::from(b).checked_mul(dx + i128::from(c))?)?;
+        sweep = sweep.checked_add(wedge(p, after))?;
+        before = p;
+    }
+    Some([sweep.checked_sub(radius)?, sweep.checked_add(radius)?])
+}
+
+fn corners(((x, y), (a, b)): BoxRow) -> Option<[Pair; 4]> {
+    let (l, r) = (x.checked_sub_unsigned(a)?, x.checked_add_unsigned(a)?);
+    let (d, u) = (y.checked_sub_unsigned(b)?, y.checked_add_unsigned(b)?);
+    Some([(l, d), (l, u), (r, d), (r, u)])
+}
+
+fn extend_sweep(paths: &[(Pair, [i128; 2])], q: Pair) -> Option<[i128; 2]> {
+    let mut low = i128::MAX;
+    let mut high = i128::MIN;
+    for &(p, [lo, hi]) in paths {
+        let edge = wedge(p, q);
+        low = low.min(lo.checked_add(edge)?);
+        high = high.max(hi.checked_add(edge)?);
+    }
+    Some([low, high])
+}
+
+fn corner_bounds(rows: &[BoxRow], closed: bool) -> Option<[i128; 2]> {
+    let (&first, rest) = rows.split_first()?;
+    let starts = corners(first)?.map(|p| (p, [0, 0]));
+    let mut bounds = [i128::MAX, i128::MIN];
+    for i in 0..if closed { 4 } else { 1 } {
+        let mut paths = if closed { &starts[i..=i] } else { &starts[..] };
+        let mut layer;
+        for &sample in rest {
+            let mut next = corners(sample)?.map(|q| (q, [0, 0]));
+            for (q, range) in &mut next {
+                *range = extend_sweep(paths, *q)?;
+            }
+            layer = next;
+            paths = &layer;
+        }
+        // A zero vector adds no edge cost on the open path.
+        let target = if closed { starts[i].0 } else { (0, 0) };
+        let [lo, hi] = extend_sweep(paths, target)?;
+        bounds = [bounds[0].min(lo), bounds[1].max(hi)];
+    }
+    Some(bounds)
+}
+
+fn prefer_turn(
+    rows: &[BoxRow],
+    binding: Binding,                  // calibration includes the row error model
+    verified: Option<(Binding, bool)>, // host confirms the window and closure
+) -> Option<Ordering> {
+    let (current, closed) = verified?;
+    if current != binding || rows.len() != binding.count {
+        return None;
+    }
+    let strict = |[lo, hi]: [i128; 2]| match (lo > 0, hi < 0) {
+        (true, _) => Some(Ordering::Greater),
+        (_, true) => Some(Ordering::Less),
+        _ => None,
+    };
+    strict(chord_bounds(rows, closed)?).or_else(|| strict(corner_bounds(rows, closed)?))
+}
+
+// Independent oracle on small fixtures: evaluate both rotation errors,
+// without using determinants or the corner propagation.
+fn raw_sweep(points: &[Pair], closed: bool) -> i128 {
+    let [plus, minus] = direct_motion(points).turns;
+    let mut gap = minus - plus;
+    if closed {
+        let [plus, minus] = direct_motion(&[*points.last().unwrap(), points[0]]).turns;
+        gap += minus - plus;
+    }
+    gap / 4
+}
+
+fn check_sample_boxes<const N: usize>(rows: [BoxRow; N], closed: bool) -> [i128; 2] {
+    let mut low = i128::MAX;
+    let mut high = i128::MIN;
+    for mask in 0..4_usize.pow(N as u32) {
+        let points: [Pair; N] = std::array::from_fn(|i| {
+            let ((x, y), (a, b)) = rows[i];
+            let offset = |bit: usize, r: u64| {
+                let r = i64::try_from(r).unwrap();
+                if mask & (bit << (2 * i)) == 0 { -r } else { r }
+            };
+            (x + offset(1, a), y + offset(2, b))
+        });
+        let sweep = raw_sweep(&points, closed);
+        low = low.min(sweep);
+        high = high.max(sweep);
+    }
+    assert_eq!(corner_bounds(&rows, closed), Some([low, high]));
+    let [lo, hi] = chord_bounds(&rows, closed).unwrap();
+    assert!(lo <= low && high <= hi);
+    let binding = Binding { count: N, ..WINDOW };
+    let expected = if low > 0 {
+        Some(Ordering::Greater)
+    } else if high < 0 {
+        Some(Ordering::Less)
+    } else {
+        None
+    };
+    assert_eq!(
+        prefer_turn(&rows, binding, Some((binding, closed))),
+        expected
+    );
+    [low, high]
+}
+
+#[test]
+fn bounded_sample_errors_can_reverse_a_turn() {
+    const SIDE: i64 = 10;
+    let square = [(0, 0), (SIDE, 0), (SIDE, SIDE), (0, SIDE)];
+    let boxes = |r| square.map(|p| (p, (r, r)));
+    let [lo, _] = chord_bounds(&boxes(2), true).unwrap();
+    assert!(lo > 0);
+    let [lo, hi] = chord_bounds(&boxes(3), true).unwrap();
+    assert!(lo <= 0 && hi > 0);
+    // The diagonals have component magnitudes 10 ± 2r. The inset and
+    // outset squares attain both product extremes simultaneously.
+    let side = SIDE.unsigned_abs();
+    for r in 0..=side / 2 {
+        let diagonal = [side - 2 * r, side + 2 * r].map(|d| 2 * i128::from(d).pow(2));
+        assert_eq!(check_sample_boxes(boxes(r), true), diagonal);
+    }
+    let mut reversed = boxes(4);
+    reversed.reverse();
+    let [low, high] = check_sample_boxes(boxes(4), true);
+    assert_eq!(check_sample_boxes(reversed, true), [-high, -low]);
+
+    let [a, b, c, d] = boxes(4);
+    let open = [a, b, c, d, a];
+    let [lo, hi] = check_sample_boxes(open, false);
+    let opposite: [Pair; 5] = [(-4, 4), (6, 4), (6, 6), (4, 6), (4, -4)];
+    for (point, (center, (x, y))) in opposite.iter().zip(open) {
+        assert!(point.0.abs_diff(center.0) <= x && point.1.abs_diff(center.1) <= y);
+    }
+    let negative = raw_sweep(&opposite, false);
+    let positive = raw_sweep(&open.map(|(p, _)| p), false);
+    assert_eq!((negative, positive), (-56, 200));
+    assert!(lo <= negative && hi >= positive);
+    let unequal = [((3, 1), (1, 0)), ((2, 6), (0, 2)), ((-4, 2), (2, 1))];
+    for closed in [false, true] {
+        check_sample_boxes(unequal, closed);
+    }
+
+    let binding = Binding { count: 4, ..WINDOW };
+    assert_eq!(prefer_turn(&boxes(3), binding, None), None);
+    let stale = Binding {
+        first_tick: 1,
+        ..binding
+    };
+    assert_eq!(prefer_turn(&boxes(3), binding, Some((stale, true))), None);
+    let huge = [((0, 0), (u64::MAX, u64::MAX)); 2];
+    assert_eq!(prefer_turn(&huge, WINDOW, Some((WINDOW, false))), None);
 }
 
 #[test]

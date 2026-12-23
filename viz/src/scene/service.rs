@@ -1,9 +1,10 @@
-//! A fixed integer ruler for three jobs that receive equal service in parallel.
+//! Two hypothetical service plans on the same prepared job records.
 
 use morph::clip::Lengths;
 use morph::search::{CapFit, CapSummary};
 
 pub(crate) const LIMIT: u64 = 9;
+pub(crate) const POOL: u128 = 5;
 const TICKS: usize = LIMIT as usize + 1;
 pub(crate) type Jobs = [(char, (u64, u64)); 3];
 
@@ -61,6 +62,25 @@ impl Record {
             ruler,
             remaining,
         }
+    }
+
+    pub fn supports_pool(&self) -> bool {
+        self.jobs.contains(&('A', (1, 1)))
+    }
+
+    /// Cost to get A exactly one unit after adding `added` to its original job.
+    /// A gets strictly more iff this cost is less than the pool (and A has
+    /// more than one unit of work). Each endpoint uses its own total and clip.
+    pub fn pool_cost(&self, added: u64) -> Option<(u128, u128)> {
+        if !self.supports_pool() || added > LIMIT {
+            return None;
+        }
+        let (lo, hi) = self.ruler[added as usize].total;
+        // Remaining height is added: the original A contributed no excess
+        // when added > 0, but the updated A contributes one. At zero it
+        // already contributed one and cannot receive any more than that.
+        let extra = u128::from(added != 0);
+        Some((self.total.0 - lo + extra, self.total.1 - hi + extra))
     }
 
     pub fn read(&self, z: u64) -> (Meter, CapFit) {
@@ -142,5 +162,53 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn shared_pool_matches_direct_longest_first_at_every_tick() {
+        // Sixths represent an equal split among one, two or three jobs.
+        // Level changes are at whole units of total spend for integer lengths.
+        fn share(mut jobs: [u64; 3], a: usize) -> u64 {
+            let scale = 6;
+            jobs = jobs.map(|length| length * scale);
+            let original_a = jobs[a];
+            for _ in 0..POOL {
+                let longest = jobs.into_iter().max().unwrap();
+                let tied = jobs.iter().filter(|&&length| length == longest).count() as u64;
+                for length in &mut jobs {
+                    if *length == longest {
+                        *length -= scale / tied;
+                    }
+                }
+            }
+            original_a - jobs[a]
+        }
+
+        for jobs in EXACT.into_iter().chain([BOUNDED, REORDERED]) {
+            let record = Record::prepare(jobs);
+            let a = jobs.iter().position(|&(name, _)| name == 'A').unwrap();
+            let [(p, q), (r, s), (u, v)] = jobs.map(|(_, band)| band);
+            for added in 0..=LIMIT {
+                let mut all = true;
+                let mut any = false;
+                for i in p..=q {
+                    for j in r..=s {
+                        for k in u..=v {
+                            let mut lengths = [i, j, k];
+                            lengths[a] += added;
+                            let exceeds = share(lengths, a) > 6;
+                            all &= exceeds;
+                            any |= exceeds;
+                        }
+                    }
+                }
+                let (lo, hi) = record.pool_cost(added).unwrap();
+                assert_eq!((hi < POOL, lo < POOL), (all, any), "{jobs:?}, {added}");
+            }
+        }
+        assert_eq!(share([6, 2, 9], 0), 6);
+        assert_eq!(share([6, 3, 8], 0), 9);
+        assert_eq!(Record::prepare(BOUNDED).pool_cost(5), Some((4, 5)));
+        assert_eq!(Record::prepare(COINCIDENT).pool_cost(5), None);
     }
 }

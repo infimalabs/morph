@@ -140,19 +140,21 @@ fn cells_read_one_at_a_time_give_the_reaches_read_at_once() {
 #[test]
 fn a_lost_cell_ends_the_reading_without_consuming_the_unread_sites() {
     let dots = [[-0.5, 0.0], [0.0, 0.0], [0.5, 0.0]];
-    let mut cells = CurvedRadii::new(1.0, &dots).unwrap();
-    assert_eq!(cells.next().unwrap().0, 0);
-    assert!(!cells.refused());
+    for frame in 0..8 {
+        let moved = dots.map(|p| super::referee::framed(frame, p));
+        let mut cells = CurvedRadii::new(1.0, &moved).unwrap();
+        assert_eq!(cells.next().unwrap().0, 0);
+        assert!(!cells.refused());
 
-    // Supply a missing reach at the second step, leaving a third site
-    // that must never be returned. An empty cell instead gives Some(0).
-    assert_eq!(cells.keep(1, None), None);
-    assert!(cells.refused());
-    assert_eq!(cells.size_hint(), (0, Some(0)));
-    assert_eq!(cells.next(), None);
-    assert_eq!(cells.next(), None);
-    assert_eq!(cells.unread(), 2);
-    assert!(cells.refused());
+        // The middle site owns an open neighborhood of itself. Inject
+        // a lost reach, not an empty cell, leaving one site after it.
+        assert_eq!(cells.keep(1, None), None);
+        assert!(cells.refused());
+        assert_eq!(cells.size_hint(), (0, Some(0)));
+        assert_eq!(cells.next(), None);
+        assert_eq!(cells.next(), None);
+        assert_eq!(cells.unread(), 2);
+    }
 }
 
 #[test]
@@ -168,13 +170,15 @@ fn a_cell_clipped_away_at_the_rim_does_not_lose_the_next_site() {
         [0.289_593_110_459_132_1, 0.676_745_948_326_256_9],
         [-1.233_242_815_757_176_3e-301, -9.923_664_250_536_86e-301],
     ];
-    for frame in 0..8 {
-        let moved = sites.map(|p| super::referee::framed(frame, p));
-        let found = curved_radii(2., &moved).unwrap();
+    let cells = CurvedRadii::new(2.0, &sites).unwrap();
+    super::referee::clipping::assert_surrounded(
+        cells.admitted(1),
+        [0, 2, 3].map(|i| cells.admitted(i)),
+    );
+    super::bent_reference::check_frames(2.0, sites, |found| {
         assert_eq!(found[1], 0.);
         assert!((found[2] - 1.).abs() <= f64::EPSILON);
-        assert_eq!(found.len(), sites.len());
-    }
+    });
 }
 
 /// Each dot's reach read straight off the surface, with no lift and no

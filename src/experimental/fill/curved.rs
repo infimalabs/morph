@@ -271,6 +271,11 @@ impl CurvedRadii {
         })
     }
 
+    #[cfg(test)]
+    pub(super) fn admitted(&self, at: usize) -> [f64; 2] {
+        self.sites[at].p
+    }
+
     /// Number of sites not yet given a radius, including any lost cell.
     /// This counts sites, not guaranteed iterator results.
     #[must_use]

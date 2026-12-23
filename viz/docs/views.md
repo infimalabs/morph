@@ -469,11 +469,32 @@ in job order for the identity decision. Replacing the record rebuilds the
 readings; moving the ruler does not. For three jobs and one horizon a
 direct scan is cheaper than preparing an index.
 
+In the same comparison, switch **Service plan** to **Shared pool · longest first**.
+Start over from the original durations, not the leftovers. Set **Extra work for A**
+to 5: both batches spend a fresh pool of five divisible units on the longest
+remaining jobs, splitting ties equally. A gets exactly one unit in the first
+batch (**No**) and one and a half in the second (**Yes**). At 4 neither clears
+one; at 6 both do. The horizon remains a separate control when you switch back.
+This plan neither issues a grant nor releases work.
+
+With A starting at one, giving it one unit after adding $T>0$ leaves it at
+height $T$. The cost to get there is the original total minus the total
+clipped at $T$, plus one for A. The five-unit pool must **exceed** that cost.
+At zero, A cannot get more than its one unit of work. On the bounded record,
+at 5 the cost can be either 4 or 5, even after reordering the jobs, so the
+viewer cannot decide. Each endpoint uses its own total and clipped total.
+The coincident record starts A at zero and does not offer this comparison.
+
+For one plan, directly lower the longest jobs to the next tie or until the
+pool is spent. The ruler instead reuses the prepared clipped totals
+from the original jobs; the named A starts at one and only its added work
+changes between queries.
+
 Run `decisions::service` in the [core client](../../docs/rust.md#core-client)
 for those same exact jobs and a direct scan. The
 [rendered comparison](../tests/service.html) and
 `cargo test --locked --offline -p morph-viz --lib scene::service::`
-also check who can remain under bounded durations.
+check both service plans, including bounded durations.
 
 ## Paid
 
