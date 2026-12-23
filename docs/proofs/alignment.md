@@ -128,11 +128,22 @@ $$S^2\le XQ,\qquad YQ\le V(4Y-V).$$
 
 Apply Cauchy–Schwarz first to the load and the edit vector, whose dot product is $-S$, then to $V=\sum y_i(e_{i-1}-e_i)$ using the squared difference norm $4V-Q$. Zero $X$ implies $S=0$; zero $Y$ means no edit. For $S\ne0$, $p|S|\ge2dX$ rules out improvement; strictly greater proves a loss. For $Y>0$, $pV(4Y-V)\le2d|S|Y$ rules out loss; strictly less proves improvement. Equality on one side alone does **not** prove a tie. When both bounds meet at the threshold, the tie is exact.
 
+**For integer signals, round inward.** Let $u_i=y_{i+1}$ and $v_i=y_{i-1}$. Both have squared length $Y$, so $Q=2k$ with $k=Y-u^\top v$ an integer. Thus $k\le 2V-1$ for $V>0$, $k\ge\lceil S^2/(2X)\rceil$ and $k\le\lfloor V(4Y-V)/(2Y)\rfloor$ where the denominators are positive. Compare $pk$ with $d|S|$.
+
+**If the axes leave a gap**, try the mixed products of those same two captures. For $z_i=(x_i,y_i)^\top$ let $L=\sum z_i z_{i+1}^\top$. Expand the **closed** step Gram $M$ to get $L+L^\top=2G-M$ with raw Gram $G$, and use $L_{12}-L_{21}=S$. Thus $P=(L_{12},L_{22})^\top$ and $R=(L_{21},L_{22})^\top$ give the dot products of $x,y$ with $u$ and $v$ respectively.
+
+For $A=\det G>0$, project $u,v$ off the span of $x,y$. The projection coefficients are $G^{-1}P,G^{-1}R$. The residual Gram multiplied by $A$ therefore has diagonal $a,b$ and off-diagonal $c-Ak$, where
+$$
+(a,b,c)=(AY,AY,AY)-
+(P^\top\operatorname{adj}(G)P,\ R^\top\operatorname{adj}(G)R,\ P^\top\operatorname{adj}(G)R).
+$$
+By Cauchy–Schwarz, $|c-Ak|\le\lfloor\sqrt{ab}\rfloor$. Use only conclusions common to the whole remaining integer interval; its endpoints need not be attainable. For $x=(-1,-3,-2,1)$ and $y=(2,1,0,1)$ the axes allow $3\le k\le6$, but $A=74$ and $(a,b,c)=(230,6,310)$ give $273\le74k\le347$, forcing $k=4$. Gains $3/2,2,5/2$ give preferred bills $9,15,25$ against idle $15$.
+
 Only if the decision still needs it, get $Q$ directly or as $-2$ times the [closed lag-one sweep](#does-a-saved-sweep-settle-a-later-sampled-repeat) of **the signal**. Verify every reading belongs to the same ring. Withhold on a stale binding or missing seam. Check each comparison independently: an overflowing product need not erase another bound, an exact comparison or the sign ranking. For one fixed choice, compare the simultaneous updates directly. For this late menu alone keep just $S,Q$ and their binding. This compares one step, not stability or permission to execute.
 
 In the [packaged replay](../clients/budget-caller/tests/paired_projection/sweeps.rs), $x=(0,-2,0,2)$ and $y=(1,0,-1,0)$ give $S=X=8,Y=2,V=4$. Both bounds force $Q=8$. Indeed $x'=(1-g)x$: gains $3/2,2,3$ improve, tie and worsen respectively. In contrast, $x=(0,0,0,0,1,0)$ and $y=(0,\pm1,0,1,0,1)$ give identical captures with $S=0$. At gain one the bills are $1$ or $9$ against idle $1$: skip either transfer for strict improvement, but withhold the exact comparison.
 
-For $y_i=x_i^2$ the rings $(1,-1,0,1,0,-1,0,0,0)$ and $(1,-1,0,1,0,0,-1,0,0)$ have the same directed edge counts, endpoints and both Grams. Both give $S=2,V=6$, enough at $g=1/6$. At $1/4$, $Y=4$ gives $Q\le15<16$, still enough. At $3/4$ the same readings admit $Q=4$ or $6$: the preferred bills multiplied by 16 are $52$ and $70$ against $64$ unchanged. Without the distinction, withhold.
+For $y_i=x_i^2$ the rings $(1,-1,0,1,0,-1,0,0,0)$ and $(1,-1,0,1,0,0,-1,0,0)$ have the same directed edge counts, endpoints and both Grams. Both give $S=2,V=6$, enough at $g=1/6$. With $Y=4$, $Q\le15$ rounds down to $14$, enough even at $3/11$ since $3\cdot14<44$. At $3/4$ the same readings admit $Q=4$ or $6$: the preferred bills multiplied by 16 are $52$ and $70$ against $64$ unchanged. Without the distinction, withhold.
 
 #### Constant drift per step
 
