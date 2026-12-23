@@ -109,13 +109,21 @@ Indices are cyclic. The changes sum to zero. Shifting indices gives $\sum x_i(y_
 
 $$\sum (x'_i)^2-\sum x_i^2=g^2 Q-2gS,\qquad Q=\sum(y_{i+2}-y_i)^2.$$
 
-For $g>0$ positive $S$ favors $+g$, negative $S$ favors $-g$, and zero ties the signs. Reversal swaps the two costs. Compare $pQ$ with $2d|S|$ for the better sign: less improves, equal ties idle, greater makes both worse. Zero gain or a ring of one or two sites changes nothing.
+For $g>0$ positive $S$ favors $+g$, negative $S$ favors $-g$, and zero ties the signs. Reversal swaps the two costs. Compare $pQ$ with $2d|S|$ for the better sign: less improves, equal ties idle, greater makes both worse. Zero gain or a ring of one or two sites changes nothing. **If you require a strict improvement, stop at $S=0$.** Neither sign can help. Whether they tie idle or cost more can still depend on $Q$.
 
 **Try the saved block first.** Close `Transitions::signed_sweep()` and `project(0,1)` once, adding the endpoint determinant from last to first and the squared signal seam respectively. The latter total is $V=\sum e_i^2$ with $e_i=y_{i+1}-y_i$. Since $Q=\sum(e_i+e_{i+1})^2$, we have $4V-Q=\sum(e_i-e_{i+1})^2$. Equality in $Q\le4V$ forces constant increments, hence zero around the ring. For $V>0$ and $p>0$, even $4pV=2d|S|$ therefore certifies strict improvement, as does a smaller left side. For $V=0$ nothing moves.
 
-If inconclusive, get $Q$ directly or as $-2$ times the [closed lag-one sweep](#does-a-saved-sweep-settle-a-later-sampled-repeat) of **the signal**. Verify it belongs to this same ring. Withhold on a stale binding or missing seam. Check arithmetic; a missing or overflowing cost comparison need not erase the sign ranking. For one fixed choice, compare the simultaneous updates directly. For this late menu alone keep just $S,Q$ and their binding. This compares one step, not stability or permission to execute.
+**If the raw Gram also survives on this ring**, read its axes $X=\sum x_i^2$ and $Y=\sum y_i^2$. They bound the missing cost from opposite sides:
 
-The [packaged replay](../clients/budget-caller/tests/paired_projection/sweeps.rs) uses $y_i=x_i^2$ only as a control. The rings $(1,-1,0,1,0,-1,0,0,0)$ and $(1,-1,0,1,0,0,-1,0,0)$ have the same directed edge counts, endpoints and both Grams. Both give $S=2,V=6$, enough at $g=1/6$. At $3/4$ the same block readings admit $Q=4$ or $6$: the preferred bills multiplied by 16 are $52$ and $70$ against $64$ unchanged. Without the distinction, withhold. At gain one the first ring ties idle.
+$$S^2\le XQ,\qquad YQ\le V(4Y-V).$$
+
+Apply Cauchy–Schwarz first to the load and the edit vector, whose dot product is $-S$, then to $V=\sum y_i(e_{i-1}-e_i)$ using the squared difference norm $4V-Q$. Zero $X$ implies $S=0$; zero $Y$ means no edit. For $S\ne0$, $p|S|\ge2dX$ rules out improvement; strictly greater proves a loss. For $Y>0$, $pV(4Y-V)\le2d|S|Y$ rules out loss; strictly less proves improvement. Equality on one side alone does **not** prove a tie. When both bounds meet at the threshold, the tie is exact.
+
+Only if the decision still needs it, get $Q$ directly or as $-2$ times the [closed lag-one sweep](#does-a-saved-sweep-settle-a-later-sampled-repeat) of **the signal**. Verify every reading belongs to the same ring. Withhold on a stale binding or missing seam. Check each comparison independently: an overflowing product need not erase another bound, an exact comparison or the sign ranking. For one fixed choice, compare the simultaneous updates directly. For this late menu alone keep just $S,Q$ and their binding. This compares one step, not stability or permission to execute.
+
+In the [packaged replay](../clients/budget-caller/tests/paired_projection/sweeps.rs), $x=(0,-2,0,2)$ and $y=(1,0,-1,0)$ give $S=X=8,Y=2,V=4$. Both bounds force $Q=8$. Indeed $x'=(1-g)x$: gains $3/2,2,3$ improve, tie and worsen respectively. In contrast, $x=(0,0,0,0,1,0)$ and $y=(0,\pm1,0,1,0,1)$ give identical captures with $S=0$. At gain one the bills are $1$ or $9$ against idle $1$: skip either transfer for strict improvement, but withhold the exact comparison.
+
+For $y_i=x_i^2$ the rings $(1,-1,0,1,0,-1,0,0,0)$ and $(1,-1,0,1,0,0,-1,0,0)$ have the same directed edge counts, endpoints and both Grams. Both give $S=2,V=6$, enough at $g=1/6$. At $1/4$, $Y=4$ gives $Q\le15<16$, still enough. At $3/4$ the same readings admit $Q=4$ or $6$: the preferred bills multiplied by 16 are $52$ and $70$ against $64$ unchanged. Without the distinction, withhold.
 
 #### Constant drift per step
 
