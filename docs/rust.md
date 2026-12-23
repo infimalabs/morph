@@ -94,6 +94,8 @@ survive, the packaged test `sweeps::a_cyclic_sweep_table_can_lose_odd_lag_distan
 shows when a verified cycle still needs an odd-lag distance. An open
 sweep is not a closed receipt, and a sampled repeat is not a clock.
 
+On a verified ring, the [closed sweep](proofs/alignment.md#would-a-transfer-around-a-ring-lower-squared-load) ranks two opposite transfers. Try the saved step energy before seeking a two-step signal reading to compare the winner with doing nothing.
+
 In the matching checkout, [change the direction in Stream](https://github.com/infimalabs/morph/blob/HEAD/viz/docs/views.md#change-the-direction-after-capture) on the same captured rows. The link follows `HEAD`.
 
 ### Sampled jerk

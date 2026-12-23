@@ -49,6 +49,24 @@ For a general window, if the first pass withholds and the boxes remain, the exac
 
 Keep just the resulting bounds for the verified rows, order, frame, origin, closure and error model. Do not reuse them for wider errors. Refuse a strict fit if zero is possible, a binding is missing or stale, or checked arithmetic fails. The [caller check](../clients/budget-caller/tests/paired_projection.rs) compares the corner pass with both raw rotation errors on every short corner path.
 
+#### Would a transfer around a ring lower squared load?
+
+**A signed sweep can choose the better direction without showing that either beats doing nothing.** Bind a nonempty ring of simultaneous signed loads and signals $(x_i,y_i)$ in verified order, with matching identities, frame, units, cadence and last-to-first seam. Compare two allowed, equal-cost gains $\pm g$ with $g=p/d\ge0$, $d>0$. Use the original neighbors for every update, not a partially updated ring:
+
+$$x'_i=x_i+g(y_{i-1}-y_{i+1}).$$
+
+Indices are cyclic. The changes sum to zero. Shifting indices gives $\sum x_i(y_{i-1}-y_{i+1})=-S$, where $S=\sum(x_i y_{i+1}-y_i x_{i+1})$ is the **closed** sweep. Thus
+
+$$\sum (x'_i)^2-\sum x_i^2=g^2 Q-2gS,\qquad Q=\sum(y_{i+2}-y_i)^2.$$
+
+For $g>0$ positive $S$ favors $+g$, negative $S$ favors $-g$, and zero ties the signs. Reversal swaps the two costs. Compare $pQ$ with $2d|S|$ for the better sign: less improves, equal ties idle, greater makes both worse. Zero gain or a ring of one or two sites changes nothing.
+
+**Try the saved block first.** Close `Transitions::signed_sweep()` and `project(0,1)` once, adding the endpoint determinant from last to first and the squared signal seam respectively. The latter total is $V=\sum e_i^2$ with $e_i=y_{i+1}-y_i$. Since $Q=\sum(e_i+e_{i+1})^2$, we have $4V-Q=\sum(e_i-e_{i+1})^2$. Equality in $Q\le4V$ forces constant increments, hence zero around the ring. For $V>0$ and $p>0$, even $4pV=2d|S|$ therefore certifies strict improvement, as does a smaller left side. For $V=0$ nothing moves.
+
+If inconclusive, get $Q$ directly or as $-2$ times the [closed lag-one sweep](#does-a-saved-sweep-settle-a-later-sampled-repeat) of **the signal**. Verify it belongs to this same ring. Withhold on a stale binding or missing seam. Check arithmetic; a missing or overflowing cost comparison need not erase the sign ranking. For one fixed choice, compare the simultaneous updates directly. For this late menu alone keep just $S,Q$ and their binding. This compares one step, not stability or permission to execute.
+
+The [packaged replay](../clients/budget-caller/tests/paired_projection/sweeps.rs) uses $y_i=x_i^2$ only as a control. The rings $(1,-1,0,1,0,-1,0,0,0)$ and $(1,-1,0,1,0,0,-1,0,0)$ have the same directed edge counts, endpoints and both Grams. Both give $S=2,V=6$, enough at $g=1/6$. At $3/4$ the same block readings admit $Q=4$ or $6$: the preferred bills multiplied by 16 are $52$ and $70$ against $64$ unchanged. Without the distinction, withhold. At gain one the first ring ties idle.
+
 #### Constant drift per step
 
 Unlike a [constant translation](../../src/moment.rs), a correction $z_t\mapsto z_t+t d$ adds $d$ to **each step**. For a fixed direction $u$, keep the projected step energy $E=u^\mathsf{T}Mu$, the signed displacement $D=u\cdot(z_k-z_0)$ and the number $k$ of steps. The projected steps sum to $D$. Adding $s=u\cdot d$ to each and expanding the squares gives $E'=E+s(2D+ks)$. Equivalently $kE-D^2$ stays fixed since $D'=D+ks$. Check the arithmetic and refuse transfer without verified unit ticks, a shared frame and a known constant drift. If $u,d$ are known at capture, sum the corrected squared projections directly.
