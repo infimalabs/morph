@@ -12,6 +12,23 @@ Quadratic tracks restrict the probes. Write a track as $F(t)=f_0+t f_1+t^2 f_2$ 
 
 As successive unit-tick accelerations at $0$ and $1$, the two records have energies $1$ and $4$ in both histories. Their differences have squared norms $5$ and $1$; the sums have squared norms $5$ and $9$. The [archived projection control](../clients/budget-caller/tests/paired_projection.rs) also takes third differences directly on four signed positions and distinguishes the histories at squared limit $3$. It does not recover interpolation, a continuous jerk bound or a window peak.
 
+### Can one sample be removed?
+
+Fix a tolerated fraction $0\le a/b\le1$ with $b>0$. Removing a marked row is within budget if **every** linear projection loses at most that fraction of its original sum of squares, not its average. For one known direction compare the two scalar bills directly. For all directions keep the raw Gram $G$, the marked pair $x$ and its verified occurrence in the same window, order, units and calibrated frame. Neither a matching value nor a matrix inequality proves membership.
+
+Let $C$ be the original Gram about the chosen center and $z$ the marked residual. Keeping the center loses $L=zz^\mathsf{T}$; at the supplied coordinate zero use $C=G,z=x$. For an empirical mean $\mu$ also keep the count $N$ and sum $s$ of the pairs. If the host **refits** after deletion, require $N>1$. The remaining residuals sum to $-z$ about $\mu$. Shifting each by $z/(N-1)$ to use the new mean therefore removes a further $zz^\mathsf{T}/(N-1)$ from their Gram. Total loss is $L=Nzz^\mathsf{T}/(N-1)$.
+
+The budget says $u^\mathsf{T}(aC-bL)u\ge0$ for every $u$. In two dimensions this is exactly nonnegative diagonals **and** nonnegative determinant: complete the square at a positive diagonal; a zero diagonal requires zero cross term. This includes equality and singular captures. A silent direction loses zero, so an all-silent window passes without evaluating a ratio. For either mean policy clear denominators with $H=NG-ss^\mathsf{T}=NC$ and $\delta=Nx-s=Nz$. Test
+$$
+a k H-b\delta\delta^\mathsf{T},\qquad
+k=N\ \text{(keep the mean)},\quad k=N-1\ \text{(refit)}.
+$$
+The [paired caller](../clients/budget-caller/tests/paired_projection/removal.rs) reads the axes and their sum, then recovers the cross term by polarization. Withhold on missing or stale evidence, undefined refit or checked overflow. A pass compares energy only; it does not authorize deletion.
+
+For positive definite $C$, the worst **fixed-center** fraction is $z^\mathsf{T}C^{-1}z=C[(-z_y,z_x)]/\det C$, where $C[u]=u^\mathsf{T}Cu$. Apply Cauchy–Schwarz to $u$ and $C^{-1}z$ in the $C$ inner product; for nonzero $z$ equality holds along $\operatorname{adj}(C)z$. Expanding the two-by-two adjugate gives the perpendicular projection above. For zero residual the loss is zero. Refitting multiplies the empirical fixed-center fraction by $N/(N-1)$.
+
+Drop the first $e_1$ from $(e_1,0,\pm e_1,0,e_2,-e_2)$. Both signs give $G=2I$ and identical open motion captures. With the minus sign the mean is zero: the worst fraction rises from $1/2$ to $3/5$ on refit. With the plus sign the mean is $e_1/3$ and $C=\operatorname{diag}(4/3,2)$: the fraction rises from $1/3$ to $2/5$. The first axis realizes each maximum. At an inclusive half budget, the refit decisions differ; the two captures cannot replace the sum.
+
 ### Choose between normalized probes
 
 If the caller only needs to rank directions, keep $A=\sum_i(x_i^2-y_i^2)$ and $B=\sum_i x_i y_i$. Expanding the projected energy along a nonzero direction $(u,v)$ gives
