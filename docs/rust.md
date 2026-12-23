@@ -100,6 +100,8 @@ after the rows expire. If the middle pair is still available, read it directly.
 
 For one known lag, compare shifted samples directly, or sum squared differences for the distance. If only [closed cyclic lag sweeps](proofs/alignment.md#does-a-saved-sweep-settle-a-later-sampled-repeat) survive, three reads can rule out a repeat; one verified whole-cycle bit resolves the odd-lag tie on an even cycle. The [archived replay](clients/budget-caller/tests/paired_projection/cyclic.rs) checks this against the samples. The bit does not replace an odd-lag distance for an unresolved distance cap. An open sweep is not a closed reading, and a sampled repeat is not a clock.
 
+On a verified ring, the [closed sweep](proofs/alignment.md#would-a-transfer-around-a-ring-lower-squared-load) ranks two opposite transfers. Try the saved step energy before seeking a two-step signal reading to compare the winner with doing nothing.
+
 In the matching checkout, [change the direction in Stream](https://github.com/infimalabs/morph/blob/HEAD/viz/docs/views.md#change-the-direction-after-capture) on the same captured rows. The link follows `HEAD`.
 
 ### Sampled jerk

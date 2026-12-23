@@ -187,6 +187,7 @@ fn paired_cases(project: &Path) {
             "order_peak_and_calibrated_direction_survive_join_after_expiry",
             "refuses_unverified_motion_bindings_and_seams",
             "a_fixed_origin_box_can_preserve_or_refuse_a_turn",
+            "sweeps::a_preferred_transfer_can_still_raise_squared_load",
             "bounded_sample_errors_can_reverse_a_turn",
             "ordered_capture_and_all_split_points_keep_signed_endpoints",
             "late_supplied_rotations_need_both_adjacent_scores",
