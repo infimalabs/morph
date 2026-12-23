@@ -205,6 +205,7 @@ fn paired_cases(project: &Path) {
             "sweeps::cyclic::three_closed_sweeps_and_one_bit_match_shifted_equality",
             "sweeps::cyclic::cyclic_gap_rejects_strictly_and_withholds_without_evidence",
             "timed_sums::timed_sweeps_restore_a_sum_that_untimed_motion_cannot",
+            "timed_sums::untimed_steps_can_settle_one_move_without_restoring_the_sum",
         ],
     );
 }

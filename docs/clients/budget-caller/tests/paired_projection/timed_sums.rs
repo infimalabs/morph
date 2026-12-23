@@ -73,16 +73,54 @@ fn granted_move((x, y): Pair, (mx, my): Sum) -> Option<Pair> {
     ))
 }
 
+// After a full permit, only the signs of the updated sums matter for this move.
+fn move_from_steps(saved: &Ordered, current: Option<Binding>, opening: Sum) -> Option<Pair> {
+    let motion = saved.read(current)?;
+    let (first, last) = motion.endpoints()?;
+    let n = i128::try_from(saved.binding.count.checked_sub(1)?).ok()?;
+    if n == 0 {
+        return granted_move(last, opening);
+    }
+    let sign = |a: i64, b: i64, energy: i128, start: i128| {
+        let (a, b) = (i128::from(a), i128::from(b));
+        let center = start
+            .checked_mul(2)?
+            .checked_add((n - 1).checked_mul(a)?)?
+            .checked_add((n + 1).checked_mul(b)?)?;
+        let scatter = n
+            .checked_mul(energy)?
+            .checked_sub((b - a).checked_pow(2)?)?;
+        if scatter != 0 {
+            let bound = (n.checked_pow(2)? - 1).checked_mul(scatter)?;
+            if center.checked_pow(2)? <= bound / 3 {
+                return None;
+            }
+        }
+        Some(center.signum())
+    };
+    let mx = sign(first.0, last.0, motion.project(1, 0)?, opening.0)?;
+    let my = sign(first.1, last.1, motion.project(0, 1)?, opening.1)?;
+    granted_move(last, (mx, my))
+}
+
 fn determinant((mx, my): Sum, (x, y): Pair) -> i128 {
     mx * i128::from(y) - my * i128::from(x)
 }
 
 // The oracle enumerates the fixed nine choices on small exact fixture values.
-fn direct_move((x, y): Pair, memory: Sum) -> Pair {
-    (-1..=1)
-        .flat_map(|dx| (-1..=1).map(move |dy| (x + dx, y + dy)))
-        .max_by_key(|&candidate| determinant(memory, candidate))
-        .unwrap()
+fn direct_move((x, y): Pair, memory: Sum) -> Option<Pair> {
+    let mut best = None;
+    let mut maximum = i128::MIN;
+    for i in x - 1..=x + 1 {
+        for j in y - 1..=y + 1 {
+            let score = determinant(memory, (i, j));
+            if score >= maximum {
+                best = (score > maximum).then_some((i, j));
+                maximum = score;
+            }
+        }
+    }
+    best
 }
 
 const OPENING: Sum = (36, 1);
@@ -192,7 +230,47 @@ fn timed_sweeps_restore_a_sum_that_untimed_motion_cannot() {
         assert_eq!(memory, replay.direct);
         assert_eq!(determinant(replay.direct, last), 259);
         assert_eq!(replay.credit.grant(1, all).0, 1);
-        assert_eq!(direct_move(last, replay.direct), expected);
+        assert_eq!(direct_move(last, replay.direct), Some(expected));
         assert_eq!(granted_move(last, memory), Some(expected));
     }
+}
+
+#[test]
+fn untimed_steps_can_settle_one_move_without_restoring_the_sum() {
+    let window = Binding { count: 4, ..WINDOW };
+    let [early, late] = [[0, 2, 3, 3], [0, 0, 1, 3]].map(|xs| {
+        let mut rows: [_; 4] = core::array::from_fn(|i| row(i, (xs[i], 1)));
+        let saved = Ordered::capture(window, &rows).unwrap();
+        let mut increment = (0, 0);
+        for (x, y) in window.pairs(&rows).unwrap().skip(1).map(Result::unwrap) {
+            increment.0 += i128::from(x);
+            increment.1 += i128::from(y);
+        }
+        rows[2] = rows[1];
+        assert!(Ordered::capture(window, &rows).is_err());
+        (saved, increment)
+    });
+    assert_eq!(early.0.motion, late.0.motion);
+    assert_eq!((early.1, late.1), ((8, 3), (4, 3)));
+    for (mx, expected, certified) in [
+        (-3, [Some((2, 2)); 2], Some((2, 2))),
+        (-4, [Some((2, 2)), None], None),
+        (-5, [Some((2, 2)), Some((2, 0))], None),
+        (-9, [Some((2, 0)); 2], Some((2, 0))),
+    ] {
+        for ((saved, (dx, dy)), want) in [&early, &late].into_iter().zip(expected) {
+            assert_eq!(direct_move((3, 1), (mx + dx, 1 + dy)), want);
+            assert_eq!(move_from_steps(saved, Some(window), (mx, 1)), certified);
+        }
+    }
+    assert_eq!(move_from_steps(&early.0, Some(WINDOW), (-3, 1)), None);
+    assert_eq!(
+        move_from_steps(&early.0, Some(window), (i128::MAX, 1)),
+        None
+    );
+
+    // One step has zero scatter, even when its two coordinates move oppositely.
+    let one = Ordered::capture(WINDOW, &[row(0, (0, 1)), row(1, (1, -2))]).unwrap();
+    assert_eq!(move_from_steps(&one, Some(WINDOW), (0, 1)), Some((2, -1)));
+    assert_eq!(move_from_steps(&one, Some(WINDOW), (-1, 1)), None);
 }
