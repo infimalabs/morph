@@ -1,8 +1,13 @@
+use core::cmp::Ordering;
+
 use morph::moment::{CaptureError, Gram, Transitions};
 
 use super::{
     Binding, Ordered, Pair, Refusal, Row, Sealed, Stamp, WINDOW, row, square_norm, turn_captures,
 };
+
+#[path = "cyclic.rs"]
+mod cyclic;
 
 // Open sweeps: a cap on the squared area-rate bill.
 struct SweepBill {
@@ -68,6 +73,53 @@ fn all_pairs_bill(gram: &Gram, (xx, yy): (i128, i128)) -> Option<i128> {
     xx.checked_mul(yy)?.checked_sub(xy.checked_pow(2)?)
 }
 
+// For z_i=(i,y_i), place the saved y-step energy on the cheapest or
+// dearest edges first. Only the two boundary capacities can be smaller.
+fn tick_sweep_cap(k: i128, yy: i128, motion: &Transitions, cap: i128) -> Option<bool> {
+    let ((0, start), (end, last)) = motion.endpoints()? else {
+        return None;
+    };
+    if k < 2 || i128::from(end) != k || motion.project(1, 0)? != k {
+        return None;
+    }
+    let (start, last) = (i128::from(start), i128::from(last));
+    let energy = motion.project(0, 1)?;
+    if energy == 0 {
+        return Some(yy - start * start <= cap);
+    }
+    let interior = yy - start * start - last * last;
+    let radius = interior.checked_isqrt()?;
+    let step = i128::try_from(motion.peak_squared_step()? - 1).ok()?;
+    let max_jump = step.isqrt();
+    let base = (yy - last * last)
+        .checked_add(interior)?
+        .checked_sub((k - 1).checked_mul(last * last)?)?;
+
+    // Sum i(i+1) for i in 0..m. All indices fit the verified i64 endpoint.
+    let prefix = |m: i128| (m * (m - 1)).checked_mul(m + 1).map(|v| v / 3);
+    let bound = |latest: bool| {
+        let endpoint = if latest { last } else { start };
+        let used = max_jump.min(endpoint.abs() + radius).pow(2);
+        let remaining = energy - used;
+        let full = (remaining / step).min(k - 2);
+        let rest = remaining - full * step;
+        // After all the interior edges, the remainder goes on the far end.
+        let (lo, hi, next) = if latest {
+            (k - 1 - full, k - 1, k - 2 - full)
+        } else {
+            (1, 1 + full, 1 + full)
+        };
+        let boundary = if latest { (k - 1) * k } else { 0 };
+        base.checked_add(boundary.checked_mul(used)?)?
+            .checked_add((prefix(hi)? - prefix(lo)?).checked_mul(step)?)?
+            .checked_add((next * (next + 1)).checked_mul(rest)?)
+    };
+    if bound(false).is_some_and(|lower| cap < lower) {
+        return Some(false);
+    }
+    (bound(true)? <= cap).then_some(true)
+}
+
 fn saved_sweep_cap(
     raw: &Sealed,
     ordered: Option<&Ordered>,
@@ -99,13 +151,18 @@ fn saved_sweep_cap(
         }
     }
 
-    let upper = all_pairs_bill(&raw.gram, axes)?;
-    if count == 2 || upper <= cap {
-        return Some(upper <= cap);
+    if let Some(upper) = all_pairs_bill(&raw.gram, axes) {
+        if count == 2 || upper <= cap {
+            return Some(upper <= cap);
+        }
+        let (first, last) = motion?.endpoints()?;
+        if let Some(edge) = sweep_edge_bill(first, last)
+            && (count == 3 || upper - edge <= cap)
+        {
+            return Some(upper - edge <= cap);
+        }
     }
-    let (first, last) = motion?.endpoints()?;
-    let tighter = upper.checked_sub(sweep_edge_bill(first, last)?)?;
-    (count == 3 || tighter <= cap).then_some(tighter <= cap)
+    tick_sweep_cap((count - 1) as i128, axes.1, motion?, cap)
 }
 
 fn direct_sweep_integral(pairs: &[Pair]) -> i128 {
@@ -137,14 +194,25 @@ fn fixed_origin_sweep_cap_survives_only_with_the_right_bill() {
         Some(false)
     );
 
-    let paths = [[0, 1, -1, 0, 0, 0], [0, 0, 1, -1, 0, 0]]
-        .map(|ys| std::array::from_fn::<_, 6, _>(|i| (i as i64, ys[i])));
-    let [(left_g, left_m), (right_g, right_m)] = paths.map(turn_captures);
-    assert_eq!(left_g.gram, right_g.gram);
-    assert_eq!(left_m.motion, right_m.motion);
-    for (raw, motion) in [(&left_g, &left_m), (&right_g, &right_m)] {
+    let paths = [
+        [0, 1, -1, 0, 0, 0],
+        [0, 0, 1, -1, 0, 0],
+        [0, 0, 0, 1, -1, 0],
+    ]
+    .map(|ys| std::array::from_fn::<_, 6, _>(|i| (i as i64, ys[i])));
+    let captures = paths.map(turn_captures);
+    let (left_g, left_m) = &captures[0];
+    for (raw, motion) in &captures {
+        assert_eq!(raw.gram, left_g.gram);
+        assert_eq!(motion.motion, left_m.motion);
         let current = Some(raw.binding);
-        assert_eq!(saved_sweep_cap(raw, Some(motion), current, CAP), None);
+        let decide = |limit| saved_sweep_cap(raw, Some(motion), current, limit);
+        assert_eq!(decide(17), Some(false));
+        for limit in [18, CAP, 77] {
+            assert_eq!(decide(limit), None);
+        }
+        assert_eq!(decide(78), Some(true));
+        assert_eq!(saved_sweep_cap(raw, None, current, 78), None);
         assert_eq!(saved_sweep_cap(raw, None, current, CAP), None);
         assert_eq!(
             saved_sweep_cap(raw, None, current, ALL_PAIRS_CAP),
@@ -153,6 +221,7 @@ fn fixed_origin_sweep_cap_survives_only_with_the_right_bill() {
         assert_eq!(saved_sweep_cap(raw, None, current, ALL_PAIRS_CAP - 1), None);
         assert_eq!(saved_sweep_cap(raw, None, None, ALL_PAIRS_CAP), None);
     }
+    let [(left_g, _), (_, right_m), _] = captures;
     let stale = Binding {
         stamp: Stamp {
             origin: (1, 0),
@@ -174,7 +243,8 @@ fn fixed_origin_sweep_cap_survives_only_with_the_right_bill() {
         None
     );
 
-    for (pairs, (exact, within)) in paths.into_iter().zip([(18, true), (42, false)]) {
+    for (pairs, exact) in paths.into_iter().zip([18, 42, 78]) {
+        let within = exact <= CAP;
         let binding = left_g.binding;
         let current = Some(binding);
         let rows = std::array::from_fn::<_, 6, _>(|i| row(i, pairs[i]));
@@ -200,6 +270,44 @@ fn fixed_origin_sweep_cap_survives_only_with_the_right_bill() {
         }
     }
     check_short_sweep_caps();
+    check_tick_sweep_caps();
+}
+
+fn check_tick_sweep_caps() {
+    let pairs = [(0, 0), (2, 0), (4, 0), (5, 1), (6, -1), (5, 0)];
+    let (raw, ordered) = turn_captures(pairs);
+    assert_eq!(ordered.motion.peak_squared_step(), Some(5));
+    assert_eq!(ordered.motion.project(1, 0), Some(11));
+    assert_eq!(direct_sweep_integral(&pairs), 162);
+    assert_eq!(
+        saved_sweep_cap(&raw, Some(&ordered), Some(raw.binding), 78),
+        None
+    );
+
+    // Neither bound may contradict direct integration at the two adjacent caps.
+    for mut code in 0..5_i64.pow(6) {
+        let pairs = std::array::from_fn::<_, 6, _>(|i| {
+            let y = code % 5 - 2;
+            code /= 5;
+            (i as i64, y)
+        });
+        let exact = direct_sweep_integral(&pairs);
+        let (raw, ordered) = turn_captures(pairs);
+        let yy = raw.gram.project(0, 1).unwrap();
+        let decide = |limit| tick_sweep_cap(5, yy, &ordered.motion, limit);
+        assert_ne!(decide(exact - 1), Some(true));
+        assert_ne!(decide(exact), Some(false));
+    }
+    // On a line every increment exhausts its capacity, even on a flat trace.
+    for slope in -2..=2 {
+        let pairs = std::array::from_fn::<_, 6, _>(|i| (i as i64, slope * i as i64 - 1));
+        let exact = direct_sweep_integral(&pairs);
+        let (raw, ordered) = turn_captures(pairs);
+        let decide = |limit| saved_sweep_cap(&raw, Some(&ordered), Some(raw.binding), limit);
+        assert_eq!(decide(exact - 1), Some(false));
+        assert_eq!(decide(exact), Some(true));
+        assert_eq!(saved_sweep_cap(&raw, Some(&ordered), None, exact), None);
+    }
 }
 
 fn check_short_sweep_caps() {
@@ -268,6 +376,26 @@ fn check_independent_sweep_certificates() {
         saved_sweep_cap(&raw, Some(&ordered), current, exact - 1),
         Some(false)
     );
+
+    // The all-pairs product overflows, but the tick-axis upper bound fits.
+    let h = 1_i64 << 60;
+    let pairs = std::array::from_fn::<_, 8, _>(|i| (i as i64, if i == 6 { h } else { 0 }));
+    let (raw, ordered) = turn_captures(pairs);
+    let exact = direct_sweep_integral(&pairs);
+    let current = Some(raw.binding);
+    assert_eq!(saved_sweep_cap(&raw, None, current, exact), None);
+    assert_eq!(
+        saved_sweep_cap(&raw, Some(&ordered), current, exact),
+        Some(true)
+    );
+
+    // Here even the weighted upper bound overflows. The lower still rejects.
+    let pairs = [(0, 0), (1, 2 * h), (2, 0), (3, 0), (4, 0), (5, 0)];
+    let (raw, ordered) = turn_captures(pairs);
+    let exact = direct_sweep_integral(&pairs);
+    let decide = |limit| saved_sweep_cap(&raw, Some(&ordered), Some(raw.binding), limit);
+    assert_eq!(decide(exact - 1), Some(false));
+    assert_eq!(decide(exact), None);
 }
 
 #[test]
@@ -343,163 +471,318 @@ fn sweep_cap_refuses_unverified_rows_and_unrepresentable_bills() {
     check_independent_sweep_certificates();
 }
 
-struct CyclicSweeps<const N: usize> {
-    binding: Binding,
-    sweeps: [i128; N],
-}
-
-impl<const N: usize> CyclicSweeps<N> {
-    fn distance(
-        &self,
-        current: Option<Binding>,
-        lag: usize,
-        odd: Option<(Binding, usize, i128)>,
-    ) -> Option<i128> {
-        if current != Some(self.binding) || lag >= N {
-            return None;
-        }
-        let (mut at, mut distance) = if N % 2 == 0 && lag % 2 == 1 {
-            let (binding, anchor, value) = odd?;
-            if binding != self.binding || anchor >= N || anchor % 2 == 0 || value < 0 {
-                return None;
-            }
-            (anchor, value)
-        } else {
-            (0, 0)
-        };
-        while at != lag {
-            let middle = (at + 1) % N;
-            distance = distance.checked_sub(self.sweeps[middle].checked_mul(2)?)?;
-            if distance < 0 {
-                return None;
-            }
-            at = (middle + 1) % N;
-        }
-        Some(distance)
-    }
-
-    fn within(
-        &self,
-        current: Option<Binding>,
-        lag: usize,
-        odd: Option<(Binding, usize, i128)>,
-        (low, high): (i128, i128),
-    ) -> Option<bool> {
-        let distance = self.distance(current, lag, odd)?;
-        if low > high {
-            None
-        } else if distance <= low {
-            Some(true)
-        } else if distance > high {
-            Some(false)
-        } else {
-            None
-        }
-    }
-}
-
 fn lag_rows<const N: usize>(cycle: [i64; N], lag: usize) -> [Row; N] {
     core::array::from_fn(|i| row(i, (cycle[i], cycle[(i + lag) % N])))
+}
+
+// Compare bills for equal-cost simultaneous transfers. The current binding
+// must certify a complete ring, including the last-to-first seam.
+#[derive(Debug, PartialEq)]
+struct Transfer {
+    positive_vs_negative: Ordering,
+    best_vs_idle: Idle,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Idle {
+    Ranked(Ordering),
+    NoImprovement, // Could tie or cost more.
+    Unknown,
+}
+
+impl Idle {
+    fn improves(self) -> Option<bool> {
+        match self {
+            Self::Ranked(order) => Some(order.is_lt()),
+            Self::NoImprovement => Some(false),
+            Self::Unknown => None,
+        }
+    }
+}
+
+fn closed_signal_steps(block: &Transitions) -> Option<i128> {
+    let ((_, first), (_, last)) = block.endpoints()?;
+    let seam = i128::from(first) - i128::from(last);
+    block.project(0, 1)?.checked_add(seam.checked_pow(2)?)
+}
+
+fn idle_from_axes(
+    raw: Option<&Sealed>,
+    steps: Option<i128>,
+    sweep: i128,
+    p: i128,
+    twice_d: i128,
+    saving: Option<i128>,
+) -> Idle {
+    use Idle::{NoImprovement, Ranked, Unknown};
+    use Ordering::{Equal, Greater, Less};
+
+    // S² ≤ XQ: cancel |S| before multiplying. At zero sweep the
+    // lower bound is simply Q ≥ 0, even without a raw capture.
+    let lower = || {
+        if sweep == 0 {
+            return Some(Equal);
+        }
+        let x = raw?.gram.project(1, 0)?;
+        let cost = p.checked_mul(sweep.checked_abs()?)?;
+        Some(cost.cmp(&twice_d.checked_mul(x)?))
+    };
+    let lower = lower();
+    if lower == Some(Greater) {
+        return Ranked(Greater);
+    }
+    // YQ ≤ V(4Y−V). An unavailable upper comparison must not
+    // discard the lower one (or vice versa).
+    let upper = || {
+        let y = raw?.gram.project(0, 1)?;
+        let v = steps?;
+        let bound = v.checked_mul(y.checked_mul(4)?.checked_sub(v)?)?;
+        Some(p.checked_mul(bound)?.cmp(&saving?.checked_mul(y)?))
+    };
+    match (lower, upper()) {
+        (_, Some(Less)) => Ranked(Less),
+        (Some(Equal), Some(Equal)) => Ranked(Equal),
+        (Some(Equal), _) => NoImprovement,
+        _ => Unknown,
+    }
+}
+
+fn compare_transfers(
+    loads: &Ordered,
+    ring: Option<Binding>,
+    (p, d): (u64, u64),
+    raw: Option<&Sealed>,
+    lag_two: Option<(Binding, i128)>, // verified D₂ of the second channel
+) -> Option<Transfer> {
+    use Idle::Ranked;
+    use Ordering::{Equal, Less};
+
+    let block = loads.read(ring)?;
+    if d == 0
+        || raw.is_some_and(|capture| capture.binding != loads.binding)
+        || lag_two.is_some_and(|(binding, q)| binding != loads.binding || q < 0)
+    {
+        return None;
+    }
+    let sweep = close_sweep(block)?;
+    let vs_idle = || {
+        if p == 0 || loads.binding.count <= 2 {
+            return Ranked(Equal);
+        }
+        let p = i128::from(p);
+        let twice_d = 2 * i128::from(d);
+        let saving = sweep.checked_abs().and_then(|s| s.checked_mul(twice_d));
+        if let Some((_, q)) = lag_two {
+            if sweep == 0 {
+                return Ranked(q.cmp(&0));
+            }
+            if let (Some(cost), Some(limit)) = (q.checked_mul(p), saving) {
+                return Ranked(cost.cmp(&limit));
+            }
+        }
+        let steps = closed_signal_steps(block);
+        if let Some(v) = steps {
+            if v == 0 {
+                return Ranked(Equal);
+            }
+            // On a nonconstant ring Q < 4V, even at the certificate boundary.
+            if let (Some(cost), Some(limit)) = (v.checked_mul(4 * p), saving)
+                && cost <= limit
+            {
+                return Ranked(Less);
+            }
+        }
+        idle_from_axes(raw, steps, sweep, p, twice_d, saving)
+    };
+    Some(Transfer {
+        positive_vs_negative: if p == 0 { Equal } else { 0.cmp(&sweep) },
+        best_vs_idle: vs_idle(),
+    })
+}
+
+// Fixture source: pair the signal with its successor, not the load.
+fn signal_lag_two<const N: usize>(pairs: [Pair; N], binding: Binding) -> Option<(Binding, i128)> {
+    let rows = lag_rows(pairs.map(|(_, y)| y), 1);
+    let signal = Ordered::capture(binding, &rows).ok()?;
+    Some((binding, close_sweep(&signal.motion)?.checked_mul(-2)?))
+}
+
+// Small direct oracle: all neighbors come from the unchanged input.
+// Compare bills multiplied by d² and independently check conservation.
+fn edited_bill(pairs: &[Pair], p: i128, d: i128) -> i128 {
+    let n = pairs.len();
+    let mut total = 0;
+    let mut bill = 0;
+    for (i, &(x, _)) in pairs.iter().enumerate() {
+        let left = pairs[(i + n - 1) % n].1;
+        let right = pairs[(i + 1) % n].1;
+        let next = d * i128::from(x) + p * (i128::from(left) - i128::from(right));
+        total += next;
+        bill += next * next;
+    }
+    let original: i128 = pairs.iter().map(|&(x, _)| i128::from(x)).sum();
+    assert_eq!(total, d * original);
+    bill
+}
+
+fn check_ring<const N: usize>(pairs: [Pair; N]) {
+    let (raw, loads) = turn_captures(pairs);
+    let ring = Some(loads.binding);
+    let q = signal_lag_two(pairs, loads.binding).unwrap();
+    for (p, d) in [
+        (0, 1),
+        (1, 6),
+        (1, 4),
+        (3, 4),
+        (1, 1),
+        (3, 2),
+        (2, 1),
+        (3, 1),
+    ] {
+        let positive = edited_bill(&pairs, p, d);
+        let negative = edited_bill(&pairs, -p, d);
+        let idle = edited_bill(&pairs, 0, d);
+        let order = positive.min(negative).cmp(&idle);
+        let expected = Transfer {
+            positive_vs_negative: positive.cmp(&negative),
+            best_vs_idle: Idle::Ranked(order),
+        };
+        let gain = (p as u64, d as u64);
+        for capture in [None, Some(&raw)] {
+            let saved = compare_transfers(&loads, ring, gain, capture, None).unwrap();
+            assert_eq!(saved.positive_vs_negative, expected.positive_vs_negative);
+            if let Some(improves) = saved.best_vs_idle.improves() {
+                assert_eq!(improves, order.is_lt());
+            }
+            if let Idle::Ranked(rank) = saved.best_vs_idle {
+                assert_eq!(rank, order);
+            }
+            let exact = compare_transfers(&loads, ring, gain, capture, Some(q));
+            assert_eq!(exact.as_ref(), Some(&expected));
+        }
+    }
+}
+
+fn check_saved_ring_axes() {
+    use Idle::{NoImprovement, Ranked, Unknown};
+    use Ordering::{Equal, Greater, Less};
+
+    let pairs = [(0, 1), (-2, 0), (0, -1), (2, 0)];
+    let compare = |pairs, gain| {
+        let (raw, loads) = turn_captures(pairs);
+        compare_transfers(&loads, Some(loads.binding), gain, Some(&raw), None)
+            .unwrap()
+            .best_vs_idle
+    };
+    for (gain, order) in [((3, 2), Less), ((2, 1), Equal), ((3, 1), Greater)] {
+        assert_eq!(compare(pairs, gain), Ranked(order));
+    }
+    check_ring(pairs);
+
+    // Constant offsets preserve the edit and sweep, but loosen just
+    // one bound. Equality in the other does not prove the tie.
+    let shift_x = |c: i64| pairs.map(|(x, y)| (x + c, y));
+    let shift_y = |c: i64| pairs.map(|(x, y)| (x, y + c));
+    assert_eq!(compare(shift_x(1), (2, 1)), Unknown);
+    assert_eq!(compare(shift_y(1), (2, 1)), NoImprovement);
+    // Overflow the X product, then the Y product. The opposite side survives.
+    assert_eq!(compare(shift_x(1 << 62), (3, 2)), Ranked(Less));
+    assert_eq!(compare(shift_y(1 << 61), (2, 1)), NoImprovement);
+    assert_eq!(compare(shift_y(1 << 61), (3, 1)), Ranked(Greater));
+    assert_eq!(compare(shift_y(1 << 61), (1, 2)), Ranked(Less));
+
+    let rings = [1, -1].map(|s| [(0, 0), (0, s), (0, 0), (0, 1), (1, 0), (0, 1)]);
+    let [(ga, a), (gb, b)] = rings.map(turn_captures);
+    assert_eq!(ga.gram, gb.gram);
+    assert_eq!(a.motion, b.motion);
+    for (rows, raw, loads, bill) in [(rings[0], ga, a, 1), (rings[1], gb, b, 9)] {
+        assert_eq!(edited_bill(&rows, 0, 1), 1);
+        assert_eq!(edited_bill(&rows, 1, 1), bill);
+        let ring = Some(loads.binding);
+        for capture in [None, Some(&raw)] {
+            let saved = compare_transfers(&loads, ring, (1, 1), capture, None).unwrap();
+            assert_eq!(saved.best_vs_idle, NoImprovement);
+            assert_eq!(saved.best_vs_idle.improves(), Some(false));
+        }
+        check_ring(rows);
+    }
+}
+
+#[test]
+fn a_preferred_transfer_can_still_raise_squared_load() {
+    use Idle::{Ranked, Unknown};
+    use Ordering::{Equal, Greater, Less};
+
+    check_saved_ring_axes();
+
+    let [a, b] = [
+        [1_i64, -1, 0, 1, 0, -1, 0, 0, 0],
+        [1_i64, -1, 0, 1, 0, 0, -1, 0, 0],
+    ]
+    .map(|xs| xs.map(|x| (x, x.checked_mul(x).unwrap())));
+    let [(ga, left), (gb, right)] = [a, b].map(turn_captures);
+    assert_eq!(ga.gram, gb.gram);
+    assert_eq!(left.motion, right.motion);
+    for (pairs, mut raw, loads, q, bill, result) in
+        [(a, ga, left, 4, 52, Less), (b, gb, right, 6, 70, Greater)]
+    {
+        let ring = Some(loads.binding);
+        assert_eq!(close_sweep(&loads.motion), Some(2));
+        assert_eq!(closed_signal_steps(&loads.motion), Some(6));
+        let exact = signal_lag_two(pairs, loads.binding);
+        assert_eq!(exact, Some((loads.binding, q)));
+        assert_eq!(edited_bill(&pairs, 0, 4), 64);
+        assert_eq!(edited_bill(&pairs, 3, 4), bill);
+        let compare = |g, extra| compare_transfers(&loads, ring, g, Some(&raw), extra).unwrap();
+        let steps = |g| compare_transfers(&loads, ring, g, None, None).unwrap();
+        assert_eq!(steps((1, 6)).best_vs_idle, Ranked(Less));
+        assert_eq!(steps((1, 4)).best_vs_idle, Unknown);
+        assert_eq!(compare((1, 4), None).best_vs_idle, Ranked(Less));
+        assert_eq!(compare((3, 4), None).positive_vs_negative, Less);
+        assert_eq!(compare((3, 4), None).best_vs_idle, Unknown);
+        assert_eq!(compare((3, 4), exact).best_vs_idle, Ranked(result));
+        if pairs == a {
+            assert_eq!(compare((1, 1), exact).best_vs_idle, Ranked(Equal));
+        }
+        let mut other = loads.binding;
+        other.stamp.trace += 1;
+        let stale = Some((other, q));
+        assert_eq!(compare_transfers(&loads, ring, (3, 4), None, stale), None);
+        assert_eq!(compare_transfers(&loads, None, (1, 6), None, exact), None);
+        assert_eq!(compare_transfers(&loads, ring, (1, 0), None, exact), None);
+        raw.binding = other;
+        let invalid = compare_transfers(&loads, ring, (1, 6), Some(&raw), exact);
+        assert_eq!(invalid, None);
+        check_ring(pairs);
+        let mut reverse = pairs;
+        reverse.reverse();
+        check_ring(reverse);
+    }
+
+    check_ring([(1, -1)]);
+    check_ring([(1, 2), (2, -3)]);
+    for code in 0..9_usize.pow(4) {
+        let mut digits = code;
+        check_ring(core::array::from_fn::<_, 4, _>(|_| {
+            let pair = ((digits % 3) as i64 - 1, (digits / 3 % 3) as i64 - 1);
+            digits /= 9;
+            pair
+        }));
+    }
+    let empty = super::ordered_track([]);
+    let invalid = compare_transfers(&empty, Some(empty.binding), (1, 1), None, None);
+    assert_eq!(invalid, None);
+    let large = [(1, 0), (0, 1 << 45), (0, 0)];
+    let loads = super::ordered_track(large);
+    let q = signal_lag_two(large, loads.binding).unwrap();
+    let verdict =
+        compare_transfers(&loads, Some(loads.binding), (u64::MAX, 1), None, Some(q)).unwrap();
+    assert_eq!(verdict.positive_vs_negative, Less);
+    assert_eq!(verdict.best_vs_idle, Unknown);
 }
 
 fn close_sweep(capture: &Transitions) -> Option<i128> {
     let ((a, b), (x, y)) = capture.endpoints()?;
     let seam = (i128::from(x) * i128::from(b)).checked_sub(i128::from(y) * i128::from(a))?;
     capture.signed_sweep().checked_add(seam)
-}
-
-fn lag_one(capture: &Transitions) -> Option<i128> {
-    let ((first, _), (last, _)) = capture.endpoints()?;
-    let seam = i128::from(first) - i128::from(last);
-    capture.project(1, 0)?.checked_add(seam.checked_mul(seam)?)
-}
-
-#[test]
-fn a_cyclic_sweep_table_can_lose_odd_lag_distances() {
-    // Fixtures supply the complete cycle, orientation, cadence and lag binding
-    // before capture. Binding belongs to the scalar cycle, not one lag row.
-    fn export<const N: usize>(
-        cycle: [i64; N],
-        trace: u64,
-        read: impl Fn(&Transitions) -> i128,
-    ) -> CyclicSweeps<N> {
-        let binding = Binding {
-            stamp: Stamp {
-                trace,
-                ..WINDOW.stamp
-            },
-            count: N,
-            ..WINDOW
-        };
-        let sweeps = core::array::from_fn(|lag| {
-            let capture = Ordered::capture(binding, &lag_rows(cycle, lag)).unwrap();
-            read(capture.read(Some(binding)).unwrap())
-        });
-        CyclicSweeps { binding, sweeps }
-    }
-
-    fn direct(cycle: &[i64], lag: usize) -> i128 {
-        cycle
-            .iter()
-            .zip(cycle.iter().cycle().skip(lag))
-            .map(|(&a, &b)| (i128::from(a) - i128::from(b)).pow(2))
-            .sum()
-    }
-
-    let odd = [0, 1, -1, 2, 3];
-    let closed = export(odd, 1, |block| close_sweep(block).unwrap());
-    for lag in 0..odd.len() {
-        assert_eq!(
-            closed.distance(Some(closed.binding), lag, None),
-            Some(direct(&odd, lag)),
-        );
-    }
-    let unclosed = export(odd, 1, Transitions::signed_sweep);
-    assert_ne!(
-        unclosed.distance(Some(unclosed.binding), 2, None),
-        Some(direct(&odd, 2)),
-    );
-
-    let repeating = [2, -1, -1, 2, -1, -1];
-    let other = [3, -2, 0, 1, 0, -2];
-    let a = export(repeating, 2, |block| close_sweep(block).unwrap());
-    let b = export(other, 3, |block| close_sweep(block).unwrap());
-    assert_eq!(a.sweeps, b.sweeps);
-    for lag in [0, 2, 4] {
-        assert_eq!(direct(&repeating, lag), direct(&other, lag));
-    }
-    let mut saved = None;
-    for (cycle, receipt, expected) in [(repeating, a, 0), (other, b, 24)] {
-        let binding = receipt.binding;
-        let current = Some(binding);
-        let steps = Ordered::capture(binding, &lag_rows(cycle, 1)).unwrap();
-        let anchor = lag_one(steps.read(current).unwrap()).unwrap();
-        let one = Some((binding, 1, anchor));
-        let pairs = Sealed::capture(binding, &lag_rows(cycle, 3)).unwrap();
-        let three = Some((binding, 3, pairs.gram.project(1, -1).unwrap()));
-        for lag in 0..cycle.len() {
-            let actual = Some(direct(&cycle, lag));
-            assert_eq!(receipt.distance(current, lag, one), actual);
-            assert_eq!(receipt.distance(current, lag, three), actual);
-            assert_eq!(
-                receipt.distance(current, lag, None),
-                actual.filter(|_| lag % 2 == 0),
-            );
-        }
-        assert_eq!(receipt.distance(current, 3, one), Some(expected));
-        assert_eq!(receipt.within(current, 3, one, (0, 0)), Some(expected == 0));
-        assert_eq!(receipt.within(current, 3, None, (0, 0)), None);
-        assert_eq!(receipt.distance(None, 3, one), None);
-        if let Some(unbound) = saved {
-            assert_eq!(receipt.distance(current, 3, Some(unbound)), None);
-            assert_eq!(receipt.within(current, 3, one, (23, 24)), None);
-        }
-        saved = one;
-    }
-
-    let overflow = CyclicSweeps {
-        binding: Binding { count: 3, ..WINDOW },
-        sweeps: [0, i128::MIN, 0],
-    };
-    assert_eq!(overflow.distance(Some(overflow.binding), 2, None), None);
 }

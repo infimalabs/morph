@@ -12,6 +12,20 @@ Quadratic tracks restrict the probes. Write a track as $F(t)=f_0+t f_1+t^2 f_2$ 
 
 As successive unit-tick accelerations at $0$ and $1$, the two records have energies $1$ and $4$ in both histories. Their differences have squared norms $5$ and $1$; the sums have squared norms $5$ and $9$. The [archived projection control](../clients/budget-caller/tests/paired_projection.rs) also takes third differences directly on four signed positions and distinguishes the histories at squared limit $3$. It does not recover interpolation, a continuous jerk bound or a window peak.
 
+### Choose between normalized probes
+
+If the caller only needs to rank directions, keep $A=\sum_i(x_i^2-y_i^2)$ and $B=\sum_i x_i y_i$. Expanding the projected energy along a nonzero direction $(u,v)$ gives
+$$
+\frac{\sum_i(ux_i+vy_i)^2}{u^2+v^2}
+=\frac{\operatorname{tr}G}{2}
++\frac{A(u^2-v^2)+4Buv}{2(u^2+v^2)}.
+$$
+The first term is common to all directions. Compare the remaining fractions by checked cross multiplication with positive denominators. The two axes compare by the sign of $A$; the two diagonals compare by the sign of $B$. One linear contrast cannot replace both for arbitrary late directions: leaving any direction in the $(A,B)$ plane unmeasured permits opposite perturbations of an isotropic Gram, which reverse at least one of those comparisons. Adding the same isotropic energy changes no ranking. The Grams $\operatorname{diag}(4,1)$ and $\operatorname{diag}(8,5)$ rank every pair alike, but only the latter exceeds an absolute limit of 6 along the first axis.
+
+In the [archived caller](../clients/budget-caller/tests/paired_projection/contrasts.rs), the rows $(L,0),(0,L),(1,\pm1)$ with $L=-2^{63}$ give both diagonal entries $T=2^{126}+1$ and mixed entry $\pm1$. Both Grams fit. For nonzero integer $u,v$ the unnormalized projection is at least $(T-1)(u^2+v^2)\ge2^{127}$, since $2|uv|\le u^2+v^2$. Every mixed `Gram::project` therefore refuses, but the saved contrasts pick opposite diagonals. This is a limit on checked projections, not equality of the underlying Grams. The replay compares against the two raw row-square sums in `u128`.
+
+Keep the contrasts with the verified complete aligned window, frame, units and calibration. A tie gives no strict winner; an unknown or changed binding or unrepresentable comparison gives no verdict. Compare two projections directly when they are available, or fold one signed gap if both directions are known at capture. A local slope is not a comparison between two finite directions.
+
 ### Ordered steps and signed fit
 
 For a verified block $z_0,\ldots,z_{n-1}$ of planar pairs, put $d_i=z_{i+1}-z_i$. The ordered summary keeps $M=\sum_i d_i d_i^\mathsf{T}$, the maximum $\|d_i\|^2$ (absent if there is no step), and $S=\sum_i\det(z_i,z_{i+1})$ over the open path. A late direction reads $u^\mathsf{T}Mu$; normalization uses the same checked comparison as for raw pair energy. Neither maximum nor sum identifies where a step happened. If the rows are accelerations, squared steps are squared sampled jerk only for unit ticks in the stated units.
@@ -34,6 +48,42 @@ The closed axial paths $(1,7,1)$ and $(-5,1,-5)$ both have raw energy $51$, chan
 
 For turns with different cosines, the same origin correction is not enough: moving the origin to $1$ on the first axis leaves the identity cost $8$ for both $(0,2,0)$ and $(0,-2,0)$, but their half-turn costs become $0$ and $32$. Before recentering, both summaries and endpoints agree. Updating $A$ also needs the sum of the endpoints of every edge projected along the shift (interior samples count twice). Keep that information if planned; otherwise replay or withhold.
 
+#### A later threshold on the middle sample
+
+If the middle pair is available, compare it directly. Keep that pair for a
+later direction or threshold, or just the answer if both are known.
+If the rows have expired but `Transitions` survives, a verified open block
+of exactly three noncollinear pairs $A,B,C$ can still answer $v\cdot B>k$.
+This is reuse of a saved record, not a smaller way to store three pairs.
+
+Let $E$ be the step Gram and $S$ the open sweep. Put $e=C-A$,
+$d=(e_y,-e_x)$, $h=2B-A-C$ and $\Delta=S-\det(A,C)$.
+The steps are $(e+h)/2$ and $(e-h)/2$, so $T=2E-ee^\mathsf{T}=hh^\mathsf{T}$.
+Also $\Delta=\det(B-A,e)$, hence $h\cdot d=2\Delta$ and $Td=2\Delta h$.
+For $\Delta\ne0$, compare
+$$
+v\cdot Td \quad\text{with}\quad 2\Delta\bigl(2k-v\cdot(A+C)\bigr).
+$$
+Use strict greater-than for positive $\Delta$ and strict less-than for
+negative $\Delta$. Equality does not cross the threshold. No division or
+reconstruction of $B$ is needed. Read $E_{xx}$ and $E_{yy}$ on the axes;
+`project(1, 1)` minus those readings gives $2E_{xy}$.
+
+Withhold on $\Delta=0$, checked overflow, or missing or stale evidence
+for count, order, completeness, frame, origin or units. A verified
+common translation $z\mapsto z+b$ adds $\det(b,e)$ to both $S$ and
+$\det(A,C)$; $T$ and $\Delta$ stay fixed and the threshold becomes $k+v\cdot b$.
+This is a decision about exact sample coordinates, not about cadence,
+between-sample motion or the next observation.
+
+The [packaged replay](../clients/budget-caller/tests/paired_projection/middle_marker.rs)
+uses endpoints $(-2,0),(2,0)$ and middles $(\pm1,1)$: equal axis readings,
+peak and sweep do not answer $B_x>0$, but `project(1, 1)` gives $8$ or $16$.
+With middles $(\pm1,0)$ even the full summaries agree. Count matters too:
+$(-1,0),(-1,-1),(1,-1),(0,1)$ and $(-1,0),(1,-1),(1,1),(0,1)$ have
+the same endpoints, both Grams, peak and sweep, with $\Delta=5$, but
+give opposite answers about the second sample.
+
 #### Can sample error change the preferred turn?
 
 Use the direct sweep for exact rows and the displacement correction above for one uncertain origin. **Equal displayed endpoints do not prove closure.** For example, take the corners of a side-10 square in positive order starting at $(0,0)$, first moving right. Allow each coordinate to be off by at most 4. Reusing the first sample for the return gives $8\le S\le648$, so $+90^\circ$ still wins. An independent fifth sample displaying $(0,0)$ instead permits
@@ -48,6 +98,32 @@ For the closed square with uniform radius $r$ this gives $80r+8r^2$: at 2 it cer
 For a general window, if the first pass withholds and the boxes remain, the exact extremes occur at corners: fixing every other row leaves an affine function of this row. Start with sweep zero at each first corner. At each new corner $q$, take the minimum of the four previous lower bounds plus their respective $\det(p,q)$; likewise maximize the upper bounds. This keeps exactly the extremes of paths ending at $q$, since the next edge sees only $q$. For a verified return, condition on each first corner separately and add the edge back to **that same corner** before taking extremes. Both methods read the same boxes and use constant working space; the second compares up to 16 edges per step per pass, one pass for open paths or four for closure. If an independent common origin box also applies, condition on each origin corner for the open path: the correction is affine in the origin for each **true** displacement. It cancels for closure.
 
 Keep just the resulting bounds for the verified rows, order, frame, origin, closure and error model. Do not reuse them for wider errors. Refuse a strict fit if zero is possible, a binding is missing or stale, or checked arithmetic fails. The [caller check](../clients/budget-caller/tests/paired_projection.rs) compares the corner pass with both raw rotation errors on every short corner path.
+
+#### Would a transfer around a ring lower squared load?
+
+**A signed sweep can choose the better direction without showing that either beats doing nothing.** Bind a nonempty ring of simultaneous signed loads and signals $(x_i,y_i)$ in verified order, with matching identities, frame, units, cadence and last-to-first seam. Compare two allowed, equal-cost gains $\pm g$ with $g=p/d\ge0$, $d>0$. Use the original neighbors for every update, not a partially updated ring:
+
+$$x'_i=x_i+g(y_{i-1}-y_{i+1}).$$
+
+Indices are cyclic. The changes sum to zero. Shifting indices gives $\sum x_i(y_{i-1}-y_{i+1})=-S$, where $S=\sum(x_i y_{i+1}-y_i x_{i+1})$ is the **closed** sweep. Thus
+
+$$\sum (x'_i)^2-\sum x_i^2=g^2 Q-2gS,\qquad Q=\sum(y_{i+2}-y_i)^2.$$
+
+For $g>0$ positive $S$ favors $+g$, negative $S$ favors $-g$, and zero ties the signs. Reversal swaps the two costs. Compare $pQ$ with $2d|S|$ for the better sign: less improves, equal ties idle, greater makes both worse. Zero gain or a ring of one or two sites changes nothing. **If you require a strict improvement, stop at $S=0$.** Neither sign can help. Whether they tie idle or cost more can still depend on $Q$.
+
+**Try the saved block first.** Close `Transitions::signed_sweep()` and `project(0,1)` once, adding the endpoint determinant from last to first and the squared signal seam respectively. The latter total is $V=\sum e_i^2$ with $e_i=y_{i+1}-y_i$. Since $Q=\sum(e_i+e_{i+1})^2$, we have $4V-Q=\sum(e_i-e_{i+1})^2$. Equality in $Q\le4V$ forces constant increments, hence zero around the ring. For $V>0$ and $p>0$, even $4pV=2d|S|$ therefore certifies strict improvement, as does a smaller left side. For $V=0$ nothing moves.
+
+**If the raw Gram also survives on this ring**, read its axes $X=\sum x_i^2$ and $Y=\sum y_i^2$. They bound the missing cost from opposite sides:
+
+$$S^2\le XQ,\qquad YQ\le V(4Y-V).$$
+
+Apply Cauchy–Schwarz first to the load and the edit vector, whose dot product is $-S$, then to $V=\sum y_i(e_{i-1}-e_i)$ using the squared difference norm $4V-Q$. Zero $X$ implies $S=0$; zero $Y$ means no edit. For $S\ne0$, $p|S|\ge2dX$ rules out improvement; strictly greater proves a loss. For $Y>0$, $pV(4Y-V)\le2d|S|Y$ rules out loss; strictly less proves improvement. Equality on one side alone does **not** prove a tie. When both bounds meet at the threshold, the tie is exact.
+
+Only if the decision still needs it, get $Q$ directly or as $-2$ times the [closed lag-one sweep](#does-a-saved-sweep-settle-a-later-sampled-repeat) of **the signal**. Verify every reading belongs to the same ring. Withhold on a stale binding or missing seam. Check each comparison independently: an overflowing product need not erase another bound, an exact comparison or the sign ranking. For one fixed choice, compare the simultaneous updates directly. For this late menu alone keep just $S,Q$ and their binding. This compares one step, not stability or permission to execute.
+
+In the [packaged replay](../clients/budget-caller/tests/paired_projection/sweeps.rs), $x=(0,-2,0,2)$ and $y=(1,0,-1,0)$ give $S=X=8,Y=2,V=4$. Both bounds force $Q=8$. Indeed $x'=(1-g)x$: gains $3/2,2,3$ improve, tie and worsen respectively. In contrast, $x=(0,0,0,0,1,0)$ and $y=(0,\pm1,0,1,0,1)$ give identical captures with $S=0$. At gain one the bills are $1$ or $9$ against idle $1$: skip either transfer for strict improvement, but withhold the exact comparison.
+
+For $y_i=x_i^2$ the rings $(1,-1,0,1,0,-1,0,0,0)$ and $(1,-1,0,1,0,0,-1,0,0)$ have the same directed edge counts, endpoints and both Grams. Both give $S=2,V=6$, enough at $g=1/6$. At $1/4$, $Y=4$ gives $Q\le15<16$, still enough. At $3/4$ the same readings admit $Q=4$ or $6$: the preferred bills multiplied by 16 are $52$ and $70$ against $64$ unchanged. Without the distinction, withhold.
 
 #### Constant drift per step
 
@@ -64,6 +140,10 @@ Steps $(0,2,4)$ along one axis corrected by $-2$ give total $8$, but the squared
 **If the ordered block is still saved**, try one projection after an inconclusive scalar check. Put $p=D'$ and $w=kv-p$. The corrected and original centered steps agree, so centered Cauchy–Schwarz along $p$ gives $|p\cdot w|^2\le R=(k-1)(kM[p]-(p\cdot D)^2)$, where $M[p]=\sum_i(p\cdot d_i)^2$ is `Transitions::project(p)` on the original steps. Since $R\le AB$, expanding $\|p+w\|^2$ bounds it by $A+B+2\sqrt R$. Keep the same $Q\ge0$ check and compare $Q^2$ with $4R$ instead of $4AB$. Get $D$ through `endpoints()` and the projection from the **same** verified block; the caller supplies the count and verifies the correction. Keep a scalar success without attempting the projection: even two identical steps of size $2^{31}$ have a projected bill of $2^{127}$ along their sum.
 
 The replay compares steps $((0,0),(3,1),(3,-1))$ and $((2,2),(3,-1),(1,-1))$. Both have $k=3$, $D=(6,0)$, $E=20$ and old squared peak $P=10$. After correction $(-2,3)$, both totals are $35$ but direct peaks are $17$ and $25$. At cap $22$, $Q^2=4761$ is below $4AB=15552$ but above $4R=3888$ for the first trace only (the second needs $11664$). The bound $P+\|d\|^2+2\sqrt{M[d]}$ starts at $23$ before the projection term, and even centering that term along $d$ gives $15+2\sqrt{28}>22$ on the safe trace. One extra query on the already retained step Gram clears the first cap and withholds on the second. It recovers neither peak. If the block was discarded, keep only the scalar record rather than retaining it by default; if the correction is already known, the direct raw peak needs no saved block.
+
+#### Recover a running sum from a timed sweep
+
+Use this only if the host already kept an **open** `Transitions` capture of $(z_i,i)$ for each coordinate, with verified consecutive unit ticks $0$ through $n$, including holds, and matching channel, frame, units and window bindings. Its sweep is $S=\sum_{i<n}((i+1)z_i-i z_{i+1})$. Collecting coefficients gives $S+(n+1)z_n-z_0=2\sum_{i=1}^n z_i$. Use checked wide arithmetic; division by two is exact and excludes the opening row. Add the increment to the verified opening sum, which already includes $z_0$. The [archive replay](../clients/budget-caller/tests/paired_projection/timed_sums.rs) keeps the same credit, endpoints, count and untimed summaries yet needs two different next moves because the holds came at different levels. It restores the sum for that host's next proposed move, not the schedule or permission to move. Plan a fresh capture with one running sum per coordinate instead; if only untimed summaries remain, the clocks or bindings disagree, or arithmetic fails, withhold rather than infer the missing sum.
 
 #### A cap on the squared sweep bill
 
@@ -83,18 +163,30 @@ Every adjacent edge contributes once, so for two samples this is exact. For thre
 
 Read the diagonal with `Gram::project` on each axis, and obtain $2G_{xy}$ by subtracting those readings from `project(1,1)`. Check the products and differences. An unavailable optional bound must not erase a decision from another: repeated identical rows can clear cap zero by peak even when the determinant product overflows. Verify the clock, units, frame, origin and complete window even for a raw-only query. A query without an ordered record can use the raw Gram alone; a query that supplies a stale record must refuse it.
 
-In the [packaged replay](../clients/budget-caller/tests/paired_projection.rs), $z_i=(i,y_i)$ with $y=(0,1,-1,0,0,0)$ or $(0,0,1,-1,0,0)$ gives identical raw Gram $(55,-1,2)$, step Gram $(5,0,6)$, peak $5$, endpoints $(0,0),(5,0)$ and sweep $0$. The raw Gram clears cap $109$; the peak bound is $160$. At cap $30$, neither bound can decide: the bills are $18$ and $42$. For a known cap, scan once with the previous pair and a running sum, without preparing either Gram. For exact late caps, keep that sum $J$; joins also need boundary rows and add $\det(r,s)^2$ for the missing seam. The replay checks the scan and every cut by direct midpoint-rate integration. An unknown binding or unrepresentable calculation gives no certificate; a changed origin needs another scan in the new coordinates.
+**Is the first channel the tick index?** For $k\ge2$, check $x_0=0$, $x_k=k$ and $M_{xx}=k$ on the same verified block. Then $\sum_i(\Delta x_i-1)^2=M_{xx}-2(x_k-x_0)+k=0$. Matching endpoints alone do not suffice. With $Y=G_{yy}$ and $U=M_{yy}$, expand each edge and sum:
+$$
+\begin{aligned}
+a_i^2&=i(i+1)(\Delta y_i)^2+(i+1)y_i^2-i y_{i+1}^2,\\
+J&=2Y-y_0^2-(k+1)y_k^2+\sum_{i=0}^{k-1} i(i+1)(\Delta y_i)^2.
+\end{aligned}
+$$
+
+The squared increments total $U$ and each is at most $P-1$. At either end with value $v$, also cap its incident increment squared by $(|v|+\lfloor\sqrt{Y-y_0^2-y_k^2}\rfloor)^2$: the neighboring integer sample is among the interior rows. Allow any nonnegative amounts with these caps and total. Fill the earliest edges first for a lower bound, the latest first for an upper bound. Moving any available amount to an earlier unfilled edge can only lower the weighted sum. Only the end caps differ, so price a full interior run by subtracting two prefix sums $\sum_{i=0}^{m-1}i(i+1)=(m-1)m(m+1)/3$, with at most one partial edge. No scan over ticks is needed.
+
+In the [packaged replay](../clients/budget-caller/tests/paired_projection/sweeps.rs), place $1,-1$ at positions $1,2$ or $2,3$ or $3,4$ in six otherwise zero samples. All three traces $(i,y_i)$ have raw Gram $(55,-1,2)$, step Gram $(5,0,6)$, peak $5$, endpoints $(0,0),(5,0)$ and sweep $0$. The raw Gram clears $109$; the peak bound is $160$. Filling six units under caps $(1,4,4,4,1)$ gives $18\le J\le78$. Reject $17$, clear $78$, and withhold at $30$: direct bills are $18,42,78$. Changing just the last trace’s first channel to $(0,2,4,5,6,5)$ keeps the endpoints and peak but gives $M_{xx}=11$ and $J=162$.
+
+For a known cap, scan once with the previous pair and a running sum, without preparing either Gram. For exact late caps, keep that sum $J$; joins also need boundary rows and add $\det(r,s)^2$ for the missing seam. The replay checks the scan and every cut by direct midpoint-rate integration. An unknown binding or unrepresentable calculation gives no certificate; a changed origin needs another scan in the new coordinates.
 
 ### Does a saved sweep settle a later sampled repeat?
 
-**For one known lag, sum squared differences directly.** The saved table
-helps when the samples have expired and a caller already has a complete
-cycle of signed lag sweeps. Bind the cycle length \(N>0\), ordered sample
-identities and seam, equal cadence, units and calibration. Pair each
-scalar \(x_i\) with \(x_{i+j}\), using indices modulo \(N\) and keeping
-that channel order. The distance \(D_j=\sum_i(x_i-x_{i+j})^2\) is zero
-exactly at a sampled repeat; it says nothing about motion between ticks
-or the period of a continuous signal.
+**For one known lag, compare shifted samples directly, or sum squared
+differences if the distance matters.** Reuse the saved sweeps only if
+they already exist. Bind them to the same complete nonempty scalar
+cycle: length \(N\), sample identities and order, seam, cadence, channel
+orientation, represented units and calibration. Pair each \(x_i\) with
+\(x_{i+j}\) in that channel order, with modular indices. Require
+\(0\le j<N\). The distance \(D_j=\sum_i(x_{i+j}-x_i)^2\) is zero at a
+sampled repeat, not a claim about between-tick motion or physical period.
 
 Let \(R_j=\sum_i x_i x_{i+j}\). Expanding squares gives \(D_j=2(R_0-R_j)\).
 The sweep \(S_j\) sums \(x_i x_{i+j+1}-x_{i+1}x_{i+j}\) over the
@@ -102,6 +194,30 @@ The sweep \(S_j\) sums \(x_i x_{i+j+1}-x_{i+1}x_{i+j}\) over the
 \(S_j=R_{j+1}-R_{j-1}\), hence \(D_{j+1}=D_{j-1}-2S_j\).
 An open `Transitions::signed_sweep()` omits the seam determinant from
 last to first: add it from the verified endpoints before using the rule.
+
+**Three reads can settle exact equality.** For \(y_i=x_{i+1}-x_{i-1}\),
+expand its lag correlation:
+$$
+C_j=\sum_i y_i y_{i+j}=2R_j-R_{j-2}-R_{j+2}=S_{j-1}-S_{j+1},
+\qquad C_0=-2S_1.
+$$
+Read those three sweep entries modulo \(N\), including when indices
+coincide. The gap \(g=C_0-C_j=\tfrac12\sum_i(y_{i+j}-y_i)^2\) is
+positive only when the original samples do not repeat. If \(g=0\), the
+residual \(r_i=x_{i+j}-x_i\) obeys \(r_{i+1}=r_{i-1}\) and has zero
+sum. It vanishes for odd \(N\), when stepping by two reaches every
+index. For even \(N\) it is alternating; if \(j\) is even, sums within
+each parity already cancel. For odd \(j\), its alternating sum is
+\(-2\sum_i(-1)^i x_i\), so one verified zero/nonzero bit from that
+complete cycle settles the tie. A missing or stale bit withholds only
+in that branch. Do not combine shard flags: two nonzero signed
+alternating sums can cancel after adjusting for the cut's parity.
+
+For an inclusive distance cap \(c\ge0\), the squared differences of
+the residual give \(2g=\sum_i(r_{i+1}-r_{i-1})^2\le4D_j\), since
+\((a-b)^2\le2a^2+2b^2\). Thus \(g>2c\) rejects the cap. Equality or a
+weaker bound does not decide it; use an exact distance or withhold.
+The alternating bit is not an odd-lag distance.
 
 Starting at \(D_0=0\), steps of two visit all residues for odd \(N\).
 For even \(N\) they visit only the even residues; one verified odd-lag
@@ -111,20 +227,23 @@ steps: add the squared first-channel seam to get \(D_1\). If the raw
 `Gram` for an odd lag survives instead, `Gram::project(1, -1)` gives
 that lag's distance. Neither shortcut can be applied to scalar sweeps
 alone. Computing all sweeps in separate passes costs \(N^2\) paired
-rows, versus \(N\) squared differences for one known lag. Retaining the
-table costs \(N\) scalars plus the binding and, if needed, the anchor;
-walking it costs at most \(N\) updates per late query.
+rows, versus \(N\) comparisons or squared differences for one known
+lag. Do not build a table just for this check. If it is already saved,
+an exact distance walk takes at most \(N\) updates per late query.
 
-The [client](../clients/budget-caller/tests/paired_projection/sweeps.rs) checks
-\((2,-1,-1,2,-1,-1)\) and the same sequence plus \((1,-1,1,-1,1,-1)\).
-For the first sequence \(x\), \(x_{i+3}=x_i\), so its dot products
-with the alternating sequence (at any lag) vanish in pairs. The added
-sequence contributes \(6(-1)^j\) to \(R_j\), unseen by \(S_j\).
-It preserves all even-lag distances but changes \(D_3\) from \(0\) to
-\(24\). A sweep-only export cannot settle that repeat.
+The [archived client](../clients/budget-caller/tests/paired_projection/cyclic.rs)
+compares \((2,1,0,2,1,0)\) with that sequence plus
+\((1,-1,1,-1,1,-1)\) and minus a constant \(1\). They share \(R_0\) and
+all sweeps: the constant contributes equally at both lags of \(S_j\),
+and the alternating term contributes \(6(-1)^j\) to \(R_j\) on the
+centered cycle, also unseen by \(S_j\). The gap rejects lag \(1\) for
+both without the bit. At lag \(3\), the distances are \(0\) and \(24\);
+only the bit distinguishes exact repeats from these sweeps. At lag
+\(2\) on \((1,0,-1,0)\), \(g=16\) rejects cap \(7\), not cap \(8\).
 
-Widen before forming seams, and check products, differences and sums.
-Withhold on overflow, an unknown binding, a missing required anchor, or
-uncertainty that spans the cap decision. For a verified cap interval
+Widen before forming seams; check products, differences and sums.
+Withhold on a missing or stale binding or reading, an invalid lag,
+a contradictory negative gap, or unrepresentable arithmetic.
+Matching numbers do not establish their source. For a verified cap interval
 \([l,h]\) and an exact \(D_j\), accept when \(D_j\le l\), reject when
 \(D_j>h\), and otherwise withhold.

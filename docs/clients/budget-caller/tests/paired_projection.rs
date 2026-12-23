@@ -2,8 +2,17 @@ use core::cmp::Ordering;
 
 use morph::moment::{CaptureError, Gram, Transitions};
 
+#[path = "paired_projection/middle_marker.rs"]
+mod middle_marker;
+
 #[path = "paired_projection/sweeps.rs"]
 mod sweeps;
+
+#[path = "paired_projection/timed_sums.rs"]
+mod timed_sums;
+
+#[path = "paired_projection/contrasts.rs"]
+mod contrasts;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Stamp {
