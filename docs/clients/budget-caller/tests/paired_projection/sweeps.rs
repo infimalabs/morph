@@ -4,6 +4,9 @@ use super::{
     Binding, Ordered, Pair, Refusal, Row, Sealed, Stamp, WINDOW, row, square_norm, turn_captures,
 };
 
+#[path = "cyclic.rs"]
+mod cyclic;
+
 // Open sweeps: a cap on the squared area-rate bill.
 struct SweepBill {
     binding: Binding,
@@ -466,61 +469,6 @@ fn sweep_cap_refuses_unverified_rows_and_unrepresentable_bills() {
     check_independent_sweep_certificates();
 }
 
-struct CyclicSweeps<const N: usize> {
-    binding: Binding,
-    sweeps: [i128; N],
-}
-
-impl<const N: usize> CyclicSweeps<N> {
-    fn distance(
-        &self,
-        current: Option<Binding>,
-        lag: usize,
-        odd: Option<(Binding, usize, i128)>,
-    ) -> Option<i128> {
-        if current != Some(self.binding) || lag >= N {
-            return None;
-        }
-        let (mut at, mut distance) = if N % 2 == 0 && lag % 2 == 1 {
-            let (binding, anchor, value) = odd?;
-            if binding != self.binding || anchor >= N || anchor % 2 == 0 || value < 0 {
-                return None;
-            }
-            (anchor, value)
-        } else {
-            (0, 0)
-        };
-        while at != lag {
-            let middle = (at + 1) % N;
-            distance = distance.checked_sub(self.sweeps[middle].checked_mul(2)?)?;
-            if distance < 0 {
-                return None;
-            }
-            at = (middle + 1) % N;
-        }
-        Some(distance)
-    }
-
-    fn within(
-        &self,
-        current: Option<Binding>,
-        lag: usize,
-        odd: Option<(Binding, usize, i128)>,
-        (low, high): (i128, i128),
-    ) -> Option<bool> {
-        let distance = self.distance(current, lag, odd)?;
-        if low > high {
-            None
-        } else if distance <= low {
-            Some(true)
-        } else if distance > high {
-            Some(false)
-        } else {
-            None
-        }
-    }
-}
-
 fn lag_rows<const N: usize>(cycle: [i64; N], lag: usize) -> [Row; N] {
     core::array::from_fn(|i| row(i, (cycle[i], cycle[(i + lag) % N])))
 }
@@ -529,100 +477,4 @@ fn close_sweep(capture: &Transitions) -> Option<i128> {
     let ((a, b), (x, y)) = capture.endpoints()?;
     let seam = (i128::from(x) * i128::from(b)).checked_sub(i128::from(y) * i128::from(a))?;
     capture.signed_sweep().checked_add(seam)
-}
-
-fn lag_one(capture: &Transitions) -> Option<i128> {
-    let ((first, _), (last, _)) = capture.endpoints()?;
-    let seam = i128::from(first) - i128::from(last);
-    capture.project(1, 0)?.checked_add(seam.checked_mul(seam)?)
-}
-
-#[test]
-fn a_cyclic_sweep_table_can_lose_odd_lag_distances() {
-    // Fixtures supply the complete cycle, orientation, cadence and lag binding
-    // before capture. Binding belongs to the scalar cycle, not one lag row.
-    fn export<const N: usize>(
-        cycle: [i64; N],
-        trace: u64,
-        read: impl Fn(&Transitions) -> i128,
-    ) -> CyclicSweeps<N> {
-        let binding = Binding {
-            stamp: Stamp {
-                trace,
-                ..WINDOW.stamp
-            },
-            count: N,
-            ..WINDOW
-        };
-        let sweeps = core::array::from_fn(|lag| {
-            let capture = Ordered::capture(binding, &lag_rows(cycle, lag)).unwrap();
-            read(capture.read(Some(binding)).unwrap())
-        });
-        CyclicSweeps { binding, sweeps }
-    }
-
-    fn direct(cycle: &[i64], lag: usize) -> i128 {
-        cycle
-            .iter()
-            .zip(cycle.iter().cycle().skip(lag))
-            .map(|(&a, &b)| (i128::from(a) - i128::from(b)).pow(2))
-            .sum()
-    }
-
-    let odd = [0, 1, -1, 2, 3];
-    let closed = export(odd, 1, |block| close_sweep(block).unwrap());
-    for lag in 0..odd.len() {
-        assert_eq!(
-            closed.distance(Some(closed.binding), lag, None),
-            Some(direct(&odd, lag)),
-        );
-    }
-    let unclosed = export(odd, 1, Transitions::signed_sweep);
-    assert_ne!(
-        unclosed.distance(Some(unclosed.binding), 2, None),
-        Some(direct(&odd, 2)),
-    );
-
-    let repeating = [2, -1, -1, 2, -1, -1];
-    let other = [3, -2, 0, 1, 0, -2];
-    let a = export(repeating, 2, |block| close_sweep(block).unwrap());
-    let b = export(other, 3, |block| close_sweep(block).unwrap());
-    assert_eq!(a.sweeps, b.sweeps);
-    for lag in [0, 2, 4] {
-        assert_eq!(direct(&repeating, lag), direct(&other, lag));
-    }
-    let mut saved = None;
-    for (cycle, receipt, expected) in [(repeating, a, 0), (other, b, 24)] {
-        let binding = receipt.binding;
-        let current = Some(binding);
-        let steps = Ordered::capture(binding, &lag_rows(cycle, 1)).unwrap();
-        let anchor = lag_one(steps.read(current).unwrap()).unwrap();
-        let one = Some((binding, 1, anchor));
-        let pairs = Sealed::capture(binding, &lag_rows(cycle, 3)).unwrap();
-        let three = Some((binding, 3, pairs.gram.project(1, -1).unwrap()));
-        for lag in 0..cycle.len() {
-            let actual = Some(direct(&cycle, lag));
-            assert_eq!(receipt.distance(current, lag, one), actual);
-            assert_eq!(receipt.distance(current, lag, three), actual);
-            assert_eq!(
-                receipt.distance(current, lag, None),
-                actual.filter(|_| lag % 2 == 0),
-            );
-        }
-        assert_eq!(receipt.distance(current, 3, one), Some(expected));
-        assert_eq!(receipt.within(current, 3, one, (0, 0)), Some(expected == 0));
-        assert_eq!(receipt.within(current, 3, None, (0, 0)), None);
-        assert_eq!(receipt.distance(None, 3, one), None);
-        if let Some(unbound) = saved {
-            assert_eq!(receipt.distance(current, 3, Some(unbound)), None);
-            assert_eq!(receipt.within(current, 3, one, (23, 24)), None);
-        }
-        saved = one;
-    }
-
-    let overflow = CyclicSweeps {
-        binding: Binding { count: 3, ..WINDOW },
-        sweeps: [0, i128::MIN, 0],
-    };
-    assert_eq!(overflow.distance(Some(overflow.binding), 2, None), None);
 }
