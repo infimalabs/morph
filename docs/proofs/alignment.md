@@ -83,7 +83,19 @@ Every adjacent edge contributes once, so for two samples this is exact. For thre
 
 Read the diagonal with `Gram::project` on each axis, and obtain $2G_{xy}$ by subtracting those readings from `project(1,1)`. Check the products and differences. An unavailable optional bound must not erase a decision from another: repeated identical rows can clear cap zero by peak even when the determinant product overflows. Verify the clock, units, frame, origin and complete window even for a raw-only query. A query without an ordered record can use the raw Gram alone; a query that supplies a stale record must refuse it.
 
-In the [packaged replay](../clients/budget-caller/tests/paired_projection.rs), $z_i=(i,y_i)$ with $y=(0,1,-1,0,0,0)$ or $(0,0,1,-1,0,0)$ gives identical raw Gram $(55,-1,2)$, step Gram $(5,0,6)$, peak $5$, endpoints $(0,0),(5,0)$ and sweep $0$. The raw Gram clears cap $109$; the peak bound is $160$. At cap $30$, neither bound can decide: the bills are $18$ and $42$. For a known cap, scan once with the previous pair and a running sum, without preparing either Gram. For exact late caps, keep that sum $J$; joins also need boundary rows and add $\det(r,s)^2$ for the missing seam. The replay checks the scan and every cut by direct midpoint-rate integration. An unknown binding or unrepresentable calculation gives no certificate; a changed origin needs another scan in the new coordinates.
+**Is the first channel the tick index?** For $k\ge2$, check $x_0=0$, $x_k=k$ and $M_{xx}=k$ on the same verified block. Then $\sum_i(\Delta x_i-1)^2=M_{xx}-2(x_k-x_0)+k=0$. Matching endpoints alone do not suffice. With $Y=G_{yy}$ and $U=M_{yy}$, expand each edge and sum:
+$$
+\begin{aligned}
+a_i^2&=i(i+1)(\Delta y_i)^2+(i+1)y_i^2-i y_{i+1}^2,\\
+J&=2Y-y_0^2-(k+1)y_k^2+\sum_{i=0}^{k-1} i(i+1)(\Delta y_i)^2.
+\end{aligned}
+$$
+
+The squared increments total $U$ and each is at most $P-1$. At either end with value $v$, also cap its incident increment squared by $(|v|+\lfloor\sqrt{Y-y_0^2-y_k^2}\rfloor)^2$: the neighboring integer sample is among the interior rows. Allow any nonnegative amounts with these caps and total. Fill the earliest edges first for a lower bound, the latest first for an upper bound. Moving any available amount to an earlier unfilled edge can only lower the weighted sum. Only the end caps differ, so price a full interior run by subtracting two prefix sums $\sum_{i=0}^{m-1}i(i+1)=(m-1)m(m+1)/3$, with at most one partial edge. No scan over ticks is needed.
+
+In the [packaged replay](../clients/budget-caller/tests/paired_projection/sweeps.rs), place $1,-1$ at positions $1,2$ or $2,3$ or $3,4$ in six otherwise zero samples. All three traces $(i,y_i)$ have raw Gram $(55,-1,2)$, step Gram $(5,0,6)$, peak $5$, endpoints $(0,0),(5,0)$ and sweep $0$. The raw Gram clears $109$; the peak bound is $160$. Filling six units under caps $(1,4,4,4,1)$ gives $18\le J\le78$. Reject $17$, clear $78$, and withhold at $30$: direct bills are $18,42,78$. Changing just the last trace’s first channel to $(0,2,4,5,6,5)$ keeps the endpoints and peak but gives $M_{xx}=11$ and $J=162$.
+
+For a known cap, scan once with the previous pair and a running sum, without preparing either Gram. For exact late caps, keep that sum $J$; joins also need boundary rows and add $\det(r,s)^2$ for the missing seam. The replay checks the scan and every cut by direct midpoint-rate integration. An unknown binding or unrepresentable calculation gives no certificate; a changed origin needs another scan in the new coordinates.
 
 ### Does a saved sweep settle a later sampled repeat?
 
