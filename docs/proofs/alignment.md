@@ -12,6 +12,20 @@ Quadratic tracks restrict the probes. Write a track as $F(t)=f_0+t f_1+t^2 f_2$ 
 
 As successive unit-tick accelerations at $0$ and $1$, the two records have energies $1$ and $4$ in both histories. Their differences have squared norms $5$ and $1$; the sums have squared norms $5$ and $9$. The [archived projection control](../clients/budget-caller/tests/paired_projection.rs) also takes third differences directly on four signed positions and distinguishes the histories at squared limit $3$. It does not recover interpolation, a continuous jerk bound or a window peak.
 
+### Choose between normalized probes
+
+If the caller only needs to rank directions, keep $A=\sum_i(x_i^2-y_i^2)$ and $B=\sum_i x_i y_i$. Expanding the projected energy along a nonzero direction $(u,v)$ gives
+$$
+\frac{\sum_i(ux_i+vy_i)^2}{u^2+v^2}
+=\frac{\operatorname{tr}G}{2}
++\frac{A(u^2-v^2)+4Buv}{2(u^2+v^2)}.
+$$
+The first term is common to all directions. Compare the remaining fractions by checked cross multiplication with positive denominators. The two axes compare by the sign of $A$; the two diagonals compare by the sign of $B$. One linear contrast cannot replace both for arbitrary late directions: leaving any direction in the $(A,B)$ plane unmeasured permits opposite perturbations of an isotropic Gram, which reverse at least one of those comparisons. Adding the same isotropic energy changes no ranking. The Grams $\operatorname{diag}(4,1)$ and $\operatorname{diag}(8,5)$ rank every pair alike, but only the latter exceeds an absolute limit of 6 along the first axis.
+
+In the [archived caller](../clients/budget-caller/tests/paired_projection/contrasts.rs), the rows $(L,0),(0,L),(1,\pm1)$ with $L=-2^{63}$ give both diagonal entries $T=2^{126}+1$ and mixed entry $\pm1$. Both Grams fit. For nonzero integer $u,v$ the unnormalized projection is at least $(T-1)(u^2+v^2)\ge2^{127}$, since $2|uv|\le u^2+v^2$. Every mixed `Gram::project` therefore refuses, but the saved contrasts pick opposite diagonals. This is a limit on checked projections, not equality of the underlying Grams. The replay compares against the two raw row-square sums in `u128`.
+
+Keep the contrasts with the verified complete aligned window, frame, units and calibration. A tie gives no strict winner; an unknown or changed binding or unrepresentable comparison gives no verdict. Compare two projections directly when they are available, or fold one signed gap if both directions are known at capture. A local slope is not a comparison between two finite directions.
+
 ### Ordered steps and signed fit
 
 For a verified block $z_0,\ldots,z_{n-1}$ of planar pairs, put $d_i=z_{i+1}-z_i$. The ordered summary keeps $M=\sum_i d_i d_i^\mathsf{T}$, the maximum $\|d_i\|^2$ (absent if there is no step), and $S=\sum_i\det(z_i,z_{i+1})$ over the open path. A late direction reads $u^\mathsf{T}Mu$; normalization uses the same checked comparison as for raw pair energy. Neither maximum nor sum identifies where a step happened. If the rows are accelerations, squared steps are squared sampled jerk only for unit ticks in the stated units.

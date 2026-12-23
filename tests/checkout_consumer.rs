@@ -72,6 +72,10 @@ const CORE_SOURCES: &[(&str, &[u8])] = &[
         include_bytes!("../docs/clients/budget-caller/tests/search_horizon.rs"),
     ),
     (
+        "tests/paired_projection/contrasts.rs",
+        include_bytes!("../docs/clients/budget-caller/tests/paired_projection/contrasts.rs"),
+    ),
+    (
         "tests/paired_projection.rs",
         include_bytes!("../docs/clients/budget-caller/tests/paired_projection.rs"),
     ),
@@ -173,6 +177,7 @@ fn paired_cases(project: &Path) {
         &["--test", "paired_projection"],
         &[
             "changed_projection_after_expiry",
+            "contrasts::normalized_choices_outlive_absolute_reads",
             "incomplete_or_overflowed_window_cannot_decide",
             "equal_acceleration_energies_can_hide_sampled_jerk",
             "order_peak_and_calibrated_direction_survive_join_after_expiry",
