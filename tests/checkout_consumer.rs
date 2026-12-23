@@ -80,6 +80,10 @@ const CORE_SOURCES: &[(&str, &[u8])] = &[
         include_bytes!("../docs/clients/budget-caller/tests/paired_projection.rs"),
     ),
     (
+        "tests/paired_projection/removal.rs",
+        include_bytes!("../docs/clients/budget-caller/tests/paired_projection/removal.rs"),
+    ),
+    (
         "tests/paired_projection/middle_marker.rs",
         include_bytes!("../docs/clients/budget-caller/tests/paired_projection/middle_marker.rs"),
     ),
@@ -199,6 +203,8 @@ fn paired_cases(project: &Path) {
             "drift_corrected_peak_caps_can_be_certified_without_replay",
             "a_saved_direction_can_clear_a_cap_that_scalar_bounds_cannot",
             "a_scalar_success_does_not_depend_on_a_representable_direction",
+            "removal::keeping_or_refitting_the_mean_can_reverse_removal",
+            "removal::every_direction_matters_even_when_both_axes_pass",
             "middle_marker::a_verified_triple_can_settle_a_late_middle_threshold",
             "middle_marker::middle_threshold_withholds_when_saved_evidence_does_not_suffice",
             "middle_marker::a_verified_middle_threshold_survives_wide_coordinates",
