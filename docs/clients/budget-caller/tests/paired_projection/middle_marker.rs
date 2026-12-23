@@ -1,6 +1,8 @@
-use morph::moment::Transitions;
+use core::convert::Infallible;
 
-use super::{Binding, Ordered, Pair, dot, ordered_track, turn_captures, wedge};
+use morph::moment::{CaptureError, Transitions};
+
+use super::{Binding, Ordered, Pair, WINDOW, ordered_track, row, turn_captures};
 
 fn middle_exceeds(ordered: &Ordered, current: Option<Binding>, v: Pair, k: i64) -> Option<bool> {
     if ordered.binding.count != 3 {
@@ -8,84 +10,93 @@ fn middle_exceeds(ordered: &Ordered, current: Option<Binding>, v: Pair, k: i64) 
     }
     let motion = ordered.read(current)?;
     let (a, c) = motion.endpoints()?;
-    let delta = motion.signed_sweep().checked_sub(wedge(a, c))?;
-    if delta == 0 {
-        return None;
-    }
+    let xs = middle_axis(a.0, c.0, motion.project(1, 0)?)?;
+    let ys = middle_axis(a.1, c.1, motion.project(0, 1)?)?;
 
-    let [x, y] = step_gram_chord_normal(motion, a, c)?;
-    let lhs = i128::from(v.0)
-        .checked_mul(x)?
-        .checked_add(i128::from(v.1).checked_mul(y)?)?;
-    let bound = (2 * i128::from(k)).checked_sub(dot(v, a)?.checked_add(dot(v, c)?)?)?;
-    let rhs = delta.checked_mul(2)?.checked_mul(bound)?;
-    Some(if delta > 0 { lhs > rhs } else { lhs < rhs })
+    let mut verdict = None;
+    let (vx, vy) = (i128::from(v.0), i128::from(v.1));
+    for x in xs.into_iter().flatten() {
+        for y in ys.into_iter().flatten() {
+            let rows = [a, (x, y), c].into_iter().map(Ok::<_, Infallible>);
+            if !Transitions::capture(rows).is_ok_and(|candidate| candidate == *motion) {
+                continue;
+            }
+            // Moving one product to the other side avoids overflowing the dot sum.
+            let exceeds = vx * i128::from(x) > i128::from(k) - vy * i128::from(y);
+            if verdict.is_some_and(|answer| answer != exceeds) {
+                return None;
+            }
+            verdict = Some(exceeds);
+        }
+    }
+    verdict
 }
 
-// Apply T = 2E - eeᵀ to the endpoint chord's normal (ey, -ex).
-fn step_gram_chord_normal(motion: &Transitions, a: Pair, c: Pair) -> Option<[i128; 2]> {
-    let ex = i128::from(c.0) - i128::from(a.0);
-    let ey = i128::from(c.1) - i128::from(a.1);
-    let xx = motion.project(1, 0)?;
-    let yy = motion.project(0, 1)?;
-    let twice_xy = motion.project(1, 1)?.checked_sub(xx)?.checked_sub(yy)?;
-    let txx = xx.checked_mul(2)?.checked_sub(ex.checked_pow(2)?)?;
-    let tyy = yy.checked_mul(2)?.checked_sub(ey.checked_pow(2)?)?;
-    let txy = twice_xy.checked_sub(ex.checked_mul(ey)?)?;
-
-    let normal_product = |x: i128, y: i128| x.checked_mul(ey)?.checked_sub(y.checked_mul(ex)?);
-    Some([normal_product(txx, txy)?, normal_product(txy, tyy)?])
+fn middle_axis(a: i64, c: i64, energy: i128) -> Option<[Option<i64>; 2]> {
+    let (a, c) = (i128::from(a), i128::from(c));
+    let twice_energy = 2 * u128::try_from(energy).ok()?;
+    let offset_sq = twice_energy.checked_sub((c - a).unsigned_abs().pow(2))?;
+    let root = offset_sq.isqrt();
+    if root * root != offset_sq {
+        return None;
+    }
+    // The root of a u128 fits u64; both signed candidates have the same parity.
+    let root = root as i128;
+    let center = a + c;
+    if (center + root) % 2 != 0 {
+        return None;
+    }
+    let middle = |offset| i64::try_from((center + offset) / 2).ok();
+    Some([middle(root), if root == 0 { None } else { middle(-root) }])
 }
 
 #[test]
 fn a_verified_triple_can_settle_a_late_middle_threshold() {
-    for x in [-1, 1] {
-        let points = [(-2, 0), (x, 1), (2, 0)];
-        let saved = ordered_track(points);
-        assert_eq!(saved.motion.project(1, 0), Some(10));
-        assert_eq!(saved.motion.project(0, 1), Some(2));
-        assert_eq!(saved.motion.peak_squared_step(), Some(10));
-        assert_eq!(saved.motion.signed_sweep(), -4);
-        assert_eq!(saved.motion.project(1, 1), Some(12 + 4 * i128::from(x)));
-        assert_eq!(
-            middle_exceeds(&saved, Some(saved.binding), (1, 0), 0),
-            Some(points[1].0 > 0)
-        );
-
-        // Reverse handedness, translate every row and the threshold, or
-        // tilt the chord so both components of its normal matter.
-        for points in [
-            points.map(|(x, y)| (x, -y)),
-            points.map(|(x, y)| (x + 5, y - 3)),
-            points.map(|(x, y)| (x, x + y)),
-        ] {
-            let saved = ordered_track(points);
-            for v in [(1, 0), (0, 1), (2, -1)] {
-                let observed = v.0 * points[1].0 + v.1 * points[1].1;
-                for k in [observed - 1, observed, observed + 1] {
-                    assert_eq!(
-                        middle_exceeds(&saved, Some(saved.binding), v, k),
-                        Some(observed > k)
-                    );
+    const GRID: [Pair; 9] = [
+        (-1, -1),
+        (-1, 0),
+        (-1, 1),
+        (0, -1),
+        (0, 0),
+        (0, 1),
+        (1, -1),
+        (1, 0),
+        (1, 1),
+    ];
+    // Every axis energy is at most 8, so any matching first step has
+    // magnitude at most 2 and its endpoint lies in [-3, 3].
+    let candidates: [Pair; 49] = std::array::from_fn(|i| ((i / 7) as i64 - 3, (i % 7) as i64 - 3));
+    for a in GRID {
+        for c in GRID {
+            let records = candidates.map(|b| ordered_track([a, b, c]));
+            for b in GRID {
+                let saved = ordered_track([a, b, c]);
+                for v in [(1, 0), (0, -1), (2, -1)] {
+                    let score = |(x, y): Pair| v.0 * x + v.1 * y;
+                    let observed = score(b);
+                    for k in [observed - 1, observed, observed + 1] {
+                        let decision = observed > k;
+                        let unanimous = candidates.iter().zip(&records).all(|(&other, record)| {
+                            record.motion != saved.motion || (score(other) > k) == decision
+                        });
+                        assert_eq!(
+                            middle_exceeds(&saved, Some(saved.binding), v, k),
+                            unanimous.then_some(decision),
+                            "{a:?}, {b:?}, {c:?}, {v:?}, {k}",
+                        );
+                    }
                 }
             }
         }
-        let translated = ordered_track(points.map(|(x, y)| (x + 5, y - 3)));
-        assert_eq!(
-            middle_exceeds(&translated, Some(translated.binding), (1, 0), 5),
-            Some(points[1].0 > 0)
-        );
     }
 }
 
-fn check_alias<const N: usize>(left: [Pair; N], right: [Pair; N], delta: i128) {
+fn check_alias<const N: usize>(left: [Pair; N], right: [Pair; N]) {
     assert!(left[1].0 < 0 && right[1].0 > 0);
     let (raw_left, left) = turn_captures(left);
     let (raw_right, right) = turn_captures(right);
     assert_eq!(raw_left.gram, raw_right.gram);
     assert_eq!(left.motion, right.motion);
-    let (a, c) = left.motion.endpoints().unwrap();
-    assert_eq!(left.motion.signed_sweep() - wedge(a, c), delta);
     for saved in [left, right] {
         assert_eq!(middle_exceeds(&saved, Some(saved.binding), (1, 0), 0), None);
     }
@@ -93,11 +104,21 @@ fn check_alias<const N: usize>(left: [Pair; N], right: [Pair; N], delta: i128) {
 
 #[test]
 fn middle_threshold_withholds_when_saved_evidence_does_not_suffice() {
-    check_alias([(-2, 0), (-1, 0), (2, 0)], [(-2, 0), (1, 0), (2, 0)], 0);
+    check_alias([(-2, 0), (-1, 0), (2, 0)], [(-2, 0), (1, 0), (2, 0)]);
+    for x in [-1, 1] {
+        let saved = ordered_track([(-2, 0), (x, 0), (2, 0)]);
+        assert_eq!(
+            middle_exceeds(&saved, Some(saved.binding), (1, 0), -2),
+            Some(true)
+        );
+        assert_eq!(
+            middle_exceeds(&saved, Some(saved.binding), (1, 0), 1),
+            Some(false)
+        );
+    }
     check_alias(
         [(-1, 0), (-1, -1), (1, -1), (0, 1)],
         [(-1, 0), (1, -1), (1, 1), (0, 1)],
-        5,
     );
 
     let saved = ordered_track([(-2, 0), (1, 1), (2, 0)]);
@@ -107,14 +128,41 @@ fn middle_threshold_withholds_when_saved_evidence_does_not_suffice() {
         assert_eq!(middle_exceeds(&saved, current, (1, 0), 0), None);
     }
 
-    let n = i64::MAX;
-    let saved = ordered_track([(0, 0), (n, n - 1), (n, n)]);
-    assert_eq!(saved.motion.project(1, 1), None);
-    assert_eq!(middle_exceeds(&saved, Some(saved.binding), (1, 0), 0), None);
+    let binding = Binding { count: 3, ..WINDOW };
+    let rows = [
+        row(0, (i64::MIN, 0)),
+        row(1, (i64::MAX, 0)),
+        row(2, (i64::MAX, 0)),
+    ];
+    assert!(matches!(
+        Ordered::capture(binding, &rows),
+        Err(CaptureError::Overflow)
+    ));
+}
 
-    // All projections fit, but multiplying T by the chord normal does not.
-    let n = 1_i64 << 62;
-    let saved = ordered_track([(-n, 0), (0, n), (n, 0)]);
-    assert_eq!(saved.motion.project(1, 1), Some(1_i128 << 126));
-    assert_eq!(middle_exceeds(&saved, Some(saved.binding), (0, 1), 0), None);
+#[test]
+fn a_verified_middle_threshold_survives_wide_coordinates() {
+    let max = i64::MAX;
+    let half = 1_i64 << 62;
+    for (points, v, observed) in [
+        ([(0, 0), (max, max - 1), (max, max)], (1, 0), max),
+        ([(-half, 0), (0, half), (half, 0)], (0, 1), half),
+        ([(i64::MIN, 0), (0, 1), (max, 0)], (1, 1), 1),
+    ] {
+        let saved = ordered_track(points);
+        for k in [observed - 1, observed] {
+            assert_eq!(
+                middle_exceeds(&saved, Some(saved.binding), v, k),
+                Some(observed > k)
+            );
+        }
+    }
+
+    // The true dot product is 2^127; the comparison still fits.
+    let min_pair = (i64::MIN, i64::MIN);
+    let saved = ordered_track([min_pair; 3]);
+    assert_eq!(
+        middle_exceeds(&saved, Some(saved.binding), min_pair, max),
+        Some(true)
+    );
 }

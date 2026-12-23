@@ -94,9 +94,10 @@ For a running position sum, add each sample directly while the rows are live. Af
 
 Can the measurement error [reverse the preferred turn](proofs/alignment.md#can-sample-error-change-the-preferred-turn)? `bounded_sample_errors_can_reverse_a_turn` checks independent coordinate errors. Reusing the first sample to close a square can certify a turn even when a fresh endpoint with the same displayed coordinates permits either sign.
 
-Only a verified three-row noncollinear open capture can use the
-[middle-sample threshold comparison](proofs/alignment.md#a-later-threshold-on-the-middle-sample)
-after the rows expire. If the middle pair is still available, read it directly.
+For a verified three-row open capture, a
+[middle-sample threshold](proofs/alignment.md#a-later-threshold-on-the-middle-sample)
+can still be answered after expiry if all compatible middles agree.
+If the middle pair is available, read it directly.
 
 For one known lag, compare shifted samples directly, or sum squared differences for the distance. If only [closed cyclic lag sweeps](proofs/alignment.md#does-a-saved-sweep-settle-a-later-sampled-repeat) survive, three reads can rule out a repeat; one verified whole-cycle bit resolves the odd-lag tie on an even cycle. The [archived replay](clients/budget-caller/tests/paired_projection/cyclic.rs) checks this against the samples. The bit does not replace an odd-lag distance for an unresolved distance cap. An open sweep is not a closed reading, and a sampled repeat is not a clock.
 

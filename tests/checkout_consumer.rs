@@ -199,6 +199,7 @@ fn paired_cases(project: &Path) {
             "a_scalar_success_does_not_depend_on_a_representable_direction",
             "middle_marker::a_verified_triple_can_settle_a_late_middle_threshold",
             "middle_marker::middle_threshold_withholds_when_saved_evidence_does_not_suffice",
+            "middle_marker::a_verified_middle_threshold_survives_wide_coordinates",
             "sweeps::fixed_origin_sweep_cap_survives_only_with_the_right_bill",
             "sweeps::sweep_cap_refuses_unverified_rows_and_unrepresentable_bills",
             "sweeps::cyclic::a_cyclic_sweep_table_can_lose_odd_lag_distances",

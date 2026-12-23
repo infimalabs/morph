@@ -53,36 +53,39 @@ For turns with different cosines, the same origin correction is not enough: movi
 If the middle pair is available, compare it directly. Keep that pair for a
 later direction or threshold, or just the answer if both are known.
 If the rows have expired but `Transitions` survives, a verified open block
-of exactly three noncollinear pairs $A,B,C$ can still answer $v\cdot B>k$.
-This is reuse of a saved record, not a smaller way to store three pairs.
+of exactly three pairs $A,B,C$ can still answer $v\cdot B>k$ when every
+compatible middle pair gives the same answer. This reuses a saved
+record; it is not a smaller way to store three pairs.
 
-Let $E$ be the step Gram and $S$ the open sweep. Put $e=C-A$,
-$d=(e_y,-e_x)$, $h=2B-A-C$ and $\Delta=S-\det(A,C)$.
-The steps are $(e+h)/2$ and $(e-h)/2$, so $T=2E-ee^\mathsf{T}=hh^\mathsf{T}$.
-Also $\Delta=\det(B-A,e)$, hence $h\cdot d=2\Delta$ and $Td=2\Delta h$.
-For $\Delta\ne0$, compare
-$$
-v\cdot Td \quad\text{with}\quad 2\Delta\bigl(2k-v\cdot(A+C)\bigr).
-$$
-Use strict greater-than for positive $\Delta$ and strict less-than for
-negative $\Delta$. Equality does not cross the threshold. No division or
-reconstruction of $B$ is needed. Read $E_{xx}$ and $E_{yy}$ on the axes;
-`project(1, 1)` minus those readings gives $2E_{xy}$.
+Let $E$ be the step Gram, $e=C-A$ and $h=2B-A-C$. The two steps are
+$(e+h)/2$ and $(e-h)/2$, so on each axis $j$, $h_j^2=2E_{jj}-e_j^2$.
+The axis reads give $E_{jj}$ without a mixed projection. Twice a
+nonnegative `i128` energy fits `u128`; widened $|e_j|\le2^{64}-1$ so
+its square also fits. Subtract with a check, take the exact integer
+root, and try both signs (zero once). Keep only integral `i64` values
+of $(A_j+C_j+h_j)/2$.
 
-Withhold on $\Delta=0$, checked overflow, or missing or stale evidence
-for count, order, completeness, frame, origin or units. A verified
-common translation $z\mapsto z+b$ adds $\det(b,e)$ to both $S$ and
-$\det(A,C)$; $T$ and $\Delta$ stay fixed and the threshold becomes $k+v\cdot b$.
+There are at most four middle pairs. Recapture each proposed triple
+and keep exactly those that reproduce the whole `Transitions`, including
+the mixed step product, peak and signed sweep. Both steps and the ordered
+accumulation reproduce the same capture for the true middle, so filtering
+can eliminate candidates but not the true one. Compare
+$v_x B_x>k-v_y B_y$ in `i128`: each product has magnitude at most $2^{126}$,
+and subtracting it from an `i64` threshold fits even when summing the
+two products would not. Equality does not cross the threshold.
+
+Withhold on an empty or split answer set, unavailable capture, or missing
+or stale evidence for count, order, completeness, frame, origin or units.
 This is a decision about exact sample coordinates, not about cadence,
 between-sample motion or the next observation.
 
 The [packaged replay](../clients/budget-caller/tests/paired_projection/middle_marker.rs)
-uses endpoints $(-2,0),(2,0)$ and middles $(\pm1,1)$: equal axis readings,
-peak and sweep do not answer $B_x>0$, but `project(1, 1)` gives $8$ or $16$.
-With middles $(\pm1,0)$ even the full summaries agree. Count matters too:
-$(-1,0),(-1,-1),(1,-1),(0,1)$ and $(-1,0),(1,-1),(1,1),(0,1)$ have
-the same endpoints, both Grams, peak and sweep, with $\Delta=5$, but
-give opposite answers about the second sample.
+compares against direct middle-row decisions grouped by saved summary.
+With endpoints $(-2,0),(2,0)$ the collinear middles $(\pm1,0)$ have
+identical summaries: both cross $-2$ on the first axis, but split at $0$.
+Count matters: $(-1,0),(-1,-1),(1,-1),(0,1)$ and
+$(-1,0),(1,-1),(1,1),(0,1)$ match even on both Grams, peak, sweep and
+endpoints, but give opposite answers about the second sample.
 
 #### Can sample error change the preferred turn?
 
